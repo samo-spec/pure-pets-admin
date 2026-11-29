@@ -597,11 +597,32 @@ static NSString *PPPaymentAdminListDetailsActionTitle(void)
     return nil;
 }
 
+- (void)pp_applyUpdatedRecord:(PPPaymentAdminRecord *)updatedRecord
+{
+    if (updatedRecord.orderId.length == 0) return;
+    for (NSInteger index = 0; index < self.records.count; index++) {
+        PPPaymentAdminRecord *candidate = self.records[index];
+        if ([candidate.orderId isEqualToString:updatedRecord.orderId]) {
+            self.records[index] = updatedRecord;
+            NSIndexPath *summaryPath = [NSIndexPath indexPathForRow:0 inSection:0];
+            NSIndexPath *recordPath = [NSIndexPath indexPathForRow:index inSection:1];
+            [self.tableView reloadRowsAtIndexPaths:@[summaryPath, recordPath]
+                                  withRowAnimation:UITableViewRowAnimationNone];
+            return;
+        }
+    }
+}
+
 - (void)pp_openDetailsForRecordAtRow:(NSInteger)row
 {
     if (row < 0 || row >= self.records.count) return;
     PPPaymentAdminRecord *record = self.records[row];
     PPPaymentDetailsViewController *details = [[PPPaymentDetailsViewController alloc] initWithRecord:record];
+    __weak typeof(self) weakSelf = self;
+    details.onRecordUpdated = ^(PPPaymentAdminRecord *updatedRecord) {
+        __strong typeof(weakSelf) self = weakSelf;
+        [self pp_applyUpdatedRecord:updatedRecord];
+    };
     [self.navigationController pushViewController:details animated:YES];
 }
 
@@ -754,15 +775,7 @@ static NSString *PPPaymentAdminListDetailsActionTitle(void)
             return;
         }
         if (updatedRecord.orderId.length > 0) {
-            for (NSInteger index = 0; index < self.records.count; index++) {
-                PPPaymentAdminRecord *candidate = self.records[index];
-                if ([candidate.orderId isEqualToString:updatedRecord.orderId]) {
-                    self.records[index] = updatedRecord;
-                    NSIndexPath *indexPath = [NSIndexPath indexPathForRow:index inSection:1];
-                    [self.tableView reloadRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationAutomatic];
-                    break;
-                }
-            }
+            [self pp_applyUpdatedRecord:updatedRecord];
         } else {
             [self pp_reloadPaymentsReset:YES showHUD:NO];
         }

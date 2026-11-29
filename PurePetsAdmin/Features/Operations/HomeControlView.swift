@@ -92,7 +92,7 @@ public struct HomeSectionStateItem: Identifiable, Hashable, Equatable, Sendable 
     public var id: Int { sectionID }
 }
 
-// MARK: - Catalog Definition (20 Canonical Sections)
+// MARK: - Catalog Definition (22 Canonical Sections)
 
 private let kHomeCatalog: [HomeSectionCatalogItem] = [
     HomeSectionCatalogItem(sectionID: 20, type: "PPHomeSectionPureLens", labelKey: "HomeControl_Section_PureLens_Label", descKey: "HomeControl_Section_PureLens_Description", defaultVisible: true, critical: false, conditional: false, symbol: "viewfinder.circle.fill", accentColor: .purple, category: .gateway),
@@ -114,6 +114,7 @@ private let kHomeCatalog: [HomeSectionCatalogItem] = [
     HomeSectionCatalogItem(sectionID: 12, type: "PPHomeSectionAdsNearBy", labelKey: "HomeControl_Section_AdsNearBy_Label", descKey: "HomeControl_Section_AdsNearBy_Description", defaultVisible: true, critical: false, conditional: false, symbol: "mappin.and.ellipse", accentColor: .blue, category: .discovery),
     HomeSectionCatalogItem(sectionID: 11, type: "PPHomeSectionNearbyServices", labelKey: "HomeControl_Section_NearbyServices_Label", descKey: "HomeControl_Section_NearbyServices_Description", defaultVisible: true, critical: false, conditional: false, symbol: "cross.fill", accentColor: .red, category: .care),
     HomeSectionCatalogItem(sectionID: 13, type: "PPHomeSectionAdopt", labelKey: "HomeControl_Section_Adopt_Label", descKey: "HomeControl_Section_Adopt_Description", defaultVisible: true, critical: false, conditional: false, symbol: "heart.fill", accentColor: .pink, category: .care),
+    HomeSectionCatalogItem(sectionID: 22, type: "PPHomeSectionCommunity", labelKey: "HomeControl_Section_Community_Label", descKey: "HomeControl_Section_Community_Description", defaultVisible: true, critical: false, conditional: false, symbol: "heart.circle.fill", accentColor: .purple, category: .gateway),
     HomeSectionCatalogItem(sectionID: 14, type: "PPHomeSectionBuyAgain", labelKey: "HomeControl_Section_BuyAgain_Label", descKey: "HomeControl_Section_BuyAgain_Description", defaultVisible: true, critical: false, conditional: true, symbol: "arrow.triangle.2.circlepath", accentColor: .teal, category: .commerce),
     HomeSectionCatalogItem(sectionID: 8, type: "PPHomeSectionPetProfile", labelKey: "HomeControl_Section_PetProfile_Label", descKey: "HomeControl_Section_PetProfile_Description", defaultVisible: true, critical: false, conditional: false, symbol: "person.crop.circle.badge.plus", accentColor: .purple, category: .care)
 ]

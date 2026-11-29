@@ -564,10 +564,10 @@ struct PuryAssistantSheetView: View {
         let narrativeBlocks = semanticNarrativeBlocks(for: message, structuredContent: structuredContent)
         let copyText = narrativePlainText(narrativeBlocks)
 
-        // Provenance is earned: the live-records badge is only claimed when the turn
+        // The displayed-record count is only shown when the turn
         // actually carries records, and it counts merged entities — not card plus block
         // duplicates, which previously doubled the number the badge advertised.
-        let recordCount: Int? = structuredContent.hasResults
+        let recordCount: Int? = structuredContent.hasResults && message.metadata?.error?.isEmpty != false
             ? structuredContent.records.count
             : nil
         let latencyMs = message.metadata?.latencyMs
@@ -583,6 +583,21 @@ struct PuryAssistantSheetView: View {
             )
 
             purySmartAnswerView(message, structuredContent: structuredContent, narrativeBlocks: narrativeBlocks)
+
+            if message.metadata?.error?.isEmpty != false {
+                PuryEvidenceDisclosure(
+                    evidence: .make(
+                        source: message.metadata?.source_used,
+                        reportedCount: message.metadata?.result_count,
+                        quantities: structuredContent.records.map { $0.quantity },
+                        inventory: !structuredContent.records.isEmpty && structuredContent.records.allSatisfy {
+                            $0.collection == "petAccessories" || $0.entityType == "petAccessories"
+                        },
+                        failed: false
+                    ),
+                    language: store.language
+                )
+            }
 
             if let action = message.metadata?.confirmationAction,
                message.metadata?.confirmationRequired == true,

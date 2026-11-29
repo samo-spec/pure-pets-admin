@@ -9758,7 +9758,7 @@
 
 "Pury_Turn_Copy" = "Copy";
 "Pury_Turn_Rerun" = "Re-run query";
-"Pury_Turn_Records_Format" = "%@ live records";
+"Pury_Turn_Records_Format" = "%@ displayed records";
 "Pury_Turn_Latency_A11y_Format" = "Response time %@";
 
 "Pury_Pending_Approval_Title" = "Action awaiting your approval";
@@ -13925,3 +13925,20 @@
 "POS_Search_ClearHistory" = "Clear history";
 "POS_Search_ProgressiveCount_Format" = "%ld matches";
 "POS_Search_VariantsCount_Format" = "%ld options";
+
+"Pury_Stock_Risk_Unknown" = "Unknown";
+"Pury_Evidence_Title" = "Evidence behind this answer";
+"Pury_Evidence_Subtitle" = "Data and limitations";
+"Pury_Evidence_Expanded" = "Expanded";
+"Pury_Evidence_Collapsed" = "Collapsed";
+"Pury_Evidence_Source" = "Data source";
+"Pury_Evidence_SourcePresent" = "Server reported a data source; freshness is not verified.";
+"Pury_Evidence_SourceMissing" = "No data source was reported.";
+"Pury_Evidence_Reported" = "Server-reported result count";
+"Pury_Evidence_Displayed" = "Displayed records";
+"Pury_Evidence_Missing" = "Records without a valid quantity";
+"Pury_Evidence_Interpretation" = "Assistant interpretation";
+"Pury_Evidence_Limitation" = "This summary does not verify every conclusion or recommendation.";
+
+"HomeControl_Section_Community_Label" = "Pure Pets Community";
+"HomeControl_Section_Community_Description" = "Home gateway to adoption, missing and found pets. Visibility and position follow published Home Control settings.";

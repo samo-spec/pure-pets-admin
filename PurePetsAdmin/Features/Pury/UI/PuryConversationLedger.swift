@@ -986,7 +986,7 @@ struct PuryAnswerTurnHeader: View {
     let recordCount: Int?
     let isReading: Bool
 
-    private static let liveAccent = Color(red: 16 / 255, green: 185 / 255, blue: 129 / 255)
+    private static let liveAccent = AdminSurface.secondaryText
 
     var body: some View {
         HStack(spacing: 8) {
@@ -999,15 +999,15 @@ struct PuryAnswerTurnHeader: View {
 
             if let recordCount, recordCount > 0 {
                 HStack(spacing: 4) {
-                    Image(systemName: "checkmark.seal.fill")
+                    Image(systemName: "list.bullet")
                         .font(.system(size: 8.5, weight: .bold))
 
                     Text(
                         PuryLocale.format(
                             "Pury_Turn_Records_Format",
                             language: language,
-                            ar: "%@ سجل حي",
-                            en: "%@ live records",
+                            ar: "%@ سجل معروض",
+                            en: "%@ displayed records",
                             String(recordCount)
                         )
                     )

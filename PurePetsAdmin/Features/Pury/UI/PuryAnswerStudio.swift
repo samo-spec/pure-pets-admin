@@ -216,11 +216,14 @@ enum PuryFieldSemantics {
 
     /// Whole numbers only; the backend sends quantities as strings.
     static func integer(_ raw: String) -> Int? {
-        let digits = raw.filter { $0.isNumber || $0 == "-" }
-        guard !digits.isEmpty, digits.count == raw.trimmingCharacters(in: .whitespaces).count || raw.allSatisfy({ $0.isNumber || $0.isWhitespace || $0 == "-" }) else {
-            return Int(digits)
-        }
-        return Int(digits)
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let normalized = trimmed.map { character in
+            character.wholeNumberValue.map(String.init) ?? String(character)
+        }.joined()
+        guard normalized.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "-") }) else { return nil }
+        guard let value = Int(normalized), value >= 0 else { return nil }
+        return value
     }
 }
 
@@ -252,7 +255,8 @@ struct PuryRecordProjection: Identifiable, Equatable {
     }
 
     var quantity: Int? {
-        guard let field = field(matching: ["quantity", "qty", "stock", "الكمية", "كمية"]) else { return nil }
+        let quantityKeys: Set<String> = ["quantity", "availablequantity", "qty", "stock", "instock", "stockquantity", "الكمية", "كمية", "الكميةالمتوفرة"]
+        guard let field = fields.first(where: { quantityKeys.contains(PuryFieldSemantics.key($0.cleanLabel)) }) else { return nil }
         return PuryFieldSemantics.integer(field.cleanValue)
     }
 
@@ -354,9 +358,10 @@ enum PuryStockRisk: Int, CaseIterable {
     case critical = 1
     case low = 2
     case healthy = 3
+    case unknown = 4
 
     static func classify(quantity: Int?) -> PuryStockRisk {
-        guard let quantity else { return .healthy }
+        guard let quantity, quantity >= 0 else { return .unknown }
         if quantity <= 0 { return .depleted }
         if quantity <= 3 { return .critical }
         if quantity <= 10 { return .low }
@@ -369,6 +374,7 @@ enum PuryStockRisk: Int, CaseIterable {
         case .critical: return AdminSurface.amber
         case .low: return Color(red: 234 / 255, green: 179 / 255, blue: 8 / 255)
         case .healthy: return AdminSurface.emerald
+        case .unknown: return AdminSurface.secondaryText
         }
     }
 
@@ -380,6 +386,8 @@ enum PuryStockRisk: Int, CaseIterable {
             return PuryLocale.text("Pury_Stock_Risk_Critical", language: language, ar: "حرج", en: "Critical")
         case .low:
             return PuryLocale.text("Pury_Stock_Risk_Low", language: language, ar: "منخفض", en: "Low")
+        case .unknown:
+            return PuryLocale.text("Pury_Stock_Risk_Unknown", language: language, ar: "غير معروف", en: "Unknown")
         case .healthy:
             return PuryLocale.text("Pury_Stock_Risk_Healthy", language: language, ar: "متوفر", en: "Healthy")
         }
@@ -636,6 +644,127 @@ enum PuryAnswerProjection {
             .contains { signature.contains($0) }
         guard declaresCounting else { return false }
         return records.allSatisfy { $0.fields.count <= 2 }
+    }
+}
+
+// MARK: - Evidence Projection
+
+/// Counts only the already-authorized presentation payload. A source marker is not
+/// proof of freshness, and a server count is not necessarily the displayed count.
+struct PuryEvidenceProjection: Equatable {
+    let hasSource: Bool
+    let reportedCount: Int?
+    let displayedCount: Int
+    let missingQuantityCount: Int?
+
+    static func make(source: String?, reportedCount: Int?, quantities: [Int?],
+                     inventory: Bool, failed: Bool) -> Self {
+        guard !failed else {
+            return Self(hasSource: false, reportedCount: nil, displayedCount: 0, missingQuantityCount: nil)
+        }
+        let marker = source?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return Self(
+            hasSource: !marker.isEmpty,
+            reportedCount: reportedCount.flatMap { $0 >= 0 ? $0 : nil },
+            displayedCount: quantities.count,
+            missingQuantityCount: inventory ? quantities.filter { ($0 ?? -1) < 0 }.count : nil
+        )
+    }
+}
+
+// MARK: - Evidence Disclosure
+
+struct PuryEvidenceDisclosure: View {
+    let evidence: PuryEvidenceProjection
+    let language: String
+    @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func localized(_ key: String, _ ar: String, _ en: String) -> String {
+        PuryLocale.text(key, language: language, ar: ar, en: en)
+    }
+
+    private func count(_ value: Int) -> String {
+        value.formatted(.number.locale(Locale(identifier: language == "ar" ? "ar" : "en")))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                    expanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "doc.text.magnifyingglass")
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(localized("Pury_Evidence_Title", "أساس الإجابة", "Evidence behind this answer"))
+                            .font(PPBrandFont.bold(size: 14, relativeTo: .subheadline))
+                            .foregroundStyle(AdminSurface.primaryText)
+                        Text(localized("Pury_Evidence_Subtitle", "البيانات والقيود", "Data and limitations"))
+                            .font(PPBrandFont.medium(size: 12, relativeTo: .caption))
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.down")
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded
+                ? localized("Pury_Evidence_Expanded", "موسّع", "Expanded")
+                : localized("Pury_Evidence_Collapsed", "مطوي", "Collapsed"))
+
+            if expanded {
+                Divider().padding(.vertical, 8)
+                VStack(alignment: .leading, spacing: 12) {
+                    evidenceRow("externaldrive", localized("Pury_Evidence_Source", "مصدر البيانات", "Data source"),
+                        evidence.hasSource
+                            ? localized("Pury_Evidence_SourcePresent", "أبلغ الخادم عن مصدر للبيانات؛ لم يتم التحقق من حداثتها.", "Server reported a data source; freshness is not verified.")
+                            : localized("Pury_Evidence_SourceMissing", "لم يحدد الخادم مصدر البيانات.", "No data source was reported."))
+                    if let reported = evidence.reportedCount {
+                        evidenceRow("number", localized("Pury_Evidence_Reported", "عدد النتائج المبلّغ عنه", "Server-reported result count"), count(reported))
+                    }
+                    if evidence.displayedCount > 0 {
+                        evidenceRow("list.bullet", localized("Pury_Evidence_Displayed", "السجلات المعروضة", "Displayed records"), count(evidence.displayedCount))
+                    }
+                    if let missing = evidence.missingQuantityCount, missing > 0 {
+                        evidenceRow("exclamationmark.circle", localized("Pury_Evidence_Missing", "سجلات دون كمية صالحة", "Records without a valid quantity"), count(missing))
+                    }
+                    evidenceRow("sparkles", localized("Pury_Evidence_Interpretation", "تفسير المساعد", "Assistant interpretation"),
+                        localized("Pury_Evidence_Limitation", "لا يثبت هذا الملخص صحة كل استنتاج أو توصية.", "This summary does not verify every conclusion or recommendation."))
+                }
+                .padding(.bottom, 4)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .environment(\.layoutDirection, PuryLocale.isArabic(language) ? .rightToLeft : .leftToRight)
+    }
+
+    private func evidenceRow(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 9) {
+            Image(systemName: symbol)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AdminSurface.primaryText)
+                Text(detail).font(.footnote)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -33,7 +33,8 @@ typedef NS_ENUM(NSInteger, PPHomeSectionID) {
     PPHomeSectionSuggestionAds = 18,
     PPHomeSectionSuggestionAccessories = 19,
     PPHomeSectionPureLens = 20,
-    PPHomeSectionMedicines = 21
+    PPHomeSectionMedicines = 21,
+    PPHomeSectionCommunity = 22
 };
 
 static NSString * const PPHomeControlFieldTitleMode = @"titleViewMode";
@@ -334,6 +335,7 @@ static NSArray<PPHomeSectionMeta *> *PPBuildHomeCatalog(void) {
         PPHomeSectionMetaWithValues(PPHomeSectionAdsNearBy, @"PPHomeSectionAdsNearBy", PPHomeControlLocalizedValue(@"HomeControl_Section_AdsNearBy_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_AdsNearBy_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_AdsNearBy_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_AdsNearBy_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionNearbyServices, @"PPHomeSectionNearbyServices", PPHomeControlLocalizedValue(@"HomeControl_Section_NearbyServices_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_NearbyServices_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_NearbyServices_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_NearbyServices_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionAdopt, @"PPHomeSectionAdopt", PPHomeControlLocalizedValue(@"HomeControl_Section_Adopt_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Adopt_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_Adopt_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Adopt_Description", @"ar"), YES, NO, NO),
+        PPHomeSectionMetaWithValues(PPHomeSectionCommunity, @"PPHomeSectionCommunity", PPHomeControlLocalizedValue(@"HomeControl_Section_Community_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Community_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_Community_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Community_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionBuyAgain, @"PPHomeSectionBuyAgain", PPHomeControlLocalizedValue(@"HomeControl_Section_BuyAgain_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_BuyAgain_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_BuyAgain_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_BuyAgain_Description", @"ar"), YES, NO, YES),
         PPHomeSectionMetaWithValues(PPHomeSectionPetProfile, @"PPHomeSectionPetProfile", PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Description", @"ar"), YES, NO, NO)
     ];

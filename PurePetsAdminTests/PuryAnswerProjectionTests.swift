@@ -234,7 +234,7 @@ final class PuryAnswerProjectionTests: XCTestCase {
         XCTAssertEqual(PuryStockRisk.classify(quantity: 4), .low)
         XCTAssertEqual(PuryStockRisk.classify(quantity: 10), .low)
         XCTAssertEqual(PuryStockRisk.classify(quantity: 11), .healthy)
-        XCTAssertEqual(PuryStockRisk.classify(quantity: nil), .healthy)
+        XCTAssertEqual(PuryStockRisk.classify(quantity: nil), .unknown)
     }
 
     // MARK: Field semantics — no raw backend keys, no wrong-language leakage

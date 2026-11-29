@@ -450,8 +450,13 @@ typedef void (^PPPaymentDetailsUpdateBlock)(PPPaymentAdminRecord *record);
     }
 
     __weak typeof(self) weakSelf = self;
+    void (^onRecordUpdated)(PPPaymentAdminRecord *) = [self.onRecordUpdated copy];
     [self.service loadFullRecordForOrderID:self.record.orderId completion:^(PPPaymentAdminRecord * _Nullable record, NSError * _Nullable error) {
         __strong typeof(weakSelf) self = weakSelf;
+        if (record && onRecordUpdated) {
+            onRecordUpdated(record);
+        }
+        if (!self) return;
         self.isRefreshingRecord = NO;
         [PPHUD dismiss];
         [self.refreshControl endRefreshing];
@@ -1020,6 +1025,9 @@ typedef void (^PPPaymentDetailsUpdateBlock)(PPPaymentAdminRecord *record);
                                                                                                                updateHandler:^(PPPaymentAdminRecord *updatedRecord) {
             __strong typeof(weakSelf) self = weakSelf;
             self.record = updatedRecord;
+            if (self.onRecordUpdated) {
+                self.onRecordUpdated(updatedRecord);
+            }
             [self pp_rebuildSections];
             [self.tableView reloadData];
         }];
@@ -1267,6 +1275,9 @@ typedef void (^PPPaymentDetailsUpdateBlock)(PPPaymentAdminRecord *record);
 
         if (updatedRecord) {
             self.record = updatedRecord;
+            if (self.onRecordUpdated) {
+                self.onRecordUpdated(updatedRecord);
+            }
             [self pp_rebuildSections];
             [self.tableView reloadData];
         }

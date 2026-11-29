@@ -9826,7 +9826,7 @@
 
 "Pury_Turn_Copy" = "نسخ";
 "Pury_Turn_Rerun" = "إعادة الاستعلام";
-"Pury_Turn_Records_Format" = "%@ سجل حي";
+"Pury_Turn_Records_Format" = "%@ سجل معروض";
 "Pury_Turn_Latency_A11y_Format" = "زمن الاستجابة %@";
 
 "Pury_Pending_Approval_Title" = "إجراء بانتظار موافقتك";
@@ -13954,3 +13954,20 @@
 "POS_Search_ClearHistory" = "مسح السجل";
 "POS_Search_ProgressiveCount_Format" = "%ld مطابقة";
 "POS_Search_VariantsCount_Format" = "%ld خيارات";
+
+"Pury_Stock_Risk_Unknown" = "غير معروف";
+"Pury_Evidence_Title" = "أساس الإجابة";
+"Pury_Evidence_Subtitle" = "البيانات والقيود";
+"Pury_Evidence_Expanded" = "موسّع";
+"Pury_Evidence_Collapsed" = "مطوي";
+"Pury_Evidence_Source" = "مصدر البيانات";
+"Pury_Evidence_SourcePresent" = "أبلغ الخادم عن مصدر للبيانات؛ لم يتم التحقق من حداثتها.";
+"Pury_Evidence_SourceMissing" = "لم يحدد الخادم مصدر البيانات.";
+"Pury_Evidence_Reported" = "عدد النتائج المبلّغ عنه";
+"Pury_Evidence_Displayed" = "السجلات المعروضة";
+"Pury_Evidence_Missing" = "سجلات دون كمية صالحة";
+"Pury_Evidence_Interpretation" = "تفسير المساعد";
+"Pury_Evidence_Limitation" = "لا يثبت هذا الملخص صحة كل استنتاج أو توصية.";
+
+"HomeControl_Section_Community_Label" = "مجتمع بيور بيتس";
+"HomeControl_Section_Community_Description" = "بوابة التبني والحيوانات المفقودة والمعثور عليها. يتبع الظهور والترتيب إعدادات الصفحة الرئيسية المنشورة.";
