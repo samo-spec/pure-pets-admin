@@ -136,6 +136,19 @@ static NSError *PPProviderLedgerAccessError(void) {
                        completion:(void(^)(NSDictionary *, NSError *))completion;
 @end
 
+// A version number alone does not establish that a response belongs to the selected agreement.
+static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, NSDictionary *query) {
+    if (![response[@"contractVersion"] isKindOfClass:NSNumber.class] || [response[@"contractVersion"] integerValue] != 1 ||
+        ![response[@"canManage"] isKindOfClass:NSNumber.class]) return NO;
+    if (PPSafeString(query[@"profileId"]).length) {
+        NSDictionary *partner = PPSafeDict(response[@"partner"]);
+        return [partner[@"profileId"] isEqual:query[@"profileId"]] &&
+            [partner[@"version"] isKindOfClass:NSNumber.class] &&
+            [response[@"plans"] isKindOfClass:NSArray.class] && [response[@"history"] isKindOfClass:NSArray.class];
+    }
+    return [response[@"partners"] isKindOfClass:NSArray.class];
+}
+
 @implementation PPProviderService
 
 - (void)fetchSubscriptionWorkspace:(NSDictionary *)query completion:(void(^)(NSDictionary *, NSError *))completion {
@@ -167,7 +180,7 @@ static NSError *PPProviderLedgerAccessError(void) {
     [callable callWithObject:query completion:^(FIRHTTPSCallableResult *result, NSError *error) {
         NSDictionary *response = [result.data isKindOfClass:NSDictionary.class] ? result.data : nil;
         NSError *failure = error;
-        if (!failure && (![response[@"contractVersion"] isKindOfClass:NSNumber.class] || [response[@"contractVersion"] integerValue] != 1)) {
+        if (!failure && !PPSubscriptionWorkspaceResponseMatchesQuery(response, query)) {
             failure = [NSError errorWithDomain:NSCocoaErrorDomain code:NSPropertyListReadCorruptError userInfo:@{NSLocalizedDescriptionKey:kLang(@"PartnerSub_LoadFailed")}];
         }
         dispatch_async(dispatch_get_main_queue(), ^{

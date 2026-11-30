@@ -86,6 +86,11 @@ static NSString *PPSSubEligibilityFailure(NSDictionary *partner) {
     return @"";
 }
 
+static BOOL PPSSubReadAccessDenied(NSError *error) {
+    return [error.domain isEqualToString:FIRFunctionsErrorDomain] &&
+        (error.code == FIRFunctionsErrorCodePermissionDenied || error.code == FIRFunctionsErrorCodeUnauthenticated);
+}
+
 static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
     if ([error.domain isEqualToString:FIRFunctionsErrorDomain]) {
         if (error.code == FIRFunctionsErrorCodePermissionDenied) return kLang(@"PartnerSub_Permission");
@@ -588,7 +593,7 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
         __strong typeof(weakSelf) self = weakSelf; if (!self || generation != self.generation) return;
         self.loading = NO;
         if (![self canRead]) { self.partners = @[]; [self applyFilter]; return; }
-        if (error) { self.loadError = error; self.failedCursor = nil; [self updateFetchState]; return; }
+        if (error) { self.loadError = error; self.failedCursor = nil; if (PPSSubReadAccessDenied(error)) { self.partners = @[]; self.nextCursor = nil; [self applyFilter]; } else [self updateFetchState]; return; }
         NSDictionary *partner = PPSSubDict(result[@"partner"]); if (!partner.count) { [self updateFetchState]; return; }
         NSMutableArray *retained = self.partners.mutableCopy;
         for (NSUInteger index = 0; index < retained.count; index++) if ([PPSSubString(retained[index][@"profileId"]) isEqualToString:profileID]) { retained[index] = partner; break; }
@@ -614,7 +619,7 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
         __strong typeof(weakSelf) self = weakSelf; if (!self || generation != self.generation) return;
         self.loading = NO; [self.tableView.refreshControl endRefreshing];
         if (![self canRead]) { self.partners = @[]; [self applyFilter]; return; }
-        if (error) { self.loadError = error; self.failedCursor = [cursor copy]; [self updateFetchState]; return; }
+        if (error) { self.loadError = error; self.failedCursor = [cursor copy]; if (PPSSubReadAccessDenied(error)) { self.partners = @[]; self.nextCursor = nil; self.failedCursor = nil; [self applyFilter]; } else [self updateFetchState]; return; }
         NSArray *page = PPSSubArray(result[@"partners"]); self.partners = cursor.length ? [self.partners arrayByAddingObjectsFromArray:page] : page;
         self.hasLoaded = YES; self.loadError = nil; self.failedCursor = nil;
         self.nextCursor = PPSSubString(result[@"nextCursor"]); [self applyFilter];
@@ -986,10 +991,15 @@ static NSString *PPSSubCommandSymbol(NSString *action) {
     self.generation++; self.loading = NO;
     if (self.didClose) self.didClose();
 }
+- (void)clearUnauthorizedDossier {
+    self.partner = nil; self.plans = @[]; self.history = @[];
+    self.subscriptionRequest = nil; self.reviewingRequestID = nil;
+    self.canManage = NO; self.hasCurrentDossier = NO;
+}
 - (void)loadDossier {
     if (self.loading || self.submitting) { [self.refreshControl endRefreshing]; return; }
     self.hasCurrentDossier = NO;
-    if (![self canRead]) { self.partner = nil; self.history = @[]; self.plans = @[]; self.statusMessage = kLang(@"PartnerSub_Permission"); [self.tableView reloadData]; return; }
+    if (![self canRead]) { [self clearUnauthorizedDossier]; self.statusMessage = kLang(@"PartnerSub_Permission"); [self.tableView reloadData]; return; }
     self.loading = YES; self.statusMessage = kLang(@"PartnerSub_Loading"); [self.tableView reloadData]; NSUInteger generation = ++self.generation;
     __weak typeof(self) weakSelf = self;
     [[PPProviderService shared] fetchSubscriptionWorkspace:@{@"profileId":self.profileID} shouldContinue:^BOOL{
@@ -997,8 +1007,11 @@ static NSString *PPSSubCommandSymbol(NSString *action) {
     } completion:^(NSDictionary *result, NSError *error) {
         __strong typeof(weakSelf) self = weakSelf; if (!self || generation != self.generation) return;
         self.loading = NO; [self.refreshControl endRefreshing];
-        if (![self canRead]) { self.partner = nil; self.history = @[]; self.statusMessage = kLang(@"PartnerSub_Permission"); }
-        else if (error) self.statusMessage = PPSSubReadFailure(error, self.partner.count > 0);
+        if (![self canRead]) { [self clearUnauthorizedDossier]; self.statusMessage = kLang(@"PartnerSub_Permission"); }
+        else if (error) {
+            if (PPSSubReadAccessDenied(error)) [self clearUnauthorizedDossier];
+            self.statusMessage = PPSSubReadFailure(error, self.partner.count > 0);
+        }
         else { self.partner = PPSSubDict(result[@"partner"]); self.plans = PPSSubArray(result[@"plans"]); self.subscriptionRequest = PPSSubDict(result[@"subscriptionRequest"]); self.history = PPSSubArray(result[@"history"]); self.hasCurrentDossier = YES;
             self.canManage = [result[@"canManage"] boolValue]; self.statusMessage = self.pendingCommand ? kLang(@"PartnerSub_Uncertain") : kLang(@"PartnerSub_ManualTerms"); }
         [self.tableView reloadData];
@@ -1169,7 +1182,7 @@ static NSString *PPSSubCommandSymbol(NSString *action) {
     [[PPProviderService shared] executeSubscriptionCommand:self.pendingCommand completion:^(NSDictionary *result, NSError *error) {
         __strong typeof(weakSelf) self = weakSelf; if (!self) return;
         self.submitting = NO; self.modalInPresentation = NO; self.navigationController.modalInPresentation = NO; self.navigationItem.leftBarButtonItem.enabled = YES;
-        if (![self canRead]) { self.partner = nil; self.history = @[]; self.statusMessage = kLang(@"PartnerSub_Permission"); [self.tableView reloadData]; return; }
+        if (![self canRead]) { [self clearUnauthorizedDossier]; self.statusMessage = kLang(@"PartnerSub_Permission"); [self.tableView reloadData]; return; }
         if (error) {
             BOOL finalError = PPSSubCommandWasRejected(error);
             if (finalError) { self.pendingCommand = nil; [[NSUserDefaults standardUserDefaults] removeObjectForKey:self.draftKey]; [self loadDossier]; }
