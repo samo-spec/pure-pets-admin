@@ -916,6 +916,8 @@ final class AdminCategoriesViewModel: ObservableObject {
 public struct AdminCategoriesView: View {
     var onDismiss: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var viewModel = AdminCategoriesViewModel()
 
     // Navigation & Inspection State
@@ -935,9 +937,12 @@ public struct AdminCategoriesView: View {
             VStack(spacing: 0) {
                 // Top Sovereign Navigation Bar
                 dossierHeaderView
+                sovereignTaxonomyActions
+                    .padding(.horizontal, AdminSpacing.screenMargin)
+                    .padding(.bottom, 8)
 
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: AdminSpacing.sectionSpacing) {
+                    LazyVStack(spacing: 14) {
                         // Live Telemetry Pulse Section
                         telemetryPulseSection
 
@@ -1060,13 +1065,16 @@ public struct AdminCategoriesView: View {
                     dismiss()
                 }
             }
-        ) {
-            HStack(spacing: 8) {
+        ) { EmptyView() }
+    }
+
+    private var sovereignTaxonomyActions: some View {
+        HStack(spacing: 8) {
                 // View Mode Switcher
                 Menu {
                     ForEach(CategoryViewMode.allCases) { mode in
                         Button {
-                            withAnimation(AdminAnimation.standard) {
+                            withAnimation(reduceMotion ? nil : AdminAnimation.standard) {
                                 viewModel.viewMode = mode
                             }
                         } label: {
@@ -1092,7 +1100,7 @@ public struct AdminCategoriesView: View {
                 // Reorder Mode Toggle
                 if viewModel.canManage {
                     Button {
-                        withAnimation(AdminAnimation.standard) {
+                        withAnimation(reduceMotion ? nil : AdminAnimation.standard) {
                             viewModel.isReorderMode.toggle()
                         }
                     } label: {
@@ -1123,14 +1131,14 @@ public struct AdminCategoriesView: View {
                         isCreatingCategory = true
                     }
                 }
-            }
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     // MARK: - Telemetry Intelligence Pulse
 
     private var telemetryPulseSection: some View {
-        HStack(spacing: AdminSpacing.sm) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
             telemetryCard(
                 title: Language.get("Categories_Pulse_Total", alter: "إجمالي الفصائل"),
                 value: "\(viewModel.totalCount)",
@@ -1156,31 +1164,31 @@ public struct AdminCategoriesView: View {
                 tint: Color(uiColor: .ppInfo)
             )
         }
+        .padding(8)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline, lineWidth: 0.75))
     }
 
     private func telemetryCard(title: String, value: String, symbol: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(tint)
-                Spacer()
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 36, height: 36)
+                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(value).font(AdminType.title2Bold).monospacedDigit()
+                    .foregroundStyle(AdminSurface.primaryText)
+                Text(title).font(AdminType.caption1)
+                    .foregroundStyle(AdminSurface.secondaryText)
             }
-            Text(value)
-                .font(.system(size: 19, weight: .bold).monospacedDigit())
-                .foregroundColor(AdminSurface.primaryText)
-            Text(title)
-                .font(AdminType.caption2)
-                .foregroundColor(AdminSurface.secondaryText)
-                .lineLimit(1)
+            Spacer(minLength: 0)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-        )
+        .padding(9)
+        .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
+        .background(AdminSurface.control.opacity(0.55), in: RoundedRectangle(cornerRadius: 13))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Search & Filter Engine
@@ -1197,7 +1205,7 @@ public struct AdminCategoriesView: View {
                     ForEach(CategoryFilter.allCases) { filter in
                         let isSelected = viewModel.selectedFilter == filter
                         Button {
-                            withAnimation(AdminAnimation.fast) {
+                            withAnimation(reduceMotion ? nil : AdminAnimation.fast) {
                                 viewModel.selectedFilter = filter
                             }
                         } label: {
@@ -1205,13 +1213,13 @@ public struct AdminCategoriesView: View {
                                 .font(isSelected ? AdminType.captionBold : AdminType.caption)
                                 .foregroundColor(isSelected ? .white : AdminSurface.secondaryText)
                                 .padding(.horizontal, 14)
-                                .frame(height: 32)
+                                .frame(minHeight: 44)
                                 .background(
                                     isSelected ? AdminSurface.primary : AdminSurface.control,
-                                    in: Capsule()
+                                    in: RoundedRectangle(cornerRadius: 12)
                                 )
                                 .overlay(
-                                    Capsule()
+                                    RoundedRectangle(cornerRadius: 12)
                                         .strokeBorder(isSelected ? Color.clear : Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
                                 )
                         }
@@ -1253,7 +1261,7 @@ public struct AdminCategoriesView: View {
                         .font(AdminType.calloutBold)
                         .padding(.horizontal, 20)
                         .frame(height: 38)
-                        .background(AdminSurface.primary, in: Capsule())
+                        .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 12))
                         .foregroundColor(.white)
                 }
             }
@@ -1311,7 +1319,7 @@ public struct AdminCategoriesView: View {
                             .foregroundColor(AdminSurface.secondaryText)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(AdminSurface.control, in: Capsule())
+                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
 
                         Text(item.localizedName)
                             .font(AdminType.calloutBold)
@@ -1347,7 +1355,7 @@ public struct AdminCategoriesView: View {
                         viewModel.toggleVisibility(for: category)
                     },
                     onToggleExpand: {
-                        withAnimation(AdminAnimation.standard) {
+                        withAnimation(reduceMotion ? nil : AdminAnimation.standard) {
                             if expandedCategoryIDs.contains(category.id) {
                                 expandedCategoryIDs.remove(category.id)
                             } else {
@@ -1427,7 +1435,9 @@ struct AdminCategoryCardView: View {
 
                         if !category.imageUrl.isEmpty, let url = URL(string: category.imageUrl) {
                             AdminRemoteImage(url: url, contentMode: .fit, targetSize: CGSize(width: 58, height: 58)) {
-                                Color.clear
+                                Image(systemName: category.resolvedIconName)
+                                    .font(.system(size: 24, weight: .semibold))
+                                    .foregroundStyle(category.accentColor)
                             }
                             .frame(width: 46, height: 46)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1513,57 +1523,11 @@ struct AdminCategoryCardView: View {
                 }
 
                 // Card Footer Actions
-                HStack(spacing: 8) {
-                    // Expand/Collapse Breeds Inline Preview
-                    Button {
-                        onToggleExpand()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                                .font(.system(size: 11, weight: .bold))
-                            Text(isExpanded ? Language.get("Collapse", alter: "طي السلالات") : Language.get("Categories_Explore_Breeds", alter: "استعراض السلالات"))
-                                .font(AdminType.captionBold)
-                        }
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .padding(.horizontal, 10)
-                        .frame(height: 34)
-                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer()
-
-                    // Delete Button
-                    if canManage {
-                        Button {
-                            onDelete()
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(Color(uiColor: .ppError))
-                                .frame(width: 34, height: 34)
-                                .background(Color(uiColor: .ppError).opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    // Open Full Studio Button
-                    Button {
-                        onOpenStudio()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(Language.get("Categories_Open_Studio", alter: "استوديو الفصيلة"))
-                                .font(AdminType.captionBold)
-                            Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                                .font(.system(size: 11, weight: .bold))
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .background(category.accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { categoryActions }
+                    VStack(alignment: .leading, spacing: 8) { categoryActions }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 4)
             }
             .padding(AdminSpacing.cardPadding)
@@ -1645,6 +1609,59 @@ struct AdminCategoryCardView: View {
                 .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
         )
     }
+    @ViewBuilder
+    private var categoryActions: some View {
+                    // Expand/Collapse Breeds Inline Preview
+                    Button {
+                        onToggleExpand()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 11, weight: .bold))
+                            Text(isExpanded ? Language.get("Collapse", alter: "طي السلالات") : Language.get("Categories_Explore_Breeds", alter: "استعراض السلالات"))
+                                .font(AdminType.captionBold)
+                        }
+                        .foregroundColor(AdminSurface.secondaryText)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 44)
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+
+                    // Delete Button
+                    if canManage {
+                        Button {
+                            onDelete()
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(Color(uiColor: .ppError))
+                                .frame(width: 44, height: 44)
+                                .background(Color(uiColor: .ppError).opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // Open Full Studio Button
+                    Button {
+                        onOpenStudio()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(Language.get("Categories_Open_Studio", alter: "استوديو الفصيلة"))
+                                .font(AdminType.captionBold)
+                            Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .foregroundColor(AdminSurface.primaryText)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(category.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+    }
+
 }
 
 // MARK: - 6. Phylogenetic Tree Branch Component
@@ -1845,6 +1862,7 @@ struct AdminCategoryStudioView: View {
     let onDismiss: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Editable Draft State
     @State private var draftAr: String = ""
@@ -1942,7 +1960,8 @@ struct AdminCategoryStudioView: View {
                 AdminSovereignNavigationBar(
                     title: draftAr.isEmpty ? category.localizedName : draftAr,
                     subtitle: String(format: Language.get("Categories_Breeds_Count", alter: "%ld سلالة موثقة"), subKindsList.count),
-                    statusDotColor: Color(uiColor: .ppSuccess),
+                    statusDotColor: nil,
+                    customTopSpacing: 0,
                     onBack: {
                         onDismiss()
                         dismiss()
@@ -2107,11 +2126,11 @@ struct AdminCategoryStudioView: View {
             ForEach(StudioTab.allCases) { tab in
                 let isSelected = selectedTab == tab
                 Button {
-                    withAnimation(AdminAnimation.fast) {
+                    withAnimation(reduceMotion ? nil : AdminAnimation.fast) {
                         selectedTab = tab
                     }
                 } label: {
-                    HStack(spacing: 6) {
+                    VStack(spacing: 5) {
                         Image(systemName: tab.icon)
                             .font(.system(size: 12, weight: isSelected ? .bold : .medium))
                         Text(tab.title)
@@ -2119,7 +2138,7 @@ struct AdminCategoryStudioView: View {
                     }
                     .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.secondaryText)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 38)
+                    .frame(minHeight: 58)
                     .background(
                         isSelected ? AdminSurface.surface : Color.clear,
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -2130,6 +2149,7 @@ struct AdminCategoryStudioView: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(4)
@@ -2296,7 +2316,7 @@ struct AdminCategoryStudioView: View {
                     ForEach(popularGlyphs, id: \.self) { glyph in
                         let isSelected = draftIconName == glyph
                         Button {
-                            withAnimation(AdminAnimation.fast) {
+                            withAnimation(reduceMotion ? nil : AdminAnimation.fast) {
                                 draftIconName = glyph
                             }
                         } label: {
@@ -2509,7 +2529,7 @@ struct AdminBreedSpecimenCard: View {
     let onDelete: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             // Interactive Specimen Portal & Identity Deck
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -2556,8 +2576,9 @@ struct AdminBreedSpecimenCard: View {
             }
             .buttonStyle(AdminSpecimenPressStyle())
 
+            Divider().overlay(AdminSurface.hairline)
             // Curator Action Cluster
-            actionCluster
+            actionCluster.frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -2569,7 +2590,7 @@ struct AdminBreedSpecimenCard: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.75), lineWidth: 0.8)
         )
-        .shadow(color: Color.black.opacity(0.035), radius: 6, x: 0, y: 2)
+
         .contextMenu {
             Button {
                 onSelect()
@@ -2733,9 +2754,9 @@ struct AdminBreedSpecimenCard: View {
                     Image(systemName: "pencil")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(AdminSurface.primaryText)
-                        .frame(width: 32, height: 32)
-                        .background(AdminSurface.control, in: Circle())
-                        .overlay(Circle().strokeBorder(AdminSurface.hairline, lineWidth: 0.5))
+                        .frame(width: 44, height: 44)
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(AdminSurface.hairline, lineWidth: 0.5))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Language.get("Edit", alter: "تعديل"))
@@ -2748,9 +2769,9 @@ struct AdminBreedSpecimenCard: View {
                     Image(systemName: "trash")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(Color(uiColor: .ppError))
-                        .frame(width: 32, height: 32)
-                        .background(Color(uiColor: .ppError).opacity(0.08), in: Circle())
-                        .overlay(Circle().strokeBorder(Color(uiColor: .ppError).opacity(0.20), lineWidth: 0.5))
+                        .frame(width: 44, height: 44)
+                        .background(Color(uiColor: .ppError).opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(uiColor: .ppError).opacity(0.20), lineWidth: 0.5))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Language.get("Delete", alter: "حذف"))
@@ -2764,9 +2785,9 @@ struct AdminBreedSpecimenCard: View {
                 Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundColor(AdminSurface.secondaryText)
-                    .frame(width: 32, height: 32)
-                    .background(AdminSurface.control, in: Circle())
-                    .overlay(Circle().strokeBorder(AdminSurface.hairline, lineWidth: 0.5))
+                    .frame(width: 44, height: 44)
+                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(AdminSurface.hairline, lineWidth: 0.5))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Language.get("Open", alter: "فتح"))
@@ -3981,7 +4002,8 @@ struct AdminCategoryCreateSheet: View {
                 }
 
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: AdminSpacing.md) {
+                    VStack(spacing: 12) {
+                        sovereignSpeciesPreview
                         // Identity Card
                         VStack(alignment: .leading, spacing: 10) {
                             Text(Language.get("Category_Identity", alter: "الهوية والمُعرّفات"))
@@ -3994,9 +4016,10 @@ struct AdminCategoryCreateSheet: View {
                                         .font(AdminType.captionBold)
                                         .foregroundColor(AdminSurface.secondaryText)
                                     TextField("مثال: الكلاب، القطط، الطيور", text: $nameAr)
+                                        .environment(\.layoutDirection, .rightToLeft)
                                         .font(AdminType.callout)
                                         .padding(.horizontal, 12)
-                                        .frame(height: 42)
+                                        .frame(minHeight: 48)
                                         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
                                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
                                 }
@@ -4006,9 +4029,10 @@ struct AdminCategoryCreateSheet: View {
                                         .font(AdminType.captionBold)
                                         .foregroundColor(AdminSurface.secondaryText)
                                     TextField("e.g. Dogs, Cats, Birds", text: $nameEn)
+                                        .environment(\.layoutDirection, .leftToRight)
                                         .font(AdminType.callout)
                                         .padding(.horizontal, 12)
-                                        .frame(height: 42)
+                                        .frame(minHeight: 48)
                                         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
                                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
                                 }
@@ -4041,9 +4065,10 @@ struct AdminCategoryCreateSheet: View {
                                         .font(AdminType.captionBold)
                                         .foregroundColor(AdminSurface.secondaryText)
                                     TextField("pawprint.fill", text: $iconName)
+                                        .environment(\.layoutDirection, .leftToRight)
                                         .font(AdminType.callout)
                                         .padding(.horizontal, 12)
-                                        .frame(height: 42)
+                                        .frame(minHeight: 48)
                                         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
                                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
                                         .autocorrectionDisabled()
@@ -4066,9 +4091,10 @@ struct AdminCategoryCreateSheet: View {
                                             .fill(Color(hex: colorHex))
                                             .frame(width: 24, height: 24)
                                         TextField("#4A90E2", text: $colorHex)
+                                        .environment(\.layoutDirection, .leftToRight)
                                             .font(AdminType.callout)
                                             .padding(.horizontal, 12)
-                                            .frame(height: 42)
+                                            .frame(minHeight: 48)
                                             .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
                                             .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
                                             .autocorrectionDisabled()
@@ -4107,6 +4133,40 @@ struct AdminCategoryCreateSheet: View {
         }
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
     }
+    private var sovereignSpeciesPreview: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18).fill(Color(hex: colorHex).opacity(0.14))
+                if !imageUrl.isEmpty {
+                    AdminRemoteImage(urlString: imageUrl, contentMode: .fit, targetSize: CGSize(width: 76, height: 76)) {
+                        Image(systemName: "pawprint.fill").foregroundStyle(Color(hex: colorHex))
+                    }
+                    .padding(8)
+                } else {
+                    Image(systemName: UIImage(systemName: iconName) == nil ? "pawprint.fill" : iconName)
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(Color(hex: colorHex))
+                }
+            }
+            .frame(width: 76, height: 76)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Language.isRTL() ? "معاينة التصنيف" : "Species preview")
+                    .font(AdminType.caption1Bold).foregroundStyle(AdminSurface.secondaryText)
+                Text((Language.isRTL() ? nameAr : nameEn).isEmpty ? Language.get("Category_New", alter: "تصنيف جديد") : (Language.isRTL() ? nameAr : nameEn))
+                    .font(AdminType.title3Bold).foregroundStyle(AdminSurface.primaryText)
+                Text("#" + String(nextNumericID))
+                    .font(AdminType.caption1).monospacedDigit().foregroundStyle(AdminSurface.secondaryText)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline, lineWidth: 0.75))
+        .accessibilityElement(children: .combine)
+    }
+
 }
 
 // MARK: - 11. Sovereign SubKind (Breed) Editor Sheet

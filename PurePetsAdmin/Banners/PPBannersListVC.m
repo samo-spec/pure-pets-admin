@@ -145,7 +145,7 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
     _backButton = [UIButton buttonWithType:UIButtonTypeSystem];
     _backButton.translatesAutoresizingMaskIntoConstraints = NO;
     _backButton.backgroundColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.4];
-    _backButton.layer.cornerRadius = 20.0;
+    _backButton.layer.cornerRadius = 14.0;
     if (@available(iOS 13.0, *)) {
         _backButton.layer.cornerCurve = kCACornerCurveContinuous;
     }
@@ -251,7 +251,9 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
     _tableView.delegate = self;
     _tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     _tableView.rowHeight = UITableViewAutomaticDimension;
-    _tableView.estimatedRowHeight = 260.0;
+    _tableView.estimatedRowHeight = 280.0;
+    self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    _tableView.sectionHeaderTopPadding = 0;
     _tableView.sectionHeaderHeight = UITableViewAutomaticDimension;
     _tableView.estimatedSectionHeaderHeight = 64.0;
     _tableView.sectionFooterHeight = 6.0;
@@ -283,7 +285,7 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
     UIStackView *headerStack = [[UIStackView alloc] init];
     headerStack.translatesAutoresizingMaskIntoConstraints = NO;
     headerStack.axis = UILayoutConstraintAxisVertical;
-    headerStack.spacing = 14.0;
+    headerStack.spacing = 10.0;
     [_tableHeaderContainer addSubview:headerStack];
 
     // 1. KPI Telemetry Deck (4 Interactive Cards)
@@ -467,7 +469,7 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
     UIButton *card = [UIButton buttonWithType:UIButtonTypeCustom];
     card.translatesAutoresizingMaskIntoConstraints = NO;
     card.backgroundColor = [UIColor ppElevatedSurface];
-    card.layer.cornerRadius = 18.0;
+    card.layer.cornerRadius = 13.0;
     if (@available(iOS 13.0, *)) {
         card.layer.cornerCurve = kCACornerCurveContinuous;
     }
@@ -476,13 +478,13 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
     card.layer.shadowColor = [UIColor ppShadow].CGColor;
     card.layer.shadowOffset = CGSizeMake(0, 4);
     card.layer.shadowRadius = 8;
-    card.layer.shadowOpacity = 0.04;
+    card.layer.shadowOpacity = 0;
     [card addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
 
     UIView *iconCircle = [[UIView alloc] init];
     iconCircle.translatesAutoresizingMaskIntoConstraints = NO;
     iconCircle.backgroundColor = [accentColor colorWithAlphaComponent:0.12];
-    iconCircle.layer.cornerRadius = 13.0;
+    iconCircle.layer.cornerRadius = 8.0;
     iconCircle.userInteractionEnabled = NO;
     [card addSubview:iconCircle];
 
@@ -508,11 +510,13 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
     cap.textColor = [UIColor ppTextSecondary];
     cap.textAlignment = NSTextAlignmentCenter;
     cap.text = title;
+    cap.numberOfLines = 2;
+    cap.adjustsFontForContentSizeCategory = YES;
     cap.userInteractionEnabled = NO;
     [card addSubview:cap];
 
     [NSLayoutConstraint activateConstraints:@[
-        [card.heightAnchor constraintEqualToConstant:90.0],
+        [card.heightAnchor constraintGreaterThanOrEqualToConstant:82.0],
 
         [iconCircle.topAnchor constraintEqualToAnchor:card.topAnchor constant:10.0],
         [iconCircle.centerXAnchor constraintEqualToAnchor:card.centerXAnchor],
@@ -531,7 +535,7 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
         [cap.topAnchor constraintEqualToAnchor:val.bottomAnchor constant:1.0],
         [cap.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:2.0],
         [cap.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-2.0],
-        [cap.bottomAnchor constraintLessThanOrEqualToAnchor:card.bottomAnchor constant:-6.0]
+        [cap.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-9.0]
     ]];
 
     if (valueLabel) *valueLabel = val;
@@ -966,7 +970,7 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
     UIView *card = [[UIView alloc] init];
     card.translatesAutoresizingMaskIntoConstraints = NO;
     card.backgroundColor = [UIColor ppElevatedSurface];
-    card.layer.cornerRadius = 16.0;
+    card.layer.cornerRadius = 14.0;
     if (@available(iOS 13.0, *)) {
         card.layer.cornerCurve = kCACornerCurveContinuous;
     }
@@ -1024,7 +1028,7 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
     addBannerBtn.backgroundColor = [[UIColor ppPrimary] colorWithAlphaComponent:0.12];
     addBannerBtn.tintColor = [UIColor ppPrimary];
     [addBannerBtn setImage:[UIImage systemImageNamed:@"plus"] forState:UIControlStateNormal];
-    addBannerBtn.layer.cornerRadius = 16.0;
+    addBannerBtn.layer.cornerRadius = 10.0;
     addBannerBtn.tag = section;
     [addBannerBtn addTarget:self action:@selector(onAddBannerToGroupTapped:) forControlEvents:UIControlEventTouchUpInside];
     [actionStack addArrangedSubview:addBannerBtn];
@@ -1034,7 +1038,7 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
     groupMenuBtn.backgroundColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.35];
     groupMenuBtn.tintColor = [UIColor ppTextPrimary];
     [groupMenuBtn setImage:[UIImage systemImageNamed:@"ellipsis"] forState:UIControlStateNormal];
-    groupMenuBtn.layer.cornerRadius = 16.0;
+    groupMenuBtn.layer.cornerRadius = 10.0;
     groupMenuBtn.tag = section;
     [groupMenuBtn addTarget:self action:@selector(onGroupMenuTapped:) forControlEvents:UIControlEventTouchUpInside];
     [actionStack addArrangedSubview:groupMenuBtn];

@@ -69,7 +69,7 @@
     _cardContainer = [[UIView alloc] init];
     _cardContainer.translatesAutoresizingMaskIntoConstraints = NO;
     _cardContainer.backgroundColor = [UIColor ppElevatedSurface];
-    _cardContainer.layer.cornerRadius = 24.0;
+    _cardContainer.layer.cornerRadius = 18.0;
     if (@available(iOS 13.0, *)) {
         _cardContainer.layer.cornerCurve = kCACornerCurveContinuous;
     }
@@ -78,14 +78,14 @@
     _cardContainer.layer.shadowColor = [UIColor ppShadow].CGColor;
     _cardContainer.layer.shadowOffset = CGSizeMake(0.0, 6.0);
     _cardContainer.layer.shadowRadius = 16.0;
-    _cardContainer.layer.shadowOpacity = 0.05;
+    _cardContainer.layer.shadowOpacity = 0;
     [self.contentView addSubview:_cardContainer];
 
     // Top Banner Canvas (Live Aspect-Ratio Preview)
     _bannerCanvas = [[UIView alloc] init];
     _bannerCanvas.translatesAutoresizingMaskIntoConstraints = NO;
     _bannerCanvas.backgroundColor = [[UIColor ppPrimary] colorWithAlphaComponent:0.08];
-    _bannerCanvas.layer.cornerRadius = 18.0;
+    _bannerCanvas.layer.cornerRadius = 12.0;
     if (@available(iOS 13.0, *)) {
         _bannerCanvas.layer.cornerCurve = kCACornerCurveContinuous;
     }
@@ -257,6 +257,10 @@
     [rightActionsStack addArrangedSubview:_moreButton];
 
     // Layout Constraints
+    NSLayoutConstraint *previewAspect = [_bannerCanvas.heightAnchor constraintEqualToAnchor:_bannerCanvas.widthAnchor multiplier:0.50];
+    previewAspect.priority = UILayoutPriorityDefaultHigh;
+    previewAspect.active = YES;
+
     [NSLayoutConstraint activateConstraints:@[
         // Card Container
         [_cardContainer.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:8.0],
@@ -325,7 +329,7 @@
         [_actionBar.leadingAnchor constraintEqualToAnchor:_cardContainer.leadingAnchor constant:12.0],
         [_actionBar.trailingAnchor constraintEqualToAnchor:_cardContainer.trailingAnchor constant:-12.0],
         [_actionBar.bottomAnchor constraintEqualToAnchor:_cardContainer.bottomAnchor constant:-10.0],
-        [_actionBar.heightAnchor constraintEqualToConstant:36.0],
+        [_actionBar.heightAnchor constraintGreaterThanOrEqualToConstant:44.0],
 
         [_statusToggleButton.leadingAnchor constraintEqualToAnchor:_actionBar.leadingAnchor],
         [_statusToggleButton.centerYAnchor constraintEqualToAnchor:_actionBar.centerYAnchor],
@@ -333,8 +337,8 @@
         [rightActionsStack.trailingAnchor constraintEqualToAnchor:_actionBar.trailingAnchor],
         [rightActionsStack.centerYAnchor constraintEqualToAnchor:_actionBar.centerYAnchor],
 
-        [_moreButton.widthAnchor constraintEqualToConstant:32.0],
-        [_moreButton.heightAnchor constraintEqualToConstant:32.0],
+        [_moreButton.widthAnchor constraintEqualToConstant:44.0],
+        [_moreButton.heightAnchor constraintEqualToConstant:44.0],
     ]];
 }
 
@@ -423,6 +427,15 @@
         self.timeLabel.text = @"-";
     }
 
+    // Clear reused content immediately; the preview still honors the saved text style.
+    self.backgroundImageView.image = nil;
+    self.canvasGradientLayer.hidden = banner.backgroundImageURL == nil;
+    if (!banner.backgroundImageURL) {
+        self.bannerCanvas.backgroundColor = banner.pannerTextStyle == PPBannerTextStyleBlack
+            ? [UIColor ppSecondarySurface] : [UIColor colorWithWhite:0.16 alpha:1.0];
+    } else {
+        self.bannerCanvas.backgroundColor = [UIColor colorWithWhite:0.16 alpha:1.0];
+    }
     // Background Image
     if (banner.backgroundImageURL) {
         [[PPImageManager sharedManager] setImageFromUrl:banner.backgroundImageURL.absoluteString

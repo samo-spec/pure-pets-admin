@@ -6,6 +6,7 @@
 @import FirebaseAuth;
 @import FirebaseFirestore;
 @import FirebaseFunctions;
+@import FirebaseAppCheck;
 
 static NSString * const PPFulfillmentServiceErrorDomain = @"PPFulfillmentService";
 static NSString * const PPFulfillmentPartialReadMarkerKey = @"PPFulfillmentPartialRead";
@@ -219,6 +220,57 @@ static BOOL PPFulfillmentStaffSessionIsCurrent(PPStaffDoc *staff) {
     NSString *authUID = [FIRAuth auth].currentUser.uid;
     return (staff != nil && current == staff && authUID.length > 0 &&
             [staff.uid isEqualToString:authUID] && staff.isActive);
+}
+
+// App Check can supply a placeholder token when attestation fails. Do not
+// send it to a protected callable. The server remains the token authority.
+static BOOL PPFulfillmentIsUsableAppCheckToken(FIRAppCheckToken *token, NSError *error) {
+    if (error || ![token.token isKindOfClass:NSString.class]) return NO;
+    NSArray<NSString *> *segments = [token.token componentsSeparatedByString:@"."];
+    return segments.count == 3 && segments[0].length && segments[1].length && segments[2].length;
+}
+
+// A rejected request gets at most one forced refresh. The immutable payload
+// (including commandId) is reused; no alternate endpoint or protected write.
+static void PPFulfillmentCallOfficialWithAppCheck(FIRHTTPSCallable *callable,
+                                                  NSDictionary *payload,
+                                                  PPStaffDoc *staff,
+                                                  BOOL forceRefresh,
+                                                  void (^completion)(FIRHTTPSCallableResult * _Nullable, NSError * _Nullable)) {
+    if (!PPFulfillmentStaffSessionIsCurrent(staff)) {
+        if (completion) completion(nil, PPFulfillmentReadError(412, @"PPOrder_Error_SessionChanged"));
+        return;
+    }
+    [[FIRAppCheck appCheck] tokenForcingRefresh:forceRefresh completion:^(FIRAppCheckToken *token, NSError *error) {
+        if (!PPFulfillmentStaffSessionIsCurrent(staff)) {
+            if (completion) completion(nil, PPFulfillmentReadError(412, @"PPOrder_Error_SessionChanged"));
+            return;
+        }
+        if (!PPFulfillmentIsUsableAppCheckToken(token, error)) {
+            if (!forceRefresh) {
+                PPFulfillmentCallOfficialWithAppCheck(callable, payload, staff, YES, completion);
+            } else if (completion) {
+                completion(nil, PPFulfillmentReadError(419, @"StatusAppCheckInvalid"));
+            }
+            return;
+        }
+        [callable callWithObject:payload completion:^(FIRHTTPSCallableResult *result, NSError *callError) {
+            if (!PPFulfillmentStaffSessionIsCurrent(staff)) {
+                if (completion) completion(nil, PPFulfillmentReadError(412, @"PPOrder_Error_SessionChanged"));
+                return;
+            }
+            if ([callError.domain isEqualToString:FIRFunctionsErrorDomain] &&
+                callError.code == FIRFunctionsErrorCodeUnauthenticated) {
+                if (!forceRefresh) {
+                    PPFulfillmentCallOfficialWithAppCheck(callable, payload, staff, YES, completion);
+                } else if (completion) {
+                    completion(nil, PPFulfillmentReadError(419, @"PaymentMgmt_OfficialFulfillment_VerificationFailed"));
+                }
+                return;
+            }
+            if (completion) completion(result, callError);
+        }];
+    }];
 }
 
 static NSString *PPFulfillmentExactResourceScopeID(NSDictionary *data, NSArray<NSString *> *keys) {
@@ -1164,8 +1216,7 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
     FIRHTTPSCallable *callable = [[FIRFunctions functions] HTTPSCallableWithName:@"staffGetOfficialFulfillmentPickupOptions"];
     NSMutableDictionary *payload = [@{ @"fulfillmentID": record.fulfillmentID, @"expectedStatus": record.status } mutableCopy];
     if (afterBranchID.length) payload[@"afterBranchId"] = afterBranchID;
-    [callable callWithObject:payload
-                 completion:^(FIRHTTPSCallableResult *result, NSError *error) {
+    PPFulfillmentCallOfficialWithAppCheck(callable, payload, staff, NO, ^(FIRHTTPSCallableResult *result, NSError *error) {
         if (!PPFulfillmentStaffSessionIsCurrent(staff)) {
             if (completion) completion(nil, PPFulfillmentReadError(412, @"PPOrder_Error_SessionChanged"));
             return;
@@ -1175,7 +1226,7 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
             error = PPFulfillmentReadError(416, @"PickupStore_LoadFailed");
         }
         if (completion) completion(data, PPFulfillmentActionFailure(error));
-    }];
+    });
 }
 
 - (void)transitionOfficialFulfillment:(PPFulfillmentRecord *)record
@@ -1246,7 +1297,7 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
             @"commandID": safeCommandID,
         } mutableCopy];
         if (pickupBranchID.length) payload[@"pickupBranchId"] = pickupBranchID;
-        [callable callWithObject:payload completion:^(FIRHTTPSCallableResult *result, NSError *error) {
+        PPFulfillmentCallOfficialWithAppCheck(callable, payload, staff, NO, ^(FIRHTTPSCallableResult *result, NSError *error) {
             if (!PPFulfillmentStaffSessionIsCurrent(staff)) {
                 if (completion) completion(nil, PPFulfillmentReadError(412, @"PPOrder_Error_SessionChanged"));
                 return;
@@ -1257,7 +1308,7 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
             }
             NSDictionary *dict = [result.data isKindOfClass:NSDictionary.class] ? (NSDictionary *)result.data : nil;
             if (completion) completion(dict, nil);
-        }];
+        });
     }];
 }
 
@@ -1286,20 +1337,21 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
     }
 
     FIRHTTPSCallable *callable = [[FIRFunctions functions] HTTPSCallableWithName:@"staffInitializeAndTransitionOfficialFulfillment"];
-    [callable callWithObject:@{
+    NSDictionary *payload = @{
         @"orderId": safeOrderID,
         @"expectedParentStatus": safeExpectedParentStatus,
         @"action": safeAction,
         @"note": safeNote,
         @"commandId": safeCommandID,
-    } completion:^(FIRHTTPSCallableResult *result, NSError *error) {
+    };
+    PPFulfillmentCallOfficialWithAppCheck(callable, payload, staff, NO, ^(FIRHTTPSCallableResult *result, NSError *error) {
         if (!PPFulfillmentStaffSessionIsCurrent(staff)) {
             if (completion) completion(nil, PPFulfillmentReadError(412, @"PPOrder_Error_SessionChanged"));
             return;
         }
         NSDictionary *dict = [result.data isKindOfClass:NSDictionary.class] ? (NSDictionary *)result.data : nil;
         if (completion) completion(dict, PPFulfillmentActionFailure(error));
-    }];
+    });
 }
 
 - (BOOL)canAdminOverride {

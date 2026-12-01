@@ -8,6 +8,7 @@ typedef NS_ENUM(NSInteger, PPAdminSessionBridgeErrorCode) {
     PPAdminSessionBridgeErrorUnauthorized = 403,
     PPAdminSessionBridgeErrorMissingUser = 404,
     PPAdminSessionBridgeErrorDisabled = 423,
+    PPAdminSessionBridgeErrorSessionChanged = 409,
 };
 
 NS_SWIFT_SENDABLE

@@ -13093,7 +13093,7 @@
 "Providers_Search_Placeholder" = "ابحث بالاسم، المتجر، الجوال، المدينة، أو المعرّف...";
 "Providers_TakeDecision_CTA" = "اتخاذ القرار الإداري";
 "Providers_Telemetry_Radar" = "رصد طلبات الانضمام • تحديث فوري";
-"Providers_TotalApps_Format" = "\(viewModel.applications.count) طلب انضمام إجمالي";
+"Providers_TotalApps_Format" = "%lld طلب انضمام إجمالي";
 "Providers_TotalApps_Short" = "طلب مزود";
 "Providers_Type_General" = "مزود خدمة";
 "Providers_Type_Marketplace" = "متجر تجاري";
@@ -13102,7 +13102,7 @@
 "Providers_UnderReview_Option" = "تعيين قيد التدقيق";
 "Providers_UserID" = "معرّف حساب المستخدم";
 "Providers_Verified_QuickSelect" = "المزودون المعتمدون";
-"Providers_Visible_Format" = "\(viewModel.filteredApps.count) معروض";
+"Providers_Visible_Format" = "%lld معروض";
 "Pury_Authoring_Action_Hint" = "ينشئ اقتراحاً للمعاينة قبل تطبيقه في المحرر";
 "Pury_Authoring_Error" = "تعذر إكمال اقتراح بيوري";
 "Pury_Authoring_Processing" = "بيوري يصيغ النص";
@@ -13971,3 +13971,109 @@
 
 "HomeControl_Section_Community_Label" = "مجتمع بيور بيتس";
 "HomeControl_Section_Community_Description" = "بوابة التبني والحيوانات المفقودة والمعثور عليها. يتبع الظهور والترتيب إعدادات الصفحة الرئيسية المنشورة.";
+
+"SV11_BranchContext" = "سياق الفرع";
+"SV11_DataUnavailable" = "البيانات غير متاحة";
+"SV11_LoadedPayments" = "الطلبات المحملة";
+"SV11_FilterStatus" = "حالة الطلب";
+"SV11_PaymentRecord" = "سجل الدفع والتنفيذ";
+
+// Admin home: scoped overview sections
+"AdminHome_FinanceMonth" = "هذا الشهر";
+"AdminHome_FinanceNet" = "صافي الربح التشغيلي";
+"AdminHome_FinanceMargin" = "هامش الربح";
+"AdminHome_FinanceRevenue" = "الإيرادات";
+"AdminHome_FinanceExpenses" = "المصروفات";
+"AdminHome_FinanceIncomeEntries" = "عمليات دخل";
+"AdminHome_FinanceExpenseEntries" = "سندات صرف";
+"AdminHome_FinanceExpenseRatio" = "المصروفات من الإيرادات";
+"AdminHome_FinanceOpen" = "فتح الخزينة والتقارير";
+"AdminHome_VetActiveRatio" = "الحسابات النشطة";
+
+"PaymentMgmt_OfficialFulfillment_VerificationTitle" = "تعذر التحقق من أمان الجلسة";
+"PaymentMgmt_OfficialFulfillment_VerificationFailed" = "تعذر التحقق من أمان التطبيق أو جلسة الموظف. حدّث الطلب، وسجّل الدخول مجددًا إذا استمرت المشكلة.";
+
+// Secure session recovery
+"AdminSession_Title" = "استعادة مساحة العمل";
+"AdminSession_Description" = "نتحقق من حسابك وصلاحياتك قبل فتح مساحة الإدارة.";
+"AdminSession_VerificationPaused" = "تعذر التحقق من الجلسة";
+"AdminSession_Verifying" = "التحقق من الوصول";
+"AdminSession_Wait" = "يرجى الانتظار حتى اكتمال التحقق من الخادم.";
+"AdminSession_CheckingNetwork" = "جارٍ التحقق من اتصال الشبكة";
+"AdminSession_NetworkAvailable" = "اتصال الشبكة متاح";
+"AdminSession_Diagnostic" = "مرجع التشخيص للدعم";
+"AdminSession_SigningOut" = "جارٍ تسجيل الخروج";
+"AdminSession_Reauthenticate" = "انتهت صلاحية الجلسة. سجّل الخروج ثم سجّل الدخول مجدداً.";
+"AdminSession_RateLimited" = "محاولات كثيرة. حاول مجدداً لاحقاً.";
+"AdminSession_ServerDenied" = "رفض الخادم التحقق من الوصول. أعد المحاولة أو تواصل مع الدعم.";
+
+// Sovereign customer workspace
+"SOV11_Customer_canPostPetAds_Title" = "نشر إعلانات الحيوانات";
+"SOV11_Customer_canPostPetAds_Detail" = "إمكانية طرح حيوانات أليفة للبيع في الكتالوج";
+"SOV11_Customer_canPostAdoption_Title" = "طلبات وعروض التبني";
+"SOV11_Customer_canPostAdoption_Detail" = "مشاركة حيوانات للتبني الإنساني ورعايتها";
+"SOV11_Customer_canSellAccessories_Title" = "بيع المستلزمات والأطعمة";
+"SOV11_Customer_canSellAccessories_Detail" = "إضافة منتجات أكسسوارات وأغذية للبيع";
+"SOV11_Customer_canOfferServices_Title" = "الخدمات والرعاية والعيادات";
+"SOV11_Customer_canOfferServices_Detail" = "تقديم استشارات بيطرية وحلاقة وتدريب";
+"SOV11_Customer_canUseChat_Title" = "المحادثات الفورية المباشرة";
+"SOV11_Customer_canUseChat_Detail" = "التواصل الفوري مع خدمة العملاء والمتاجر";
+"SOV11_Customer_canUseStories_Title" = "القصص واليوميات المصورة";
+"SOV11_Customer_canUseStories_Detail" = "مشاركة يوميات الحيوانات وتفاعلات المجتمع";
+"SOV11_Customer_canAccessPremiumMarketplace_Title" = "سوق النخبة والمميّزين";
+"SOV11_Customer_canAccessPremiumMarketplace_Detail" = "الاطلاع على المزادات الحصرية والحيوانات النادرة";
+"SOV11_Customer_canAccessProviderMarketplace_Title" = "سوق المزوّدين المعتمدين";
+"SOV11_Customer_canAccessProviderMarketplace_Detail" = "الشراء والطلب المباشر من الموردين بالجملة";
+"SOV11_Customer_postingBlocked_Title" = "حظر النشر الإعلاني";
+"SOV11_Customer_postingBlocked_Detail" = "منع المستخدم من إضافة أو تجديد أي إعلانات";
+"SOV11_Customer_chatBlocked_Title" = "حظر المحادثات والشات";
+"SOV11_Customer_chatBlocked_Detail" = "تعطيل إرسال واستقبال الرسائل الفورية";
+"SOV11_Customer_purchaseBlocked_Title" = "حظر الشراء ونقاط البيع";
+"SOV11_Customer_purchaseBlocked_Detail" = "إيقاف تنفيذ عمليات الدفع وشراء الطلبات";
+"SOV11_Customer_withdrawalBlocked_Title" = "حظر السحب والتحويل المالي";
+"SOV11_Customer_withdrawalBlocked_Detail" = "تجميد عمليات سحب الأرصدة والمحفظة";
+"SOV11_Customer_AnimalGroup" = "الحيوانات والتجارة";
+"SOV11_Customer_ServiceGroup" = "الخدمات والتواصل";
+"SOV11_Customer_MarketGroup" = "السوق والمحتوى";
+"SOV11_Customer_RegistrationHeading" = "بيانات الحساب";
+"SOV11_Customer_RegistrationHint" = "بيانات التواصل وتسجيل الدخول";
+
+"Driver_V10_Fleet_Context" = "أسطول بيور بيتس · مساحة المندوب";
+"Driver_V10_Empty_New_Title" = "لا توجد مهام متاحة";
+"Driver_V10_Empty_History_Title" = "سجل التوصيلات فارغ";
+"Driver_V10_Readiness_Unverified" = "لم يتم التحقق من حالة الأسطول";
+"Driver_V10_Readiness_Recovery" = "حدّث الحالة للتحقق من العضوية والتوفر.";
+
+"Audit_Inspector_RecordedOnly" = "حدث مسجّل";
+"Audit_RecordedEvents" = "الأحداث المسجّلة";
+
+"V10_Provider_WhatsApp" = "واتساب";
+"V10_Provider_ApprovedGuidance" = "تم قبول الطلب. تحقق من حالة الاشتراك والتفعيل بشكل مستقل.";
+"V10_Provider_Unverified" = "غير متحقق";
+
+// Sovereign veterinary taxonomy
+"SOV11_Vet_SelectScope" = "حدد أنواع الحيوانات التي تستقبلها، ثم اختر تخصصاً رئيسياً من الأنواع المحددة.";
+"SOV11_Vet_CatalogUnavailable" = "دليل الحيوانات غير متاح حالياً.";
+"SOV11_Vet_RetryCatalog" = "تحديث الدليل";
+"SOV11_Vet_ReviewOldKinds" = "توجد أنواع محفوظة لم تعد في الدليل. راجعها قبل الحفظ.";
+"SOV11_Vet_RemoveOldKind" = "إزالة النوع المحفوظ";
+"SOV11_Vet_BrowseBreeds" = "عرض السلالات";
+"SOV11_Vet_BreedReference" = "السلالات في الدليل • للعرض فقط";
+"SOV11_Vet_NoBreeds" = "لا توجد سلالات محملة لهذا النوع في الدليل.";
+"SOV11_Vet_SearchBreeds" = "ابحث عن سلالة";
+"SOV11_Vet_RefineBreedSearch" = "استخدم البحث لعرض المزيد من السلالات.";
+"SOV11_Vet_NoBreedMatches" = "لا توجد نتائج مطابقة.";
+
+/* Agents Sovereign V11 */
+"Agents_Sov_Title" = "مركز إدارة الوكلاء";
+"Agents_Sov_Total" = "إجمالي الوكلاء";
+"Agents_Sov_Branches" = "الفروع المعيّنة";
+"Agents_Sov_Directory" = "دليل الوكلاء";
+"Agents_Sov_All" = "الكل";
+"Agents_Sov_Inactive" = "غير نشط";
+"Agents_Sov_NoAccess" = "صلاحية العرض غير متاحة";
+"Agents_Sov_Retry" = "إعادة المحاولة";
+"Agents_Sov_Loading" = "جارٍ تحميل شبكة الوكلاء…";
+"Agents_Sov_Empty" = "لا يوجد وكلاء حالياً";
+"Agents_Sov_NoResults" = "لا يوجد وكلاء مطابقون";
+"Agents_Sov_Reset" = "مسح التصفية";

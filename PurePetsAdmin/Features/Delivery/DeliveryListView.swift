@@ -3504,7 +3504,7 @@ public struct PPDriverTaskCardModel: Equatable {
 
         let num = (task["orderNumber"] as? String) ?? ""
         self.rawOrderNumber = num
-        self.orderNumberIsolated = num.isEmpty ? "#PP-TASK" : "\u{2066}#\(num)\u{2069}"
+        self.orderNumberIsolated = num.isEmpty ? deliveryText("Driver_Delivery") : "\u{2066}#\(num)\u{2069}"
 
         let rawStatus = (task["status"] as? String) ?? ""
         self.status = rawStatus
@@ -3550,8 +3550,8 @@ public struct PPDriverTaskCardModel: Equatable {
         self.dropoffTitle = deliveryText("Driver_Dropoff")
         self.dropoffAddress = PPDriverTaskCardModel.formatAddress(dropoffDict)
 
-        self.customerName = (task["customerName"] as? String) ?? ""
         self.isMine = (task["mine"] as? Bool) ?? ((task["mine"] as? NSNumber)?.boolValue ?? false)
+        self.customerName = self.isMine ? ((task["customerName"] as? String) ?? "") : ""
         self.isFocused = focused
         self.isDetail = detail
 
@@ -3626,228 +3626,79 @@ public struct PPDriverTaskSwiftUICardView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Header Row: Status Capsule + Monospaced Order Identifier
-            headerRow
-
-            // Subtle hairline divider
+        VStack(alignment: .leading, spacing: model.isDetail ? 16 : 12) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(model.orderNumberIsolated)
+                    .font(AdminType.headline)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Image(systemName: model.status == "completed" ? "checkmark.circle.fill" : "circle.fill")
+                        .foregroundStyle(model.statusColor)
+                        .font(.system(size: 13))
+                        .accessibilityHidden(true)
+                    Text(model.statusText)
+                        .font(AdminType.captionBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                }
+                .padding(.vertical, 5)
+                .padding(.horizontal, 9)
+                .background(model.statusColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+            }
+            Divider()
+            routeStop(number: "01", title: model.pickupTitle, address: model.pickupAddress, symbol: "shippingbox", tint: AdminSurface.primary)
             Rectangle()
-                .fill(AdminSurface.hairline.opacity(0.45))
-                .frame(height: 0.5)
-
-            // Route Journey Visualizer
-            flightPathSection
-
-            // Cash on Delivery Card (if required)
+                .fill(AdminSurface.hairline)
+                .frame(width: 2, height: 10)
+                .padding(.leading, 16)
+                .accessibilityHidden(true)
+            routeStop(number: "02", title: model.dropoffTitle, address: model.dropoffAddress, symbol: "mappin.and.ellipse", tint: AdminSurface.emerald)
             if model.cashRequired && !model.cashCollected, let cashText = model.cashAmountText {
                 cashVaultCard(cashText)
             }
-
-            // Claiming info / Recipient details
             if !model.isMine {
-                HStack(spacing: 8) {
-                    Image(systemName: "lock.shield.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(AdminSurface.secondaryText)
-                    Text(deliveryText("Driver_Private_Until_Claim"))
-                        .font(AdminType.footnote)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .multilineTextAlignment(.leading)
-                }
-                .padding(.horizontal, 4)
+                Label(deliveryText("Driver_Private_Until_Claim"), systemImage: "lock.shield")
+                    .font(AdminType.footnote)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            if model.isDetail && !model.customerName.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(deliveryText("Driver_Receiver"))
-                        .font(AdminType.caption)
-                        .fontWeight(.bold)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                    Text(model.customerName)
-                        .font(AdminType.headline)
-                        .foregroundStyle(AdminSurface.primaryText)
-                }
-                .padding(.horizontal, 4)
+            if model.isMine && !model.customerName.isEmpty {
+                Label(model.customerName, systemImage: "person.crop.circle")
+                    .font(AdminType.footnote)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            // Action Dock Affordance
-            if !model.isDetail {
-                actionDockRow
+            if !model.isDetail { actionDockRow }
+        }
+        .padding(model.isDetail ? 18 : 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(alignment: .leading) {
+            if model.isFocused {
+                RoundedRectangle(cornerRadius: 2).fill(AdminSurface.primary).frame(width: 3).padding(.vertical, 12)
             }
         }
-        .padding(18)
-        .background(
-            RoundedRectangle(cornerRadius: model.isFocused ? 24 : 20, style: .continuous)
-                .fill(AdminSurface.card)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: model.isFocused ? 24 : 20, style: .continuous)
-                .stroke(
-                    model.isFocused
-                        ? AdminSurface.primary.opacity(0.42)
-                        : AdminSurface.hairline.opacity(0.65),
-                    lineWidth: model.isFocused ? 1.5 : 1.0
-                )
-        )
-        .shadow(
-            color: model.isFocused
-                ? AdminSurface.primary.opacity(0.12)
-                : Color.black.opacity(0.04),
-            radius: model.isFocused ? 14 : 7,
-            x: 0,
-            y: model.isFocused ? 6 : 2
-        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilitySummary)
-        .accessibilityHint(model.isDetail ? "" : deliveryText("Driver_Open"))
+        .accessibilityHint(model.isDetail ? "" : model.actionLabel)
     }
 
-    private var headerRow: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 10) {
-                statusCapsule
-                Spacer(minLength: 8)
-                orderBadge
+    private func routeStop(number: String, title: String, address: String, symbol: String, tint: Color) -> some View {
+        HStack(alignment: .top, spacing: 11) {
+            VStack(spacing: 3) {
+                Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
+                Text(number).font(.system(size: 10, weight: .medium, design: .monospaced))
             }
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    statusCapsule
-                    Spacer()
-                }
-                orderBadge
-            }
-        }
-    }
-
-    private var statusCapsule: some View {
-        HStack(spacing: 7) {
-            ZStack {
-                Circle()
-                    .fill(model.statusColor.opacity(0.28))
-                    .frame(width: 14, height: 14)
-                Circle()
-                    .fill(model.statusColor)
-                    .frame(width: 7, height: 7)
-            }
-
-            Text(model.statusText)
-                .font(AdminType.caption)
-                .fontWeight(.bold)
-                .foregroundStyle(model.statusColor)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-            Capsule(style: .continuous)
-                .fill(model.statusColor.opacity(0.12))
-        )
-    }
-
-    private var orderBadge: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "shippingbox.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AdminSurface.secondaryText)
-
-            Text(model.orderNumberIsolated)
-                .font(.system(size: 13, weight: .bold, design: .monospaced))
-                .foregroundStyle(AdminSurface.primaryText)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(uiColor: .ppBackgroundSecondary).opacity(0.75))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(AdminSurface.hairline.opacity(0.6), lineWidth: 0.5)
-        )
-    }
-
-    private var flightPathSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Pickup Stop
-            HStack(alignment: .top, spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(AdminSurface.primary.opacity(0.12))
-                        .frame(width: 32, height: 32)
-                    Image(systemName: "shippingbox.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AdminSurface.primary)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(model.pickupTitle.uppercased())
-                        .font(AdminType.caption)
-                        .fontWeight(.bold)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .tracking(0.5)
-
-                    Text(model.pickupAddress)
-                        .font(AdminType.bodyBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            // Connecting vertical dashed filament
-            HStack(spacing: 0) {
-                VStack(spacing: 3) {
-                    ForEach(0..<4) { _ in
-                        Circle()
-                            .fill(AdminSurface.hairline.opacity(0.9))
-                            .frame(width: 2.5, height: 2.5)
-                    }
-                }
-                .frame(width: 32)
-                .padding(.vertical, 4)
-
-                Spacer()
-            }
-
-            // Dropoff Stop
-            HStack(alignment: .top, spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(AdminSurface.emerald.opacity(0.14))
-                        .frame(width: 32, height: 32)
-                    Image(systemName: "mappin.and.ellipse")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AdminSurface.emerald)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(model.dropoffTitle.uppercased())
-                        .font(AdminType.caption)
-                        .fontWeight(.bold)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .tracking(0.5)
-
-                    Text(model.dropoffAddress)
-                        .font(AdminType.bodyBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    if model.isMine && !model.customerName.isEmpty {
-                        HStack(spacing: 6) {
-                            Image(systemName: "person.fill")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(AdminSurface.secondaryText)
-                            Text(model.customerName)
-                                .font(AdminType.subheadline)
-                                .foregroundStyle(AdminSurface.primaryText)
-                        }
-                        .padding(.top, 2)
-                    }
-                }
-            }
+            .foregroundStyle(tint)
+            .frame(width: 34, height: 42)
+            .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(AdminType.captionBold).foregroundStyle(AdminSurface.secondaryText)
+                Text(address).font(model.isDetail ? AdminType.headline : AdminType.body)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -3910,7 +3761,7 @@ public struct PPDriverTaskSwiftUICardView: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(AdminSurface.primary)
         }
-        .padding(.top, 2)
+        .frame(minHeight: 44)
     }
 
     private var accessibilitySummary: String {

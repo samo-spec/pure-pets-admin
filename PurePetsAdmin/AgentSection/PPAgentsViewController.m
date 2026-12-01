@@ -16,7 +16,15 @@ static NSString *const kAgentCellID = @"AgentCell";
 @property (nonatomic, strong) NSArray<PPAgentModel *> *filteredAgents;
 @property (nonatomic, assign) BOOL didPrepareEntrance;
 @property (nonatomic, strong) UIView *heroHeaderView;
-@property (nonatomic, strong) UILabel *heroTitleLabel;
+@property (nonatomic, strong) UILabel *activeCount;
+@property (nonatomic, strong) UILabel *branchCount;
+@property (nonatomic, strong) UILabel *stateLabel;
+@property (nonatomic, strong) UIButton *stateAction;
+@property (nonatomic, strong) UIStackView *stateStack;
+@property (nonatomic, strong) UISegmentedControl *statusFilter;
+@property (nonatomic, assign) BOOL hasLoadedAgents;
+@property (nonatomic, assign) BOOL loadFailed;
+@property (nonatomic, assign) BOOL hasAccess;
 @property (nonatomic, strong) UILabel *heroCountLabel;
 @property (nonatomic, assign) BOOL canManage;
 @property (nonatomic, strong) UISearchController *searchController;
@@ -32,14 +40,14 @@ static NSString *const kAgentCellID = @"AgentCell";
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    [self evaluatePermissions];
     [self setupNavigation];
     [self setupTableView];
-    [self evaluatePermissions];
-    [self startListening];
+    if (self.hasAccess) [self startListening];
 }
 
 - (void)setupNavigation {
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.title = kLang(@"Agents_Title");
     
     if (self.canManage) {
@@ -59,11 +67,9 @@ static NSString *const kAgentCellID = @"AgentCell";
     self.searchController.obscuresBackgroundDuringPresentation = NO;
     self.searchController.searchResultsUpdater = self;
     self.searchController.searchBar.placeholder = kLang(@"Agents_Search");
-    self.searchController.searchBar.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    UIView *searchHeader = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, CGRectGetWidth(self.tableView.bounds), 56.0)];
-    [searchHeader addSubview:self.searchController.searchBar];
-    self.searchController.searchBar.frame = searchHeader.bounds;
-    self.tableView.tableHeaderView = searchHeader;
+    self.tableView.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+    [self buildWorkspace];
     self.definesPresentationContext = YES;
 }
 
@@ -71,7 +77,8 @@ static NSString *const kAgentCellID = @"AgentCell";
     BOOL hasView = [[PPStaffAuth shared].cachedCurrentStaff hasPermission:kStaffPermAgentsView];
     BOOL hasManage = [[PPStaffAuth shared].cachedCurrentStaff hasPermission:kStaffPermAgentsManage];
     self.canManage = hasManage;
-    if (!hasView && !hasManage) {
+    self.hasAccess = hasView || hasManage;
+    if (!self.hasAccess) {
         [self.navigationController popViewControllerAnimated:YES];
     }
 }
@@ -83,9 +90,12 @@ static NSString *const kAgentCellID = @"AgentCell";
     self.listenerRegistration = [query addSnapshotListener:^(FIRQuerySnapshot *snapshot, NSError *error) {
         PPstrongify(self);
         if (error) {
-            [PPHUD showError:kLang(@"Error_Generic")];
+            self.loadFailed = YES;
+            [self updateHero];
             return;
         }
+        self.hasLoadedAgents = YES;
+        self.loadFailed = NO;
         NSMutableArray *items = [NSMutableArray array];
         for (FIRDocumentSnapshot *doc in snapshot.documents) {
             PPAgentModel *agent = [PPAgentModel fromDictionary:doc.data withID:doc.documentID];
@@ -97,96 +107,194 @@ static NSString *const kAgentCellID = @"AgentCell";
 }
 
 - (void)applyFilter {
-    NSString *query = self.searchController.searchBar.text;
-    if (query.length == 0) {
-        self.filteredAgents = self.agents;
-    } else {
-        NSString *q = query.lowercaseString;
-        NSMutableArray *filtered = [NSMutableArray array];
-        for (PPAgentModel *a in self.agents) {
-            if ([a.nameEn.lowercaseString containsString:q] ||
-                [a.nameAr containsString:q] ||
-                [a.uid.lowercaseString containsString:q] ||
-                [a.email.lowercaseString containsString:q] ||
-                [a.phone containsString:q]) {
-                [filtered addObject:a];
-            }
-        }
-        self.filteredAgents = filtered.copy;
+    NSString *q = [[self.searchController.searchBar.text ?: @"" stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
+    NSInteger status = self.statusFilter.selectedSegmentIndex;
+    NSMutableArray *filtered = [NSMutableArray array];
+    for (PPAgentModel *a in self.agents) {
+        if ((status == 1 && !a.isActive) || (status == 2 && a.isActive)) continue;
+        if (q.length && !([a.nameEn.lowercaseString containsString:q] || [a.nameAr.lowercaseString containsString:q] ||
+            [a.uid.lowercaseString containsString:q] || [a.email.lowercaseString containsString:q] ||
+            [a.phone containsString:q] || [a.branchNameAr.lowercaseString containsString:q] ||
+            [a.branchNameEn.lowercaseString containsString:q])) continue;
+        [filtered addObject:a];
     }
+    self.filteredAgents = filtered.copy;
     [self.tableView reloadData];
     [self updateHero];
 }
 
+- (UILabel *)workspaceLabel:(NSString *)text size:(CGFloat)size bold:(BOOL)bold color:(UIColor *)color {
+    UILabel *label = [UILabel new];
+    label.text = text;
+    label.font = [[UIFontMetrics defaultMetrics] scaledFontForFont:(bold ? PPFontMedium(size) : PPFontRegular(size))];
+    label.adjustsFontForContentSizeCategory = YES;
+    label.numberOfLines = 0;
+    label.textAlignment = NSTextAlignmentNatural;
+    label.textColor = color;
+    return label;
+}
+
+- (UIStackView *)workspaceStack:(NSArray<UIView *> *)views axis:(UILayoutConstraintAxis)axis spacing:(CGFloat)spacing {
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:views];
+    stack.axis = axis;
+    stack.spacing = spacing;
+    return stack;
+}
+
+- (UIView *)workspaceCard:(UIStackView *)stack color:(UIColor *)color inset:(CGFloat)inset {
+    UIView *card = [UIView new];
+    card.backgroundColor = color;
+    PPApplyContinuousCorners(card, 20);
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:inset],
+        [stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-inset],
+        [stack.topAnchor constraintEqualToAnchor:card.topAnchor constant:inset],
+        [stack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-inset]
+    ]];
+    return card;
+}
+
+- (UIView *)workspaceMetric:(UILabel *)value title:(NSString *)title symbol:(NSString *)symbol color:(UIColor *)color {
+    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol]];
+    icon.tintColor = color;
+    icon.contentMode = UIViewContentModeScaleAspectFit;
+    [icon.heightAnchor constraintEqualToConstant:23].active = YES;
+    [icon.widthAnchor constraintEqualToConstant:23].active = YES;
+    UIStackView *body = [self workspaceStack:@[icon,value,[self workspaceLabel:title size:PPFontCaption1 bold:YES color:[UIColor ppTextSecondary]]] axis:UILayoutConstraintAxisVertical spacing:8];
+    body.alignment = UIStackViewAlignmentLeading;
+    return [self workspaceCard:body color:UIColor.secondarySystemGroupedBackgroundColor inset:12];
+}
+
+- (UIButton *)workspaceButton:(NSString *)title action:(SEL)action {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setTitle:title forState:UIControlStateNormal];
+    [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    button.titleLabel.font = PPFontMedium(PPFontCallout);
+    button.titleLabel.adjustsFontForContentSizeCategory = YES;
+    button.titleLabel.numberOfLines = 0;
+    button.titleLabel.textAlignment = NSTextAlignmentCenter;
+    button.contentEdgeInsets = UIEdgeInsetsMake(12,12,12,12);
+    button.backgroundColor = AppPrimaryClr;
+    PPApplyContinuousCorners(button,16);
+    [button.heightAnchor constraintGreaterThanOrEqualToConstant:48].active = YES;
+    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    return button;
+}
+
+- (void)buildWorkspace {
+    UIColor *ink = [UIColor colorWithRed:0.31 green:0.045 blue:0.15 alpha:1];
+    UILabel *title = [self workspaceLabel:kLang(@"Agents_Sov_Title") size:PPFontTitle2 bold:YES color:UIColor.whiteColor];
+    UILabel *subtitle = [self workspaceLabel:kLang(@"Agents_Subtitle") size:PPFontSubheadline bold:NO color:[UIColor.whiteColor colorWithAlphaComponent:0.9]];
+    UIStackView *hero = [self workspaceStack:@[title,subtitle] axis:UILayoutConstraintAxisVertical spacing:10];
+    if (self.canManage) [hero addArrangedSubview:[self workspaceButton:kLang(@"Agents_New") action:@selector(didTapAdd)]];
+    self.heroCountLabel = [self workspaceLabel:@"—" size:PPFontTitle2 bold:YES color:AppPrimaryClr];
+    self.activeCount = [self workspaceLabel:@"—" size:PPFontTitle2 bold:YES color:[UIColor ppSuccess]];
+    self.branchCount = [self workspaceLabel:@"—" size:PPFontTitle2 bold:YES color:[UIColor ppTextPrimary]];
+    UIStackView *metrics = [self workspaceStack:@[
+        [self workspaceMetric:self.heroCountLabel title:kLang(@"Agents_Sov_Total") symbol:@"person.2" color:AppPrimaryClr],
+        [self workspaceMetric:self.activeCount title:kLang(@"Agents_Active") symbol:@"checkmark.circle" color:[UIColor ppSuccess]],
+        [self workspaceMetric:self.branchCount title:kLang(@"Agents_Sov_Branches") symbol:@"building.2" color:[UIColor ppTextSecondary]]
+    ] axis:UILayoutConstraintAxisHorizontal spacing:8];
+    metrics.distribution = UIStackViewDistributionFillEqually;
+    if (UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory)) metrics.axis = UILayoutConstraintAxisVertical;
+    self.statusFilter = [[UISegmentedControl alloc] initWithItems:@[kLang(@"Agents_Sov_All"),kLang(@"Agents_Active"),kLang(@"Agents_Sov_Inactive")]];
+    self.statusFilter.selectedSegmentIndex = 0;
+    self.statusFilter.selectedSegmentTintColor = [AppPrimaryClr colorWithAlphaComponent:0.15];
+    [self.statusFilter setTitleTextAttributes:@{NSFontAttributeName:PPFontMedium(PPFontCaption1)} forState:UIControlStateNormal];
+    [self.statusFilter.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    [self.statusFilter addTarget:self action:@selector(applyFilter) forControlEvents:UIControlEventValueChanged];
+    self.stateLabel = [self workspaceLabel:@"" size:PPFontHeadline bold:YES color:[UIColor ppTextPrimary]];
+    self.stateLabel.textAlignment = NSTextAlignmentCenter;
+    self.stateAction = [self workspaceButton:kLang(@"Agents_New") action:@selector(didTapStateAction)];
+    self.stateStack = [self workspaceStack:@[self.stateLabel,self.stateAction] axis:UILayoutConstraintAxisVertical spacing:14];
+    UIView *state = [self workspaceCard:self.stateStack color:UIColor.secondarySystemGroupedBackgroundColor inset:24];
+    self.searchController.searchBar.searchTextField.font = PPFontRegular(PPFontSubheadline);
+    UIStackView *stack = [self workspaceStack:@[
+        [self workspaceCard:hero color:ink inset:20], metrics,
+        [self workspaceLabel:kLang(@"Agents_Sov_Directory") size:PPFontHeadline bold:YES color:[UIColor ppTextPrimary]],
+        self.searchController.searchBar, self.statusFilter, state
+    ] axis:UILayoutConstraintAxisVertical spacing:12];
+    [self.searchController.searchBar.heightAnchor constraintGreaterThanOrEqualToConstant:52].active = YES;
+    self.heroHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0,0,CGRectGetWidth(self.tableView.bounds),1)];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.heroHeaderView addSubview:stack];
+    NSLayoutConstraint *width = [stack.widthAnchor constraintEqualToAnchor:self.heroHeaderView.widthAnchor constant:-32];
+    width.priority = UILayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.centerXAnchor constraintEqualToAnchor:self.heroHeaderView.centerXAnchor],
+        [stack.widthAnchor constraintLessThanOrEqualToConstant:760],width,
+        [stack.topAnchor constraintEqualToAnchor:self.heroHeaderView.topAnchor constant:12],
+        [stack.bottomAnchor constraintEqualToAnchor:self.heroHeaderView.bottomAnchor constant:-12]
+    ]];
+    self.tableView.tableHeaderView = self.heroHeaderView;
+    [self updateHero];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self resizeWorkspaceHeader];
+}
+
+- (void)resizeWorkspaceHeader {
+    UIView *header = self.heroHeaderView;
+    CGFloat width = CGRectGetWidth(self.tableView.bounds);
+    if (!header || width <= 32) return;
+    CGSize size = [header systemLayoutSizeFittingSize:CGSizeMake(width,0)
+        withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
+    CGFloat height = ceil(size.height);
+    if (fabs(height-CGRectGetHeight(header.frame)) > 0.5 || fabs(width-CGRectGetWidth(header.frame)) > 0.5) {
+        header.frame = CGRectMake(0,0,width,height);
+        self.tableView.tableHeaderView = header;
+    }
+}
+
+- (void)didTapStateAction {
+    if (!self.hasAccess) return;
+    if (self.loadFailed) {
+        [self.listenerRegistration remove];
+        self.listenerRegistration = nil;
+        self.loadFailed = NO;
+        [self updateHero];
+        [self startListening];
+    } else if (self.agents.count == 0 && self.canManage) {
+        [self didTapAdd];
+    } else {
+        self.searchController.searchBar.text = @"";
+        self.statusFilter.selectedSegmentIndex = 0;
+        [self applyFilter];
+    }
+}
+
 - (void)updateHero {
-    NSInteger total = self.filteredAgents.count;
     NSInteger active = 0;
-    for (PPAgentModel *a in self.filteredAgents) {
+    NSMutableSet *branches = [NSMutableSet set];
+    for (PPAgentModel *a in self.agents) {
         if (a.isActive) active++;
+        if (a.branchId.length) [branches addObject:a.branchId];
     }
-    self.heroCountLabel.text = [NSString stringWithFormat:kLang(@"Agents_Count_Format"), (long)total, (long)active];
-}
-
-#pragma mark - Hero Header
-
-- (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
-    if (section != 0) return nil;
-    if (!self.heroHeaderView) {
-        self.heroHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, tableView.bounds.size.width, 120)];
-        self.heroHeaderView.clipsToBounds = NO;
-        
-        UIView *card = [[UIView alloc] init];
-        card.backgroundColor = [UIColor ppBackground];
-        card.translatesAutoresizingMaskIntoConstraints = NO;
-        PPApplyContinuousCorners(card, PPCornerMedium);
-        PPApplyCardShadow(card);
-        [self.heroHeaderView addSubview:card];
-        
-        self.heroTitleLabel = [[UILabel alloc] init];
-        self.heroTitleLabel.font = PPFontMedium(PPFontTitle2);
-        self.heroTitleLabel.textColor = [UIColor ppTextPrimary];
-        self.heroTitleLabel.text = kLang(@"Agents_Title");
-        self.heroTitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        [card addSubview:self.heroTitleLabel];
-        
-        UILabel *subtitle = [[UILabel alloc] init];
-        subtitle.font = PPFontRegular(PPFontSubheadline);
-        subtitle.textColor = [UIColor ppTextSecondary];
-        subtitle.text = kLang(@"Agents_Subtitle");
-        subtitle.translatesAutoresizingMaskIntoConstraints = NO;
-        [card addSubview:subtitle];
-        
-        self.heroCountLabel = [[UILabel alloc] init];
-        self.heroCountLabel.font = PPFontMedium(PPFontCallout);
-        self.heroCountLabel.textColor = AppPrimaryClr;
-        self.heroCountLabel.textAlignment = NSTextAlignmentNatural;
-        self.heroCountLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        [card addSubview:self.heroCountLabel];
-        
-        [NSLayoutConstraint activateConstraints:@[
-            [card.leadingAnchor constraintEqualToAnchor:self.heroHeaderView.leadingAnchor constant:PPSpaceBase],
-            [card.trailingAnchor constraintEqualToAnchor:self.heroHeaderView.trailingAnchor constant:-PPSpaceBase],
-            [card.topAnchor constraintEqualToAnchor:self.heroHeaderView.topAnchor constant:PPSpaceMD],
-            [card.bottomAnchor constraintEqualToAnchor:self.heroHeaderView.bottomAnchor constant:-PPSpaceSM],
-            
-            [self.heroTitleLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:PPSpaceLG],
-            [self.heroTitleLabel.topAnchor constraintEqualToAnchor:card.topAnchor constant:PPSpaceLG],
-            [self.heroTitleLabel.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-PPSpaceLG],
-            
-            [subtitle.leadingAnchor constraintEqualToAnchor:self.heroTitleLabel.leadingAnchor],
-            [subtitle.topAnchor constraintEqualToAnchor:self.heroTitleLabel.bottomAnchor constant:PPSpaceXS],
-            [subtitle.trailingAnchor constraintEqualToAnchor:self.heroTitleLabel.trailingAnchor],
-            
-            [self.heroCountLabel.leadingAnchor constraintEqualToAnchor:self.heroTitleLabel.leadingAnchor],
-            [self.heroCountLabel.topAnchor constraintEqualToAnchor:subtitle.bottomAnchor constant:PPSpaceSM],
-            [self.heroCountLabel.trailingAnchor constraintEqualToAnchor:self.heroTitleLabel.trailingAnchor],
-        ]];
+    self.heroCountLabel.text = self.hasLoadedAgents ? [NSString stringWithFormat:@"%lu",(unsigned long)self.agents.count] : @"—";
+    self.activeCount.text = self.hasLoadedAgents ? [NSString stringWithFormat:@"%ld",(long)active] : @"—";
+    self.branchCount.text = self.hasLoadedAgents ? [NSString stringWithFormat:@"%lu",(unsigned long)branches.count] : @"—";
+    self.stateStack.superview.hidden = self.hasLoadedAgents && !self.loadFailed && self.filteredAgents.count > 0;
+    self.stateAction.hidden = YES;
+    if (!self.hasAccess) self.stateLabel.text = kLang(@"Agents_Sov_NoAccess");
+    else if (self.loadFailed) {
+        self.stateLabel.text = kLang(@"Error_Generic");
+        [self.stateAction setTitle:kLang(@"Agents_Sov_Retry") forState:UIControlStateNormal];
+        self.stateAction.hidden = NO;
+    } else if (!self.hasLoadedAgents) self.stateLabel.text = kLang(@"Agents_Sov_Loading");
+    else if (self.agents.count == 0) {
+        self.stateLabel.text = kLang(@"Agents_Sov_Empty");
+        [self.stateAction setTitle:kLang(@"Agents_New") forState:UIControlStateNormal];
+        self.stateAction.hidden = !self.canManage;
+    } else {
+        self.stateLabel.text = kLang(@"Agents_Sov_NoResults");
+        [self.stateAction setTitle:kLang(@"Agents_Sov_Reset") forState:UIControlStateNormal];
+        self.stateAction.hidden = NO;
     }
-    return self.heroHeaderView;
-}
-
-- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
-    return section == 0 ? 130 : UITableViewAutomaticDimension;
+    [self resizeWorkspaceHeader];
 }
 
 #pragma mark - TableView DataSource
@@ -232,7 +340,8 @@ static NSString *const kAgentCellID = @"AgentCell";
             [iconView.heightAnchor constraintEqualToConstant:PPSpace4XL],
         ]];
     }
-    iconView.backgroundColor = roleColor;
+    iconView.backgroundColor = [roleColor colorWithAlphaComponent:0.12];
+    iconView.tintColor = roleColor;
     iconView.image = [[UIImage systemImageNamed:@"person.text.rectangle"]
                       imageWithConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:PPSpaceLG weight:UIImageSymbolWeightMedium]];
     
@@ -247,7 +356,7 @@ static NSString *const kAgentCellID = @"AgentCell";
         [NSLayoutConstraint activateConstraints:@[
             [nameLabel.leadingAnchor constraintEqualToAnchor:iconView.trailingAnchor constant:PPSpaceMD],
             [nameLabel.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:PPSpaceMD + 2],
-            [nameLabel.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor constant:-PPSpaceBase],
+            [nameLabel.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor constant:-110],
         ]];
     }
     nameLabel.text = [agent localizedName];
@@ -289,7 +398,7 @@ static NSString *const kAgentCellID = @"AgentCell";
     metaLabel.text = [NSString stringWithFormat:@"%@: %@ · %@: %@%.0f%%",
                       kLang(@"Agents_Role"), [agent localizedRoleName],
                       kLang(@"Agents_Commission"),
-                      agent.commissionRate > 0 ? @"" : @"0",
+                      @"",
                       agent.commissionRate];
     
     UILabel *roleBadge = [cell.contentView viewWithTag:104];
@@ -312,9 +421,11 @@ static NSString *const kAgentCellID = @"AgentCell";
             [roleBadge.heightAnchor constraintEqualToConstant:PPSpaceLG + 4],
         ]];
     }
-    roleBadge.text = [agent localizedRoleName];
-    roleBadge.backgroundColor = roleColor;
-    
+    roleBadge.text = kLang(agent.isActive ? @"Agents_Active" : @"Agents_Sov_Inactive");
+    roleBadge.backgroundColor = agent.isActive ? [UIColor ppSuccess] : [UIColor ppTextSecondary];
+    nameLabel.numberOfLines = 0;
+    detailLabel.numberOfLines = 0;
+    metaLabel.numberOfLines = 0;
     cell.accessoryType = self.canManage ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     
@@ -354,11 +465,13 @@ static NSString *const kAgentCellID = @"AgentCell";
 #pragma mark - Actions
 
 - (void)didTapAdd {
+    if (!self.canManage) return;
     PPAgentEditorViewController *editor = [[PPAgentEditorViewController alloc] initWithAgent:nil];
     [self.navigationController pushViewController:editor animated:YES];
 }
 
 - (void)toggleActive:(PPAgentModel *)agent {
+    if (!self.canManage) return;
     BOOL newActive = !agent.isActive;
     [[[[FIRFirestore firestore] collectionWithPath:kPPAgentsCol] documentWithPath:agent.agentID]
      updateData:@{
@@ -402,7 +515,7 @@ static NSString *const kAgentCellID = @"AgentCell";
 }
 
 - (void)runEntranceIfNeeded {
-    if (self.didPrepareEntrance) return;
+    if (self.didPrepareEntrance || UIAccessibilityIsReduceMotionEnabled()) return;
     self.didPrepareEntrance = YES;
     
     self.heroHeaderView.alpha = 0;

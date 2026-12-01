@@ -69,14 +69,14 @@ static BOOL PPShouldUseDebugAppCheckProvider(void) {
 #if TARGET_OS_SIMULATOR
     return YES;
 #else
-    // In Debug builds (e.g. running from Xcode on connected physical device),
-    // default to Debug provider unless explicitly forced to production App Attest.
+    // Physical devices use real attestation by default, including Xcode Debug.
+    // Only explicitly opted-in development sessions use a registered debug token.
     NSProcessInfo *processInfo = [NSProcessInfo processInfo];
     NSDictionary<NSString *, NSString *> *env = processInfo.environment ?: @{};
     if (PPAppCheckTruthyString(env[@"PP_FORCE_APPCHECK_APPACTEST_PROVIDER"])) {
         return NO;
     }
-    return YES;
+    return PPAppCheckTruthyString(env[@"PP_ENABLE_DEBUG_APPCHECK"]);
 #endif
 #else
     // A runtime environment variable or preference must never enable Debug

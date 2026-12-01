@@ -581,6 +581,21 @@ extension View {
     }
 }
 
+// SOV11: tablet layout policy is deliberately independent of phone layout.
+private struct SovereignTabletHomePolicy {
+    let width: CGFloat
+    let accessibilityText: Bool
+    let largeText: Bool
+
+    var pairsStatus: Bool { width >= 720 && !largeText && !accessibilityText }
+    var pairsWorkspaces: Bool { width >= 900 && !largeText && !accessibilityText }
+    var usesRegularCards: Bool { width >= 700 && !accessibilityText }
+
+    func columnWidth(paired: Bool) -> CGFloat {
+        paired ? max(1, (width - 16) / 2) : width
+    }
+}
+
 struct AdminCommandCenterScreenView: View {
     @ObservedObject var store: AdminCommandCenterStore
     @ObservedObject private var branchContext = BranchContextStore.shared
@@ -591,6 +606,8 @@ struct AdminCommandCenterScreenView: View {
     @State private var isShowingBranchSelection = false
     @State private var sectionsAppeared = true
     @State private var isShowingSidePanel = false
+
+    private var isTabletHome: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     private var currentBranchDisplayName: String {
         if let branch = branchContext.activeBranch {
@@ -637,7 +654,9 @@ struct AdminCommandCenterScreenView: View {
             let isLandscape = geometry.size.width > geometry.size.height
             let ipadMaxWidth: CGFloat = 1160
             let heroInset = AdminCommandMetric.pageMargin
-            let contentAvailableWidth = max(min(geometry.size.width - 2 * heroInset, isRegular ? min(ipadMaxWidth, geometry.size.width - 2 * heroInset) : geometry.size.width - 2 * heroInset), 320)
+            let contentAvailableWidth = isTabletHome
+                ? max(1, min(ipadMaxWidth, geometry.size.width - 2 * heroInset))
+                : max(min(geometry.size.width - 2 * heroInset, isRegular ? min(ipadMaxWidth, geometry.size.width - 2 * heroInset) : geometry.size.width - 2 * heroInset), 320)
 
             // Large text and compact-height windows need the header to scroll
             // with the existing content, rather than consume its whole viewport.
@@ -659,9 +678,9 @@ struct AdminCommandCenterScreenView: View {
                                 phaseContent(isRegular: isRegular, isLandscape: isLandscape, containerWidth: contentAvailableWidth)
                             }
                             .padding(.horizontal, AdminCommandMetric.pageMargin)
-                            .padding(.top, AdminSectionSpacing.navBarToFirstSection(isRegular: isRegular))
-                            .padding(.bottom, max(geometry.safeAreaInsets.bottom + 88, AdminCommandMetric.tabBarBottomInset))
-                            .frame(maxWidth: isRegular ? min(ipadMaxWidth, geometry.size.width) : .infinity)
+                            .padding(.top, isTabletHome ? 16 : AdminSectionSpacing.navBarToFirstSection(isRegular: isRegular))
+                            .padding(.bottom, isTabletHome ? max(136, geometry.safeAreaInsets.bottom + 104) : max(geometry.safeAreaInsets.bottom + 88, AdminCommandMetric.tabBarBottomInset))
+                            .frame(maxWidth: isTabletHome || isRegular ? min(ipadMaxWidth + (isTabletHome ? 2 * heroInset : 0), geometry.size.width) : .infinity)
                             .frame(maxWidth: .infinity)
                         }
                     }
@@ -806,6 +825,7 @@ struct AdminCommandCenterScreenView: View {
             accountDetail: localizedList([snapshot.roleName, snapshot.isInitialized ? capabilityText : ""].filter { !$0.isEmpty }),
             sourceStatus: headerSourceStatus,
             isRegular: isRegular,
+            tabletHome: isTabletHome,
             onSelectBranch: {
                 if canSwitchBranch { isShowingBranchSelection = true }
             },
@@ -816,7 +836,7 @@ struct AdminCommandCenterScreenView: View {
         .padding(.horizontal, AdminCommandMetric.pageMargin)
         .padding(.top, safeTop)
         .padding(.bottom, 6)
-        .frame(maxWidth: isRegular ? min(1160, containerWidth + 2 * AdminCommandMetric.pageMargin) : .infinity)
+        .frame(maxWidth: isTabletHome ? containerWidth + 2 * AdminCommandMetric.pageMargin : (isRegular ? min(1160, containerWidth + 2 * AdminCommandMetric.pageMargin) : .infinity))
         .frame(maxWidth: .infinity)
         .zIndex(100)
         .commandHeaderEntrance(isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
@@ -843,12 +863,22 @@ struct AdminCommandCenterScreenView: View {
     @ViewBuilder
     private func phaseContent(isRegular: Bool, isLandscape: Bool, containerWidth: CGFloat) -> some View {
         switch phase {
-        case .connecting:
-            EmptyView()
-        case .loading:
-            EmptyView()
+        case .connecting, .loading:
+            if isTabletHome {
+                CommandCenterSourcePanel(
+                    tone: situation.tone, title: situation.title, detail: situation.detail,
+                    sourceNames: localizedAreaNames(store.readiness.loadingAreas),
+                    showsProgress: true, actionTitle: nil, action: nil
+                )
+            } else {
+                EmptyView()
+            }
         case .ready, .allClear:
-            readyContent(isRegular: isRegular, isLandscape: isLandscape, containerWidth: containerWidth)
+            if isTabletHome {
+                tabletReadyContent(containerWidth: containerWidth, isLandscape: isLandscape)
+            } else {
+                readyContent(isRegular: isRegular, isLandscape: isLandscape, containerWidth: containerWidth)
+            }
         case .degradedEmpty:
             CommandCenterSourcePanel(
                 tone: .critical,
@@ -1021,6 +1051,139 @@ struct AdminCommandCenterScreenView: View {
         }
     }
 
+    // MARK: - Sovereign V11 tablet command board
+    // Related domains share a row; every domain has exactly one native owner.
+    // AnyLayout preserves view identity and local state when a window resizes.
+    private func tabletReadyContent(containerWidth: CGFloat, isLandscape: Bool) -> some View {
+        let policy = SovereignTabletHomePolicy(
+            width: containerWidth,
+            accessibilityText: dynamicTypeSize.isAccessibilitySize,
+            largeText: dynamicTypeSize >= .xxxLarge
+        )
+        let regular = policy.usesRegularCards
+        return VStack(alignment: .leading, spacing: 22) {
+            tabletPair(paired: policy.pairsStatus) {
+                CommandEscalationHero(model: heroModel, isRegular: regular,
+                                      onPrimary: { signal in route(signal.id) })
+            } second: {
+                CommandSourceLedger(
+                    title: L10n("AdminCommandCenter_SourceLedger"),
+                    detail: L10n("AdminCommandCenter_SourceLedger_Detail"),
+                    loadingSources: localizedAreaNames(store.readiness.loadingAreas),
+                    failedSources: localizedAreaNames(store.readiness.failedAreas),
+                    updatedText: updatedText, isRegular: regular, tabletHome: true
+                )
+            }
+
+            tabletPair(paired: policy.pairsWorkspaces) {
+                CommandPOSDeck(
+                    isRegular: regular,
+                    isLandscape: isLandscape,
+                    containerWidth: policy.columnWidth(paired: policy.pairsWorkspaces),
+                    canOpenWantedPets: store.canOpenWantedPets,
+                    onRoute: { route($0) }
+                )
+            } second: {
+                CommandQuickActionsDeck(
+                    signals: store.snapshot.signals,
+                    canOpenServices: store.canOpenServices,
+                    isRegular: regular,
+                    isLandscape: isLandscape,
+                    containerWidth: policy.columnWidth(paired: policy.pairsWorkspaces),
+                    onRoute: { route($0) }
+                )
+            }
+
+            // Stock's existing iPad composition needs the full measured canvas.
+            CommandStockDeck(
+                signals: store.snapshot.signals,
+                isRegular: regular && !policy.largeText,
+                isLandscape: isLandscape,
+                containerWidth: containerWidth,
+                onRoute: { route($0) }
+            )
+
+            tabletPair(paired: policy.pairsWorkspaces && store.canAccessHotel, includesFirst: store.canAccessHotel) {
+                if store.canAccessHotel {
+                    CommandHotelDeck(
+                        isRegular: regular,
+                        onRoute: { route($0) },
+                        onOpenReception: {
+                            AdminPetsHotelViewModel.shared.selectedTab = .reservations
+                            route("hotel")
+                        },
+                        onOpenArrivals: {
+                            AdminPetsHotelViewModel.shared.selectedTab = .reservations
+                            route("hotel")
+                        },
+                        onOpenDepartures: {
+                            AdminPetsHotelViewModel.shared.selectedTab = .guests
+                            route("hotel")
+                        }
+                    )
+                }
+            } second: {
+                CommandVeterinaryDeck(
+                    isRegular: regular,
+                    onRoute: { route($0) },
+                    onFilterClinics: {
+                        PPVeterinarianManagementStore.shared.activeFilter = .clinics
+                        route("vets")
+                    },
+                    onFilterDoctors: {
+                        PPVeterinarianManagementStore.shared.activeFilter = .doctors
+                        route("vets")
+                    },
+                    onQuickAdd: {
+                        PPVeterinarianManagementStore.shared.shouldPresentAddVet = true
+                        route("vets")
+                    }
+                )
+            }
+
+            tabletPair(paired: policy.pairsWorkspaces) {
+                VStack(alignment: .leading, spacing: 12) {
+                    AdminSectionHeader(
+                        title: Language.get("AdminAccounting_SectionTitle", alter: "الخزينة والمالية"),
+                        subtitle: Language.get("AdminAccounting_SectionDetail", alter: "تتبع مباشر للإيرادات التشغيلية، المصروفات، وصافي الأرباح"),
+                        eyebrow: Language.get("AdminAccounting_SectionEyebrow", alter: "المؤشرات المالية"),
+                        symbol: "chart.line.uptrend.xyaxis",
+                        themeColor: Color(red: 0.05, green: 0.65, blue: 0.95),
+                        state: .normal,
+                        isRegular: regular
+                    )
+                    CommandAccountingSovereignCard(onRoute: { route("accounting") })
+                }
+            } second: {
+                CommandPriorityRunway(
+                    title: runwayTitle, detail: runwayDetail,
+                    signals: store.snapshot.signals, locale: locale,
+                    isRegular: regular, action: { route($0.id) }
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("admin.command.home.ipad")
+        .onAppear { triggerEntranceAnimation() }
+    }
+
+    private func tabletPair<First: View, Second: View>(
+        paired: Bool,
+        includesFirst: Bool = true,
+        @ViewBuilder first: () -> First,
+        @ViewBuilder second: () -> Second
+    ) -> some View {
+        let layout = paired
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 22))
+        return layout {
+            if includesFirst {
+                first().frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            second().frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+    }
+
     private var situation: AdminCommandSituation {
         switch phase {
         case .connecting:
@@ -1127,14 +1290,13 @@ struct AdminCommandCenterScreenView: View {
         )
     }
 
-    /// One spine segment per authorized signal. Width weight is the real item
-    /// count with a floor of one so a live area with no countable item stays
-    /// legible instead of collapsing to nothing.
+    /// Only positive counted workload is drawn; zero-count routes remain available
+    /// in the authorized navigation and do not distort the distribution.
     private var loadSegments: [CommandLoadSegment] {
-        prioritizedSignals.map { signal in
+        prioritizedSignals.filter { signal in signal.count > 0 }.map { signal in
             CommandLoadSegment(
                 id: signal.id,
-                weight: Double(max(signal.count, 1)),
+                weight: Double(signal.count),
                 accent: signal.tier.tone.accent
             )
         }
@@ -2240,6 +2402,7 @@ private struct CommandCenterChrome: View {
     let accountDetail: String
     let sourceStatus: CommandHeaderSourceStatus
     let isRegular: Bool
+    var tabletHome = false
     let onSelectBranch: () -> Void
     let onReviewSources: () -> Void
     let onAccount: () -> Void
@@ -2261,36 +2424,68 @@ private struct CommandCenterChrome: View {
 
     var body: some View {
         Group {
-            if isRegular {
-                HStack(alignment: .center, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        branchControl
-                        HStack(spacing: 10) {
-                            sourceControl
-                                .layoutPriority(1)
-                            rule
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    accountControl
-                        .frame(maxWidth: 206, alignment: .trailing)
-                    moreButton
-                }
+            if tabletHome {
+                tabletChrome
             } else {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .top, spacing: 10) {
-                        branchControl.frame(maxWidth: .infinity, alignment: .leading)
-                        moreButton
-                    }
+                VStack(alignment: .leading, spacing: 10) {
+                    sovereignBranchIdentity
+                    Divider().overlay(AdminSurface.hairline)
                     compactDetails
                 }
             }
         }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 4)
+        .padding(12)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline, lineWidth: 1 / max(displayScale, 1)))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("admin.command.header")
+    }
+
+    @ViewBuilder
+    private var tabletChrome: some View {
+        if typeSize >= .xxxLarge {
+            tabletStackedChrome
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) {
+                    Image(systemName: "building.2")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(actionInk)
+                        .frame(width: 44, height: 44)
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 13))
+                        .accessibilityHidden(true)
+                    branchControl.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 8)
+                    sourceControl.fixedSize(horizontal: true, vertical: false)
+                    Rectangle().fill(AdminSurface.hairline).frame(width: 1, height: 36)
+                        .accessibilityHidden(true)
+                    accountControl.fixedSize(horizontal: true, vertical: false)
+                    moreButton
+                }
+                tabletStackedChrome
+            }
+        }
+    }
+
+    private var tabletStackedChrome: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sovereignBranchIdentity
+            Divider().overlay(AdminSurface.hairline)
+            compactDetails
+        }
+    }
+
+    private var sovereignBranchIdentity: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "building.2")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(actionInk)
+                .frame(width: 44, height: 44)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 13))
+                .accessibilityHidden(true)
+            branchControl.frame(maxWidth: .infinity, alignment: .leading)
+            moreButton
+        }
     }
 
     @ViewBuilder
@@ -2389,7 +2584,7 @@ private struct CommandCenterChrome: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: branchName)
-                    .font(PPBrandFont.bold(size: isRegular ? 38 : 32, relativeTo: .largeTitle))
+                    .font(PPBrandFont.bold(size: isRegular ? 32 : 27, relativeTo: .largeTitle))
                     .foregroundStyle(AdminSurface.primaryText)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -2543,9 +2738,9 @@ private struct CommandCenterChrome: View {
             Image(systemName: "ellipsis")
                 .font(.system(.body, design: .rounded).weight(.bold))
                 .foregroundStyle(AdminSurface.primaryText)
-                .frame(width: 34, height: 34)
-                .background(AdminSurface.surface, in: Circle())
-                .overlay(Circle().strokeBorder(contrast == .increased ? secondaryInk : AdminSurface.hairline, lineWidth: 1))
+                .frame(width: 44, height: 44)
+                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 13))
+                .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(contrast == .increased ? secondaryInk : AdminSurface.hairline, lineWidth: 1))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -2820,7 +3015,6 @@ private struct CommandEscalationHero: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    @State private var livePulse = false
 
     private var isAccessibilityMode: Bool {
         dynamicTypeSize.isAccessibilitySize
@@ -2846,11 +3040,7 @@ private struct CommandEscalationHero: View {
         VStack(alignment: .leading, spacing: 12) {
             telemetryHorizon
 
-            if isRegular && !isAccessibilityMode {
-                panoramicIntelligenceDeck
-            } else {
-                compactIntelligenceCluster
-            }
+            compactIntelligenceCluster
 
             if model.primarySignal != nil {
                 actionCatalyst
@@ -2868,47 +3058,12 @@ private struct CommandEscalationHero: View {
     // MARK: - Atmospheric Canvas
 
     private var heroAtmosphere: some View {
-        ZStack {
-            AdminSurface.control
-
-            // Directional chromatic bloom matching tone
-            RadialGradient(
-                colors: [
-                    model.situation.tone.accent.opacity(colorScheme == .dark ? 0.22 : 0.09),
-                    .clear
-                ],
-                center: .topLeading,
-                startRadius: 0,
-                endRadius: 260
-            )
-
-            // Specular glass depth
-            LinearGradient(
-                stops: [
-                    .init(color: Color.white.opacity(colorScheme == .dark ? 0.08 : 0.40), location: 0.0),
-                    .init(color: .clear, location: 0.40)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        .clipShape(RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
-        .shadow(color: model.situation.tone.accent.opacity(colorScheme == .dark ? 0.20 : 0.06), radius: 14, x: 0, y: 5)
+        AdminSurface.surface
     }
 
     private var heroGlassBorder: some View {
         RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
-            .strokeBorder(
-                LinearGradient(
-                    colors: [
-                        model.situation.tone.accent.opacity(0.48),
-                        Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.60 : 0.35)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 1.0
-            )
+            .strokeBorder(AdminSurface.hairline, lineWidth: 1)
     }
 
     // MARK: - Telemetry Horizon (Top Filament)
@@ -2948,9 +3103,9 @@ private struct CommandEscalationHero: View {
                     stateClassTag(stateClass)
                 }
             }
-            HStack(spacing: 6) {
-                freshnessTag
-                scopeTag
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { freshnessTag; scopeTag }
+                VStack(alignment: .leading, spacing: 4) { freshnessTag; scopeTag }
             }
         }
     }
@@ -3030,89 +3185,34 @@ private struct CommandEscalationHero: View {
         .accessibilityValue(model.capabilityText)
     }
 
-    @ViewBuilder
     private var liveIndicator: some View {
-        if model.hasLiveSignal {
-            ZStack {
-                Circle()
-                    .stroke(model.situation.tone.accent.opacity(0.4), lineWidth: 1.2)
-                    .frame(width: 12, height: 12)
-                    .scaleEffect(livePulse ? 1.4 : 1.0)
-                    .opacity(livePulse ? 0.0 : 1.0)
-
-                Circle()
-                    .fill(model.situation.tone.accent)
-                    .frame(width: 7, height: 7)
-                    .shadow(color: model.situation.tone.accent.opacity(0.7), radius: 2.5, x: 0, y: 0)
-            }
-            .frame(width: 12, height: 12)
-            .onAppear(perform: startLivePulse)
-            .onChange(of: reduceMotion) { isReduced in
-                if isReduced { stopLivePulse() } else { startLivePulse() }
-            }
+        Image(systemName: model.situation.symbol)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(model.situation.tone.accent)
             .accessibilityHidden(true)
-        } else {
-            Image(systemName: model.situation.symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(model.situation.tone.accent)
-                .accessibilityHidden(true)
-        }
-    }
-
-    private func startLivePulse() {
-        guard !reduceMotion, !livePulse else { return }
-        DispatchQueue.main.async {
-            guard !self.reduceMotion, !self.livePulse else { return }
-            withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) {
-                self.livePulse = true
-            }
-        }
-    }
-
-    private func stopLivePulse() {
-        DispatchQueue.main.async {
-            var transaction = Transaction(animation: nil)
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                self.livePulse = false
-            }
-        }
     }
 
     // MARK: - Compact Intelligence Cluster (iPhone)
 
     private var compactIntelligenceCluster: some View {
-        HStack(alignment: .center, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(model.situation.title)
+                .font(AdminType.headline)
+                .foregroundStyle(AdminSurface.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(model.situation.detail)
+                .font(AdminType.caption)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
             workloadPod
-                .frame(width: 80)
-
-            VStack(alignment: .leading, spacing: 4) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(model.situation.title)
-                        .font(AdminType.headline)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-
-                    Text(model.situation.detail)
-                        .font(AdminType.caption)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-
-                CommandLoadSpine(
-                    segments: model.segments,
-                    trackAccent: model.situation.tone.accent,
-                    showsPlaceholder: model.situation.showsProgress,
-                    reduceMotion: reduceMotion
-                )
-
-                tierLegendRow
+            if !model.segments.isEmpty {
+                CommandLoadSpine(segments: model.segments, trackAccent: model.situation.tone.accent,
+                                 showsPlaceholder: model.situation.showsProgress, reduceMotion: reduceMotion)
+                    .accessibilityLabel(model.distributionAccessibilityValue)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            tierLegendRow
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Panoramic Intelligence Deck (iPad)
@@ -3149,12 +3249,11 @@ private struct CommandEscalationHero: View {
     // MARK: - Workload Quantum Pod
 
     private var workloadPod: some View {
-        VStack(spacing: 2) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(Language.get("AdminCommandCenter_ActiveLoad", alter: "العبء التشغيلي"))
                 .font(PPBrandFont.medium(size: 10, relativeTo: .caption2))
                 .foregroundStyle(AdminCommandInk.tertiary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
 
             if model.situation.showsProgress {
                 ProgressView()
@@ -3180,20 +3279,8 @@ private struct CommandEscalationHero: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
         .frame(minHeight: 58)
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            model.situation.tone.accent.opacity(colorScheme == .dark ? 0.18 : 0.08),
-                            AdminSurface.control.opacity(0.85)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
                 .strokeBorder(model.situation.tone.accent.opacity(0.28), lineWidth: 0.8)
@@ -3255,12 +3342,8 @@ private struct CommandEscalationHero: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(model.primaryActionTitle)
                     .font(AdminType.subheadlineBold)
-                    .lineLimit(1)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(Language.get("AdminCommandCenter_Act", alter: "Act now"))
-                    .font(AdminType.caption2)
-                    .foregroundStyle(Color.white.opacity(0.82))
-                    .lineLimit(1)
+
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -3303,7 +3386,7 @@ private struct CommandEscalationHero: View {
                         endPoint: .bottomTrailing
                     )
                 )
-                .shadow(color: signal.tier.tone.accent.opacity(0.32), radius: 6, x: 0, y: 2)
+
         )
         .overlay(
             RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
@@ -3354,7 +3437,6 @@ private struct CommandLoadSpine: View {
     let reduceMotion: Bool
 
     private let gap: CGFloat = 2.5
-    private let minimumSegment: CGFloat = 10
 
     var body: some View {
         GeometryReader { proxy in
@@ -3368,7 +3450,6 @@ private struct CommandLoadSpine: View {
                         Capsule(style: .continuous)
                             .fill(segment.accent)
                             .frame(width: index < widths.count ? widths[index] : 0)
-                            .shadow(color: segment.accent.opacity(0.35), radius: 1.5, x: 0, y: 0)
                     }
                 }
             }
@@ -3384,17 +3465,14 @@ private struct CommandLoadSpine: View {
         return showsPlaceholder ? base + "#pending" : base
     }
 
-    /// Each segment receives a small fixed floor so no authorized area can
-    /// disappear, and the remaining width is distributed by true weight.
+    /// Widths represent actual counted workload; no artificial minimum weight.
     private func segmentWidths(in totalWidth: CGFloat) -> [CGFloat] {
         guard !segments.isEmpty, totalWidth > 0 else { return [] }
         let gaps = gap * CGFloat(max(segments.count - 1, 0))
         let available = max(totalWidth - gaps, 0)
         guard available > 0 else { return segments.map { _ in 0 } }
-        let floorWidth = min(minimumSegment, available / CGFloat(segments.count))
-        let proportional = max(available - floorWidth * CGFloat(segments.count), 0)
         let totalWeight = max(segments.reduce(0) { $0 + $1.weight }, 1)
-        return segments.map { floorWidth + proportional * CGFloat($0.weight / totalWeight) }
+        return segments.map { available * CGFloat($0.weight / totalWeight) }
     }
 }
 
@@ -3865,11 +3943,11 @@ private struct CommandPOSDeck: View {
             }
             .padding(isRegular ? 20 : 16)
 
-            rule
             shiftSummary
+                .padding(12)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16))
                 .padding(.horizontal, isRegular ? 20 : 16)
-                .padding(.vertical, 14)
-                .background(AdminSurface.control)
+                .padding(.bottom, 14)
         }
         .background(AdminSurface.surface)
         .clipShape(RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
@@ -3968,8 +4046,8 @@ private struct CommandPOSDeck: View {
                     }
                 }
                 .foregroundStyle(CommandPOSHomeShortcutTheme.registerInk)
-                .padding(16)
-                .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+                .padding(13)
+                .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
                 .background(
                     CommandPOSHomeShortcutTheme.registerSurface,
                     in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
@@ -4097,50 +4175,11 @@ private struct CommandPOSDeck: View {
 
     private var supportingActions: some View {
         let actions = activeSupportingActions
-        return Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 0) {
-                    ForEach(0..<actions.count, id: \.self) { index in
-                        if index > 0 {
-                            fadedHorizontalSeparator
-                        }
-                        actions[index]
-                    }
-                }
-            } else if actions.count <= 2 {
-                HStack(spacing: 0) {
-                    ForEach(0..<actions.count, id: \.self) { index in
-                        actions[index]
-                    }
-                }
-                .overlay(alignment: .center) {
-                    if actions.count == 2 {
-                        fadedVerticalSeparator
-                    }
-                }
-            } else {
-                VStack(spacing: 0) {
-                    HStack(spacing: 0) {
-                        actions[0]
-                        actions[1]
-                    }
-                    fadedHorizontalSeparator
-                    HStack(spacing: 0) {
-                        actions[2]
-                        if actions.count > 3 {
-                            actions[3]
-                        } else {
-                            Color.clear.frame(maxWidth: .infinity)
-                        }
-                    }
-                }
-                .overlay(alignment: .center) {
-                    fadedVerticalSeparator
-                }
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
+            ForEach(0..<actions.count, id: \.self) { index in
+                actions[index]
             }
         }
-        .background(CommandPOSHomeShortcutTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 
@@ -4300,7 +4339,7 @@ private struct CommandPOSHomeAction: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             action()
         } label: {
-            HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 CommandPOSHomeShortcutIcon(symbol: symbol)
                 Text(title)
                     .font(CommandPOSHomeShortcutTheme.titleFont)
@@ -4310,9 +4349,9 @@ private struct CommandPOSHomeAction: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, minHeight: 72, maxHeight: .infinity, alignment: .leading)
-            .background(CommandPOSHomeShortcutTheme.surface)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+            .background(CommandPOSHomeShortcutTheme.surface, in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
         }
         .buttonStyle(CommandPOSHomePressStyle())
@@ -7161,20 +7200,6 @@ private struct CommandQuickActionsDeck: View {
     let onRoute: (String) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.colorScheme) private var colorScheme
-    private var spacing: CGFloat { 10 }
-
-    private var cardWidth: CGFloat {
-        if isRegular {
-            return isLandscapeIPad ? 285 : 265
-        } else {
-            return 248
-        }
-    }
-
-    private var isLandscapeIPad: Bool {
-        isLandscape && containerWidth >= 950
-    }
 
     private var allDeckItems: [CommandQuickActionItem] {
         let fulfillmentSignal = signals.first { $0.id.contains("fulfillment") }
@@ -7241,8 +7266,10 @@ private struct CommandQuickActionsDeck: View {
         ].filter { $0.tag != "services" || canOpenServices }
     }
 
-    private var activeSignalsCount: Int {
-        signals.reduce(0) { $0 + ($1.count > 0 ? 1 : 0) }
+
+    private var columns: [GridItem] {
+        let count = dynamicTypeSize.isAccessibilitySize ? 1 : (isRegular && containerWidth >= 950 ? 3 : 2)
+        return Array(repeating: GridItem(.flexible(minimum: 0), spacing: 10, alignment: .top), count: count)
     }
 
     var body: some View {
@@ -7256,248 +7283,76 @@ private struct CommandQuickActionsDeck: View {
                 state: .normal,
                 isRegular: isRegular
             ) {
-                quickActionsTelemetryPill
+                let activeSignalsCount = signals.reduce(0) { $0 + ($1.count > 0 ? 1 : 0) }
+                if activeSignalsCount > 0 {
+                    Text(String(format: Language.get("AdminQuickActions_SignalsCount_Format", alter: "%d إشارات نشطة"), activeSignalsCount))
+                        .font(AdminType.caption2Bold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                }
             }
-
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: spacing) {
-                    ForEach(allDeckItems) { item in
-                        CommandQuickActionCard(item: item, isRegular: true) {
-                            onRoute(item.tag)
-                        }
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                ForEach(allDeckItems) { item in
+                    CommandQuickActionCard(item: item, isRegular: isRegular) {
+                        onRoute(item.tag)
                     }
                 }
-            } else {
-                quickActionsRailView
             }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
     }
-
-    private var quickActionsTelemetryPill: some View {
-        Group {
-            if activeSignalsCount > 0 {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(AdminSurface.primary)
-                        .frame(width: 6, height: 6)
-                    Text(String(format: Language.get("AdminQuickActions_SignalsCount_Format", alter: "%d إشارات نشطة"), activeSignalsCount))
-                        .font(Font.custom("Beiruti-Bold", size: 11))
-                        .foregroundStyle(AdminSurface.primary)
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(AdminSurface.primary.opacity(colorScheme == .dark ? 0.16 : 0.08), in: Capsule(style: .continuous))
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(AdminSurface.primary.opacity(0.18), lineWidth: 0.5)
-                )
-            }
-        }
-    }
-
-    private var quickActionsRailView: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: spacing) {
-                ForEach(allDeckItems) { item in
-                    CommandQuickActionCard(item: item, isRegular: isRegular) {
-                        onRoute(item.tag)
-                    }
-                    .frame(width: cardWidth)
-                }
-            }
-            .padding(.horizontal, AdminCommandMetric.pageMargin)
-            .padding(.vertical, 6)
-        }
-        .padding(.horizontal, -AdminCommandMetric.pageMargin)
-    }
 }
-
-// MARK: - Sovereign Quick Action Card (Studio-Crafted Unified View)
 
 private struct CommandQuickActionCard: View {
     let item: CommandQuickActionItem
     var isRegular: Bool = false
     let action: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var isPulsing = false
 
     var body: some View {
         Button(action: {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             action()
         }) {
-            HStack(spacing: 12) {
-                // 1. Tactile Icon Squircle with dual-tone ambient glow
-                ZStack {
-                    RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                        .fill(
-                            colorScheme == .dark
-                                ? item.accent.opacity(0.22)
-                                : item.accent.opacity(0.10)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                                .strokeBorder(
-                                    item.accent.opacity(colorScheme == .dark ? 0.32 : 0.18),
-                                    lineWidth: 0.75
-                                )
-                        )
-                        .shadow(
-                            color: item.accent.opacity(colorScheme == .dark ? 0.25 : 0.08),
-                            radius: 4,
-                            y: 1.5
-                        )
-
-                    CommandQuickActionIcon(item: item, size: isRegular ? 20 : 18.5)
-                }
-                .frame(width: isRegular ? 44 : 40, height: isRegular ? 44 : 40)
-                .accessibilityHidden(true)
-
-                // 2. Clear Semantic Text Hierarchy (Title + Subtitle)
-                VStack(alignment: .leading, spacing: 2.5) {
-                    Text(item.title)
-                        .font(Font.custom("Beiruti-Bold", size: isRegular ? 16 : 15, relativeTo: .subheadline))
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                        .minimumScaleFactor(0.85)
-                        .multilineTextAlignment(.leading)
-
-                    Text(item.subtitle)
-                        .font(Font.custom("Beiruti-Regular", size: isRegular ? 12 : 11.5, relativeTo: .caption))
-                        .foregroundStyle(AdminCommandInk.secondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                        .minimumScaleFactor(0.80)
-                        .multilineTextAlignment(.leading)
-                }
-
-                Spacer(minLength: 4)
-
-                // 3. Trailing Telemetry Signal / Navigation Affordance
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .center, spacing: 6) {
+                    CommandQuickActionIcon(item: item, size: 20)
+                        .frame(width: 40, height: 40)
+                        .background(item.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 0)
                     if let count = item.badgeCount, count > 0 {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(item.accent)
-                                .frame(width: 5, height: 5)
-                                .scaleEffect(isPulsing ? 1.25 : 0.85)
-
-                            Text("\(count)")
-                                .font(Font.custom("Beiruti-Bold", size: 12))
-                                .foregroundStyle(item.accent)
-                                .monospacedDigit()
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(
-                                    colorScheme == .dark
-                                        ? item.accent.opacity(0.22)
-                                        : item.accent.opacity(0.10)
-                                )
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(item.accent.opacity(0.25), lineWidth: 0.75)
-                        )
+                        Text(count.formatted())
+                            .font(AdminType.calloutBold)
+                            .monospacedDigit()
+                            .foregroundStyle(AdminSurface.primaryText)
                     } else if item.isLive {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(item.accent)
-                                .frame(width: 4.5, height: 4.5)
-                                .scaleEffect(isPulsing ? 1.25 : 0.85)
-
-                            Text(Language.get("AdminQuickActions_Live", alter: "مباشر"))
-                                .font(Font.custom("Beiruti-Bold", size: 11))
-                                .foregroundStyle(item.accent)
-                        }
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(item.accent.opacity(colorScheme == .dark ? 0.20 : 0.08))
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(item.accent.opacity(0.22), lineWidth: 0.75)
-                        )
+                        Circle().fill(item.accent).frame(width: 7, height: 7)
+                            .accessibilityLabel(Text(Language.get("AdminQuickActions_Live", alter: "مباشر")))
                     }
-
                     Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(AdminCommandInk.secondary.opacity(0.55))
+                        .foregroundStyle(AdminSurface.secondaryText)
                         .accessibilityHidden(true)
                 }
+                Text(item.title)
+                    .font(AdminType.headline)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(item.subtitle)
+                    .font(AdminType.footnote)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, isRegular ? 12 : 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: isRegular ? 66 : 58)
-            .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                        .fill(colorScheme == .dark ? Color(white: 0.12) : Color.white)
-
-                    RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    item.accent.opacity(colorScheme == .dark ? 0.06 : 0.03),
-                                    Color.clear
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                }
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                    .strokeBorder(
-                        item.accent.opacity(colorScheme == .dark ? 0.20 : 0.12),
-                        lineWidth: 0.75
-                    )
-            )
-            .shadow(
-                color: item.accent.opacity(colorScheme == .dark ? 0.12 : 0.035),
-                radius: 4,
-                y: 1.5
-            )
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 44 : 104, alignment: .topLeading)
+            .padding(13)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.tile))
+            .overlay(RoundedRectangle(cornerRadius: CommandCorner.tile).strokeBorder(AdminSurface.hairline.opacity(0.6), lineWidth: 0.75))
+            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile))
         }
-        .buttonStyle(CommandQuickActionCardStyle())
-        .onAppear {
-            if item.badgeCount != nil || item.isLive {
-                DispatchQueue.main.async {
-                    withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
-                        isPulsing = true
-                    }
-                }
-            }
-        }
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.title)، \(item.subtitle)")
         .accessibilityHint(Language.get("AdminCommandCenter_OpenHint", alter: "يفتح القسم"))
-    }
-}
-
-private struct CommandQuickActionCardStyle: ButtonStyle {
-    var scale: CGFloat = 0.968
-    var pressedOpacity: CGFloat = 0.92
-    func makeBody(configuration: Configuration) -> some View {
-        let animatesScale = UIDevice.current.userInterfaceIdiom != .pad
-        return configuration.label
-            .scaleEffect(configuration.isPressed && animatesScale ? scale : 1.0)
-            .opacity(configuration.isPressed ? pressedOpacity : 1.0)
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
-            .animation(
-                animatesScale ? (configuration.isPressed ? .easeOut(duration: 0.08) : .spring(response: 0.28, dampingFraction: 0.72)) : nil,
-                value: configuration.isPressed
-            )
     }
 }
 
@@ -7714,8 +7569,15 @@ private struct CommandSourceLedger: View {
     let failedSources: [String]
     let updatedText: String
     var isRegular: Bool = false
+    var tabletHome: Bool = false
 
     @Environment(\.colorScheme) private var colorScheme
+
+    private var statusPending: Bool { tabletHome && !loadingSources.isEmpty && failedSources.isEmpty }
+    private var statusColor: Color {
+        if statusPending { return AdminSurface.secondaryText }
+        return failedSources.isEmpty ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppWarning)
+    }
 
     private var rows: [CommandSourceRow] {
         var result: [CommandSourceRow] = []
@@ -7745,18 +7607,18 @@ private struct CommandSourceLedger: View {
             ) {
                 HStack(spacing: 5) {
                     Circle()
-                        .fill(failedSources.isEmpty ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppWarning))
+                        .fill(statusColor)
                         .frame(width: 6, height: 6)
-                    Text(failedSources.isEmpty ? Language.get("AdminSectionHeader_AllOptimal", alter: "الحالة ممتازة ومطابقة") : String(format: Language.get("AdminCommandCenter_FailedSources_Format", alter: "%d مصادر متعثرة"), failedSources.count))
+                    Text(statusPending ? Language.get("AdminCommandCenter_LoadingSources", alter: "جارٍ تأكيد المصادر") : (failedSources.isEmpty ? Language.get("AdminSectionHeader_AllOptimal", alter: "الحالة ممتازة ومطابقة") : String(format: Language.get("AdminCommandCenter_FailedSources_Format", alter: "%d مصادر متعثرة"), failedSources.count)))
                         .font(Font.custom("Beiruti-Bold", size: 11))
-                        .foregroundStyle(failedSources.isEmpty ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppWarning))
+                        .foregroundStyle(statusColor)
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
-                .background((failedSources.isEmpty ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppWarning)).opacity(0.12), in: Capsule(style: .continuous))
+                .background((statusColor).opacity(0.12), in: Capsule(style: .continuous))
                 .overlay(
                     Capsule(style: .continuous)
-                        .strokeBorder((failedSources.isEmpty ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppWarning)).opacity(0.18), lineWidth: 0.5)
+                        .strokeBorder((statusColor).opacity(0.18), lineWidth: 0.5)
                 )
             }
 
@@ -8651,335 +8513,126 @@ private final class CommandAccountingCardViewModel: ObservableObject {
 
 private struct CommandAccountingSovereignCard: View {
     let onRoute: () -> Void
-
     @StateObject private var viewModel = CommandAccountingCardViewModel()
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var isPulsing = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Button(action: {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             onRoute()
         }) {
-            VStack(alignment: .leading, spacing: 14) {
-                // Header Flight Deck: Live Beacon + Section Identity + Quick Route Pill
-                headerDeck
-
-                // Primary Hologram: Net Operating Profit
-                netProfitHero
-
-                // Secondary Telemetry Twin-Pillars: Inflow (Revenue) vs Outflow (Expenses)
-                twinPillars
-
-                // Micro Financial Efficiency Progress Gauge
-                efficiencyGauge
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .center, spacing: 8) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .accessibilityHidden(true)
+                    Text(Language.get("AdminHome_FinanceMonth", alter: "هذا الشهر"))
+                        .font(AdminType.calloutBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                    Spacer(minLength: 0)
+                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                        .foregroundStyle(AdminSurface.primary)
+                        .accessibilityHidden(true)
+                }
+                if viewModel.isLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 60)
+                        .accessibilityLabel(Text(Language.get("Loading", alter: "جارٍ التحميل")))
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Language.get("AdminHome_FinanceNet", alter: "صافي الربح التشغيلي"))
+                            .font(AdminType.subheadline)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                        Text(money(viewModel.netProfit))
+                            .font(Font.custom("Beiruti-Bold", size: 38, relativeTo: .largeTitle))
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .monospacedDigit()
+                            .fixedSize(horizontal: false, vertical: true)
+                        if viewModel.grossRevenue > 0, viewModel.profitMarginPercent.isFinite {
+                            Text(Language.get("AdminHome_FinanceMargin", alter: "هامش الربح") + " · " + viewModel.profitMarginPercent.formatted(.number.precision(.fractionLength(1))) + "%")
+                                .font(AdminType.footnote)
+                                .foregroundStyle(AdminSurface.secondaryText)
+                        }
+                    }
+                    Divider()
+                    ledgerRow(
+                        title: Language.get("AdminHome_FinanceRevenue", alter: "الإيرادات"),
+                        amount: viewModel.grossRevenue,
+                        count: viewModel.paidOrderCount,
+                        countLabel: Language.get("AdminHome_FinanceIncomeEntries", alter: "عمليات دخل"),
+                        symbol: "arrow.down.left",
+                        tint: Color(uiColor: .ppSuccess)
+                    )
+                    Divider()
+                    ledgerRow(
+                        title: Language.get("AdminHome_FinanceExpenses", alter: "المصروفات"),
+                        amount: viewModel.totalExpenses,
+                        count: viewModel.expenseCount,
+                        countLabel: Language.get("AdminHome_FinanceExpenseEntries", alter: "سندات صرف"),
+                        symbol: "arrow.up.right",
+                        tint: Color(uiColor: .ppError)
+                    )
+                    if viewModel.grossRevenue.isFinite, viewModel.grossRevenue > 0,
+                       viewModel.totalExpenses.isFinite, viewModel.totalExpenses >= 0 {
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(Language.get("AdminHome_FinanceExpenseRatio", alter: "المصروفات من الإيرادات") + " · " + (viewModel.totalExpenses / viewModel.grossRevenue).formatted(.percent.precision(.fractionLength(1))))
+                                .font(AdminType.footnote)
+                                .foregroundStyle(AdminSurface.secondaryText)
+                            ProgressView(value: viewModel.expenseRatio)
+                                .tint(AdminSurface.primary)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+                HStack {
+                    Text(Language.get("AdminHome_FinanceOpen", alter: "فتح الخزينة والتقارير"))
+                        .font(AdminType.calloutBold)
+                    Spacer(minLength: 0)
+                    Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .foregroundStyle(AdminSurface.primary)
+                .frame(minHeight: 44)
             }
             .padding(18)
-            .background(cardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
-            .overlay(cardBorder)
-            .shadow(
-                color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.06),
-                radius: 12,
-                x: 0,
-                y: 5
-            )
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
-        }
-        .contentShape(RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
-        .buttonStyle(CommandCardPressStyle(scale: 0.985, pressedOpacity: 0.95, cornerRadius: CommandCorner.container))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint(Language.isRTL() ? "اضغط لفتح الخزينة والتقارير المالية الكاملة" : "Tap to open complete financial command center")
-    }
-
-    private var headerDeck: some View {
-        HStack(alignment: .center, spacing: 8) {
-            // Glowing Symbol Squircle
-            ZStack {
-                RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.16, green: 0.72, blue: 0.44).opacity(colorScheme == .dark ? 0.30 : 0.16),
-                                Color(red: 0.10, green: 0.55, blue: 0.85).opacity(colorScheme == .dark ? 0.22 : 0.10)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                            .strokeBorder(Color(red: 0.16, green: 0.72, blue: 0.44).opacity(0.40), lineWidth: 0.75)
-                    )
-
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color(red: 0.16, green: 0.78, blue: 0.48))
-            }
-            .frame(width: 32, height: 32)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(Language.get("Accounting_Title", alter: "الخزينة والمالية"))
-                        .font(AdminType.calloutBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-
-                    // Live Telemetry Pulse Dot
-                    HStack(spacing: 3.5) {
-                        Circle()
-                            .fill(Color(red: 0.16, green: 0.78, blue: 0.48))
-                            .frame(width: 5, height: 5)
-                            .scaleEffect(isPulsing ? 1.3 : 0.8)
-                        Text(Language.get("LiveSync", alter: "مباشر"))
-                            .font(AdminType.caption2Bold)
-                            .foregroundStyle(Color(red: 0.16, green: 0.78, blue: 0.48))
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color(red: 0.16, green: 0.78, blue: 0.48).opacity(0.12), in: Capsule())
-                    .onAppear {
-                        DispatchQueue.main.async {
-                            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
-                                isPulsing = true
-                            }
-                        }
-                    }
-                }
-
-                Text(Language.isRTL() ? "الأداء التشغيلي والخزينة • هذا الشهر" : "Operational Performance & Treasury • This Month")
-                    .font(AdminType.caption2)
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.80)
-            }
-
-            Spacer(minLength: 4)
-
-            // Tactile Entry Pill
-            HStack(spacing: 4) {
-                Text(Language.isRTL() ? "استعراض" : "Open")
-                    .font(AdminType.caption2Bold)
-                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
-            }
-            .foregroundStyle(AdminSurface.primary)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(AdminSurface.primary.opacity(colorScheme == .dark ? 0.16 : 0.08), in: Capsule())
-            .overlay(
-                Capsule().strokeBorder(AdminSurface.primary.opacity(0.24), lineWidth: 0.5)
-            )
-        }
-    }
-
-    private var netProfitHero: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(Language.isRTL() ? "صافي الربح التشغيلي" : "Net Operating Profit")
-                    .font(AdminType.caption1)
-                    .foregroundStyle(AdminCommandInk.secondary)
-
-                Spacer()
-
-                // Margin Percentage Chip
-                HStack(spacing: 3) {
-                    Image(systemName: viewModel.isProfitable ? "arrow.up.right" : "arrow.down.right")
-                        .font(.system(size: 9, weight: .bold))
-                    Text(String(format: "%@%.1f%%", viewModel.isProfitable ? "+" : "", viewModel.profitMarginPercent))
-                        .font(AdminType.caption2Bold)
-                        .monospacedDigit()
-                }
-                .foregroundStyle(viewModel.isProfitable ? Color(red: 0.16, green: 0.78, blue: 0.48) : Color(red: 0.95, green: 0.35, blue: 0.40))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(
-                    (viewModel.isProfitable ? Color(red: 0.16, green: 0.78, blue: 0.48) : Color(red: 0.95, green: 0.35, blue: 0.40))
-                        .opacity(colorScheme == .dark ? 0.20 : 0.10),
-                    in: Capsule()
-                )
-            }
-
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(formatCurrency(viewModel.netProfit))
-                    .font(.system(size: 26, weight: .heavy, design: .rounded))
-                    .foregroundStyle(viewModel.isProfitable ? AdminSurface.primaryText : Color(red: 0.95, green: 0.35, blue: 0.40))
-                    .monospacedDigit()
-
-                Text(Language.isRTL() ? "ر.ق" : "QAR")
-                    .font(AdminType.calloutBold)
-                    .foregroundStyle(AdminCommandInk.secondary)
-            }
-        }
-    }
-
-    private var twinPillars: some View {
-        HStack(spacing: 10) {
-            // Revenue Pillar
-            pillarCell(
-                title: Language.isRTL() ? "الإيرادات" : "Revenue",
-                amount: viewModel.grossRevenue,
-                subtitle: Language.isRTL() ? "\(viewModel.paidOrderCount) عملية دخل" : "\(viewModel.paidOrderCount) income entries",
-                symbol: "arrow.up.forward.circle.fill",
-                tint: Color(red: 0.16, green: 0.78, blue: 0.48)
-            )
-
-            // Expenses Pillar
-            pillarCell(
-                title: Language.isRTL() ? "المصروفات" : "Expenses",
-                amount: viewModel.totalExpenses,
-                subtitle: Language.isRTL() ? "\(viewModel.expenseCount) سند صرف" : "\(viewModel.expenseCount) vouchers",
-                symbol: "arrow.down.forward.circle.fill",
-                tint: Color(red: 0.95, green: 0.40, blue: 0.35)
-            )
-        }
-    }
-
-    private func pillarCell(title: String, amount: Double, subtitle: String, symbol: String, tint: Color) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(tint)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(AdminType.caption2)
-                    .foregroundStyle(AdminCommandInk.secondary)
-
-                HStack(spacing: 3) {
-                    Text(formatCurrency(amount))
-                        .font(AdminType.calloutBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                    Text(Language.isRTL() ? "ر.ق" : "QAR")
-                        .font(AdminType.caption2Medium)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                }
-
-                Text(subtitle)
-                    .font(AdminType.caption2)
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-            }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.container))
+            .overlay(RoundedRectangle(cornerRadius: CommandCorner.container).strokeBorder(AdminSurface.hairline.opacity(0.6), lineWidth: 0.75))
+            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.container))
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .background(
-            RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                .fill(colorScheme == .dark ? Color.white.opacity(0.04) : Color.black.opacity(0.025))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                .strokeBorder(tint.opacity(colorScheme == .dark ? 0.20 : 0.12), lineWidth: 0.5)
-        )
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Language.get("AdminCommandCenter_OpenHint", alter: "يفتح القسم"))
     }
 
-    private var efficiencyGauge: some View {
-        VStack(spacing: 5) {
-            GeometryReader { proxy in
-                let w = proxy.size.width
-                let expenseRatio = CGFloat(viewModel.expenseRatio)
-                let revenueRatio = max(1.0 - expenseRatio, 0.0)
-
-                ZStack(alignment: .leading) {
-                    // Track background
-                    Capsule()
-                        .fill(colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.06))
-
-                    // Dynamic multi-segment
-                    HStack(spacing: 2) {
-                        if revenueRatio > 0 {
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(red: 0.16, green: 0.78, blue: 0.48), Color(red: 0.10, green: 0.65, blue: 0.70)],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: max(w * revenueRatio - 1, 4))
-                        }
-
-                        if expenseRatio > 0 {
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(red: 0.95, green: 0.45, blue: 0.35), Color(red: 0.90, green: 0.25, blue: 0.35)],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: max(w * expenseRatio - 1, 4))
-                        }
-                    }
+    private func ledgerRow(title: String, amount: Double, count: Int, countLabel: String, symbol: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 32, height: 32)
+                    .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+                Text(title).font(AdminType.calloutBold).foregroundStyle(AdminSurface.primaryText)
+                Spacer(minLength: 0)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Text(money(amount)).font(AdminType.calloutBold).foregroundStyle(AdminSurface.primaryText).monospacedDigit()
                 }
             }
-            .frame(height: 6)
-
-            HStack {
-                Text(Language.isRTL() ? "كفاءة التشغيل المالي" : "Capital Efficiency")
-                    .font(AdminType.caption2)
-                    .foregroundStyle(AdminCommandInk.secondary)
-                Spacer()
-                Text(Language.isRTL() ? "انقر لفتح الخزينة والتحليلات ←" : "Tap for full ledger & analytics →")
-                    .font(AdminType.caption2Bold)
-                    .foregroundStyle(AdminSurface.primary)
+            if dynamicTypeSize.isAccessibilitySize {
+                Text(money(amount)).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText).monospacedDigit()
             }
-        }
-        .padding(.top, 2)
-    }
-
-    private var cardBackground: some View {
-        ZStack {
-            AdminSurface.control
-
-            LinearGradient(
-                colors: [
-                    Color(red: 0.16, green: 0.78, blue: 0.48).opacity(colorScheme == .dark ? 0.08 : 0.04),
-                    Color(red: 0.10, green: 0.55, blue: 0.85).opacity(colorScheme == .dark ? 0.06 : 0.02),
-                    Color.clear
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            Text(count.formatted() + " " + countLabel)
+                .font(AdminType.footnote)
+                .foregroundStyle(AdminSurface.secondaryText)
         }
     }
 
-    private var cardBorder: some View {
-        RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
-            .strokeBorder(
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.16, green: 0.78, blue: 0.48).opacity(colorScheme == .dark ? 0.40 : 0.25),
-                        AdminSurface.primary.opacity(colorScheme == .dark ? 0.25 : 0.15),
-                        Color.white.opacity(colorScheme == .dark ? 0.08 : 0.40)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 0.85
-            )
-    }
-
-    private var accessibilityLabel: String {
-        let title = Language.isRTL() ? "الخزينة والمالية" : "Treasury and Finance"
-        let profit = formatCurrency(viewModel.netProfit)
-        let curr = Language.isRTL() ? "ريال قطري" : "QAR"
-        return "\(title), \(profit) \(curr)"
-    }
-
-    private func formatCurrency(_ value: Double) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 2
-        return formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value)
+    private func money(_ value: Double) -> String {
+        guard value.isFinite else { return "—" }
+        return value.formatted(.number.precision(.fractionLength(0...2))) + " " + Language.get("QAR", alter: "ر.ق")
     }
 }
 
@@ -8993,483 +8646,133 @@ private struct CommandHotelUnifiedCard: View {
     let onOpenDepartures: () -> Void
 
     @ObservedObject private var viewModel = AdminPetsHotelViewModel.shared
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var isPulsing = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var accent: Color { .purple }
+    private var hotelMetricsAvailable: Bool {
+        viewModel.canViewHotel && !viewModel.requiresBranchSelection && !viewModel.isLoading &&
+        viewModel.errorMessage == nil && viewModel.commandCenterSnapshot != nil
+    }
+
+    private func copy(_ ar: String, _ en: String) -> String { Language.isRTL() ? ar : en }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            headerDeck
-            occupancyCore
-            wingHorizonBar
-            Divider()
-                .overlay(AdminSurface.hairline)
-            receptionAndOperationsDock
-        }
-        .padding(isRegular ? 20 : 16)
-        .background(cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
-        .overlay(cardBorder)
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.05),
-            radius: 12,
-            x: 0,
-            y: 4
-        )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.18 : 0.02),
-            radius: 4,
-            x: 0,
-            y: 1
-        )
-        .contentShape(RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint(Language.isRTL() ? "اضغط لفتح عمليات فندق ورعاية الحيوانات ومكتب الاستقبال" : "Tap to open pets hotel operations and reception hub")
-    }
-
-    // MARK: - Header Deck
-    private var headerDeck: some View {
-        HStack(alignment: .center, spacing: 10) {
-            // Glowing Luxury Amethyst Squircle
-            ZStack {
-                RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.58, green: 0.35, blue: 0.95).opacity(colorScheme == .dark ? 0.32 : 0.18),
-                                Color(red: 0.20, green: 0.65, blue: 0.95).opacity(colorScheme == .dark ? 0.24 : 0.12)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                            .strokeBorder(Color(red: 0.58, green: 0.35, blue: 0.95).opacity(0.40), lineWidth: 0.75)
-                    )
-
-                Image(systemName: "bed.double.fill")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(Color(red: 0.68, green: 0.45, blue: 1.0))
-            }
-            .frame(width: 36, height: 36)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(Language.get("Hotel_Title", alter: "فندق ورعاية الحيوانات"))
-                        .font(AdminType.calloutBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-
-                    // Live Telemetry Pulse Dot
-                    HStack(spacing: 3.5) {
-                        Circle()
-                            .fill(Color(red: 0.35, green: 0.80, blue: 0.55))
-                            .frame(width: 5, height: 5)
-                            .scaleEffect(isPulsing ? 1.3 : 0.8)
-                        Text(Language.get("LiveSync", alter: "مباشر"))
-                            .font(AdminType.caption2Bold)
-                            .foregroundStyle(Color(red: 0.35, green: 0.80, blue: 0.55))
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color(red: 0.35, green: 0.80, blue: 0.55).opacity(0.12), in: Capsule())
-                    .onAppear {
-                        DispatchQueue.main.async {
-                            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
-                                isPulsing = true
-                            }
-                        }
-                    }
-                }
-
-                Text(Language.isRTL() ? "لوحة الضيافة الفندقية • الغرف والأجنحة والاستقبال" : "Hospitality & Boarding Hub • Suites, Care & Front Desk")
-                    .font(AdminType.caption2)
-                    .foregroundStyle(AdminCommandInk.secondary)
-            }
-
-            Spacer(minLength: 4)
-
-            // Drill-down Action Capsule
-            Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                onRoute()
-            } label: {
-                HStack(spacing: 4) {
-                    Text(Language.isRTL() ? "استعراض الكل" : "View All")
-                        .font(AdminType.caption2Bold)
-                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                }
-                .foregroundStyle(Color(red: 0.58, green: 0.35, blue: 0.95))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color(red: 0.58, green: 0.35, blue: 0.95).opacity(colorScheme == .dark ? 0.20 : 0.09), in: Capsule())
-                .overlay(
-                    Capsule().strokeBorder(Color(red: 0.58, green: 0.35, blue: 0.95).opacity(0.28), lineWidth: 0.5)
-                )
-            }
-            .buttonStyle(CommandCardPressStyle(scale: 0.96, pressedOpacity: 0.90, cornerRadius: 999))
-        }
-    }
-
-    // MARK: - Occupancy Core
-    private var occupancyCore: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(Language.isRTL() ? "معدل إشغال الغرف والأجنحة الفندقية" : "Suites & Rooms Occupancy Rate")
-                    .font(AdminType.caption1)
-                    .foregroundStyle(AdminCommandInk.secondary)
-
-                Spacer()
-
-                // In-House Capacity Chip
-                HStack(spacing: 4) {
-                    Image(systemName: "pawprint.fill")
-                        .font(.system(size: 9, weight: .bold))
-                    Text(Language.isRTL() ? "\(viewModel.inHouseGuestsCount) نزيل مقيم" : "\(viewModel.inHouseGuestsCount) In-House")
-                        .font(AdminType.caption2Bold)
-                }
-                .foregroundStyle(Color(red: 0.58, green: 0.35, blue: 0.95))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3.5)
-                .background(
-                    Color(red: 0.58, green: 0.35, blue: 0.95).opacity(colorScheme == .dark ? 0.22 : 0.10),
-                    in: Capsule()
-                )
-            }
-
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(viewModel.occupancyPercentageString)
-                    .font(.system(size: 28, weight: .heavy, design: .rounded))
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .monospacedDigit()
-
-                Text(Language.isRTL() ? "(\(viewModel.occupiedRoomsCount) من \(viewModel.totalRoomsCount) غرفة)" : "(\(viewModel.occupiedRoomsCount) of \(viewModel.totalRoomsCount) suites)")
-                    .font(AdminType.caption1)
-                    .foregroundStyle(AdminCommandInk.secondary)
-
-                if viewModel.attentionGuestsCount > 0 {
-                    HStack(spacing: 3.5) {
-                        Image(systemName: "cross.case.fill")
-                            .font(.system(size: 8, weight: .bold))
-                        Text(Language.isRTL() ? "\(viewModel.attentionGuestsCount) عناية خاصة" : "\(viewModel.attentionGuestsCount) clinical")
-                            .font(AdminType.caption2Bold)
-                    }
-                    .foregroundStyle(Color.orange)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2.5)
-                    .background(Color.orange.opacity(0.12), in: Capsule())
-                }
-            }
-        }
-    }
-
-    // MARK: - Multi-Wing Horizon Bar
-    private var wingHorizonBar: some View {
-        VStack(spacing: 6) {
-            GeometryReader { proxy in
-                let w = proxy.size.width
-                let total = max(viewModel.totalRoomsCount, 1)
-                let occupiedW = w * CGFloat(viewModel.occupiedRoomsCount) / CGFloat(total)
-                let availableW = w * CGFloat(viewModel.availableRoomsCount) / CGFloat(total)
-                let cleaningW = w * CGFloat(viewModel.cleaningRoomsCount) / CGFloat(total)
-
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.06))
-
-                    HStack(spacing: 2) {
-                        if occupiedW > 3 {
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(red: 0.58, green: 0.35, blue: 0.95), Color(red: 0.45, green: 0.25, blue: 0.85)],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: max(occupiedW - 2, 4))
-                        }
-                        if availableW > 3 {
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(red: 0.20, green: 0.75, blue: 0.50), Color(red: 0.15, green: 0.65, blue: 0.45)],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: max(availableW - 2, 4))
-                        }
-                        if cleaningW > 3 {
-                            Capsule()
-                                .fill(Color.orange.opacity(0.85))
-                                .frame(width: max(cleaningW - 2, 4))
-                        }
-                    }
-                }
-            }
-            .frame(height: 7)
-
-            HStack {
-                HStack(spacing: 12) {
-                    legendDot(color: Color(red: 0.58, green: 0.35, blue: 0.95), label: Language.isRTL() ? "مشغول (\(viewModel.occupiedRoomsCount))" : "Occupied (\(viewModel.occupiedRoomsCount))")
-                    legendDot(color: Color(red: 0.20, green: 0.75, blue: 0.50), label: Language.isRTL() ? "متاح (\(viewModel.availableRoomsCount))" : "Available (\(viewModel.availableRoomsCount))")
-                    if viewModel.cleaningRoomsCount > 0 {
-                        legendDot(color: Color.orange, label: Language.isRTL() ? "تعقيم (\(viewModel.cleaningRoomsCount))" : "Cleaning (\(viewModel.cleaningRoomsCount))")
-                    }
-                }
-                Spacer()
-            }
-        }
-        .padding(.top, 2)
-    }
-
-    private func legendDot(color: Color, label: String) -> some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(color)
-                .frame(width: 5, height: 5)
-            Text(label)
-                .font(AdminType.caption2)
-                .foregroundStyle(AdminCommandInk.secondary)
-        }
-    }
-
-    // MARK: - Reception & Operations Dock
-    @ViewBuilder
-    private var receptionAndOperationsDock: some View {
-        if isRegular {
-            // iPad: 3-column side-by-side dock
-            HStack(spacing: 12) {
-                receptionTile
-                arrivalsTile
-                departuresTile
-            }
-        } else {
-            // iPhone: Reception featured header banner + 2 twin operational pillars below
-            VStack(spacing: 10) {
-                receptionTile
+        VStack(alignment: .leading, spacing: 12) {
+            Button(action: onRoute) {
                 HStack(spacing: 10) {
-                    arrivalsTile
-                    departuresTile
-                }
-            }
-        }
-    }
-
-    // Reception Entry Tile
-    private var receptionTile: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            onOpenReception()
-        } label: {
-            HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.58, green: 0.35, blue: 0.95).opacity(colorScheme == .dark ? 0.30 : 0.16),
-                                    Color(red: 0.40, green: 0.22, blue: 0.85).opacity(colorScheme == .dark ? 0.22 : 0.10)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                                .strokeBorder(Color(red: 0.58, green: 0.35, blue: 0.95).opacity(0.40), lineWidth: 0.75)
-                        )
-
-                    Image(systemName: "bell.badge.fill")
-                        .font(.system(size: isRegular ? 16 : 14, weight: .bold))
-                        .foregroundStyle(Color(red: 0.68, green: 0.45, blue: 1.0))
-                }
-                .frame(width: isRegular ? 38 : 34, height: isRegular ? 38 : 34)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
-                        Text(Language.isRTL() ? "مكتب الاستقبال والتسكين" : "Reception & Intake")
-                            .font(AdminType.caption1Bold)
+                    Image(systemName: "bed.double.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(accent)
+                        .frame(width: 44, height: 44)
+                        .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Language.get("Hotel_Title", alter: "فندق ورعاية الحيوانات"))
+                            .font(AdminType.headline)
                             .foregroundStyle(AdminSurface.primaryText)
-                            .lineLimit(1)
-
-                        Text(Language.isRTL() ? "الرئيسي" : "Desk")
-                            .font(AdminType.caption2Bold)
-                            .foregroundStyle(Color(red: 0.58, green: 0.35, blue: 0.95))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
-                            .background(Color(red: 0.58, green: 0.35, blue: 0.95).opacity(0.12), in: Capsule())
+                        Text(copy("استعراض الغرف والنزلاء", "View rooms and guests"))
+                            .font(AdminType.caption)
+                            .foregroundStyle(AdminSurface.secondaryText)
                     }
-
-                    Text(Language.isRTL() ? "إدارة وصول النزلاء، الفحص، وتوزيع الغرف" : "Guest intake, check-in & allocation")
-                        .font(AdminType.caption2)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.forward").foregroundStyle(accent)
                 }
-
-                Spacer(minLength: 4)
-
-                HStack(spacing: 3.5) {
-                    Text(Language.isRTL() ? "دخول" : "Open")
-                        .font(AdminType.caption2Bold)
-                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 8.5, weight: .bold))
-                }
-                .foregroundStyle(Color(red: 0.58, green: 0.35, blue: 0.95))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Color(red: 0.58, green: 0.35, blue: 0.95).opacity(colorScheme == .dark ? 0.20 : 0.10), in: Capsule())
-                .overlay(
-                    Capsule().strokeBorder(Color(red: 0.58, green: 0.35, blue: 0.95).opacity(0.30), lineWidth: 0.5)
-                )
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, isRegular ? 12 : 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                    .fill(colorScheme == .dark ? AdminSurface.control.opacity(0.65) : AdminSurface.background.opacity(0.85))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                    .strokeBorder(Color(red: 0.58, green: 0.35, blue: 0.95).opacity(colorScheme == .dark ? 0.32 : 0.18), lineWidth: 0.75)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
-        }
-        .buttonStyle(CommandCardPressStyle(scale: 0.98, pressedOpacity: 0.92, cornerRadius: CommandCorner.control))
-    }
+            .buttonStyle(.plain)
 
-    // Arrivals Tile
-    private var arrivalsTile: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            onOpenArrivals()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.down.left.circle.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color(red: 0.16, green: 0.78, blue: 0.48))
+            occupancyPanel
+            hotelAction(copy("مكتب الاستقبال والتسكين", "Reception & Intake"),
+                        detail: copy("إدارة الحجز وتوزيع الغرف", "Reservations and room allocation"),
+                        symbol: "bell.badge", tint: accent, action: onOpenReception)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.isRTL() ? "وصول اليوم" : "Arrivals")
-                        .font(AdminType.caption2)
-                        .foregroundStyle(AdminCommandInk.secondary)
-
-                    HStack(spacing: 4) {
-                        Text("\(viewModel.arrivalsTodayCount)")
-                            .font(AdminType.calloutBold)
-                            .foregroundStyle(Color(red: 0.16, green: 0.78, blue: 0.48))
-                            .monospacedDigit()
-                        Text(Language.isRTL() ? "حالات" : "guests")
-                            .font(AdminType.caption2Medium)
-                            .foregroundStyle(AdminCommandInk.secondary)
-                    }
-
-                    Text(Language.isRTL() ? "تسجيل وصول ←" : "Check in →")
-                        .font(AdminType.caption2Bold)
-                        .foregroundStyle(Color(red: 0.16, green: 0.78, blue: 0.48))
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
+                hotelAction(copy("وصول اليوم", "Today's arrivals"), detail: metric(viewModel.arrivalsTodayCount),
+                            symbol: "arrow.down.to.line", tint: accent, action: onOpenArrivals)
+                hotelAction(copy("مغادرة اليوم", "Today's departures"), detail: metric(viewModel.departuresTodayCount),
+                            symbol: "arrow.up.to.line", tint: accent, action: onOpenDepartures)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                    .fill(colorScheme == .dark ? AdminSurface.control.opacity(0.65) : AdminSurface.background.opacity(0.85))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                    .strokeBorder(Color(red: 0.16, green: 0.78, blue: 0.48).opacity(colorScheme == .dark ? 0.32 : 0.18), lineWidth: 0.75)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
         }
-        .buttonStyle(CommandCardPressStyle(scale: 0.98, pressedOpacity: 0.92, cornerRadius: CommandCorner.control))
+        .padding(14)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
+        .accessibilityElement(children: .contain)
     }
 
-    // Departures Tile
-    private var departuresTile: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            onOpenDepartures()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.up.right.circle.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color(red: 0.95, green: 0.55, blue: 0.20))
+    private func metric(_ count: Int) -> String {
+        hotelMetricsAvailable ? count.formatted() : "—"
+    }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.isRTL() ? "مغادرة اليوم" : "Departures")
-                        .font(AdminType.caption2)
-                        .foregroundStyle(AdminCommandInk.secondary)
-
-                    HStack(spacing: 4) {
-                        Text("\(viewModel.departuresTodayCount)")
-                            .font(AdminType.calloutBold)
-                            .foregroundStyle(Color(red: 0.95, green: 0.55, blue: 0.20))
-                            .monospacedDigit()
-                        Text(Language.isRTL() ? "حالات" : "guests")
-                            .font(AdminType.caption2Medium)
-                            .foregroundStyle(AdminCommandInk.secondary)
-                    }
-
-                    Text(Language.isRTL() ? "إتمام مغادرة ←" : "Check out →")
-                        .font(AdminType.caption2Bold)
-                        .foregroundStyle(Color(red: 0.95, green: 0.55, blue: 0.20))
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+    private var occupancyPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(copy("إشغال الغرف", "Room occupancy"))
+                .font(AdminType.caption1Bold)
+                .foregroundStyle(AdminSurface.secondaryText)
+            if hotelMetricsAvailable && viewModel.totalRoomsCount > 0 {
+                Text(viewModel.occupancyPercentageString)
+                    .font(PPBrandFont.bold(30, relativeTo: .title))
+                    .monospacedDigit()
+                    .foregroundStyle(AdminSurface.primaryText)
+                ProgressView(value: min(max(viewModel.occupancyRate, 0), 1))
+                    .tint(accent)
+            } else if viewModel.isLoading {
+                ProgressView().tint(accent)
+                Text(copy("جارٍ تحميل بيانات الفندق", "Loading hotel data")).font(AdminType.caption)
+            } else {
+                Text(hotelMetricsAvailable ? copy("لا توجد غرف مسجلة", "No registered rooms") : copy("بيانات الفندق غير مؤكدة", "Hotel data not verified"))
+                    .font(AdminType.calloutBold)
+                    .foregroundStyle(AdminSurface.primaryText)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                    .fill(colorScheme == .dark ? AdminSurface.control.opacity(0.65) : AdminSurface.background.opacity(0.85))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                    .strokeBorder(Color(red: 0.95, green: 0.55, blue: 0.20).opacity(colorScheme == .dark ? 0.32 : 0.18), lineWidth: 0.75)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
+                hotelMetric(copy("مشغول", "Occupied"), viewModel.occupiedRoomsCount)
+                hotelMetric(copy("متاح", "Available"), viewModel.availableRoomsCount)
+                hotelMetric(copy("التنظيف", "Cleaning"), viewModel.cleaningRoomsCount)
+                hotelMetric(copy("صيانة أو محجوب", "Maintenance / blocked"), viewModel.maintenanceRoomsCount)
+                hotelMetric(copy("النزلاء المقيمون", "In-house guests"), viewModel.inHouseGuestsCount)
+                hotelMetric(copy("إجمالي الغرف", "Total rooms"), viewModel.totalRoomsCount)
+            }
+            if hotelMetricsAvailable && viewModel.attentionGuestsCount > 0 {
+                Label(copy("عناية خاصة", "Special care") + " · " + metric(viewModel.attentionGuestsCount), systemImage: "cross.case")
+                    .font(AdminType.captionBold)
+                    .foregroundStyle(AdminSurface.primaryText)
+            }
         }
-        .buttonStyle(CommandCardPressStyle(scale: 0.98, pressedOpacity: 0.92, cornerRadius: CommandCorner.control))
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
     }
 
-    // MARK: - Visual Enclosure
-    private var cardBackground: some View {
-        ZStack {
-            AdminSurface.surface
-
-            LinearGradient(
-                colors: [
-                    Color(red: 0.58, green: 0.35, blue: 0.95).opacity(colorScheme == .dark ? 0.06 : 0.025),
-                    Color(red: 0.20, green: 0.65, blue: 0.95).opacity(colorScheme == .dark ? 0.03 : 0.01),
-                    Color.clear
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+    private func hotelMetric(_ label: String, _ count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(metric(count)).font(AdminType.title3Bold).monospacedDigit().foregroundStyle(AdminSurface.primaryText)
+            Text(label).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
-    private var cardBorder: some View {
-        RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
-            .strokeBorder(
-                colorScheme == .dark
-                    ? Color(red: 0.58, green: 0.35, blue: 0.95).opacity(0.24)
-                    : AdminSurface.hairline,
-                lineWidth: colorScheme == .dark ? 1.0 : 0.85
-            )
-    }
-
-    private var accessibilityLabel: String {
-        let title = Language.isRTL() ? "فندق ورعاية الحيوانات، مكتب الاستقبال والتسكين" : "Pets Hotel and Boarding, Reception Desk"
-        let rate = viewModel.occupancyPercentageString
-        let guests = "\(viewModel.inHouseGuestsCount)"
-        return "\(title), \(rate), \(guests)"
+    private func hotelAction(_ title: String, detail: String, symbol: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Image(systemName: symbol).foregroundStyle(tint)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(AdminSurface.secondaryText)
+                }
+                .accessibilityHidden(true)
+                Text(title).font(AdminType.calloutBold).foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -9524,541 +8827,135 @@ private struct CommandVeterinaryDeck: View {
     let onQuickAdd: () -> Void
 
     @ObservedObject private var store = PPVeterinarianManagementStore.shared
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: isRegular)) {
-            // Dedicated Section Header
             AdminSectionHeader(
                 title: Language.get("AdminVet_SectionTitle", alter: "الأطباء البيطريون والعيادات"),
                 subtitle: Language.get("AdminVet_SectionDetail", alter: "إدارة الشبكة الطبية، الرخص المهنية، الاشتراكات والعيادات المعتمدة"),
                 eyebrow: Language.get("AdminVet_SectionEyebrow", alter: "الرعاية والخدمات البيطرية"),
                 symbol: "stethoscope",
-                themeColor: Color(red: 0.08, green: 0.72, blue: 0.65),
+                themeColor: Color(uiColor: .ppQuickActionServices),
                 state: .normal,
                 isRegular: isRegular
             )
-
-            VStack(spacing: 12) {
-                // Primary Sovereign Radar Card
-                CommandVeterinarySovereignCard(
-                    onRoute: { onRoute("vets") },
-                    onFilterClinics: onFilterClinics,
-                    onFilterDoctors: onFilterDoctors
-                )
-
-                // Dedicated Tactical Quick Actions Below Card
-                HStack(spacing: isRegular ? 14 : 10) {
-                    // Quick Action 1: Clinics & Hospitals
-                    CommandVeterinaryQuickActionCard(
-                        title: Language.get("AdminVet_QuickAction_Clinics", alter: "المراكز والعيادات"),
-                        subtitle: Language.get("AdminVet_QuickAction_Clinics_Sub", alter: "استعراض المنشآت الطبية"),
-                        count: store.clinicsCount,
-                        countUnit: Language.isRTL() ? "عيادة" : "clinics",
-                        actionTitle: Language.get("AdminVet_Filter_Clinics", alter: "عرض العيادات"),
-                        symbol: "building.2.crop.circle.fill",
-                        accent: Color(red: 0.12, green: 0.68, blue: 0.88),
-                        isRegular: isRegular,
-                        onTap: onFilterClinics
-                    )
-
-                    // Quick Action 2: Solo Licensed Doctors
-                    CommandVeterinaryQuickActionCard(
-                        title: Language.get("AdminVet_QuickAction_Doctors", alter: "الأطباء المستقلون"),
-                        subtitle: Language.get("AdminVet_QuickAction_Doctors_Sub", alter: "الاستشاريون المرخصون"),
-                        count: store.doctorsCount,
-                        countUnit: Language.isRTL() ? "طبيب" : "doctors",
-                        actionTitle: Language.get("AdminVet_Filter_Doctors", alter: "عرض الأطباء"),
-                        symbol: "stethoscope.circle.fill",
-                        accent: Color(red: 0.08, green: 0.72, blue: 0.65),
-                        isRegular: isRegular,
-                        onTap: onFilterDoctors
-                    )
-
-                    // Quick Action 3: Register Authority (iPad regular layout)
-                    if isRegular {
-                        CommandVeterinaryQuickActionCard(
-                            title: Language.get("AdminVet_QuickAction_Add", alter: "تسجيل جهة جديدة"),
-                            subtitle: Language.get("AdminVet_QuickAction_Add_Sub", alter: "طبيب بيطري أو عيادة"),
-                            count: store.totalCount,
-                            countUnit: Language.isRTL() ? "جهة معتمدة" : "authorities",
-                            actionTitle: Language.get("AdminVet_QuickAdd", alter: "إضافة فورية"),
-                            symbol: "plus.circle.fill",
-                            accent: Color(red: 0.95, green: 0.68, blue: 0.18),
-                            isRegular: isRegular,
-                            onTap: onQuickAdd
-                        )
-                    }
-                }
-            }
-        }
-        .background(Color.clear)
-        .onAppear {
-            store.startListening()
-        }
-    }
-}
-
-// MARK: - Command Veterinary Sovereign Card
-
-private struct CommandVeterinarySovereignCard: View {
-    let onRoute: () -> Void
-    var onFilterClinics: (() -> Void)? = nil
-    var onFilterDoctors: (() -> Void)? = nil
-
-    @ObservedObject private var store = PPVeterinarianManagementStore.shared
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var isPulsing = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            headerDeck
-            clinicalHeroMetric
-            institutionalPillars
-            subscriptionFeeStrip
-        }
-        .padding(18)
-        .background(cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
-        .overlay(cardBorder)
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.05),
-            radius: 10,
-            x: 0,
-            y: 3
-        )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.18 : 0.02),
-            radius: 4,
-            x: 0,
-            y: 1
-        )
-        .contentShape(RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
-        .onTapGesture {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            onRoute()
-        }
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint(Language.isRTL() ? "اضغط لفتح شاشة إدارة الأطباء البيطريين والعيادات" : "Tap to open veterinarians and clinics management")
-        .accessibilityElement(children: .contain)
-    }
-
-    // MARK: - Header Deck
-    private var headerDeck: some View {
-        HStack(alignment: .center, spacing: 8) {
-            // Glowing Symbol Squircle
-            ZStack {
-                RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.08, green: 0.72, blue: 0.65).opacity(colorScheme == .dark ? 0.30 : 0.16),
-                                Color(red: 0.12, green: 0.68, blue: 0.88).opacity(colorScheme == .dark ? 0.22 : 0.10)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                            .strokeBorder(Color(red: 0.08, green: 0.72, blue: 0.65).opacity(0.40), lineWidth: 0.75)
-                    )
-
-                Image(systemName: "cross.case.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color(red: 0.08, green: 0.72, blue: 0.65))
-            }
-            .frame(width: 32, height: 32)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(Language.get("AdminVet_SectionTitle", alter: "الأطباء البيطريون والعيادات"))
-                        .font(AdminType.calloutBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-
-                    // Live Telemetry Pulse Dot
-                    HStack(spacing: 3.5) {
-                        Circle()
-                            .fill(Color(red: 0.16, green: 0.78, blue: 0.48))
-                            .frame(width: 5, height: 5)
-                            .scaleEffect(isPulsing ? 1.3 : 0.8)
-                        Text(Language.get("LiveSync", alter: "مباشر"))
-                            .font(AdminType.caption2Bold)
-                            .foregroundStyle(Color(red: 0.16, green: 0.78, blue: 0.48))
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color(red: 0.16, green: 0.78, blue: 0.48).opacity(0.12), in: Capsule())
-                    .onAppear {
-                        DispatchQueue.main.async {
-                            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
-                                isPulsing = true
-                            }
+            VStack(alignment: .leading, spacing: 14) {
+                if store.isLoading {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 48)
+                        .accessibilityLabel(Text(Language.get("Loading", alter: "جارٍ التحميل")))
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Language.get("AdminVet_TotalEntities", alter: "إجمالي الشبكة الطبية"))
+                            .font(AdminType.subheadline)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                        Text(store.totalCount.formatted())
+                            .font(Font.custom("Beiruti-Bold", size: 38, relativeTo: .largeTitle))
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .monospacedDigit()
+                        if store.totalCount > 0 {
+                            Text(Language.get("AdminHome_VetActiveRatio", alter: "الحسابات النشطة") + " · " + store.activeCount.formatted() + "/" + store.totalCount.formatted())
+                                .font(AdminType.footnote)
+                                .foregroundStyle(AdminSurface.secondaryText)
+                            ProgressView(value: Double(store.activeCount), total: Double(store.totalCount))
+                                .tint(Color(uiColor: .ppQuickActionServices))
+                                .accessibilityHidden(true)
                         }
                     }
                 }
-
-                Text(Language.isRTL() ? "الشبكة الطبية المعتمدة • الرخص المهنية • الاشتراكات" : "Verified Medical Network • Professional Licenses • Tiers")
-                    .font(AdminType.caption2)
-                    .foregroundStyle(AdminCommandInk.secondary)
-            }
-
-            Spacer()
-
-            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(AdminCommandInk.tertiary)
-        }
-    }
-
-    // MARK: - Clinical Hero Metric
-    private var clinicalHeroMetric: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Language.get("AdminVet_TotalEntities", alter: "إجمالي الشبكة الطبية"))
-                    .font(AdminType.caption1)
-                    .foregroundStyle(AdminCommandInk.secondary)
-
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(store.totalCount)")
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .monospacedDigit()
-
-                    Text(Language.isRTL() ? "جهة مرخصة" : "entities")
-                        .font(AdminType.subheadline)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                }
-            }
-
-            Spacer()
-
-            // Compliance & Active Ratio Pill
-            VStack(alignment: .trailing, spacing: 4) {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(Color(red: 0.16, green: 0.78, blue: 0.48))
-                        .frame(width: 6, height: 6)
-
-                    Text("\(store.activeUptimePercent)%")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color(red: 0.16, green: 0.78, blue: 0.48))
-                        .monospacedDigit()
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(Color(red: 0.16, green: 0.78, blue: 0.48).opacity(0.12), in: Capsule())
-
-                Text(Language.get("AdminVet_NetworkUptime", alter: "جاهزية الرخص"))
-                    .font(AdminType.caption2)
-                    .foregroundStyle(AdminCommandInk.tertiary)
-            }
-        }
-    }
-
-    // MARK: - Institutional Pillars (Clinics vs Doctors)
-    private var institutionalPillars: some View {
-        HStack(spacing: 10) {
-            // Pillar 1: Clinics & Hospitals
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                if let onFilterClinics {
-                    onFilterClinics()
-                } else {
-                    onRoute()
-                }
-            } label: {
-                HStack(spacing: 9) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color(red: 0.12, green: 0.68, blue: 0.88).opacity(0.14))
-                            .frame(width: 34, height: 34)
-
-                        Image(systemName: "building.2.crop.circle.fill")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Color(red: 0.12, green: 0.68, blue: 0.88))
+                Divider()
+                networkRoute(title: Language.get("AdminVet_QuickAction_Clinics", alter: "المراكز والعيادات"),
+                             subtitle: Language.get("AdminVet_QuickAction_Clinics_Sub", alter: "استعراض المنشآت الطبية"),
+                             count: store.clinicsCount, symbol: "building.2.fill", action: onFilterClinics)
+                Divider()
+                networkRoute(title: Language.get("AdminVet_QuickAction_Doctors", alter: "الأطباء المستقلون"),
+                             subtitle: Language.get("AdminVet_QuickAction_Doctors_Sub", alter: "الاستشاريون المرخصون"),
+                             count: store.doctorsCount, symbol: "stethoscope", action: onFilterDoctors)
+                if !store.isLoading {
+                    Divider()
+                    metricRow(Language.get("AdminVet_Filter_Premium", alter: "باقات مميزة"), value: store.premiumCount.formatted(), symbol: "crown")
+                    if store.expiringSoonCount > 0 {
+                        metricRow(Language.get("AdminVet_ExpiringSoon", alter: "تجديد مستحق"), value: store.expiringSoonCount.formatted(), symbol: "clock")
                     }
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("\(store.clinicsCount)")
-                            .font(.system(size: 17, weight: .bold, design: .rounded))
-                            .foregroundStyle(AdminSurface.primaryText)
-                            .monospacedDigit()
-
-                        Text(Language.get("AdminVet_ClinicsCount", alter: "مراكز وعيادات"))
-                            .font(AdminType.caption2)
-                            .foregroundStyle(AdminCommandInk.secondary)
+                    if store.averageCost.isFinite, store.averageCost > 0 {
+                        metricRow(Language.get("AdminVet_AvgFee", alter: "متوسط الاستشارة"),
+                                  value: store.averageCost.formatted(.number.precision(.fractionLength(0...2))) + " " + Language.get("QAR", alter: "ر.ق"), symbol: "banknote")
                     }
-
-                    Spacer(minLength: 0)
                 }
-                .padding(10)
-                .background(
-                    AdminSurface.surface.opacity(0.65),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color(red: 0.12, green: 0.68, blue: 0.88).opacity(0.20), lineWidth: 0.8)
-                )
-            }
-            .buttonStyle(.plain)
-
-            // Pillar 2: Solo Doctors
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                if let onFilterDoctors {
-                    onFilterDoctors()
-                } else {
-                    onRoute()
-                }
-            } label: {
-                HStack(spacing: 9) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color(red: 0.08, green: 0.72, blue: 0.65).opacity(0.14))
-                            .frame(width: 34, height: 34)
-
-                        Image(systemName: "stethoscope.circle.fill")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Color(red: 0.08, green: 0.72, blue: 0.65))
+                Button {
+                    onRoute("vets")
+                } label: {
+                    HStack {
+                        Text(Language.get("AdminVet_Manage_Network", alter: "إدارة الشبكة الطبية"))
+                            .font(AdminType.calloutBold)
+                        Spacer(minLength: 0)
+                        Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
                     }
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("\(store.doctorsCount)")
-                            .font(.system(size: 17, weight: .bold, design: .rounded))
-                            .foregroundStyle(AdminSurface.primaryText)
-                            .monospacedDigit()
-
-                        Text(Language.get("AdminVet_DoctorsCount", alter: "أطباء مستقلون"))
-                            .font(AdminType.caption2)
-                            .foregroundStyle(AdminCommandInk.secondary)
+                    .foregroundStyle(AdminSurface.primary)
+                    .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                if isRegular {
+                    Button(action: onQuickAdd) {
+                        Label(Language.get("AdminVet_QuickAdd", alter: "إضافة فورية"), systemImage: "plus")
+                            .font(AdminType.calloutBold)
+                            .foregroundStyle(AdminSurface.primary)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
-
-                    Spacer(minLength: 0)
-                }
-                .padding(10)
-                .background(
-                    AdminSurface.surface.opacity(0.65),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color(red: 0.08, green: 0.72, blue: 0.65).opacity(0.20), lineWidth: 0.8)
-                )
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    // MARK: - Subscription & Fee Strip
-    private var subscriptionFeeStrip: some View {
-        HStack(spacing: 8) {
-            // Premium Partners
-            HStack(spacing: 4) {
-                Image(systemName: "crown.fill")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color(red: 0.95, green: 0.68, blue: 0.18))
-                Text("\(store.premiumCount) \(Language.get("AdminVet_Filter_Premium", alter: "بريميوم"))")
-                    .font(AdminType.caption2Bold)
-                    .foregroundStyle(AdminSurface.primaryText)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3.5)
-            .background(Color(red: 0.95, green: 0.68, blue: 0.18).opacity(0.12), in: Capsule())
-
-            // Renewals Due Alert
-            if store.expiringSoonCount > 0 {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(Color(red: 0.95, green: 0.45, blue: 0.25))
-                        .frame(width: 5, height: 5)
-                    Text("\(store.expiringSoonCount) \(Language.get("AdminVet_ExpiringSoon", alter: "تجديد مستحق"))")
-                        .font(AdminType.caption2Bold)
-                        .foregroundStyle(Color(red: 0.95, green: 0.45, blue: 0.25))
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3.5)
-                .background(Color(red: 0.95, green: 0.45, blue: 0.25).opacity(0.12), in: Capsule())
-            }
-
-            Spacer()
-
-            // Average Consultation Fee
-            if store.averageCost > 0 {
-                HStack(spacing: 3) {
-                    Text(Language.get("AdminVet_AvgFee", alter: "متوسط:"))
-                        .font(AdminType.caption2)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                    Text(String(format: "%.0f %@", store.averageCost, Language.get("QAR", alter: "ر.ق")))
-                        .font(AdminType.caption2Bold)
-                        .foregroundStyle(Color(red: 0.08, green: 0.72, blue: 0.65))
+                    .buttonStyle(.plain)
                 }
             }
-        }
-    }
-
-    private var cardBackground: some View {
-        ZStack {
-            AdminSurface.surface
-
-            LinearGradient(
-                colors: [
-                    Color(red: 0.08, green: 0.72, blue: 0.65).opacity(colorScheme == .dark ? 0.08 : 0.03),
-                    Color(red: 0.12, green: 0.68, blue: 0.88).opacity(colorScheme == .dark ? 0.05 : 0.015)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-    }
-
-    private var cardBorder: some View {
-        RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
-            .strokeBorder(
-                Color(red: 0.08, green: 0.72, blue: 0.65).opacity(colorScheme == .dark ? 0.30 : 0.16),
-                lineWidth: 0.85
-            )
-    }
-
-    private var accessibilityLabel: String {
-        let title = Language.isRTL() ? "الأطباء البيطريون والعيادات" : "Veterinarians and Clinics"
-        let total = "\(store.totalCount)"
-        let rate = "\(store.activeUptimePercent)%"
-        return "\(title), \(total), \(rate)"
-    }
-}
-
-// MARK: - Command Veterinary Quick Action Card
-
-private struct CommandVeterinaryQuickActionCard: View {
-    let title: String
-    let subtitle: String
-    let count: Int
-    let countUnit: String
-    let actionTitle: String
-    let symbol: String
-    let accent: Color
-    let isRegular: Bool
-    let onTap: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
-    @State private var isPulsing: Bool = false
-
-    var body: some View {
-        Button(action: {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            onTap()
-        }) {
-            VStack(alignment: .leading, spacing: 12) {
-                // Header: Symbol Squircle + Counter Telemetry Pill
-                HStack(alignment: .center) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                            .fill(accent.opacity(colorScheme == .dark ? 0.22 : 0.12))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                                    .strokeBorder(
-                                        accent.opacity(contrast == .increased ? 0.60 : (colorScheme == .dark ? 0.35 : 0.20)),
-                                        lineWidth: 0.75
-                                    )
-                            )
-
-                        Image(systemName: symbol)
-                            .font(.system(size: isRegular ? 16 : 14, weight: .bold))
-                            .foregroundStyle(accent)
-                    }
-                    .frame(width: isRegular ? 38 : 34, height: isRegular ? 38 : 34)
-
-                    Spacer(minLength: 4)
-
-                    // Count Badge
-                    HStack(spacing: 3) {
-                        Text("\(count)")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(accent)
-
-                        Text(countUnit)
-                            .font(AdminType.caption2)
-                            .foregroundStyle(AdminCommandInk.secondary)
-                    }
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3.5)
-                    .background(accent.opacity(colorScheme == .dark ? 0.18 : 0.08), in: Capsule())
-                }
-
-                // Title & Subtitle Stack
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(AdminType.headline)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
-
-                    Text(subtitle)
-                        .font(AdminType.caption2)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 0)
-
-                // Bottom Action Strip with Directional Arrow
-                HStack(spacing: 4) {
-                    Text(actionTitle)
-                        .font(AdminType.caption2Bold)
-                        .foregroundStyle(accent)
-
-                    Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(accent)
-                }
-                .padding(.top, 2)
-            }
-            .padding(isRegular ? 14 : 12)
+            .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: isRegular ? 116 : 106)
-            .background(cardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
-            .overlay(cardBorder)
-            .shadow(
-                color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.04),
-                radius: 6,
-                x: 0,
-                y: 2
-            )
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.container))
+            .overlay(RoundedRectangle(cornerRadius: CommandCorner.container).strokeBorder(AdminSurface.hairline.opacity(0.6), lineWidth: 0.75))
         }
-        .buttonStyle(CommandCardPressStyle(scale: 0.98, pressedOpacity: 0.94, cornerRadius: CommandCorner.tile))
-        .onAppear {
-            if count > 0 {
-                DispatchQueue.main.async {
-                    withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
-                        isPulsing = true
+        .onAppear { store.startListening() }
+    }
+
+    private func networkRoute(title: String, subtitle: String, count: Int, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        }) {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color(uiColor: .ppQuickActionServices))
+                    .frame(width: 40, height: 40)
+                    .background(Color(uiColor: .ppQuickActionServices).opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
+                    Text(subtitle).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                    if dynamicTypeSize.isAccessibilitySize, !store.isLoading {
+                        Text(count.formatted()).font(AdminType.calloutBold).foregroundStyle(AdminSurface.primaryText)
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if !dynamicTypeSize.isAccessibilitySize, !store.isLoading {
+                    Text(count.formatted()).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText).monospacedDigit()
+                }
+                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .accessibilityHidden(true)
             }
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func metricRow(_ title: String, value: String, symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(AdminSurface.secondaryText).accessibilityHidden(true)
+            Text(title).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+            Spacer(minLength: 0)
+            Text(value).font(AdminType.calloutBold).foregroundStyle(AdminSurface.primaryText).monospacedDigit()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), \(count) \(countUnit), \(subtitle)")
-        .accessibilityHint(Language.isRTL() ? "اضغط لفتح \(title)" : "Tap to open \(title)")
-    }
-
-    private var cardBackground: some View {
-        ZStack {
-            AdminSurface.surface
-
-            accent.opacity(colorScheme == .dark ? 0.05 : 0.02)
-        }
-    }
-
-    private var cardBorder: some View {
-        RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-            .strokeBorder(
-                accent.opacity(contrast == .increased ? 0.60 : (colorScheme == .dark ? 0.28 : 0.14)),
-                lineWidth: contrast == .increased ? 1.2 : 0.85
-            )
     }
 }
-

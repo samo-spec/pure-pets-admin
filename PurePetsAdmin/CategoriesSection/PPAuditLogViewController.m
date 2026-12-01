@@ -252,7 +252,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     UIButton *closeBtn = [UIButton buttonWithType:UIButtonTypeCustom];
     closeBtn.frame = CGRectMake(0, 0, 36, 36);
     closeBtn.backgroundColor = [UIColor ppSecondarySurface];
-    PPApplyContinuousCorners(closeBtn, 18.0);
+    PPApplyContinuousCorners(closeBtn, 12.0);
     closeBtn.layer.borderWidth = 1.0;
     closeBtn.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
     UIImageSymbolConfiguration *symCfg = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightBold];
@@ -265,7 +265,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     UIButton *shareBtn = [UIButton buttonWithType:UIButtonTypeCustom];
     shareBtn.frame = CGRectMake(0, 0, 36, 36);
     shareBtn.backgroundColor = [UIColor ppSecondarySurface];
-    PPApplyContinuousCorners(shareBtn, 18.0);
+    PPApplyContinuousCorners(shareBtn, 12.0);
     shareBtn.layer.borderWidth = 1.0;
     shareBtn.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
     [shareBtn setImage:[UIImage systemImageNamed:@"square.and.arrow.up" withConfiguration:symCfg] forState:UIControlStateNormal];
@@ -377,7 +377,8 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     card.translatesAutoresizingMaskIntoConstraints = NO;
     card.backgroundColor = [UIColor ppSurface];
     PPApplyContinuousCorners(card, PPCornerCard);
-    PPApplyElevatedShadow(card);
+    card.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;
+    card.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
 
     // Ambient Top Aura Tint
     UIView *auraView = [[UIView alloc] init];
@@ -390,23 +391,23 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     // Verified Security Seal Pill
     UIView *sealPill = [[UIView alloc] init];
     sealPill.translatesAutoresizingMaskIntoConstraints = NO;
-    sealPill.backgroundColor = [[UIColor ppSuccess] colorWithAlphaComponent:0.12];
+    sealPill.backgroundColor = [UIColor ppSecondarySurface];
     sealPill.layer.borderWidth = 1.0;
-    sealPill.layer.borderColor = [[UIColor ppSuccess] colorWithAlphaComponent:0.28].CGColor;
+    sealPill.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
     PPApplyContinuousCorners(sealPill, 10.0);
     [card addSubview:sealPill];
 
-    UIImageView *sealIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark.seal.fill"]];
+    UIImageView *sealIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"doc.text"]];
     sealIcon.translatesAutoresizingMaskIntoConstraints = NO;
-    sealIcon.tintColor = [UIColor ppSuccess];
+    sealIcon.tintColor = [UIColor ppTextSecondary];
     sealIcon.contentMode = UIViewContentModeScaleAspectFit;
     [sealPill addSubview:sealIcon];
 
     UILabel *sealLabel = [[UILabel alloc] init];
     sealLabel.translatesAutoresizingMaskIntoConstraints = NO;
     sealLabel.font = PPFontBold(11);
-    sealLabel.textColor = [UIColor ppSuccess];
-    sealLabel.text = kLang(@"Audit_Inspector_Verified");
+    sealLabel.textColor = [UIColor ppTextSecondary];
+    sealLabel.text = kLang(@"Audit_Inspector_RecordedOnly");
     [sealPill addSubview:sealLabel];
 
     // 3D-styled Squircle Icon
@@ -431,7 +432,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     titleLabel.font = PPFontBold(19);
     titleLabel.textColor = [UIColor ppTextPrimary];
     titleLabel.text = [self.entry localizedActionTitle];
-    titleLabel.numberOfLines = 2;
+    titleLabel.numberOfLines = 0;
     [card addSubview:titleLabel];
 
     // Technical action tag
@@ -446,6 +447,10 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     techActionLabel.font = [UIFont fontWithName:@"Menlo" size:10.5] ?: PPFontRegular(10.5);
     techActionLabel.textColor = [UIColor ppTextSecondary];
     techActionLabel.text = self.entry.action;
+    techActionLabel.numberOfLines = 0;
+    techActionLabel.lineBreakMode = NSLineBreakByCharWrapping;
+    techActionLabel.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+    techActionLabel.textAlignment = NSTextAlignmentLeft;
     [tagView addSubview:techActionLabel];
 
     // Telemetry Ribbon: Time Chip & Tactile 1-Tap Audit ID Pill
@@ -519,17 +524,18 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
         [iconView.widthAnchor constraintEqualToConstant:24.0],
         [iconView.heightAnchor constraintEqualToConstant:24.0],
 
-        [titleLabel.leadingAnchor constraintEqualToAnchor:iconSquircle.trailingAnchor constant:PPSpaceMD],
-        [titleLabel.trailingAnchor constraintEqualToAnchor:sealPill.leadingAnchor constant:-PPSpaceSM],
-        [titleLabel.topAnchor constraintEqualToAnchor:iconSquircle.topAnchor],
+        [titleLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:PPSpaceBase],
+        [titleLabel.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-PPSpaceBase],
+        [titleLabel.topAnchor constraintEqualToAnchor:iconSquircle.bottomAnchor constant:PPSpaceSM],
 
         [tagView.leadingAnchor constraintEqualToAnchor:titleLabel.leadingAnchor],
         [tagView.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:PPSpaceXS],
-        [tagView.heightAnchor constraintEqualToConstant:22.0],
+        [tagView.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-PPSpaceBase],
 
         [techActionLabel.leadingAnchor constraintEqualToAnchor:tagView.leadingAnchor constant:6.0],
         [techActionLabel.trailingAnchor constraintEqualToAnchor:tagView.trailingAnchor constant:-6.0],
-        [techActionLabel.centerYAnchor constraintEqualToAnchor:tagView.centerYAnchor],
+        [techActionLabel.topAnchor constraintEqualToAnchor:tagView.topAnchor constant:5],
+        [techActionLabel.bottomAnchor constraintEqualToAnchor:tagView.bottomAnchor constant:-5],
 
         [ribbonView.topAnchor constraintGreaterThanOrEqualToAnchor:iconSquircle.bottomAnchor constant:PPSpaceMD],
         [ribbonView.topAnchor constraintGreaterThanOrEqualToAnchor:tagView.bottomAnchor constant:PPSpaceMD],
@@ -538,6 +544,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
         [ribbonView.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-PPSpaceBase],
 
         [timePill.leadingAnchor constraintEqualToAnchor:ribbonView.leadingAnchor],
+        [timePill.trailingAnchor constraintLessThanOrEqualToAnchor:ribbonView.trailingAnchor],
         [timePill.topAnchor constraintEqualToAnchor:ribbonView.topAnchor],
         [timePill.heightAnchor constraintEqualToConstant:28.0],
 
@@ -551,6 +558,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
         [timeLabel.centerYAnchor constraintEqualToAnchor:timePill.centerYAnchor],
 
         [copyIdBtn.leadingAnchor constraintEqualToAnchor:ribbonView.leadingAnchor],
+        [copyIdBtn.trailingAnchor constraintLessThanOrEqualToAnchor:ribbonView.trailingAnchor],
         [copyIdBtn.topAnchor constraintEqualToAnchor:timePill.bottomAnchor constant:PPSpaceSM],
         [copyIdBtn.bottomAnchor constraintEqualToAnchor:ribbonView.bottomAnchor],
         [copyIdBtn.heightAnchor constraintEqualToConstant:30.0]
@@ -1299,7 +1307,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     UIButton *closeBtn = [UIButton buttonWithType:UIButtonTypeCustom];
     closeBtn.translatesAutoresizingMaskIntoConstraints = NO;
     closeBtn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.2];
-    PPApplyContinuousCorners(closeBtn, 18.0);
+    PPApplyContinuousCorners(closeBtn, 12.0);
     [closeBtn setImage:[UIImage systemImageNamed:@"xmark"] forState:UIControlStateNormal];
     closeBtn.tintColor = UIColor.whiteColor;
     [closeBtn addTarget:self action:@selector(dismissPresentedModal) forControlEvents:UIControlEventTouchUpInside];
@@ -1549,6 +1557,8 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     tv.textColor = [UIColor ppTextPrimary];
     tv.backgroundColor = UIColor.clearColor;
     tv.text = jsonStr;
+    tv.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+    tv.textAlignment = NSTextAlignmentLeft;
     [box addSubview:tv];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -1729,8 +1739,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     _cardView = [[UIView alloc] init];
     _cardView.translatesAutoresizingMaskIntoConstraints = NO;
     _cardView.backgroundColor = [UIColor ppSurface];
-    PPApplyContinuousCorners(_cardView, PPCorner16);
-    PPApplyCardShadow(_cardView);
+    PPApplyContinuousCorners(_cardView, 18.0);
     _cardView.layer.borderWidth = 0.5;
     _cardView.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
     [self.contentView addSubview:_cardView];
@@ -1757,7 +1766,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
         [_accentStripe.leadingAnchor constraintEqualToAnchor:_cardView.leadingAnchor constant:PPSpaceXS],
         [_accentStripe.topAnchor constraintEqualToAnchor:_cardView.topAnchor constant:PPSpaceMD],
         [_accentStripe.bottomAnchor constraintEqualToAnchor:_cardView.bottomAnchor constant:-PPSpaceMD],
-        [_accentStripe.widthAnchor constraintEqualToConstant:3.5],
+        [_accentStripe.widthAnchor constraintEqualToConstant:2.0],
 
         [_contentStack.leadingAnchor constraintEqualToAnchor:_accentStripe.trailingAnchor constant:PPSpaceMD],
         [_contentStack.trailingAnchor constraintEqualToAnchor:_cardView.trailingAnchor constant:-PPSpaceMD],
@@ -1897,8 +1906,9 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
 
         [_titleLabel.leadingAnchor constraintEqualToAnchor:_categoryPillView.trailingAnchor constant:PPSpaceSM],
         [_titleLabel.trailingAnchor constraintEqualToAnchor:_actionRow.trailingAnchor],
-        [_titleLabel.centerYAnchor constraintEqualToAnchor:_categoryPillView.centerYAnchor],
-        [_actionRow.bottomAnchor constraintEqualToAnchor:_categoryPillView.bottomAnchor]
+        [_titleLabel.topAnchor constraintEqualToAnchor:_actionRow.topAnchor constant:2],
+        [_actionRow.bottomAnchor constraintGreaterThanOrEqualToAnchor:_titleLabel.bottomAnchor constant:2],
+        [_actionRow.bottomAnchor constraintGreaterThanOrEqualToAnchor:_categoryPillView.bottomAnchor]
     ]];
     [_contentStack addArrangedSubview:_actionRow];
 
@@ -2191,7 +2201,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
         _statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
         _statusLabel.font = PPFontBold(PPFontCaption2);
         _statusLabel.textColor = [UIColor ppSuccess];
-        _statusLabel.text = [NSString stringWithFormat:@"%@ • %@", kLang(@"Audit_LiveStreamActive"), kLang(@"Audit_Live_Fidelity")];
+        _statusLabel.text = kLang(@"Audit_RecordedEvents");
         [self addSubview:_statusLabel];
 
         _countBadge = [[UILabel alloc] init];
@@ -2287,11 +2297,14 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
         UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
         btn.translatesAutoresizingMaskIntoConstraints = NO;
         btn.backgroundColor = isSel ? [color colorWithAlphaComponent:0.14] : [UIColor ppSurface];
-        btn.layer.cornerRadius = 18.0;
+        btn.layer.cornerRadius = 13.0;
         if (@available(iOS 13.0, *)) {
             btn.layer.cornerCurve = kCACornerCurveContinuous;
         }
-        btn.layer.borderWidth = isSel ? 1.5 : 0.6;
+        btn.layer.borderWidth = isSel ? 1.0 : 0.6;
+        btn.accessibilityLabel = cfg[@"title"];
+        btn.accessibilityValue = [NSString stringWithFormat:@"%ld", (long)count];
+        if (isSel) btn.accessibilityTraits |= UIAccessibilityTraitSelected;
         btn.layer.borderColor = isSel ? color.CGColor : [UIColor ppSurfaceBorder].CGColor;
         objc_setAssociatedObject(btn, "lensIdx", @(i), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [btn addTarget:self action:@selector(handleLensTap:) forControlEvents:UIControlEventTouchUpInside];
@@ -2323,7 +2336,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
         [badgeBox addSubview:countLbl];
 
         [NSLayoutConstraint activateConstraints:@[
-            [btn.heightAnchor constraintEqualToConstant:38.0],
+            [btn.heightAnchor constraintEqualToConstant:44.0],
 
             [icon.leadingAnchor constraintEqualToAnchor:btn.leadingAnchor constant:PPSpaceMD],
             [icon.centerYAnchor constraintEqualToAnchor:btn.centerYAnchor],
@@ -2593,8 +2606,8 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     _filterModalBtn.tintColor = [UIColor ppTextPrimary];
     _filterModalBtn.layer.borderWidth = 0.5;
     _filterModalBtn.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
-    PPApplyContinuousCorners(_filterModalBtn, 18.0);
-    [_filterModalBtn setImage:[UIImage systemImageNamed:@"line.3.horizontal.decrease.circle"] forState:UIControlStateNormal];
+    PPApplyContinuousCorners(_filterModalBtn, 13.0);
+    [_filterModalBtn setImage:[UIImage systemImageNamed:@"slider.horizontal.3"] forState:UIControlStateNormal];
     [_filterModalBtn addTarget:self action:@selector(openDeepFilterSheet) forControlEvents:UIControlEventTouchUpInside];
     [_commandBarView addSubview:_filterModalBtn];
 
@@ -2604,7 +2617,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     _searchToggleBtn.tintColor = [UIColor ppTextPrimary];
     _searchToggleBtn.layer.borderWidth = 0.5;
     _searchToggleBtn.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
-    PPApplyContinuousCorners(_searchToggleBtn, 18.0);
+    PPApplyContinuousCorners(_searchToggleBtn, 13.0);
     [_searchToggleBtn setImage:[UIImage systemImageNamed:@"magnifyingglass"] forState:UIControlStateNormal];
     [_searchToggleBtn addTarget:self action:@selector(toggleSearch) forControlEvents:UIControlEventTouchUpInside];
     [_commandBarView addSubview:_searchToggleBtn];
@@ -2649,7 +2662,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     _navSubtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _navSubtitleLabel.font = PPFontMedium(PPFontCaption2);
     _navSubtitleLabel.textColor = [UIColor ppSuccess];
-    _navSubtitleLabel.text = kLang(@"Audit_LiveStreamActive");
+    _navSubtitleLabel.text = kLang(@"Audit_RecordedEvents");
     [_commandBarView addSubview:_navSubtitleLabel];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -3032,7 +3045,7 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
     [self.telemetryLensView updateWithCounts:counts selectedIndex:self.selectedCategoryIndex];
 
     NSString *countStr = [NSString stringWithFormat:@"%ld %@", (long)self.filteredEntries.count, kLang(@"Audit_Title")];
-    self.navSubtitleLabel.text = [NSString stringWithFormat:@"%@ • %@ • %@", kLang(@"Audit_LiveStreamActive"), kLang(@"Audit_Live_Fidelity"), countStr];
+    self.navSubtitleLabel.text = countStr;
 
     BOOL isSearchActive = (self.searchBar.text.length > 0);
     [self.emptyStateView configureWithSearchActive:isSearchActive query:self.searchBar.text];
@@ -3050,28 +3063,81 @@ static BOOL PPAuditStaffSessionCanRead(PPStaffDoc *staff) {
 }
 
 - (void)openDeepFilterSheet {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:kLang(@"Audit_Filter_Sheet_Title")
-                                                                   message:nil
-                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+    if (self.presentedViewController) return;
+    UIViewController *sheet = [UIViewController new];
+    sheet.modalPresentationStyle = UIModalPresentationPageSheet;
+    sheet.view.backgroundColor = [UIColor ppBackground];
+    sheet.view.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    UISheetPresentationController *presentation = sheet.sheetPresentationController;
+    presentation.detents = @[[UISheetPresentationControllerDetent largeDetent]];
+    presentation.prefersGrabberVisible = YES;
+    presentation.preferredCornerRadius = 26;
+
+    UIScrollView *scroll = [UIScrollView new];
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    [sheet.view addSubview:scroll];
+    UIStackView *stack = [UIStackView new];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 8;
+    [scroll addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [scroll.topAnchor constraintEqualToAnchor:sheet.view.safeAreaLayoutGuide.topAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:sheet.view.safeAreaLayoutGuide.bottomAnchor],
+        [scroll.leadingAnchor constraintEqualToAnchor:sheet.view.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:sheet.view.trailingAnchor],
+        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:20],
+        [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-20],
+        [stack.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor constant:20],
+        [stack.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor constant:-20],
+        [stack.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-40]
+    ]];
+    UILabel *title = [UILabel new];
+    title.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleTitle2] scaledFontForFont:PPFontBold(24)];
+    title.adjustsFontForContentSizeCategory = YES;
+    title.textColor = [UIColor ppTextPrimary];
+    title.numberOfLines = 0;
+    title.text = kLang(@"Audit_Filter_Sheet_Title");
+    title.accessibilityTraits = UIAccessibilityTraitHeader;
+    [stack addArrangedSubview:title];
+    [stack setCustomSpacing:16 afterView:title];
 
     NSArray *titles = [self filterTitlesArray];
-    for (NSInteger i = 0; i < titles.count; i++) {
-        NSString *title = titles[i];
-        [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-            self.selectedCategoryIndex = i;
-            [self applyFilter];
+    NSArray *icons = @[@"square.grid.2x2", @"shield", @"pawprint", @"slider.horizontal.3", @"creditcard", @"trash"];
+    __weak typeof(self) weakSelf = self;
+    __weak UIViewController *weakSheet = sheet;
+    for (NSInteger i = 0; i < titles.count + 2; i++) {
+        BOOL category = i < titles.count;
+        BOOL reset = i == titles.count;
+        BOOL selected = category && self.selectedCategoryIndex == i;
+        UIColor *ink = selected || reset ? [UIColor ppPrimary] : [UIColor ppTextPrimary];
+        UIButtonConfiguration *cfg = [UIButtonConfiguration plainButtonConfiguration];
+        cfg.title = category ? titles[i] : kLang(reset ? @"Audit_Filter_Reset" : @"Cancel");
+        cfg.image = [UIImage systemImageNamed:category ? (selected ? @"checkmark.circle.fill" : (i < icons.count ? icons[i] : @"line.3.horizontal.decrease")) : (reset ? @"arrow.counterclockwise" : @"xmark")];
+        cfg.imagePadding = 12;
+        cfg.contentInsets = NSDirectionalEdgeInsetsMake(13, 16, 13, 16);
+        cfg.baseForegroundColor = ink;
+        cfg.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *incoming) {
+            NSMutableDictionary *attrs = [incoming mutableCopy];
+            attrs[NSFontAttributeName] = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:PPFontMedium(17)];
+            return attrs;
+        };
+        UIButton *button = [UIButton buttonWithConfiguration:cfg primaryAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+            [weakSheet dismissViewControllerAnimated:YES completion:^{
+                __strong typeof(weakSelf) owner = weakSelf;
+                if (!owner) return;
+                if (category) { owner.selectedCategoryIndex = i; [owner applyFilter]; }
+                else if (reset) { [owner resetAllFilters]; }
+            }];
         }]];
-    }
-
-    [sheet addAction:[UIAlertAction actionWithTitle:kLang(@"Audit_Filter_Reset") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-        [self resetAllFilters];
-    }]];
-
-    [sheet addAction:[UIAlertAction actionWithTitle:kLang(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-
-    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
-        sheet.popoverPresentationController.sourceView = self.filterModalBtn;
-        sheet.popoverPresentationController.sourceRect = self.filterModalBtn.bounds;
+        button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+        button.backgroundColor = selected ? [[UIColor ppPrimary] colorWithAlphaComponent:0.10] : [UIColor ppSurface];
+        PPApplyContinuousCorners(button, 14);
+        button.layer.borderWidth = selected ? 1.0 : 0.5;
+        button.layer.borderColor = (selected ? [UIColor ppPrimary] : [UIColor ppSurfaceBorder]).CGColor;
+        button.accessibilityTraits |= selected ? UIAccessibilityTraitSelected : 0;
+        [button.heightAnchor constraintGreaterThanOrEqualToConstant:48].active = YES;
+        [stack addArrangedSubview:button];
     }
     [self presentViewController:sheet animated:YES completion:nil];
 }

@@ -152,8 +152,8 @@ struct AdminPaymentDetailView: View {
     private var dossierHeader: some View {
         AdminSovereignNavigationBar(
             title: Language.get("PaymentMgmt_Title_Details", alter: "ملف الطلب والمدفوعات"),
-            subtitle: Language.get("PaymentDetail_LiveFeed", alter: "بث تشغيلي مباشر"),
-            statusDotColor: Color(UIColor.ppSuccess),
+            subtitle: Language.get("SV11_PaymentRecord", alter: "سجل الدفع والتنفيذ"),
+            statusDotColor: nil,
             onBack: closeScreen
         ) {
             Button {
@@ -250,135 +250,65 @@ struct AdminPaymentDetailView: View {
         let status = statusPresentation(for: record)
         let decision = nextDecision(for: record)
         let reference = record.displayOrderReference() as String? ?? orderID
-
-        return VStack(alignment: .leading, spacing: AdminSpacing.md) {
-            // Top Row: Ref & Live Status Pill
-            HStack(alignment: .center, spacing: AdminSpacing.sm) {
-                // Order Reference Pill with Copy
-                Button {
-                    copyToClipboard(text: reference, label: Language.get("PaymentMgmt_Field_OrderReference", alter: "رقم الطلب"))
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "tag.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
-                        Text("#\(reference)")
-                            .font(.custom("Beiruti-Bold", size: 15, relativeTo: .subheadline))
-                            .foregroundColor(AdminSurface.primaryText)
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(AdminSurface.primary.opacity(0.08), in: Capsule(style: .continuous))
-                    .overlay(Capsule(style: .continuous).stroke(AdminSurface.primary.opacity(0.20), lineWidth: 1.0))
-                }
-                .buttonStyle(NextGenScaleButtonStyle())
-
-                Spacer(minLength: 0)
-
-                // Live Status Radar Pill
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(status.tint)
-                        .frame(width: 8, height: 8)
-                        .shadow(color: status.tint.opacity(0.6), radius: 3)
-                    Text(status.title)
-                        .font(AdminType.captionBold)
-                        .foregroundColor(status.tint)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(status.tint.opacity(0.12), in: Capsule(style: .continuous))
-                .overlay(Capsule(style: .continuous).stroke(status.tint.opacity(0.3), lineWidth: 1.0))
-            }
-
-            // Financial & Method Horizon
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("PaymentMgmt_Field_Total", alter: "المبلغ الإجمالي"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                    Text(formatCurrency(record.totalAmount, currency: record.currency as String?))
-                        .font(.custom("Beiruti-Bold", size: 28, relativeTo: .largeTitle))
-                        .foregroundColor(AdminSurface.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-
-                Spacer(minLength: AdminSpacing.sm)
-
-                // Payment Method Badge
-                HStack(spacing: 5) {
-                    Image(systemName: paymentMethodIcon(record))
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(AdminSurface.primary)
-                    Text(paymentMethodTitle(record))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AdminSurface.hairline, lineWidth: 1.0))
-            }
-
-            // Next Authorized Operational Move
+        return VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(decision.tint)
+                Text(Language.get("PaymentMgmt_Field_Total", alter: "المبلغ الإجمالي"))
+                    .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                Text(formatCurrency(record.totalAmount, currency: record.currency as String?))
+                    .font(AdminType.largeTitle).monospacedDigit().foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { receiptStatus(status); receiptMethod(record) }
+                    VStack(alignment: .leading, spacing: 8) { receiptStatus(status); receiptMethod(record) }
+                }
+            }
+            Divider()
+            Button {
+                copyToClipboard(text: reference, label: Language.get("PaymentMgmt_Field_OrderReference", alter: "رقم الطلب"))
+            } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Language.get("PaymentMgmt_Field_OrderReference", alter: "رقم الطلب"))
+                            .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                        Text(verbatim: "#\(reference)").font(AdminType.headline)
+                            .foregroundStyle(AdminSurface.primaryText).environment(\.layoutDirection, .leftToRight)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 6)
+                    Image(systemName: "doc.on.doc").foregroundStyle(AdminSurface.primary)
+                        .frame(width: 44, height: 44)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: decision.symbol)
+                    .font(.system(size: 20, weight: .semibold)).foregroundStyle(decision.tint)
+                    .frame(width: 44, height: 44)
+                    .background(decision.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
                     Text(Language.get("PaymentDetail_NextAction", alter: "الإجراء التشغيلي الموصى به"))
-                        .font(AdminType.caption2Bold)
-                        .foregroundColor(decision.tint)
+                        .font(AdminType.captionBold).foregroundStyle(AdminSurface.secondaryText)
+                    Text(decision.title).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
+                    Text(decision.subtitle).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                Spacer(minLength: 0)
+            }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 15))
+        }.padding(18).background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22))
+    }
 
-                HStack(alignment: .center, spacing: AdminSpacing.sm) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(decision.tint.opacity(0.14))
-                            .frame(width: 38, height: 38)
-                        Image(systemName: decision.symbol)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(decision.tint)
-                    }
+    private func receiptStatus(_ status: PaymentDetailStatusPresentation) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(status.tint).frame(width: 8, height: 8).accessibilityHidden(true)
+            Text(status.title).font(AdminType.captionBold).foregroundStyle(AdminSurface.primaryText)
+        }.padding(8).background(status.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+    }
 
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(decision.title)
-                            .font(AdminType.calloutBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text(decision.subtitle)
-                            .font(AdminType.caption1)
-                            .foregroundColor(AdminSurface.secondaryText)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-            .padding(AdminSpacing.md)
-            .background(decision.tint.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(decision.tint.opacity(0.20), lineWidth: 1.0))
-        }
-        .padding(AdminSpacing.cardPadding)
-        .background(
-            ZStack {
-                AdminSurface.surface
-                RadialGradient(
-                    colors: [status.tint.opacity(0.08), Color.clear],
-                    center: .topTrailing,
-                    startRadius: 0,
-                    endRadius: 260
-                )
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 1.0)
-        )
-        .shadow(color: Color.black.opacity(0.04), radius: 14, y: 4)
+    private func receiptMethod(_ record: PPPaymentAdminRecord) -> some View {
+        Label(paymentMethodTitle(record), systemImage: paymentMethodIcon(record))
+            .font(AdminType.captionBold).foregroundStyle(AdminSurface.primaryText)
+            .padding(8).background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 9))
     }
 
     // MARK: - 2. Overview Section (Reimagined Bento Chrono Grid)
@@ -548,7 +478,7 @@ struct AdminPaymentDetailView: View {
                 }
                 .padding(AdminSpacing.md)
                 .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AdminSurface.hairline, lineWidth: 1.0))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5))
 
                 // An old order without a saved fee is unknown, not free.
                 DetailAttributeRow(
@@ -680,7 +610,7 @@ struct AdminPaymentDetailView: View {
                     subtitle: Language.get("PaymentMgmt_OfficialFulfillment_Action_Subtitle", alter: "تحديث الحالة المعتمدة لهذا الطلب"),
                     symbol: officialActionSymbol(action),
                     tint: officialActionColor(action),
-                    isPrimary: index == 0,
+                    isPrimary: index == 0 && action != "reject" && action != "cancel_request",
                     isBusy: viewModel.isBusy
                 ) { requestOfficialAction(action) }
             }
@@ -700,7 +630,7 @@ struct AdminPaymentDetailView: View {
                     subtitle: Language.get("PaymentMgmt_OfficialFulfillment_Initialize_Action_Subtitle", alter: "ينشئ سجل التنفيذ الرسمي ثم يطبق هذا الإجراء المعتمد."),
                     symbol: officialActionSymbol(action),
                     tint: officialActionColor(action),
-                    isPrimary: index == 0,
+                    isPrimary: index == 0 && action != "reject" && action != "cancel_request",
                     isBusy: viewModel.isBusy
                 ) { requestOfficialInitializationAction(action) }
             }
@@ -938,7 +868,12 @@ struct AdminPaymentDetailView: View {
                     tint: Color(UIColor.ppError)
                 )
             }
-            if let first = viewModel.officialActions.first {
+            if viewModel.officialFulfillment == nil {
+                return .init(title: Language.get("PaymentMgmt_OfficialFulfillment_Missing_Title", alter: "يحتاج التنفيذ الرسمي إلى تهيئة"),
+                             subtitle: Language.get("PaymentMgmt_OfficialFulfillment_Missing_Subtitle", alter: "لا يوجد سجل تنفيذ رسمي مرتبط بهذا الطلب بعد."),
+                             symbol: "shippingbox.and.arrow.backward.fill", tint: Color(UIColor.ppWarning))
+            }
+            if let first = viewModel.officialActions.first(where: { $0 != "reject" && $0 != "cancel_request" }) ?? viewModel.officialActions.first {
                 return .init(
                     title: officialActionTitle(first),
                     subtitle: Language.get("PaymentMgmt_OfficialFulfillment_Action_Subtitle", alter: "الخطوة التالية المعتمدة"),
@@ -1107,7 +1042,7 @@ private struct BentoInfoCard: View {
             .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 1.0)
+                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
             )
         }
         .buttonStyle(NextGenScaleButtonStyle())
@@ -1200,9 +1135,9 @@ private struct PaymentDetailSection<Content: View>: View {
         )
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 1.0)
+                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
         }
-        .shadow(color: Color.black.opacity(0.03), radius: 10, y: 3)
+
     }
 }
 
@@ -1272,7 +1207,7 @@ private struct PaymentDetailItemRow: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(AdminSurface.control, in: Capsule(style: .continuous))
-            .overlay(Capsule(style: .continuous).stroke(AdminSurface.hairline, lineWidth: 1.0))
+            .overlay(Capsule(style: .continuous).stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -1314,7 +1249,7 @@ private struct PaymentDetailActionButton: View {
 
                 Spacer(minLength: AdminSpacing.sm)
 
-                Image(systemName: "chevron.backward")
+                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(isPrimary ? Color.white.opacity(0.85) : tint)
                     .accessibilityHidden(true)
@@ -1323,16 +1258,13 @@ private struct PaymentDetailActionButton: View {
             .padding(.vertical, AdminSpacing.sm)
             .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
             .background(
-                isPrimary
-                    ? LinearGradient(colors: [tint, tint.opacity(0.88)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    : LinearGradient(colors: [tint.opacity(0.07), tint.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                isPrimary ? AdminSurface.primary : AdminSurface.control,
                 in: RoundedRectangle(cornerRadius: 16, style: .continuous)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(isPrimary ? Color.clear : tint.opacity(0.24), lineWidth: 1.0)
+                    .stroke(isPrimary ? Color.clear : AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
             }
-            .shadow(color: isPrimary ? tint.opacity(0.25) : Color.clear, radius: 8, y: 3)
         }
         .buttonStyle(NextGenScaleButtonStyle())
         .disabled(isBusy)
@@ -1426,11 +1358,12 @@ private struct PaymentDetailInlineState: View {
 // MARK: - NextGen Scale Button Style
 
 private struct NextGenScaleButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1.0)
             .opacity(configuration.isPressed ? 0.88 : 1.0)
-            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
     }
 }
 
@@ -1663,6 +1596,9 @@ final class PaymentDetailViewModel: ObservableObject {
                 subtitleKey: "Fulfillment_OverridePermissionDenied",
                 subtitleFallback: ""
             )
+        case 419:
+            officialFulfillmentErrorTitle = Language.get("PaymentMgmt_OfficialFulfillment_VerificationTitle", alter: "تعذر التحقق من أمان الجلسة")
+            officialFulfillmentError = nsError.localizedDescription
         case 418:
             officialFulfillmentErrorTitle = Language.get("PaymentMgmt_OfficialFulfillment_ActionFailed_Title", alter: "")
             officialFulfillmentError = nsError.localizedDescription
@@ -1740,8 +1676,7 @@ final class PaymentDetailViewModel: ObservableObject {
     }
 
     func reloadOfficialFulfillment() {
-        guard let record, !isBusy, !officialFulfillmentLoading else { return }
-        loadOfficialFulfillment(for: record)
+        loadData()
     }
 
     private func performAction(

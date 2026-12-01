@@ -10,6 +10,7 @@
 #import <CoreFoundation/CoreFoundation.h>
 @import Firebase;
 @import FirebaseAuth;
+@import FirebaseAppCheck;
 
 #pragma mark - Staff Status Constants
 
@@ -387,19 +388,76 @@ BOOL PPStaffMatchesPermission(NSArray<NSString *> *granted, NSString *perm) {
     }];
 }
 
+- (void)pp_verifySessionAppCheckForUID:(NSString *)uid
+                          forceRefresh:(BOOL)forceRefresh
+                            completion:(void (^)(NSError * _Nullable))completion {
+    [[FIRAppCheck appCheck] tokenForcingRefresh:forceRefresh completion:^(FIRAppCheckToken *token, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (![[FIRAuth auth].currentUser.uid isEqualToString:uid]) {
+                completion([NSError errorWithDomain:@"PPStaffSessionVerificationError" code:2 userInfo:@{
+                    NSLocalizedDescriptionKey: @"Staff session changed."
+                }]);
+                return;
+            }
+            NSArray<NSString *> *parts = [token.token componentsSeparatedByString:@"."];
+            BOOL usable = !error && parts.count == 3 && parts[0].length && parts[1].length && parts[2].length;
+            if (usable) {
+                completion(nil);
+            } else if (!forceRefresh) {
+                [self pp_verifySessionAppCheckForUID:uid forceRefresh:YES completion:completion];
+            } else {
+                NSLog(@"[PPStaffAuth] App Check verification failed (%@/%ld)", error.domain ?: @"invalid-token", (long)error.code);
+                completion([NSError errorWithDomain:@"PPStaffSessionVerificationError" code:1 userInfo:@{
+                    NSLocalizedDescriptionKey: kLang(@"StatusAppCheckInvalid")
+                }]);
+            }
+        });
+    }];
+}
+
 - (void)refreshCurrentStaff:(PPStaffDocCompletion)completion {
-    NSString *uid = [FIRAuth auth].currentUser.uid;
+    FIRUser *user = [FIRAuth auth].currentUser;
+    NSString *uid = user.uid;
     if (!uid.length) {
         self.cachedCurrentStaff = nil;
         if (completion) completion(nil, nil);
         return;
     }
-
-    [[FIRAuth auth].currentUser getIDTokenForcingRefresh:YES completion:^(NSString * _Nullable token, NSError * _Nullable tokenError) {
-        (void)token;
-        [self fetchStaffDoc:uid completion:^(PPStaffDoc * _Nullable doc, NSError * _Nullable error) {
-            self.cachedCurrentStaff = doc.canAccessStaffWorkspace ? doc : nil;
-            if (completion) completion(doc, error ?: tokenError);
+    self.cachedCurrentStaff = nil;
+    [self pp_verifySessionAppCheckForUID:uid forceRefresh:NO completion:^(NSError *verificationError) {
+        if (verificationError) {
+            if (completion) completion(nil, verificationError);
+            return;
+        }
+        [user getIDTokenForcingRefresh:YES completion:^(NSString *token, NSError *tokenError) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (![[FIRAuth auth].currentUser.uid isEqualToString:uid]) {
+                    if (completion) completion(nil, [NSError errorWithDomain:@"PPStaffSessionVerificationError" code:2 userInfo:nil]);
+                    return;
+                }
+                if (tokenError || !token.length) {
+                    NSLog(@"[PPStaffAuth] Auth token refresh failed (%@/%ld)", tokenError.domain ?: @"empty-token", (long)tokenError.code);
+                    if (completion) completion(nil, tokenError ?: [NSError errorWithDomain:@"PPStaffSessionVerificationError" code:3 userInfo:nil]);
+                    return;
+                }
+                // Restoration requires current server authorization, never a cached staff document.
+                [[self staffDoc:uid] getDocumentWithSource:FIRFirestoreSourceServer completion:^(FIRDocumentSnapshot *snapshot, NSError *readError) {
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        if (![[FIRAuth auth].currentUser.uid isEqualToString:uid]) {
+                            if (completion) completion(nil, [NSError errorWithDomain:@"PPStaffSessionVerificationError" code:2 userInfo:nil]);
+                            return;
+                        }
+                        if (readError) {
+                            NSLog(@"[PPStaffAuth] Server authorization lookup failed (%@/%ld)", readError.domain, (long)readError.code);
+                            if (completion) completion(nil, readError);
+                            return;
+                        }
+                        PPStaffDoc *doc = [self pp_staffDocFromSnapshot:snapshot];
+                        self.cachedCurrentStaff = doc.canAccessStaffWorkspace ? doc : nil;
+                        if (completion) completion(doc, nil);
+                    });
+                }];
+            });
         }];
     }];
 }

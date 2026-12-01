@@ -7,6 +7,7 @@ struct AdminAppShell: View {
     @ObservedObject var router: AdminRouter
 
     @State private var selectedTab: AdminTab = .command
+    @State private var measuredDockHeight: CGFloat = 0
     @State private var commandShowsNestedWorkflow = false
     @State private var showingPurySheet = false
     @State private var scrollProgress: CGFloat = 0.0
@@ -111,6 +112,7 @@ struct AdminAppShell: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environment(\.adminDockClearance, max(104, measuredDockHeight + 8))
 
                 if isPuryFloatingAffordanceVisible {
                     puryFloatingAffordance
@@ -124,12 +126,15 @@ struct AdminAppShell: View {
                         selectedTab: $selectedTab,
                         tabs: availableTabs,
                         session: session,
-                        scrollProgress: scrollProgress,
-                        isLandscape: isLandscape
+                        availableWidth: screenWidth,
+                        bottomSafeAreaInset: puryBottomSafeAreaInset
                     )
                 }
             }
             .ignoresSafeArea()
+            .onPreferenceChange(SovereignDockHeightKey.self) { height in
+                if abs(measuredDockHeight - height) > 1 { measuredDockHeight = height }
+            }
             .tint(AdminSurface.primary)
             .background(routePushLink)
         }
@@ -268,8 +273,7 @@ struct AdminAppShell: View {
     }
 
     private var puryFloatingBottomClearance: CGFloat {
-        // Tab bar height (56pt) + safe area inset + 18pt tactile breathing room above tab bar
-        puryBottomSafeAreaInset + 56 + 18
+        max(puryBottomSafeAreaInset + 56, measuredDockHeight) + 18
     }
 
     // MARK: - Pury Operational Assistant Launcher (Circular FAB)
@@ -662,507 +666,303 @@ private enum AdminShellMetric {
     static let dockItemRadius: CGFloat = 20
 }
 
+// SOV11 — workspace rail. Keep the existing shell binding as the only selection owner.
+private struct SovereignDockHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+private struct AdminDockClearanceKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 104
+}
+
+private extension EnvironmentValues {
+    var adminDockClearance: CGFloat {
+        get { self[AdminDockClearanceKey.self] }
+        set { self[AdminDockClearanceKey.self] = newValue }
+    }
+}
+
 struct V6GlobalTabBar: View {
     @Binding var selectedTab: AdminTab
     var tabs: [AdminTab] = AdminTab.allCases
     var session: AdminSession? = nil
-    var scrollProgress: CGFloat = 0.0
-    var isLandscape: Bool = true
+    var availableWidth: CGFloat
+    var bottomSafeAreaInset: CGFloat
 
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
-    private var isPad: Bool {
-        UIDevice.current.userInterfaceIdiom == .pad
-    }
-
-    private var bottomSafeAreaInset: CGFloat {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let window = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow }) ?? scenes.flatMap { $0.windows }.first
-        let bottom = window?.safeAreaInsets.bottom ?? 0
-        return max(bottom, 10)
-    }
-
-    private var clampedProgress: CGFloat {
-        min(max(scrollProgress, 0.0), 1.0)
-    }
-
-    // Ambient Color Effect Confined Strictly to Bar Background
-    private var tabBarBackground: some View {
-        ZStack {
-            // 1. Ultra-thin material blur
-            if reduceTransparency {
-                AdminSurface.surface.opacity(0.98)
-            } else {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-
-                // 2. Delicate translucent glass wash
-                AdminSurface.surface.opacity(colorScheme == .dark ? 0.38 : 0.50)
-            }
-
-            // 3. Color effect on the bar background only (confined within bar bounds, no upward bleed)
-            LinearGradient(
-                colors: [
-                    AdminSurface.primary.opacity(colorScheme == .dark ? 0.08 : 0.04),
-                    AdminSurface.primary.opacity(colorScheme == .dark ? 0.03 : 0.015),
-                    Color.clear
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        .clipped()
-    }
-
-    private var specularTopHairline: some View {
-        let isDark = colorScheme == .dark
-
-        return Rectangle()
-            .fill(
-                LinearGradient(
-                    colors: [
-                        AdminSurface.hairline.opacity(isDark ? 0.30 : 0.45),
-                        AdminSurface.primary.opacity(isDark ? 0.20 : 0.25),
-                        AdminSurface.hairline.opacity(isDark ? 0.20 : 0.35)
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
-            .frame(height: 0.5)
-    }
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    private var wide: Bool { isPad && availableWidth >= 880 && !dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
         VStack(spacing: 0) {
-            // Specular Top Hairline with clean boundary and no upward glowing shadow
-            specularTopHairline
-
-            // Dedicated Form-Factor Ergonomics
-            if isPad {
-                AdminPadCountertopTabBar(
-                    selectedTab: $selectedTab,
-                    tabs: tabs,
-                    session: session,
-                    isLandscape: isLandscape
-                )
-            } else {
-                AdminPhoneDockedTabBar(
-                    selectedTab: $selectedTab,
-                    tabs: tabs
-                )
+            Group {
+                if wide {
+                    HStack(spacing: 12) {
+                        SovereignDockContext(session: session, isOperator: false)
+                            .frame(width: 148, alignment: .leading)
+                        SovereignCommandRail(selectedTab: $selectedTab, tabs: tabs,
+                                             availableWidth: availableWidth - 360, horizontal: true)
+                            .frame(maxWidth: 760)
+                            .frame(maxWidth: .infinity)
+                        SovereignDockContext(session: session, isOperator: true)
+                            .frame(width: 148, alignment: .trailing)
+                    }
+                    .padding(.horizontal, 16)
+                } else {
+                    VStack(spacing: 4) {
+                        if isPad {
+                            HStack(spacing: 8) {
+                                SovereignDockContext(session: session, isOperator: false)
+                                Spacer(minLength: 0)
+                                SovereignDockContext(session: session, isOperator: true)
+                            }
+                            .padding(.horizontal, 12)
+                        }
+                        SovereignCommandRail(selectedTab: $selectedTab, tabs: tabs,
+                                             availableWidth: availableWidth - 20, horizontal: false)
+                            .padding(.horizontal, 10)
+                    }
+                }
             }
+            .padding(.top, 6)
+            .padding(.bottom, 5)
 
-            // Safe Area Bottom Inset Floor Spacer
-            Color.clear
-                .frame(height: bottomSafeAreaInset)
+            // Actual window inset is provided by the shell; no second safe-area owner.
+            Color.clear.frame(height: max(10, bottomSafeAreaInset))
         }
         .frame(maxWidth: .infinity)
-        .background(
-            tabBarBackground
-        )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.06 : 0.025),
-            radius: 4,
-            x: 0,
-            y: -1
-        )
+        .background {
+            if reduceTransparency || contrast == .increased {
+                AdminSurface.surface
+            } else {
+                Rectangle()
+                    .fill(.regularMaterial)
+                    .overlay(AdminSurface.surface.opacity(colorScheme == .dark ? 0.72 : 0.86))
+            }
+        }
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(AdminSurface.hairline)
+                .frame(height: contrast == .increased ? 1 : 0.5)
+                .accessibilityHidden(true)
+        }
+        .background {
+            GeometryReader { geometry in
+                Color.clear.preference(key: SovereignDockHeightKey.self, value: geometry.size.height)
+            }
+        }
         .ignoresSafeArea(.container, edges: .bottom)
     }
 }
 
-// MARK: - iPhone Handheld Tactical Command Deck
-
-private struct AdminPhoneDockedTabBar: View {
+// Equal-width destinations keep their spatial memory. At narrow widths or AX
+// sizes the same native buttons reflow into a scrollable rail, not an overflow menu.
+private struct SovereignCommandRail: View {
     @Binding var selectedTab: AdminTab
     let tabs: [AdminTab]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var phoneTabAnimationNamespace
-    @Environment(\.colorScheme) private var colorScheme
+    let availableWidth: CGFloat
+    let horizontal: Bool
 
-    var body: some View {
-        HStack(alignment: .center, spacing: 2) {
-            ForEach(tabs) { tab in
-                phoneTabItem(tab)
-            }
-        }
-        .padding(.horizontal, 6)
-        .padding(.top, 6)
-        .padding(.bottom, 2)
-        .frame(height: 52)
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ScaledMetric(relativeTo: .caption) private var iconSize: CGFloat = 19
+    @ScaledMetric(relativeTo: .caption) private var accessibilityItemWidth: CGFloat = 98
+
+    private var needsScrolling: Bool {
+        dynamicTypeSize.isAccessibilitySize ||
+        availableWidth < CGFloat(tabs.count) * (horizontal ? 92 : 52) + 8
     }
 
-    private func phoneTabItem(_ tab: AdminTab) -> some View {
+    var body: some View {
+        Group {
+            if needsScrolling {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            ForEach(tabs) { tab in
+                                tabItem(tab)
+                                    .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? accessibilityItemWidth : 76)
+                                    .id(tab)
+                            }
+                        }
+                        .padding(4)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onAppear { proxy.scrollTo(selectedTab, anchor: .center) }
+                    .onChange(of: selectedTab) { _, tab in
+                        if reduceMotion { proxy.scrollTo(tab, anchor: .center) }
+                        else { withAnimation(.easeOut(duration: 0.20)) { proxy.scrollTo(tab, anchor: .center) } }
+                    }
+                }
+            } else {
+                HStack(spacing: 4) {
+                    ForEach(tabs) { tab in tabItem(tab) }
+                }
+                .padding(4)
+            }
+        }
+        .background(AdminSurface.control.opacity(colorScheme == .dark ? 0.72 : 0.52),
+                    in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 21, style: .continuous)
+                .strokeBorder(AdminSurface.hairline.opacity(contrast == .increased ? 1 : 0.7), lineWidth: 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func tabItem(_ tab: AdminTab) -> some View {
         let isSelected = selectedTab == tab
         let title = Language.get(tab.titleKey, alter: nil)
-        let symbol = isSelected ? tab.selectedSymbol : tab.symbol
-
         return Button {
             guard selectedTab != tab else { return }
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            if reduceMotion {
-                selectedTab = tab
-            } else {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
-                    selectedTab = tab
-                }
-            }
+            UISelectionFeedbackGenerator().selectionChanged()
+            // Avoid animating the entire workspace replacement. Only the
+            // destination's visual treatment animates below.
+            selectedTab = tab
         } label: {
-            ZStack {
-                if isSelected {
-                    // Fluid Matched-Geometry Active Borderless Capsule
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    AdminSurface.primary.opacity(colorScheme == .dark ? 0.22 : 0.13),
-                                    AdminSurface.primary.opacity(colorScheme == .dark ? 0.14 : 0.07)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .padding(.horizontal, 2)
-                        .padding(.vertical, 2)
-                        .matchedGeometryEffect(id: "ActivePhoneTabIndicator", in: phoneTabAnimationNamespace)
+            Group {
+                if horizontal {
+                    HStack(spacing: 6) {
+                        glyph(tab, selected: isSelected)
+                        destinationTitle(title, selected: isSelected)
+                        Text(tab.shortcutBadge)
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(AdminSurface.secondaryText)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 5)
+                } else {
+                    VStack(spacing: 3) {
+                        glyph(tab, selected: isSelected)
+                        destinationTitle(title, selected: isSelected)
+                    }
+                    .padding(.horizontal, 2)
                 }
-
-                VStack(spacing: 2) {
-                    // Micro-Beacon Active Dot
-                    Circle()
-                        .fill(isSelected ? AdminSurface.primary : Color.clear)
-                        .frame(width: 4, height: 4)
-                        .opacity(isSelected ? 1.0 : 0.0)
-                        .scaleEffect(isSelected ? 1.0 : 0.2)
-                        .animation(.spring(response: 0.28, dampingFraction: 0.7), value: isSelected)
-                        .accessibilityHidden(true)
-
-                    Image(systemName: symbol)
-                        .font(.system(size: isSelected ? 17 : 16, weight: isSelected ? .semibold : .regular))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.secondaryText.opacity(0.78))
-                        .frame(height: 18)
-                        .scaleEffect(isSelected ? 1.05 : 1.0)
-                        .accessibilityHidden(true)
-
-                    Text(title)
-                        .font(isSelected ? Font.custom("Beiruti-Bold", size: 11.5) : Font.custom("Beiruti-Medium", size: 11))
-                        .foregroundColor(isSelected ? AdminSurface.primaryText : AdminSurface.secondaryText.opacity(0.80))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.vertical, 2)
             }
+            .padding(.vertical, 5)
             .frame(maxWidth: .infinity)
-            .frame(height: 48)
-            .contentShape(Capsule())
+            .frame(minHeight: 48)
+            .background {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(isSelected ? AdminSurface.primary.opacity(colorScheme == .dark ? 0.22 : 0.105) : Color.clear)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .strokeBorder(isSelected ? AdminSurface.primary.opacity(contrast == .increased ? 1 : 0.34) : Color.clear,
+                                  lineWidth: contrast == .increased ? 1.5 : 1)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(isSelected ? AdminSurface.primary : Color.clear)
+                    .frame(width: 18, height: 3)
+                    .padding(.bottom, 1)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: isSelected)
         }
-        .buttonStyle(V6TabButtonStyle())
+        .buttonStyle(SovereignDockPressStyle())
         .keyboardShortcut(tab.keyEquivalent, modifiers: .command)
+        .hoverEffect(.highlight)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func glyph(_ tab: AdminTab, selected: Bool) -> some View {
+        Image(systemName: selected ? tab.selectedSymbol : tab.symbol)
+            .font(.system(size: iconSize, weight: selected ? .semibold : .medium))
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(selected ? AdminSurface.primary : AdminSurface.secondaryText)
+            .accessibilityHidden(true)
+    }
+
+    private func destinationTitle(_ title: String, selected: Bool) -> some View {
+        Text(title)
+            .font(.custom(selected ? "Beiruti-Bold" : "Beiruti-Medium", size: 12, relativeTo: .caption))
+            .foregroundStyle(selected ? AdminSurface.primaryText : AdminSurface.secondaryText)
+            .multilineTextAlignment(.center)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-// MARK: - iPad Countertop Flight Deck (3-Zone Mission Architecture)
-
-private struct AdminPadCountertopTabBar: View {
-    @Binding var selectedTab: AdminTab
-    let tabs: [AdminTab]
-    let session: AdminSession?
-    var isLandscape: Bool = true
-    @ObservedObject private var branchStore = BranchContextStore.shared
+private struct SovereignDockPressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var padTabAnimationNamespace
-    @Environment(\.colorScheme) private var colorScheme
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.76 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+// iPad retains branch and operator context without consuming phone tab slots.
+private struct SovereignDockContext: View {
+    let session: AdminSession?
+    let isOperator: Bool
+    @ObservedObject private var branchStore = BranchContextStore.shared
 
     var body: some View {
-        HStack(alignment: .center, spacing: isLandscape ? 16 : 8) {
-            // Zone 1: Leading Branch Context & Radar Beacon
-            leadingBranchRadarZone
-                .frame(
-                    minWidth: isLandscape ? 160 : nil,
-                    maxWidth: isLandscape ? 240 : 140,
-                    alignment: .leading
-                )
-
-            Spacer(minLength: isLandscape ? 8 : 4)
-
-            // Zone 2: Centered Anchored Segmented Command Rail
-            centerCommandRailZone
-                .frame(maxWidth: isLandscape ? 640 : 440)
-
-            Spacer(minLength: isLandscape ? 8 : 4)
-
-            // Zone 3: Trailing Operator Identity & Session Badge
-            trailingOperatorZone
-                .frame(
-                    minWidth: isLandscape ? 160 : nil,
-                    maxWidth: isLandscape ? 240 : 120,
-                    alignment: .trailing
-                )
+        HStack(spacing: 6) {
+            if !isOperator { contextIcon }
+            VStack(alignment: isOperator ? .trailing : .leading, spacing: 1) {
+                Text(isOperator ? operatorName : branchDisplayName)
+                    .font(AdminType.caption1Bold)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .lineLimit(1)
+                if isOperator {
+                    Text(session?.localizedRoleName ?? branchStore.currentStaff?.localizedRoleName() ?? "")
+                        .font(AdminType.caption2)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .lineLimit(1)
+                } else if branchStore.isSyncingBackend {
+                    Text(Language.get("Syncing...", alter: nil))
+                        .font(AdminType.caption2)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .lineLimit(1)
+                }
+            }
+            if isOperator { contextIcon }
         }
-        .padding(.horizontal, isLandscape ? 20 : 12)
-        .padding(.vertical, 6)
-        .frame(height: 58)
+        .accessibilityElement(children: .combine)
     }
 
-    private var leadingBranchRadarZone: some View {
-        HStack(spacing: isLandscape ? 8 : 6) {
-            ZStack {
-                Circle()
-                    .fill(Color(red: 0.15, green: 0.78, blue: 0.45).opacity(0.25))
-                    .frame(width: isLandscape ? 18 : 16, height: isLandscape ? 18 : 16)
-                Circle()
-                    .fill(Color(red: 0.15, green: 0.78, blue: 0.45))
-                    .frame(width: isLandscape ? 7 : 6, height: isLandscape ? 7 : 6)
-            }
+    private var contextIcon: some View {
+        Image(systemName: isOperator ? "person.crop.circle" : "building.2")
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(AdminSurface.primary)
+            .frame(width: 30, height: 30)
+            .background(AdminSurface.primary.opacity(0.10),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Image(systemName: "building.2.crop.circle")
-                        .font(.system(size: isLandscape ? 11 : 10, weight: .semibold))
-                        .foregroundColor(AdminSurface.secondaryText)
-
-                    Text(branchDisplayName)
-                        .font(Font.custom("Beiruti-Bold", size: isLandscape ? 12 : 11))
-                        .foregroundColor(AdminSurface.primaryText)
-                        .lineLimit(1)
-                }
-
-                if isLandscape {
-                    Text(branchStore.isSyncingBackend ? Language.get("Syncing...", alter: nil) : Language.get("Live Radar Online", alter: nil))
-                        .font(Font.custom("Beiruti-Regular", size: 10))
-                        .foregroundColor(branchStore.isSyncingBackend ? AdminSurface.primary : Color(red: 0.15, green: 0.78, blue: 0.45))
-                        .lineLimit(1)
-                }
-            }
-        }
-        .padding(.horizontal, isLandscape ? 10 : 8)
-        .padding(.vertical, isLandscape ? 6 : 5)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(AdminSurface.surface.opacity(colorScheme == .dark ? 0.45 : 0.65))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 0.5)
-                )
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(branchDisplayName), \(Language.get("Live Radar Online", alter: nil))")
     }
 
     private var branchDisplayName: String {
-        if !branchStore.currentBranchDisplayName.isEmpty {
-            return branchStore.currentBranchDisplayName
-        } else if let branch = branchStore.activeBranch {
-            return Language.isRTL() ? branch.nameAr : branch.nameEn
-        } else if branchStore.isGlobal {
-            return Language.get("Global Network", alter: nil)
-        } else {
-            return "PurePets Central"
-        }
-    }
-
-    private var centerCommandRailZone: some View {
-        HStack(spacing: 4) {
-            ForEach(tabs) { tab in
-                padTabItem(tab)
-            }
-        }
-        .padding(4)
-        .background(
-            Capsule()
-                .fill(AdminSurface.surface.opacity(colorScheme == .dark ? 0.50 : 0.70))
-                .overlay(
-                    Capsule()
-                        .strokeBorder(AdminSurface.hairline.opacity(0.4), lineWidth: 0.75)
-                )
-        )
-    }
-
-    private func padTabItem(_ tab: AdminTab) -> some View {
-        let isSelected = selectedTab == tab
-        let title = Language.get(tab.titleKey, alter: nil)
-        let symbol = isSelected ? tab.selectedSymbol : tab.symbol
-
-        return Button {
-            guard selectedTab != tab else { return }
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            if reduceMotion {
-                selectedTab = tab
-            } else {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
-                    selectedTab = tab
-                }
-            }
-        } label: {
-            ZStack {
-                if isSelected {
-                    // Fluid Matched-Geometry Active Borderless Capsule
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    AdminSurface.primary.opacity(colorScheme == .dark ? 0.24 : 0.14),
-                                    AdminSurface.primary.opacity(colorScheme == .dark ? 0.15 : 0.08)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .matchedGeometryEffect(id: "ActivePadTabIndicator", in: padTabAnimationNamespace)
-                }
-
-                HStack(spacing: isLandscape ? 6 : 4) {
-                    if isSelected && isLandscape {
-                        Circle()
-                            .fill(AdminSurface.primary)
-                            .frame(width: 4, height: 4)
-                            .transition(.scale)
-                    }
-
-                    Image(systemName: symbol)
-                        .font(.system(size: isLandscape ? 15 : 14, weight: isSelected ? .semibold : .medium))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.secondaryText.opacity(0.85))
-
-                    Text(title)
-                        .font(isSelected ? Font.custom("Beiruti-Bold", size: isLandscape ? 13 : 11.5) : Font.custom("Beiruti-Medium", size: isLandscape ? 12.5 : 11))
-                        .foregroundColor(isSelected ? AdminSurface.primaryText : AdminSurface.secondaryText)
-                        .lineLimit(1)
-
-                    if isLandscape {
-                        Text(tab.shortcutBadge)
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundColor(isSelected ? AdminSurface.primary.opacity(0.85) : AdminSurface.secondaryText.opacity(0.45))
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(isSelected ? AdminSurface.primary.opacity(0.12) : AdminSurface.hairline.opacity(0.2))
-                            )
-                    }
-                }
-                .padding(.horizontal, isLandscape ? 10 : 6)
-                .padding(.vertical, isLandscape ? 7 : 6)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(V6TabButtonStyle())
-        .keyboardShortcut(tab.keyEquivalent, modifiers: .command)
-        .hoverEffect(.lift)
-        .accessibilityLabel(title)
-        .accessibilityValue(tab.shortcutBadge)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private var trailingOperatorZone: some View {
-        HStack(spacing: isLandscape ? 8 : 6) {
-            if isLandscape {
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(operatorName)
-                        .font(Font.custom("Beiruti-Bold", size: 12))
-                        .foregroundColor(AdminSurface.primaryText)
-                        .lineLimit(1)
-
-                    Text(operatorRole)
-                        .font(Font.custom("Beiruti-Regular", size: 10))
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .lineLimit(1)
-                }
-            } else {
-                Text(operatorName)
-                    .font(Font.custom("Beiruti-Bold", size: 11))
-                    .foregroundColor(AdminSurface.primaryText)
-                    .lineLimit(1)
-            }
-
-            ZStack {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                AdminSurface.primary.opacity(0.25),
-                                AdminSurface.primary.opacity(0.10)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: isLandscape ? 28 : 26, height: isLandscape ? 28 : 26)
-                    .overlay(
-                        Circle()
-                            .strokeBorder(AdminSurface.primary.opacity(0.35), lineWidth: 0.75)
-                    )
-
-                Text(operatorInitials)
-                    .font(.system(size: isLandscape ? 11 : 10, weight: .bold, design: .rounded))
-                    .foregroundColor(AdminSurface.primary)
-            }
-        }
-        .padding(.horizontal, isLandscape ? 10 : 8)
-        .padding(.vertical, isLandscape ? 6 : 5)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(AdminSurface.surface.opacity(colorScheme == .dark ? 0.45 : 0.65))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 0.5)
-                )
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(operatorName), \(operatorRole)")
+        if !branchStore.currentBranchDisplayName.isEmpty { return branchStore.currentBranchDisplayName }
+        if let branch = branchStore.activeBranch { return Language.isRTL() ? branch.nameAr : branch.nameEn }
+        if branchStore.isGlobal { return Language.get("Global Network", alter: nil) }
+        return Language.get("BranchContext_SelectBranch_Prompt", alter: nil)
     }
 
     private var operatorName: String {
-        if let session = session, !session.displayName.isEmpty {
-            return session.displayName
-        } else if let staff = branchStore.currentStaff, let name = staff.displayName, !name.isEmpty {
-            return name
-        } else {
-            return "Command Staff"
-        }
-    }
-
-    private var operatorRole: String {
-        if let session = session {
-            return session.roleIdentifier.replacingOccurrences(of: "_", with: " ").capitalized
-        } else if let staff = branchStore.currentStaff {
-            return staff.localizedRoleName() ?? staff.roleIdentifier ?? "Operator"
-        } else {
-            return "Operator"
-        }
-    }
-
-    private var operatorInitials: String {
-        let name = operatorName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = name.split(separator: " ")
-        if parts.count >= 2, let first = parts.first?.first, let second = parts.last?.first {
-            return "\(first)\(second)".uppercased()
-        } else if let first = name.first {
-            return String(first).uppercased()
-        } else {
-            return "OP"
-        }
+        if let session, !session.displayName.isEmpty { return session.displayName }
+        if let staff = branchStore.currentStaff, let name = staff.displayName, !name.isEmpty { return name }
+        return session?.localizedRoleName ?? ""
     }
 }
 
 // MARK: - Shared shell interaction style
-
-struct V6TabButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
-            .opacity(configuration.isPressed ? 0.75 : 1.0)
-            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
 
 struct V6CardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -1172,12 +972,13 @@ struct V6CardButtonStyle: ButtonStyle {
 }
 
 struct NextGenTactileCardButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var scale: CGFloat = 0.982
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1.0)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1.0)
             .opacity(configuration.isPressed ? 0.88 : 1.0)
-            .animation(.spring(response: 0.28, dampingFraction: 0.78), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: configuration.isPressed)
     }
 }
 
@@ -1190,76 +991,44 @@ struct AdminNextGenBranchHorizonBar: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [AdminSurface.primary.opacity(0.18), AdminSurface.primary.opacity(0.08)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                    Image(systemName: "building.2.crop.circle.fill")
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundColor(AdminSurface.primary)
-                }
-                .frame(width: 40, height: 40)
-
+                Image(systemName: "building.2")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(AdminSurface.primary)
+                    .frame(width: 44, height: 44)
+                    .background(AdminSurface.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(branchStore.currentBranchDisplayName.isEmpty
-                             ? Language.get("BranchContext_SelectBranch_Prompt", alter: "تحديد الفرع")
-                             : branchStore.currentBranchDisplayName)
-                            .font(AdminType.headline)
-                            .foregroundColor(AdminSurface.primaryText)
-
-                        if let code = branchStore.activeBranch?.code, !code.isEmpty {
-                            Text(verbatim: "#" + code.normalizedEnglishDigits)
-                                .font(PPBrandFont.bold(size: 10.5))
-                                .foregroundColor(AdminSurface.primary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2.5)
-                                .background(AdminSurface.primary.opacity(0.12), in: Capsule())
-                        }
-                    }
-
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(Color(uiColor: .ppSuccess))
-                            .frame(width: 6.5, height: 6.5)
-                            .shadow(color: Color(uiColor: .ppSuccess).opacity(0.6), radius: 3)
-                        Text(Language.get("BranchContext_Live_Sync_Status", alter: "مزامنة فورية بالفرع • المس للتبديل"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
+                    Text(Language.get("SV11_BranchContext", alter: "سياق الفرع"))
+                        .font(AdminType.caption)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                    Text(branchStore.currentBranchDisplayName.isEmpty
+                         ? Language.get("BranchContext_SelectBranch_Prompt", alter: "تحديد الفرع")
+                         : branchStore.currentBranchDisplayName)
+                        .font(AdminType.headline)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let code = branchStore.activeBranch?.code, !code.isEmpty {
+                        Text(verbatim: "#" + code.normalizedEnglishDigits)
+                            .font(AdminType.captionBold)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                            .environment(\.layoutDirection, .leftToRight)
                     }
                 }
-
-                Spacer()
-
-                HStack(spacing: 5) {
-                    Text(Language.get("BranchContext_Switch_Action", alter: "تبديل"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.primary)
-                    Image(systemName: "arrow.left.arrow.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(AdminSurface.primary)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .background(AdminSurface.primary.opacity(0.10), in: Capsule())
-                .overlay(
-                    Capsule()
-                        .strokeBorder(AdminSurface.primary.opacity(0.18), lineWidth: 0.8)
-                )
+                Spacer(minLength: 6)
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(AdminSurface.primary)
+                    .frame(width: 44, height: 44)
+                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
             }
             .padding(12)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
+            .contentShape(Rectangle())
         }
         .buttonStyle(NextGenTactileCardButtonStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Language.get("BranchContext_Switch_Action", alter: "تبديل"))
     }
 }
 
@@ -1267,6 +1036,7 @@ struct AdminNextGenBranchHorizonBar: View {
 
 @MainActor
 private struct AdminWorkDeckView: View {
+    @Environment(\.adminDockClearance) private var adminDockClearance
     let session: AdminSession
     @ObservedObject var router: AdminRouter
     @ObservedObject var commandState: CommandCenterState
@@ -1318,7 +1088,7 @@ private struct AdminWorkDeckView: View {
                     iPhoneDeckLayout
                 }
             }
-            .padding(.bottom, 104)
+            .padding(.bottom, adminDockClearance)
         }
         .sheet(isPresented: $showingBranchSwitcher) {
             PPBranchSelectionGateView()
@@ -1371,11 +1141,11 @@ private struct AdminWorkDeckView: View {
                 // Wing A: Flagship POS Terminal Console + Financial Governance Desk
                 VStack(spacing: 18) {
                     if canPOS {
-                        iPadPOSTerminalConsole
+                        heroPOSTile
                     }
 
                     if canPayments || canPaymentSettings {
-                        iPadFinancialControlCard
+                        financialSentinelCard
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -1415,258 +1185,104 @@ private struct AdminWorkDeckView: View {
     }
 
     private var heroPOSTile: some View {
-        Button {
-            triggerHaptic(.medium)
-            router.present(.pointOfSale, session: session)
-        } label: {
-            ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Color(red: 0.08, green: 0.09, blue: 0.12))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(
-                                RadialGradient(
-                                    colors: [AdminSurface.primary.opacity(0.40), Color.clear],
-                                    center: Language.isRTL() ? .topLeading : .topTrailing,
-                                    startRadius: 0,
-                                    endRadius: 200
-                                )
-                            )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(
-                                RadialGradient(
-                                    colors: [Color(red: 0.35, green: 0.20, blue: 0.88).opacity(0.24), Color.clear],
-                                    center: Language.isRTL() ? .bottomTrailing : .bottomLeading,
-                                    startRadius: 0,
-                                    endRadius: 180
-                                )
-                            )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.25), Color.white.opacity(0.05)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1
-                            )
-                    )
-                    .shadow(color: Color.black.opacity(0.22), radius: 16, x: 0, y: 8)
-
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .center) {
-                        HStack(spacing: 10) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [AdminSurface.primary, Color(red: 0.90, green: 0.20, blue: 0.40)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    .frame(width: 40, height: 40)
-                                    .shadow(color: AdminSurface.primary.opacity(0.45), radius: 8, x: 0, y: 3)
-
-                                Image(systemName: "cart.fill.badge.plus")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundColor(.white)
-                            }
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(Language.get("POS_Title", alter: "نقطة البيع السريعة"))
-                                    .font(AdminType.headline)
-                                    .foregroundColor(.white)
-
-                                if let code = branchStore.activeBranch?.code, !code.isEmpty {
-                                    Text(verbatim: "#" + code.normalizedEnglishDigits)
-                                        .font(PPBrandFont.bold(size: 11))
-                                        .foregroundColor(Color.white.opacity(0.65))
-                                }
-                            }
-                        }
-
-                        Spacer()
-
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(Color(uiColor: .ppSuccess))
-                                .frame(width: 7, height: 7)
-                                .shadow(color: Color(uiColor: .ppSuccess).opacity(0.8), radius: 3)
-                            Text(Language.get("POS_Live_Ready_Badge", alter: "نقطة البيع نشطة"))
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(Color(uiColor: .ppSuccess))
-                        }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color(uiColor: .ppSuccess).opacity(0.14), in: Capsule())
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Language.get("POS_Terminal_Action_Header", alter: "إصدار فاتورة جديدة ومسح الباركود"))
-                            .font(AdminType.title3)
-                            .foregroundColor(.white)
-
-                        Text(Language.get("POS_Hero_Subtitle", alter: "إصدار فواتير مباشرة، قراءة الباركود، وتحصيل فوري"))
-                            .font(AdminType.footnote)
-                            .foregroundColor(Color.white.opacity(0.80))
-                            .lineLimit(2)
-                    }
-
-                    HStack(spacing: 10) {
-                        HStack(spacing: 7) {
-                            Image(systemName: Language.isRTL() ? "arrow.left.circle.fill" : "arrow.right.circle.fill")
-                                .font(.system(size: 16, weight: .bold))
-                            Text(Language.get("POS_Launch_Terminal", alter: "بدء البيع الآن"))
-                                .font(AdminType.calloutBold)
-                        }
-                        .foregroundColor(AdminSurface.primary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(Color.white, in: Capsule())
-                        .shadow(color: Color.black.opacity(0.18), radius: 6, x: 0, y: 3)
-
-                        HStack(spacing: 6) {
-                            Image(systemName: "barcode.viewfinder")
-                                .font(.system(size: 14, weight: .bold))
-                            Text(Language.get("POS_Scan_Action", alter: "مسح سريع"))
-                                .font(AdminType.calloutBold)
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Color.white.opacity(0.16), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.24), lineWidth: 0.8))
-
-                        Spacer()
-                    }
+        VStack(alignment: .leading, spacing: 15) {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: "cart.fill.badge.plus")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(AdminSurface.primary)
+                    .frame(width: 54, height: 54)
+                    .background(AdminSurface.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Language.get("POS_Title", alter: "نقطة البيع السريعة"))
+                        .font(AdminType.title2)
+                        .foregroundStyle(AdminSurface.primaryText)
+                    Text(Language.get("POS_Hero_Subtitle", alter: "إصدار فواتير مباشرة، قراءة الباركود، وتحصيل فوري"))
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(16)
+                Spacer(minLength: 0)
             }
+            Button {
+                triggerHaptic(.medium)
+                router.present(.pointOfSale, session: session)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "barcode.viewfinder").font(.system(size: 21, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(Language.get("POS_Launch_Terminal", alter: "بدء البيع الآن")).font(AdminType.headline)
+                        Text(Language.get("POS_Terminal_Action_Header", alter: "إصدار فاتورة جديدة ومسح الباركود"))
+                            .font(AdminType.caption).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(14)
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 15))
+            }
+            .buttonStyle(NextGenTactileCardButtonStyle())
         }
-        .buttonStyle(NextGenTactileCardButtonStyle())
+        .padding(16)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22))
     }
 
     private var twinOperationalRadar: some View {
-        HStack(spacing: 12) {
+        VStack(spacing: 0) {
             if canFulfillment {
                 Button {
                     triggerHaptic(.light)
                     router.present(.fulfillment, session: session)
                 } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [Color(uiColor: .ppWarning).opacity(0.22), Color(uiColor: .ppWarning).opacity(0.10)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                Image(systemName: "shippingbox.fill")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundColor(Color(uiColor: .ppWarning))
-                            }
-                            .frame(width: 38, height: 38)
-
-                            Spacer()
-
-                            if let awaiting = commandState.snapshot?.operations.awaitingFulfillment, awaiting > 0 {
-                                Text(verbatim: "\(awaiting)")
-                                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Color(uiColor: .ppWarning), in: Capsule())
-                            }
+                    HStack(spacing: 12) {
+                        Image(systemName: "shippingbox.fill").font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(AdminSurface.primary).frame(width: 44, height: 44)
+                            .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(Language.get("Fulfillment_Title", alter: "طلبات التنفيذ")).font(AdminType.headline)
+                            Text(fulfillmentStatusText).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
                         }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Language.get("Fulfillment_Title", alter: "طلبات التنفيذ"))
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            Text(fulfillmentStatusText)
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                                .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let count = commandState.snapshot?.operations.awaitingFulfillment {
+                            Text("\(count)").font(AdminType.title2).monospacedDigit()
                         }
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                    )
-                }
-                .buttonStyle(NextGenTactileCardButtonStyle())
+                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(AdminSurface.secondaryText)
+                    }.foregroundStyle(AdminSurface.primaryText).padding(14).contentShape(Rectangle())
+                }.buttonStyle(.plain)
             }
-
+            if canFulfillment && canPOSHistory { Divider().padding(.leading, 70) }
             if canPOSHistory {
                 Button {
                     triggerHaptic(.light)
                     router.present(.pointOfSaleHistory, session: session)
                 } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [AdminSurface.primary.opacity(0.18), AdminSurface.primary.opacity(0.08)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                Image(systemName: "clock.arrow.circlepath")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundColor(AdminSurface.primary)
-                            }
-                            .frame(width: 38, height: 38)
-
-                            Spacer()
-
-                            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Language.get("POS_History_Title", alter: "سجل المبيعات"))
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-
+                    HStack(spacing: 12) {
+                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(AdminSurface.secondaryText).frame(width: 44, height: 44)
+                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 13))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(Language.get("POS_History_Title", alter: "سجل المبيعات")).font(AdminType.headline)
                             Text(Language.get("POS_History_Subtitle_Short", alter: "الإيصالات، الاسترجاع، والإلغاء"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                                .lineLimit(1)
+                                .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
                         }
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                    )
-                }
-                .buttonStyle(NextGenTactileCardButtonStyle())
+                        Spacer(minLength: 4)
+                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(AdminSurface.secondaryText)
+                    }.foregroundStyle(AdminSurface.primaryText).padding(14).contentShape(Rectangle())
+                }.buttonStyle(.plain)
             }
-        }
+        }.background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var fulfillmentStatusText: String {
         if let count = commandState.snapshot?.operations.awaitingFulfillment, count > 0 {
             return String(format: Language.get("Fulfillment_Pending_Count_Format", alter: "%d بانتظار التجهيز"), count)
         }
+        guard commandState.snapshot != nil else { return Language.get("SV11_DataUnavailable", alter: "البيانات غير متاحة") }
         return Language.get("Fulfillment_All_Clear", alter: "جميع الطلبات مكتملة")
     }
 
@@ -1750,7 +1366,7 @@ private struct AdminWorkDeckView: View {
         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
         )
     }
 
@@ -2669,6 +2285,7 @@ private struct AdminWorkDeckView: View {
 
 @MainActor
 private struct AdminPeopleDeckView: View {
+    @Environment(\.adminDockClearance) private var adminDockClearance
     let session: AdminSession
     @ObservedObject var router: AdminRouter
     @ObservedObject var commandState: CommandCenterState
@@ -2714,7 +2331,7 @@ private struct AdminPeopleDeckView: View {
                     iPhonePeopleDeckLayout
                 }
             }
-            .padding(.bottom, 104)
+            .padding(.bottom, adminDockClearance)
         }
         .sheet(isPresented: $showingBranchSwitcher) {
             PPBranchSelectionGateView()
@@ -2733,12 +2350,12 @@ private struct AdminPeopleDeckView: View {
             })
 
             // 3. Hero Customer Intelligence Tile (Flagship Frontline)
-            if canManageCustomers {
-                customerManagementEntry
-            }
-
             if canUsers {
                 heroCustomerIntelligenceTile
+            }
+
+            if canManageCustomers {
+                customerManagementEntry
             }
 
             // 4. Twin Human Capital Pillars (Staff Access + Support Chats)
@@ -2818,307 +2435,107 @@ private struct AdminPeopleDeckView: View {
             triggerHaptic(.medium)
             router.present(.users, session: session)
         } label: {
-            ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Color(red: 0.08, green: 0.08, blue: 0.14))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(
-                                RadialGradient(
-                                    colors: [Color(red: 0.40, green: 0.25, blue: 0.88).opacity(0.38), Color.clear],
-                                    center: Language.isRTL() ? .topLeading : .topTrailing,
-                                    startRadius: 0,
-                                    endRadius: 200
-                                )
-                            )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(
-                                RadialGradient(
-                                    colors: [AdminSurface.primary.opacity(0.24), Color.clear],
-                                    center: Language.isRTL() ? .bottomTrailing : .bottomLeading,
-                                    startRadius: 0,
-                                    endRadius: 180
-                                )
-                            )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.25), Color.white.opacity(0.05)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1
-                            )
-                    )
-                    .shadow(color: Color.black.opacity(0.22), radius: 16, x: 0, y: 8)
-
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .center) {
-                        HStack(spacing: 10) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [Color(red: 0.45, green: 0.30, blue: 0.95), Color(red: 0.30, green: 0.15, blue: 0.75)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    .frame(width: 40, height: 40)
-                                    .shadow(color: Color(red: 0.40, green: 0.25, blue: 0.88).opacity(0.45), radius: 8, x: 0, y: 3)
-
-                                Image(systemName: "person.2.fill")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundColor(.white)
-                            }
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(Language.get("People_Hero_Title", alter: "منظومة وسجلات العملاء"))
-                                    .font(AdminType.headline)
-                                    .foregroundColor(.white)
-
-                                if let count = commandState.snapshot?.business.users, count > 0 {
-                                    Text(verbatim: "#PP • \(count.formatted()) " + Language.get("People_Registered_Accounts", alter: "حساب مسجل"))
-                                        .font(PPBrandFont.bold(size: 11))
-                                        .foregroundColor(Color.white.opacity(0.65))
-                                } else {
-                                    Text(Language.get("People_Verified_Directory", alter: "دليل العملاء المركزي المعتمد"))
-                                        .font(PPBrandFont.bold(size: 11))
-                                        .foregroundColor(Color.white.opacity(0.65))
-                                }
-                            }
-                        }
-
-                        Spacer()
-
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(Color(uiColor: .ppSuccess))
-                                .frame(width: 7, height: 7)
-                                .shadow(color: Color(uiColor: .ppSuccess).opacity(0.8), radius: 3)
-                            Text(Language.get("People_Directory_Active", alter: "الدليل متصل"))
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(Color(uiColor: .ppSuccess))
-                        }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color(uiColor: .ppSuccess).opacity(0.14), in: Capsule())
-                    }
-
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "person.2.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(AdminSurface.primary)
+                        .frame(width: 52, height: 52)
+                        .background(AdminSurface.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
+                        Text(Language.get("People_Hero_Title", alter: "منظومة وسجلات العملاء"))
+                            .font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
                         Text(Language.get("People_Hero_Action_Header", alter: "فحص الحسابات والملفات الشخصية"))
-                            .font(AdminType.title3)
-                            .foregroundColor(.white)
-
-                        Text(Language.get("People_Hero_Subtitle", alter: "سجلات العملاء، ملفات الحيوانات، توثيق الحسابات، وضبط قيود الوصول الفورية."))
-                            .font(AdminType.footnote)
-                            .foregroundColor(Color.white.opacity(0.80))
-                            .lineLimit(2)
+                            .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-
-                    // Micro-Telemetry Feature Strip
-                    HStack(spacing: 12) {
-                        HStack(spacing: 5) {
-                            Image(systemName: "checkmark.seal.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(Color(uiColor: .ppSuccess))
-                            Text(Language.get("People_Verified_Accounts_Pill", alter: "حسابات موثقة"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(Color.white.opacity(0.88))
-                        }
-
-                        Circle()
-                            .fill(Color.white.opacity(0.25))
-                            .frame(width: 3, height: 3)
-
-                        HStack(spacing: 5) {
-                            Image(systemName: "pawprint.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(AdminSurface.primary)
-                            Text(Language.get("People_Pet_Dossiers_Pill", alter: "ملفات الحيوانات"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(Color.white.opacity(0.88))
-                        }
-
-                        Circle()
-                            .fill(Color.white.opacity(0.25))
-                            .frame(width: 3, height: 3)
-
-                        HStack(spacing: 5) {
-                            Image(systemName: "lock.shield.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(Color(uiColor: .ppWarning))
-                            Text(Language.get("People_Identity_Security_Pill", alter: "حماية الهوية"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(Color.white.opacity(0.88))
-                        }
-                    }
-                    .padding(.vertical, 3)
-
-                    HStack {
-                        HStack(spacing: 7) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 14, weight: .bold))
-                            Text(Language.get("People_Browse_Customers", alter: "استعراض دليل العملاء"))
-                                .font(AdminType.calloutBold)
-                            Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                                .font(.system(size: 11, weight: .bold))
-                        }
-                        .foregroundColor(Color(red: 0.35, green: 0.20, blue: 0.88))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(Color.white, in: Capsule())
-                        .shadow(color: Color.black.opacity(0.18), radius: 6, x: 0, y: 3)
-
-                        Spacer()
-                    }
+                    Spacer(minLength: 0)
+                    if commandState.isRefreshing { ProgressView() }
                 }
-                .allowsHitTesting(false)
-                .padding(16)
+                if let count = commandState.snapshot?.business.users {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(count.formatted()).font(AdminType.title2Bold).monospacedDigit()
+                            .foregroundStyle(AdminSurface.primaryText)
+                        Text(Language.get("People_Registered_Accounts", alter: "حساب مسجل"))
+                            .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+                }
+                Text(Language.get("People_Hero_Subtitle", alter: "سجلات العملاء، ملفات الحيوانات، توثيق الحسابات، وضبط قيود الوصول الفورية."))
+                    .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Label(Language.get("People_Browse_Customers", alter: "استعراض دليل العملاء"), systemImage: "magnifyingglass")
+                        .font(AdminType.calloutBold)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.forward")
+                }
+                .foregroundStyle(AdminSurface.primary)
+                .padding(12).frame(minHeight: 44)
+                .background(AdminSurface.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
             }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { sovereignPeopleDirectorySurface }
         }
         .buttonStyle(NextGenTactileCardButtonStyle())
+    }
+
+    private var sovereignPeopleDirectorySurface: some View {
+        RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(AdminSurface.surface)
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
+            .accessibilityHidden(true)
     }
 
     // MARK: - iPhone Twin Human Capital Radar (Staff Access + Live Chats)
 
     private var twinHumanCapitalRadar: some View {
-        HStack(spacing: 12) {
+        VStack(spacing: 8) {
             if canStaff {
-                Button {
-                    triggerHaptic(.light)
+                sovereignPeopleRoute(title: Language.get("Staff_Management", alter: "إدارة وصول الفريق"),
+                    subtitle: Language.get("People_Staff_Subtitle", alter: "الرتب والمستويات والصلاحيات"),
+                    symbol: "person.badge.shield.checkmark", color: .indigo) {
                     router.present(.staff, session: session)
-                } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color(red: 0.38, green: 0.38, blue: 0.95).opacity(0.14))
-                                Image(systemName: "person.badge.shield.checkmark.fill")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundColor(Color(red: 0.38, green: 0.38, blue: 0.95))
-                            }
-                            .frame(width: 38, height: 38)
-
-                            Spacer()
-
-                            Text(verbatim: "Tier 1-3")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundColor(Color(red: 0.38, green: 0.38, blue: 0.95))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(Color(red: 0.38, green: 0.38, blue: 0.95).opacity(0.12), in: Capsule())
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Language.get("Staff_Management", alter: "إدارة وصول الفريق"))
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-                                .lineLimit(1)
-
-                            Text(Language.get("People_Staff_Subtitle", alter: "الرتب والمستويات والصلاحيات"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                                .lineLimit(1)
-                        }
-
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(Color(red: 0.38, green: 0.38, blue: 0.95))
-                                .frame(width: 5, height: 5)
-                            Text(Language.get("People_Active_Staff_Pill", alter: "فريق العمل النشط"))
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(Color(red: 0.38, green: 0.38, blue: 0.95))
-                        }
-                    }
-                    .allowsHitTesting(false)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                    )
                 }
-                .buttonStyle(NextGenTactileCardButtonStyle())
             }
-
             if canChats {
-                Button {
-                    triggerHaptic(.light)
+                sovereignPeopleRoute(title: Language.get("Chats", alter: "المحادثات"),
+                    subtitle: Language.get("People_Chats_Subtitle", alter: "خدمة العملاء والدعم"),
+                    symbol: "bubble.left.and.bubble.right", color: .teal) {
                     router.present(.chats, session: session)
-                } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [Color(red: 0.15, green: 0.68, blue: 0.75).opacity(0.20), Color(red: 0.15, green: 0.68, blue: 0.75).opacity(0.08)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                Image(systemName: "bubble.left.and.bubble.right.fill")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundColor(Color(red: 0.15, green: 0.68, blue: 0.75))
-                            }
-                            .frame(width: 38, height: 38)
-
-                            Spacer()
-
-                            HStack(spacing: 4) {
-                                Circle()
-                                    .fill(Color(uiColor: .ppSuccess))
-                                    .frame(width: 6, height: 6)
-                                Text(Language.get("People_Chats_Live_Desk", alter: "مباشر"))
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundColor(Color(uiColor: .ppSuccess))
-                            }
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Language.get("Chats", alter: "المحادثات"))
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-                                .lineLimit(1)
-
-                            Text(Language.get("People_Chats_Subtitle", alter: "خدمة العملاء والدعم الفوري"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                                .lineLimit(1)
-                        }
-
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(Color(red: 0.15, green: 0.68, blue: 0.75))
-                                .frame(width: 5, height: 5)
-                            Text(Language.get("People_Support_Desk_Ready", alter: "جاهز للمحادثات المباشرة"))
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(Color(red: 0.15, green: 0.68, blue: 0.75))
-                                .lineLimit(1)
-                        }
-                    }
-                    .allowsHitTesting(false)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                    )
                 }
-                .buttonStyle(NextGenTactileCardButtonStyle())
             }
         }
+    }
+
+    private func sovereignPeopleRoute(title: String, subtitle: String, symbol: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button {
+            triggerHaptic(.light)
+            action()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(color).frame(width: 44, height: 44)
+                    .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
+                    Text(subtitle).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AdminSurface.secondaryText).accessibilityHidden(true)
+            }
+            .padding(12).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
+        }
+        .buttonStyle(NextGenTactileCardButtonStyle())
     }
 
     // MARK: - iPhone Security Governance Sentinel Card
@@ -3156,12 +2573,12 @@ private struct AdminPeopleDeckView: View {
                     Text(Language.get("People_Security_Policy_Title", alter: "هيكلية الرتب والامتيازات ومستويات الوصول"))
                         .font(AdminType.headline)
                         .foregroundColor(AdminSurface.primaryText)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     Text(Language.get("People_Security_Policy_Detail", alter: "عزل الصلاحيات الحساسة، حماية بيانات العملاء، وسجلات التدقيق المعتمدة."))
                         .font(AdminType.caption2)
                         .foregroundColor(AdminSurface.secondaryText)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer()
@@ -3784,6 +3201,7 @@ private struct AdminPeopleDeckView: View {
 
 @MainActor
 private struct AdminOperationsDeckView: View {
+    @Environment(\.adminDockClearance) private var adminDockClearance
     let session: AdminSession
     @ObservedObject var router: AdminRouter
     @ObservedObject var commandState: CommandCenterState
@@ -3857,7 +3275,7 @@ private struct AdminOperationsDeckView: View {
                     iPhoneOperationsDeckLayout
                 }
             }
-            .padding(.bottom, 104)
+            .padding(.bottom, adminDockClearance)
         }
         .sheet(isPresented: $showingBranchSwitcher) {
             PPBranchSelectionGateView()
@@ -4115,178 +3533,52 @@ private struct AdminOperationsDeckView: View {
     // MARK: - Flagship Obsidian Fleet Logistics Console
 
     private func heroDeliveryFleetConsole(isPad: Bool) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: isPad ? 24 : 22, style: .continuous)
-                .fill(Color(red: 0.08, green: 0.09, blue: 0.12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: isPad ? 24 : 22, style: .continuous)
-                        .fill(
-                            RadialGradient(
-                                colors: [Color.cyan.opacity(0.30), Color.clear],
-                                center: Language.isRTL() ? .topLeading : .topTrailing,
-                                startRadius: 0,
-                                endRadius: isPad ? 280 : 200
-                            )
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: isPad ? 24 : 22, style: .continuous)
-                        .fill(
-                            RadialGradient(
-                                colors: [AdminSurface.primary.opacity(0.20), Color.clear],
-                                center: Language.isRTL() ? .bottomTrailing : .bottomLeading,
-                                startRadius: 0,
-                                endRadius: isPad ? 240 : 160
-                            )
-                        )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: isPad ? 24 : 22, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: isPad ? 24 : 22, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.24), Color.white.opacity(0.05)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-                .shadow(color: Color.black.opacity(0.24), radius: 16, x: 0, y: 8)
-
-            VStack(alignment: .leading, spacing: 16) {
-                // Header: Fleet Badge + Live Status Beacon
-                HStack(alignment: .center) {
-                    HStack(spacing: 12) {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color.cyan, Color.blue],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: isPad ? 48 : 44, height: isPad ? 48 : 44)
-                                .shadow(color: Color.cyan.opacity(0.4), radius: 8, x: 0, y: 3)
-
-                            Image(systemName: "truck.box.fill")
-                                .font(.system(size: isPad ? 20 : 18, weight: .bold))
-                                .foregroundColor(.white)
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Language.get("Operations_Delivery_Hero_Title", alter: "إدارة أسطول التوصيل واللوجستيات"))
-                                .font(AdminType.headline)
-                                .foregroundColor(.white)
-
-                            Text(Language.get("Operations_Delivery_Tag_Live", alter: "المسارات نشطة"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(Color.cyan.opacity(0.90))
-                        }
-                    }
-
-                    Spacer()
-
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(Color(uiColor: .ppSuccess))
-                            .frame(width: 7, height: 7)
-                            .shadow(color: Color(uiColor: .ppSuccess).opacity(0.8), radius: 3)
-                        Text(Language.get("Operations_Delivery_Tag_Live", alter: "نشط ميدانياً"))
-                            .font(AdminType.caption2Bold)
-                            .foregroundColor(Color(uiColor: .ppSuccess))
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
-                }
-
-                // Subtitle
-                Text(Language.get("Operations_Delivery_Hero_Subtitle", alter: "مراقبة مسارات الشحن، إدارة المناديب، ومتابعة تسليم الطلبات"))
-                    .font(AdminType.footnote)
-                    .foregroundColor(Color.white.opacity(0.78))
-                    .lineLimit(2)
-
-                // Dispatch Telemetry Tags
-                HStack(spacing: 8) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "point.filled.topleft.down.curvedto.point.bottomright.up")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(Color.cyan)
-                        Text(Language.get("Operations_Delivery_Tag_Couriers", alter: "مزامنة المناديب"))
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundColor(Color.cyan)
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Color.cyan.opacity(0.12), in: Capsule())
-
-                    HStack(spacing: 4) {
-                        Image(systemName: "location.north.circle.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(Color.white.opacity(0.7))
-                        Text("Live GPS")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                            .foregroundColor(Color.white.opacity(0.85))
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Color.white.opacity(0.08), in: Capsule())
-
-                    Spacer()
-                }
-
-                // Primary Trigger Buttons
-                HStack(spacing: 10) {
-                    Button {
-                        triggerHaptic(.medium)
-                        router.present(.delivery, session: session)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "truck.box")
-                                .font(.system(size: 15, weight: .bold))
-                            Text(Language.get("Operations_Delivery_Hero_Action", alter: "دخول مركز التوصيل الميداني"))
-                                .font(AdminType.calloutBold)
-                            Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                                .font(.system(size: 12, weight: .bold))
-                        }
-                        .foregroundColor(Color(red: 0.08, green: 0.09, blue: 0.12))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(Color.white, in: Capsule())
-                        .shadow(color: Color.black.opacity(0.18), radius: 6, x: 0, y: 3)
-                    }
-                    .buttonStyle(V6CardButtonStyle())
-
-                    if AdminRoute.driverWorkspace.isAuthorized(for: session) {
-                        Button {
-                            triggerHaptic(.medium)
-                            router.present(.driverWorkspace, session: session)
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "location.north.line.fill")
-                                    .font(.system(size: 14, weight: .semibold))
-                                Text(Language.get("Driver_Title", alter: "توصيلاتي"))
-                                    .font(AdminType.calloutBold)
-                            }
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(Color.white.opacity(0.18), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.3), lineWidth: 0.8))
-                        }
-                        .buttonStyle(V6CardButtonStyle())
-                    }
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "truck.box.fill")
+                    .font(.system(size: 27, weight: .semibold))
+                    .foregroundStyle(AdminSurface.primary)
+                    .frame(width: 56, height: 56)
+                    .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(Language.get("Operations_Delivery_Hero_Title", alter: "إدارة أسطول التوصيل واللوجستيات"))
+                        .font(AdminType.title2).foregroundStyle(AdminSurface.primaryText)
+                    Text(Language.get("Operations_Delivery_Hero_Subtitle", alter: "مراقبة مسارات الشحن، إدارة المناديب، ومتابعة تسليم الطلبات"))
+                        .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(isPad ? 20 : 16)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: isPad ? 24 : 22, style: .continuous))
-        .onTapGesture {
-            triggerHaptic(.medium)
-            router.present(.delivery, session: session)
-        }
+            Button {
+                triggerHaptic(.medium)
+                router.present(.delivery, session: session)
+            } label: {
+                HStack {
+                    Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
+                        .font(.system(size: 18, weight: .semibold))
+                    Text(Language.get("Operations_Delivery_Hero_Action", alter: "دخول مركز التوصيل الميداني"))
+                        .font(AdminType.calloutBold)
+                    Spacer(minLength: 4)
+                    Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
+                }.foregroundStyle(.white).padding(14).frame(minHeight: 52)
+                    .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 14))
+            }.buttonStyle(NextGenTactileCardButtonStyle())
+            if AdminRoute.driverWorkspace.isAuthorized(for: session) {
+                Button {
+                    triggerHaptic(.medium)
+                    router.present(.driverWorkspace, session: session)
+                } label: {
+                    HStack {
+                        Image(systemName: "location.north.line.fill")
+                        Text(Language.get("Driver_Title", alter: "توصيلاتي")).font(AdminType.calloutBold)
+                        Spacer()
+                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                    }.foregroundStyle(AdminSurface.primaryText).padding(12).frame(minHeight: 48)
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 13))
+                }.buttonStyle(.plain)
+            }
+        }.padding(isPad ? 20 : 16)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22))
     }
 
     // MARK: - Merchant & Provider Ecosystem Desk
@@ -4383,14 +3675,14 @@ private struct AdminOperationsDeckView: View {
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
             )
         }
         .padding(16)
         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
         )
     }
 
@@ -4472,14 +3764,14 @@ private struct AdminOperationsDeckView: View {
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
             )
         }
         .padding(16)
         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
         )
     }
 
@@ -4545,14 +3837,14 @@ private struct AdminOperationsDeckView: View {
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
             )
         }
         .padding(16)
         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
         )
     }
 
@@ -4650,14 +3942,14 @@ private struct AdminOperationsDeckView: View {
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
             )
         }
         .padding(16)
         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
         )
     }
 
@@ -4679,18 +3971,18 @@ private struct AdminOperationsDeckView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(symbolColor)
                 }
-                .frame(width: 38, height: 38)
+                .frame(width: 44, height: 44)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(AdminType.calloutBold)
                         .foregroundColor(AdminSurface.primaryText)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     Text(subtitle)
-                        .font(AdminType.caption2)
+                        .font(AdminType.footnote)
                         .foregroundColor(AdminSurface.secondaryText)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -4698,9 +3990,9 @@ private struct AdminOperationsDeckView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(AdminSurface.secondaryText.opacity(0.6))
             }
-            .allowsHitTesting(false)
             .padding(.horizontal, 14)
-            .frame(minHeight: 56)
+            .padding(.vertical, 9)
+            .frame(minHeight: 60)
             .contentShape(Rectangle())
 
             if showsDivider {
@@ -4758,6 +4050,7 @@ private struct AdminOperationsDeckView: View {
 
 @MainActor
 private struct AdminMoreView: View {
+    @Environment(\.adminDockClearance) private var adminDockClearance
     let session: AdminSession
     let routes: [AdminRoute]
     @ObservedObject var router: AdminRouter
@@ -4826,7 +4119,7 @@ private struct AdminMoreView: View {
                     iPhoneMoreDeckLayout
                 }
             }
-            .padding(.bottom, 104)
+            .padding(.bottom, adminDockClearance)
         }
         .sheet(isPresented: $showingBranchSwitcher) {
             PPBranchSelectionGateView()
@@ -5076,247 +4369,67 @@ private struct AdminMoreView: View {
     // MARK: - Flagship Obsidian Sovereign Console
 
     private func sovereignConsoleCard(isPad: Bool) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: isPad ? 24 : 22, style: .continuous)
-                .fill(Color(red: 0.08, green: 0.09, blue: 0.12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: isPad ? 24 : 22, style: .continuous)
-                        .fill(
-                            RadialGradient(
-                                colors: [AdminSurface.primary.opacity(0.32), Color.clear],
-                                center: Language.isRTL() ? .topLeading : .topTrailing,
-                                startRadius: 0,
-                                endRadius: isPad ? 280 : 200
-                            )
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: isPad ? 24 : 22, style: .continuous)
-                        .fill(
-                            RadialGradient(
-                                colors: [Color.purple.opacity(0.15), Color.clear],
-                                center: Language.isRTL() ? .bottomTrailing : .bottomLeading,
-                                startRadius: 0,
-                                endRadius: isPad ? 240 : 160
-                            )
-                        )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: isPad ? 24 : 22, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: isPad ? 24 : 22, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.24), Color.white.opacity(0.05)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-                .shadow(color: Color.black.opacity(0.24), radius: 16, x: 0, y: 8)
-
-            VStack(alignment: .leading, spacing: 16) {
-                // Top Horizon: Operator Profile Card
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [AdminSurface.primary, AdminSurface.primary.opacity(0.70)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .frame(width: isPad ? 52 : 48, height: isPad ? 52 : 48)
-                            .shadow(color: AdminSurface.primary.opacity(0.4), radius: 8, x: 0, y: 3)
-
-                        Text(monogram)
-                            .font(.system(size: isPad ? 20 : 18, weight: .black, design: .rounded))
-                            .foregroundColor(.white)
-                    }
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(session.displayName)
-                                .font(AdminType.headline)
-                                .foregroundColor(.white)
-                                .lineLimit(1)
-
-                            Image(systemName: "checkmark.seal.fill")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(Color(uiColor: .ppSuccess))
-                        }
-
-                        HStack(spacing: 8) {
-                            Text(session.localizedRoleName)
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(Color.white.opacity(0.85))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
-                                .background(Color.white.opacity(0.12), in: Capsule())
-
-                            if isPad {
-                                Text(session.email)
-                                    .font(AdminType.caption2)
-                                    .foregroundColor(Color.white.opacity(0.60))
-                                    .environment(\.layoutDirection, .leftToRight)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-
-                    Spacer()
-
-                    if canAccount {
-                        Button {
-                            triggerHaptic(.light)
-                            router.present(.account, session: session)
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "person.crop.circle")
-                                    .font(.system(size: 13, weight: .semibold))
-                                Text(Language.get("More_Profile_Button", alter: "الملف الشخصي"))
-                                    .font(AdminType.captionBold)
-                                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                                    .font(.system(size: 10, weight: .bold))
-                            }
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color.white.opacity(0.12), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 12) {
+                Text(monogram).font(AdminType.title2).foregroundStyle(.white)
+                    .frame(width: 58, height: 58)
+                    .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 17))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(session.displayName).font(AdminType.title2).foregroundStyle(AdminSurface.primaryText)
+                    Text(session.localizedRoleName).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                    if isPad {
+                        Text(session.email).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                            .environment(\.layoutDirection, .leftToRight)
                     }
                 }
-
-                // Middle: Telemetry Status Beacon (Shown on iPhone or compact)
-                if !isPad && AdminTab.command.isAuthorized(for: session) {
-                    Button {
-                        triggerHaptic(.light)
-                        onOpenCommand()
-                    } label: {
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(pulseHealthColor)
-                                .frame(width: 8, height: 8)
-                                .shadow(color: pulseHealthColor.opacity(0.8), radius: 4)
-
-                            Text(Language.get("CommandCenter_Title", alter: "مركز العمليات") + ":")
-                                .font(AdminType.captionBold)
-                                .foregroundColor(Color.white.opacity(0.70))
-
-                            Text(pulseHealthTitle)
-                                .font(AdminType.captionBold)
-                                .foregroundColor(.white)
-
-                            Spacer()
-
-                            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(Color.white.opacity(0.50))
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                // Bottom: Sovereign Settings v6.2 Master Launch Row
-                if canSettings {
-                    Button {
-                        triggerHaptic(.medium)
-                        router.present(.settings, session: session)
-                    } label: {
-                        HStack(spacing: 12) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [AdminSurface.primary, AdminSurface.primary.opacity(0.80)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                Image(systemName: "gearshape.2.fill")
-                                    .font(.system(size: 20, weight: .bold))
-                                    .foregroundColor(.white)
-                            }
-                            .frame(width: 44, height: 44)
-                            .shadow(color: AdminSurface.primary.opacity(0.4), radius: 8, x: 0, y: 3)
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text(Language.get("Settings_CommandCenter_Title", alter: "إعدادات النظام والتطبيق"))
-                                        .font(AdminType.calloutBold)
-                                        .foregroundColor(.white)
-
-                                    Text("v6.2")
-                                        .font(.system(size: 10, weight: .black, design: .rounded))
-                                        .foregroundColor(AdminSurface.primary)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color.white, in: Capsule())
-                                }
-
-                                Text(Language.get("Settings_CommandCenter_Subtitle", alter: "التحكم السيادي، التفضيلات، الذاكرة، والتراخيص"))
-                                    .font(AdminType.caption2)
-                                    .foregroundColor(Color.white.opacity(0.75))
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Image(systemName: Language.isRTL() ? "arrow.left.circle.fill" : "arrow.right.circle.fill")
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundColor(.white)
-                                .shadow(color: Color.black.opacity(0.2), radius: 4, x: 0, y: 2)
-                        }
-                        .allowsHitTesting(false)
-                        .padding(12)
-                        .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(Color.white.opacity(0.18), lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(NextGenTactileCardButtonStyle())
-                }
-
-                // Security Tags Ribbon (Sovereign Infrastructure)
-                HStack(spacing: 8) {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(Color(uiColor: .ppSuccess))
-                            .frame(width: 6, height: 6)
-                        Text(Language.get("More_Tag_AppCheck", alter: "حماية App Check نشطة"))
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(Color(uiColor: .ppSuccess))
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
-
-                    HStack(spacing: 4) {
-                        Image(systemName: "lock.shield.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundColor(Color.white.opacity(0.6))
-                        Text(Language.get("More_Tag_Cluster", alter: "pure-pets-49199"))
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .foregroundColor(Color.white.opacity(0.70))
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.white.opacity(0.08), in: Capsule())
-
-                    Spacer()
-
-                    Text(Language.get("More_Tag_Version", alter: "الإصدار v6.2.0"))
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.50))
-                }
+                Spacer(minLength: 0)
             }
-            .padding(isPad ? 20 : 16)
-        }
+            Divider()
+            if canAccount {
+                Button {
+                    triggerHaptic(.light)
+                    router.present(.account, session: session)
+                } label: {
+                    deskActionRow(title: Language.get("More_Profile_Button", alter: "الملف الشخصي"),
+                                  subtitle: session.localizedRoleName, symbol: "person.crop.circle",
+                                  symbolColor: AdminSurface.primary, showsDivider: false)
+                }.buttonStyle(.plain)
+            }
+            if !isPad && AdminTab.command.isAuthorized(for: session) {
+                Button {
+                    triggerHaptic(.light)
+                    onOpenCommand()
+                } label: {
+                    deskActionRow(title: Language.get("CommandCenter_Title", alter: "مركز العمليات"),
+                                  subtitle: pulseHealthTitle, symbol: "waveform.path.ecg",
+                                  symbolColor: pulseHealthColor, showsDivider: false)
+                }.buttonStyle(.plain)
+            }
+            if canSettings {
+                Button {
+                    triggerHaptic(.medium)
+                    router.present(.settings, session: session)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "gearshape.2.fill").font(.system(size: 22, weight: .semibold))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(Language.get("Settings_CommandCenter_Title", alter: "إعدادات النظام والتطبيق")).font(AdminType.headline)
+                            Text(Language.get("Settings_CommandCenter_Subtitle", alter: "التحكم السيادي، التفضيلات، الذاكرة، والتراخيص"))
+                                .font(AdminType.caption).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
+                    }.foregroundStyle(.white).padding(14).frame(minHeight: 56)
+                        .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 14))
+                }.buttonStyle(NextGenTactileCardButtonStyle())
+            }
+            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                Label(version, systemImage: "info.circle")
+                    .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+            }
+        }.padding(isPad ? 20 : 16)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22))
     }
 
     // MARK: - Communications & Broadcast Studio
@@ -5386,7 +4499,7 @@ private struct AdminMoreView: View {
                             Text(Language.get("More_Broadcast_Send_Desc", alter: "صياغة وبث إشعار Push فوري عبر السحابة"))
                                 .font(AdminType.caption2)
                                 .foregroundColor(AdminSurface.secondaryText)
-                                .lineLimit(1)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -5452,7 +4565,7 @@ private struct AdminMoreView: View {
                 .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                        .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
                 )
             }
         }
@@ -5460,7 +4573,7 @@ private struct AdminMoreView: View {
         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
         )
     }
 
@@ -5525,14 +4638,14 @@ private struct AdminMoreView: View {
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
             )
         }
         .padding(16)
         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
         )
     }
 
@@ -5629,14 +4742,14 @@ private struct AdminMoreView: View {
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
             )
         }
         .padding(16)
         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
         )
     }
 
@@ -5719,7 +4832,7 @@ private struct AdminMoreView: View {
                         Text(Language.get("Settings_Session_Logout_Confirm_Msg", alter: "إنهاء الجلسة الإدارية الحالية بأمان"))
                             .font(AdminType.caption2)
                             .foregroundColor(AdminSurface.secondaryText)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     Spacer()
@@ -5739,7 +4852,7 @@ private struct AdminMoreView: View {
         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
+                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
         )
     }
 
@@ -5761,18 +4874,18 @@ private struct AdminMoreView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(symbolColor)
                 }
-                .frame(width: 38, height: 38)
+                .frame(width: 44, height: 44)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(AdminType.calloutBold)
                         .foregroundColor(AdminSurface.primaryText)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     Text(subtitle)
-                        .font(AdminType.caption2)
+                        .font(AdminType.footnote)
                         .foregroundColor(AdminSurface.secondaryText)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -5780,9 +4893,9 @@ private struct AdminMoreView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(AdminSurface.secondaryText.opacity(0.6))
             }
-            .allowsHitTesting(false)
             .padding(.horizontal, 14)
-            .frame(minHeight: 56)
+            .padding(.vertical, 9)
+            .frame(minHeight: 60)
             .contentShape(Rectangle())
 
             if showsDivider {

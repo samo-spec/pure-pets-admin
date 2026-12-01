@@ -257,23 +257,23 @@ struct PPCustomerRestrictionItem: Identifiable {
 }
 
 private enum PPCustomerCatalog {
-    static let features: [PPCustomerFeatureItem] = [
-        PPCustomerFeatureItem(id: "canPostPetAds", title: "نشر إعلانات الحيوانات", subtitle: "إمكانية طرح حيوانات أليفة للبيع في الكتالوج", icon: "pawprint.fill", color: Color(red: 0.85, green: 0.35, blue: 0.15)),
-        PPCustomerFeatureItem(id: "canPostAdoption", title: "طلبات وعروض التبني", subtitle: "مشاركة حيوانات للتبني الإنساني ورعايتها", icon: "heart.circle.fill", color: Color(red: 0.90, green: 0.20, blue: 0.45)),
-        PPCustomerFeatureItem(id: "canSellAccessories", title: "بيع المستلزمات والأطعمة", subtitle: "إضافة منتجات أكسسوارات وأغذية للبيع", icon: "tag.fill", color: Color(red: 0.20, green: 0.50, blue: 0.90)),
-        PPCustomerFeatureItem(id: "canOfferServices", title: "الخدمات والرعاية والعيادات", subtitle: "تقديم استشارات بيطرية وحلاقة وتدريب", icon: "cross.case.fill", color: Color(red: 0.55, green: 0.20, blue: 0.80)),
-        PPCustomerFeatureItem(id: "canUseChat", title: "المحادثات الفورية المباشرة", subtitle: "التواصل الفوري مع خدمة العملاء والمتاجر", icon: "bubble.left.and.bubble.right.fill", color: Color(red: 0.08, green: 0.65, blue: 0.45)),
-        PPCustomerFeatureItem(id: "canUseStories", title: "القصص واليوميات المصورة", subtitle: "مشاركة يوميات الحيوانات وتفاعلات المجتمع", icon: "camera.metering.spot", color: Color(red: 0.95, green: 0.55, blue: 0.10)),
-        PPCustomerFeatureItem(id: "canAccessPremiumMarketplace", title: "سوق النخبة والمميّزين", subtitle: "الاطلاع على المزادات الحصرية والحيوانات النادرة", icon: "star.hexagonpath.fill", color: Color(red: 0.85, green: 0.65, blue: 0.05)),
-        PPCustomerFeatureItem(id: "canAccessProviderMarketplace", title: "سوق المزوّدين المعتمدين", subtitle: "الشراء والطلب المباشر من الموردين بالجملة", icon: "building.2.crop.circle.fill", color: Color(red: 0.15, green: 0.60, blue: 0.75))
-    ]
+    static var features: [PPCustomerFeatureItem] { [
+        PPCustomerFeatureItem(id: "canPostPetAds", title: Language.get("SOV11_Customer_canPostPetAds_Title", alter: "نشر إعلانات الحيوانات"), subtitle: Language.get("SOV11_Customer_canPostPetAds_Detail", alter: "إمكانية طرح حيوانات أليفة للبيع في الكتالوج"), icon: "pawprint.fill", color: Color(red: 0.85, green: 0.35, blue: 0.15)),
+        PPCustomerFeatureItem(id: "canPostAdoption", title: Language.get("SOV11_Customer_canPostAdoption_Title", alter: "طلبات وعروض التبني"), subtitle: Language.get("SOV11_Customer_canPostAdoption_Detail", alter: "مشاركة حيوانات للتبني الإنساني ورعايتها"), icon: "heart.circle.fill", color: Color(red: 0.90, green: 0.20, blue: 0.45)),
+        PPCustomerFeatureItem(id: "canSellAccessories", title: Language.get("SOV11_Customer_canSellAccessories_Title", alter: "بيع المستلزمات والأطعمة"), subtitle: Language.get("SOV11_Customer_canSellAccessories_Detail", alter: "إضافة منتجات أكسسوارات وأغذية للبيع"), icon: "tag.fill", color: Color(red: 0.20, green: 0.50, blue: 0.90)),
+        PPCustomerFeatureItem(id: "canOfferServices", title: Language.get("SOV11_Customer_canOfferServices_Title", alter: "الخدمات والرعاية والعيادات"), subtitle: Language.get("SOV11_Customer_canOfferServices_Detail", alter: "تقديم استشارات بيطرية وحلاقة وتدريب"), icon: "cross.case.fill", color: Color(red: 0.55, green: 0.20, blue: 0.80)),
+        PPCustomerFeatureItem(id: "canUseChat", title: Language.get("SOV11_Customer_canUseChat_Title", alter: "المحادثات الفورية المباشرة"), subtitle: Language.get("SOV11_Customer_canUseChat_Detail", alter: "التواصل الفوري مع خدمة العملاء والمتاجر"), icon: "bubble.left.and.bubble.right.fill", color: Color(red: 0.08, green: 0.65, blue: 0.45)),
+        PPCustomerFeatureItem(id: "canUseStories", title: Language.get("SOV11_Customer_canUseStories_Title", alter: "القصص واليوميات المصورة"), subtitle: Language.get("SOV11_Customer_canUseStories_Detail", alter: "مشاركة يوميات الحيوانات وتفاعلات المجتمع"), icon: "camera.metering.spot", color: Color(red: 0.95, green: 0.55, blue: 0.10)),
+        PPCustomerFeatureItem(id: "canAccessPremiumMarketplace", title: Language.get("SOV11_Customer_canAccessPremiumMarketplace_Title", alter: "سوق النخبة والمميّزين"), subtitle: Language.get("SOV11_Customer_canAccessPremiumMarketplace_Detail", alter: "الاطلاع على المزادات الحصرية والحيوانات النادرة"), icon: "star.hexagonpath.fill", color: Color(red: 0.85, green: 0.65, blue: 0.05)),
+        PPCustomerFeatureItem(id: "canAccessProviderMarketplace", title: Language.get("SOV11_Customer_canAccessProviderMarketplace_Title", alter: "سوق المزوّدين المعتمدين"), subtitle: Language.get("SOV11_Customer_canAccessProviderMarketplace_Detail", alter: "الشراء والطلب المباشر من الموردين بالجملة"), icon: "building.2.crop.circle.fill", color: Color(red: 0.15, green: 0.60, blue: 0.75))
+    ] }
 
-    static let restrictions: [PPCustomerRestrictionItem] = [
-        PPCustomerRestrictionItem(id: "postingBlocked", title: "حظر النشر الإعلاني", subtitle: "منع المستخدم من إضافة أو تجديد أي إعلانات", icon: "nosign"),
-        PPCustomerRestrictionItem(id: "chatBlocked", title: "حظر المحادثات والشات", subtitle: "تعطيل إرسال واستقبال الرسائل الفورية", icon: "bubble.left.and.exclamationmark.bubble.right.fill"),
-        PPCustomerRestrictionItem(id: "purchaseBlocked", title: "حظر الشراء ونقاط البيع", subtitle: "إيقاف تنفيذ عمليات الدفع وشراء الطلبات", icon: "cart.badge.minus"),
-        PPCustomerRestrictionItem(id: "withdrawalBlocked", title: "حظر السحب والتحويل المالي", subtitle: "تجميد عمليات سحب الأرصدة والمحفظة", icon: "banknote.fill")
-    ]
+    static var restrictions: [PPCustomerRestrictionItem] { [
+        PPCustomerRestrictionItem(id: "postingBlocked", title: Language.get("SOV11_Customer_postingBlocked_Title", alter: "حظر النشر الإعلاني"), subtitle: Language.get("SOV11_Customer_postingBlocked_Detail", alter: "منع المستخدم من إضافة أو تجديد أي إعلانات"), icon: "nosign"),
+        PPCustomerRestrictionItem(id: "chatBlocked", title: Language.get("SOV11_Customer_chatBlocked_Title", alter: "حظر المحادثات والشات"), subtitle: Language.get("SOV11_Customer_chatBlocked_Detail", alter: "تعطيل إرسال واستقبال الرسائل الفورية"), icon: "bubble.left.and.exclamationmark.bubble.right.fill"),
+        PPCustomerRestrictionItem(id: "purchaseBlocked", title: Language.get("SOV11_Customer_purchaseBlocked_Title", alter: "حظر الشراء ونقاط البيع"), subtitle: Language.get("SOV11_Customer_purchaseBlocked_Detail", alter: "إيقاف تنفيذ عمليات الدفع وشراء الطلبات"), icon: "cart.badge.minus"),
+        PPCustomerRestrictionItem(id: "withdrawalBlocked", title: Language.get("SOV11_Customer_withdrawalBlocked_Title", alter: "حظر السحب والتحويل المالي"), subtitle: Language.get("SOV11_Customer_withdrawalBlocked_Detail", alter: "تجميد عمليات سحب الأرصدة والمحفظة"), icon: "banknote.fill")
+    ] }
 }
 
 // MARK: - ViewModel
@@ -1079,14 +1079,21 @@ private struct CustomerAccountCardView: View {
                 avatarVitrine
                 identityInfoColumn
                 Spacer(minLength: 4)
-                actionsColumn
+                statusBadge
+            }
+            HStack {
+                if !customer.phone.isEmpty { quickCallButton; quickWhatsAppButton }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.forward")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AdminSurface.secondaryText)
             }
 
             if customer.hasRestrictions {
                 restrictionsChip
             }
         }
-        .padding(13)
+        .padding(14)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(cardBorder)
         .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
@@ -1099,7 +1106,7 @@ private struct CustomerAccountCardView: View {
 
     private var cardBorder: some View {
         RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .stroke(customer.requiresAttention ? Color(uiColor: .ppWarning).opacity(0.35) : AdminSurface.hairline, lineWidth: 1)
+            .stroke(customer.requiresAttention ? Color(uiColor: .ppWarning).opacity(0.35) : AdminSurface.hairline.opacity(0.5), lineWidth: 0.75)
     }
 
     private var identityInfoColumn: some View {
@@ -1633,7 +1640,9 @@ struct AdminCustomerDossierView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(16)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(
+            LinearGradient(colors: [customer.status.color.opacity(0.09), AdminSurface.surface], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AdminSurface.hairline))
     }
 
@@ -1902,6 +1911,7 @@ struct AdminCustomerDossierView: View {
                 }
             ))
             .labelsHidden()
+            .accessibilityLabel(Language.get("MissionControl_Customers_Verified", alter: "توثيق الحساب رسمياً"))
             .tint(Color(red: 0.12, green: 0.50, blue: 0.90))
         }
         .padding(14)
@@ -1910,6 +1920,11 @@ struct AdminCustomerDossierView: View {
     }
 
     // MARK: Capabilities Matrix (Features)
+
+    private var sovereignCapabilityGroups: [[PPCustomerFeatureItem]] {
+        let items = PPCustomerCatalog.features
+        return [Array(items.prefix(3)), Array(items.dropFirst(3).prefix(2)), Array(items.dropFirst(5))]
+    }
 
     private var capabilitiesMatrixSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1923,8 +1938,14 @@ struct AdminCustomerDossierView: View {
                 Spacer()
             }
 
-            VStack(spacing: 8) {
-                ForEach(PPCustomerCatalog.features) { item in
+            ForEach(sovereignCapabilityGroups.indices, id: \.self) { index in
+            VStack(alignment: .leading, spacing: 8) {
+                Text([Language.get("SOV11_Customer_AnimalGroup", alter: "الحيوانات والتجارة"),
+                      Language.get("SOV11_Customer_ServiceGroup", alter: "الخدمات والتواصل"),
+                      Language.get("SOV11_Customer_MarketGroup", alter: "السوق والمحتوى")][index])
+                    .font(AdminType.footnoteBold)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                ForEach(sovereignCapabilityGroups[index]) { item in
                     let isEnabled = features[item.id] ?? false
                     HStack(spacing: 10) {
                         ZStack {
@@ -1938,10 +1959,10 @@ struct AdminCustomerDossierView: View {
 
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.title)
-                                .font(Font.custom("Beiruti-Bold", size: 13.5, relativeTo: .body))
+                                .font(AdminType.bodyBold)
                                 .foregroundColor(AdminSurface.primaryText)
                             Text(item.subtitle)
-                                .font(Font.custom("Beiruti-Regular", size: 11, relativeTo: .caption2))
+                                .font(AdminType.footnote)
                                 .foregroundColor(AdminSurface.secondaryText)
                         }
 
@@ -1955,11 +1976,12 @@ struct AdminCustomerDossierView: View {
                             }
                         ))
                         .labelsHidden()
+                        .accessibilityLabel(item.title)
                         .tint(item.color)
                     }
                     .padding(.vertical, 4)
 
-                    if item.id != PPCustomerCatalog.features.last?.id {
+                    if item.id != sovereignCapabilityGroups[index].last?.id {
                         Divider().background(AdminSurface.hairline)
                     }
                 }
@@ -1967,6 +1989,7 @@ struct AdminCustomerDossierView: View {
             .padding(14)
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AdminSurface.hairline))
+            }
         }
     }
 
@@ -1999,10 +2022,10 @@ struct AdminCustomerDossierView: View {
 
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.title)
-                                .font(Font.custom("Beiruti-Bold", size: 13.5, relativeTo: .body))
+                                .font(AdminType.bodyBold)
                                 .foregroundColor(AdminSurface.primaryText)
                             Text(item.subtitle)
-                                .font(Font.custom("Beiruti-Regular", size: 11, relativeTo: .caption2))
+                                .font(AdminType.footnote)
                                 .foregroundColor(AdminSurface.secondaryText)
                         }
 
@@ -2033,6 +2056,7 @@ struct AdminCustomerDossierView: View {
                             }
                         ))
                         .labelsHidden()
+                        .accessibilityLabel(item.title)
                         .tint(Color(uiColor: .ppError))
                     }
                     .padding(.vertical, 4)
@@ -2160,7 +2184,8 @@ struct AdminAddCustomerSheet: View {
                     }
 
                     // Fields Container
-                    VStack(spacing: 12) {
+                    VStack(spacing: 16) {
+                        sovereignRegistrationHeading
                         // Full Name
                         onboardingField(
                             title: Language.get("FullName_Field", alter: "الاسم الكامل للعميل *"),
@@ -2274,11 +2299,14 @@ struct AdminAddCustomerSheet: View {
                                 .buttonStyle(.plain)
                             }
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
+                            .padding(.vertical, 13)
                             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AdminSurface.hairline))
                         }
                     }
+                    .padding(16)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(AdminSurface.hairline.opacity(0.5), lineWidth: 0.75))
 
                     // Initial Verification Option
                     VStack(spacing: 10) {
@@ -2294,6 +2322,7 @@ struct AdminAddCustomerSheet: View {
                             Spacer()
                             Toggle("", isOn: $isVerified)
                                 .labelsHidden()
+                                .accessibilityLabel(Language.get("Initial_Verification", alter: "توثيق الحساب فورياً"))
                                 .tint(Color(red: 0.12, green: 0.50, blue: 0.90))
                                 .disabled(isSubmitting)
                         }
@@ -2320,7 +2349,7 @@ struct AdminAddCustomerSheet: View {
                         }
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 52)
                         .background(
                             LinearGradient(
                                 colors: [AdminSurface.primary, Color(red: 0.72, green: 0.05, blue: 0.18)],
@@ -2342,6 +2371,26 @@ struct AdminAddCustomerSheet: View {
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+    }
+
+    private var sovereignRegistrationHeading: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "person.text.rectangle")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(AdminSurface.primary)
+                .frame(width: 42, height: 42)
+                .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Language.get("SOV11_Customer_RegistrationHeading", alter: "بيانات الحساب"))
+                    .font(AdminType.headline)
+                Text(Language.get("SOV11_Customer_RegistrationHint", alter: "بيانات التواصل وتسجيل الدخول"))
+                    .font(AdminType.footnote)
+                    .foregroundStyle(AdminSurface.secondaryText)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(AdminSurface.primaryText)
+        .accessibilityElement(children: .combine)
     }
 
     private var navigationBar: some View {
@@ -2410,7 +2459,7 @@ struct AdminAddCustomerSheet: View {
                     .font(Font.custom("Beiruti-Bold", size: 24, relativeTo: .title2))
                     .foregroundColor(.white)
             }
-            .frame(width: 68, height: 68)
+            .frame(width: 84, height: 84)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: AdminSurface.primary.opacity(0.20), radius: 8, y: 3)
 
@@ -2462,7 +2511,7 @@ struct AdminAddCustomerSheet: View {
                     .disabled(disabled)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.vertical, 13)
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AdminSurface.hairline))
         }
@@ -2474,6 +2523,7 @@ struct AdminAddCustomerSheet: View {
     }
 
     private func submitForm() {
+        guard !isSubmitting else { return }
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let digitsOnly = phone.filter { "0123456789".contains($0) }

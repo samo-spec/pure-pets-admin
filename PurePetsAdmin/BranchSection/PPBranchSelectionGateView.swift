@@ -66,12 +66,12 @@ public struct PPBranchSelectionGateView: View {
     }
 
     public var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 16) {
                     heading
 
-                    if contextStore.availableBranches.count > 3 || !searchText.isEmpty {
+                    if contextStore.availableBranches.count >= 3 || !searchText.isEmpty {
                         searchField
                     }
 
@@ -94,7 +94,6 @@ public struct PPBranchSelectionGateView: View {
             .navigationBarHidden(true)
             .interactiveDismissDisabled(contextStore.needsBranchSelection)
         }
-        .navigationViewStyle(.stack)
         .presentationDetents(sheetDetents)
         .presentationDragIndicator(.visible)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
@@ -103,44 +102,31 @@ public struct PPBranchSelectionGateView: View {
     }
 
     private var heading: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center) {
-                if !contextStore.needsBranchSelection {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Color(uiColor: .secondaryLabel))
-                            .frame(width: 44, height: 44)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
-                    }
-                    .accessibilityLabel(Language.get("BranchContext_Close", alter: nil))
-                }
-
-                Spacer()
-
-                Image(systemName: "building.2.fill")
-                    .font(.system(size: 19, weight: .semibold))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "building.2")
+                    .font(.system(size: 23, weight: .semibold))
                     .foregroundStyle(AdminSurface.primary)
-                    .frame(width: 44, height: 44)
-                    .background(AdminSurface.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                    .frame(width: 48, height: 48)
+                    .background(AdminSurface.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 14))
                     .accessibilityHidden(true)
-            }
-
-            VStack(alignment: .leading, spacing: 5) {
                 Text(customTitle ?? Language.get("BranchContext_Gate_Title", alter: nil))
-                    .font(.custom("Beiruti-Bold", size: 28, relativeTo: .title))
-                    .foregroundStyle(Color(uiColor: .label))
+                    .font(AdminType.title2).foregroundStyle(AdminSurface.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
-
-                Text(customSubtitle ?? Language.get("BranchContext_Gate_Subtitle", alter: nil))
-                    .font(.custom("Beiruti-Regular", size: 16, relativeTo: .body))
-                    .foregroundStyle(Color(uiColor: .secondaryLabel))
-                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if !contextStore.needsBranchSelection {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .frame(width: 44, height: 44)
+                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+                    }.accessibilityLabel(Language.get("BranchContext_Close", alter: nil))
+                }
             }
-            .multilineTextAlignment(.leading)
+            Text(customSubtitle ?? Language.get("BranchContext_Gate_Subtitle", alter: nil))
+                .font(AdminType.body).foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -267,10 +253,14 @@ public struct PPBranchSelectionGateView: View {
                         Text(branch.address)
                             .font(.custom("Beiruti-Regular", size: 14, relativeTo: .subheadline))
                             .foregroundStyle(Color(uiColor: .secondaryLabel))
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    HStack(spacing: 8) {
+                    if selected {
+                        Label(Language.get(onSelectBranch == nil ? "BranchContext_Current_Active" : "BranchContext_Selected_Field", alter: nil), systemImage: "checkmark.circle")
+                            .font(AdminType.captionBold).foregroundStyle(AdminSurface.primary)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
                         if !branch.code.isEmpty {
                             Text(branch.code)
                                 .font(.system(.caption2, design: .monospaced, weight: .medium))
@@ -293,9 +283,9 @@ public struct PPBranchSelectionGateView: View {
             .frame(maxWidth: .infinity, minHeight: 86, alignment: .leading)
             .background(selected ? AdminSurface.primary.opacity(0.075) : Color(uiColor: .secondarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22)
-                .stroke(selected ? AdminSurface.primary.opacity(0.48) : Color(uiColor: .separator).opacity(0.4),
-                        lineWidth: selected ? 1.5 : 0.7))
+            .overlay(alignment: .leading) {
+                if selected { RoundedRectangle(cornerRadius: 2).fill(AdminSurface.primary).frame(width: 3).padding(.vertical, 12) }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 22))
         }
         .buttonStyle(PPBranchGatePressStyle())
@@ -327,11 +317,7 @@ public struct PPBranchSelectionGateView: View {
         }
 
         UISelectionFeedbackGenerator().selectionChanged()
-        if reduceMotion {
-            dismiss()
-        } else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { dismiss() }
-        }
+        dismiss()
     }
 }
 

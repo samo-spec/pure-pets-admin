@@ -26,6 +26,7 @@
 #import "PPStaffAuth.h"
 @import Firebase;
 @import FirebaseAuth;
+@import FirebaseFirestore;
 @import FirebaseStorage;
 #import "PurePetsAdmin-Swift.h"
 
@@ -445,6 +446,7 @@
     _scrollView.translatesAutoresizingMaskIntoConstraints = NO;
     _scrollView.showsVerticalScrollIndicator = NO;
     _scrollView.alwaysBounceVertical = YES;
+    _scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _scrollView.backgroundColor = UIColor.clearColor;
     _scrollView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [self.view addSubview:_scrollView];
@@ -452,7 +454,7 @@
     _contentStack = [[UIStackView alloc] init];
     _contentStack.translatesAutoresizingMaskIntoConstraints = NO;
     _contentStack.axis = UILayoutConstraintAxisVertical;
-    _contentStack.spacing = 20.0;
+    _contentStack.spacing = 14.0;
     _contentStack.alignment = UIStackViewAlignmentFill;
     _contentStack.distribution = UIStackViewDistributionFill;
     [_scrollView addSubview:_contentStack];
@@ -505,8 +507,7 @@
         return [[UIColor ppPrimary] colorWithAlphaComponent:0.22];
     }];
     card.layer.borderColor = cardBorderColor.CGColor;
-    PPApplyContinuousCorners(card, PPCornerCard);
-    PPApplyCardShadow(card);
+    PPApplyContinuousCorners(card, 18.0);
     self.operatorHeroCard = card;
 
     // Eyebrow & Status Strip
@@ -524,15 +525,15 @@
 
     UIView *pulseDot = [[UIView alloc] init];
     pulseDot.translatesAutoresizingMaskIntoConstraints = NO;
-    pulseDot.backgroundColor = [UIColor ppSuccess];
+    pulseDot.backgroundColor = [UIColor ppTextSecondary];
     PPApplyContinuousCorners(pulseDot, 4.0);
     [topStrip addSubview:pulseDot];
 
     UILabel *statusLabel = [[UILabel alloc] init];
     statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    statusLabel.text = [Language isRTL] ? @"متصل ونشط" : @"Active & Connected";
+    statusLabel.text = [Language isRTL] ? @"الحساب الحالي" : @"Current account";
     statusLabel.font = [Styling fontMedium:11.0];
-    statusLabel.textColor = [UIColor ppSuccess];
+    statusLabel.textColor = [UIColor ppTextSecondary];
     [topStrip addSubview:statusLabel];
 
     // Avatar Container with Halo Ring
@@ -635,13 +636,13 @@
 
     UIImageView *shieldIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"lock.shield.fill"]];
     shieldIcon.translatesAutoresizingMaskIntoConstraints = NO;
-    shieldIcon.tintColor = [UIColor ppSuccess];
+    shieldIcon.tintColor = [UIColor ppTextSecondary];
     shieldIcon.contentMode = UIViewContentModeScaleAspectFit;
     [filamentBar addSubview:shieldIcon];
 
     UILabel *filamentLabel = [[UILabel alloc] init];
     filamentLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    filamentLabel.text = kLang(@"Settings_Operator_Security_Filament") ?: @"متصل بالنظام السيادي • App Check نشط • pure-pets-49199";
+    filamentLabel.text = [Language isRTL] ? @"مساحة الإدارة • إعدادات الوصول" : @"Admin workspace • Access settings";
     filamentLabel.font = [Styling fontMedium:11.0];
     filamentLabel.textColor = [UIColor ppTextSecondary];
     filamentLabel.textAlignment = [Language alignmentForCurrentLanguage];
@@ -801,7 +802,7 @@
     container.translatesAutoresizingMaskIntoConstraints = NO;
 
     UIView *header = [self pp_createSectionHeaderWithTitle:kLang(@"Settings_Section_Telemetry") ?: @"حالة البيئة والمنصة السحابية"
-                                                  subtitle:kLang(@"Settings_Telemetry_Desc") ?: @"مراقبة حية للمؤشرات الحيوية لخوادم وقواعد بيانات Pure Pets."];
+                                                  subtitle:([Language isRTL] ? @"معلومات التطبيق وفحص قراءة سجل الموظف من الخادم." : @"App information and a server-side staff record read check.")];
     [container addSubview:header];
 
     UIView *card = [[UIView alloc] init];
@@ -809,8 +810,7 @@
     card.backgroundColor = [UIColor ppSurfaceElevated];
     card.layer.borderWidth = 0.5;
     card.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
-    PPApplyContinuousCorners(card, PPCornerCard);
-    PPApplyCardShadow(card);
+    PPApplyContinuousCorners(card, 18.0);
     [container addSubview:card];
 
     UIStackView *vStack = [[UIStackView alloc] init];
@@ -822,25 +822,25 @@
     [vStack addArrangedSubview:[self pp_createTelemetryRowWithIcon:@"cylinder.split.1x2.fill"
                                                          iconColor:[UIColor systemBlueColor]
                                                              title:kLang(@"Settings_Telemetry_Firestore") ?: @"قاعدة بيانات Firestore"
-                                                             value:kLang(@"Settings_Telemetry_Status_Healthy") ?: @"نشط • استجابة < 40ms"
-                                                          isStatus:YES]];
+                                                             value:([Language isRTL] ? @"لم يُفحص بعد" : @"Not checked")
+                                                          isStatus:NO]];
 
     [vStack addArrangedSubview:[self pp_createTelemetryRowWithIcon:@"bolt.horizontal.fill"
                                                          iconColor:[UIColor systemOrangeColor]
                                                              title:kLang(@"Settings_Telemetry_Functions") ?: @"وظائف Cloud Functions"
-                                                             value:kLang(@"Settings_Telemetry_Status_Node22") ?: @"Node 22 • التدقيق مفعل"
+                                                             value:([Language isRTL] ? @"لم يُفحص" : @"Not checked")
                                                           isStatus:NO]];
 
     [vStack addArrangedSubview:[self pp_createTelemetryRowWithIcon:@"checkmark.shield.fill"
                                                          iconColor:[UIColor ppSuccess]
                                                              title:kLang(@"Settings_Telemetry_AppCheck") ?: @"حماية App Check"
-                                                             value:kLang(@"Settings_Telemetry_Status_Protected") ?: @"مفعل وموثق"
-                                                          isStatus:YES]];
+                                                             value:([Language isRTL] ? @"غير متحقق هنا" : @"Not verified here")
+                                                          isStatus:NO]];
 
     [vStack addArrangedSubview:[self pp_createTelemetryRowWithIcon:@"terminal.fill"
                                                          iconColor:[UIColor systemPurpleColor]
                                                              title:kLang(@"Settings_Telemetry_Build") ?: @"إصدار التطبيق السيادي"
-                                                             value:kLang(@"Settings_Telemetry_Status_Version") ?: @"v6.2.0 (Build 2026.09)"
+                                                             value:[NSString stringWithFormat:@"%@ (%@)", [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—", [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"—"]
                                                           isStatus:NO]];
 
     // Ping Connectivity Action Button
@@ -862,7 +862,7 @@
     }];
     _pingButton.layer.borderColor = pingBorder.CGColor;
     PPApplyContinuousCorners(_pingButton, 12.0);
-    [_pingButton setTitle:kLang(@"Settings_Telemetry_Ping_CTA") ?: @"فحص الاتصال الحي" forState:UIControlStateNormal];
+    [_pingButton setTitle:([Language isRTL] ? @"فحص اتصال Firestore" : @"Check Firestore connection") forState:UIControlStateNormal];
     UIColor *pingTitleClr = [UIColor colorWithDynamicProvider:^UIColor * _Nonnull(UITraitCollection * _Nonnull traits) {
         if (traits.userInterfaceStyle == UIUserInterfaceStyleDark) {
             return [UIColor ppTextPrimary];
@@ -882,6 +882,13 @@
     _pingButton.imageEdgeInsets = [Language isRTL] ? UIEdgeInsetsMake(0, 6, 0, -6) : UIEdgeInsetsMake(0, -6, 0, 6);
     [_pingButton addTarget:self action:@selector(pp_testConnectivity) forControlEvents:UIControlEventTouchUpInside];
     [vStack addArrangedSubview:_pingButton];
+    _pingStatusLabel = [UILabel new];
+    _pingStatusLabel.font = [Styling fontMedium:12];
+    _pingStatusLabel.textColor = [UIColor ppTextSecondary];
+    _pingStatusLabel.numberOfLines = 0;
+    _pingStatusLabel.hidden = YES;
+    [vStack addArrangedSubview:_pingStatusLabel];
+
 
     _pingSpinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
     _pingSpinner.translatesAutoresizingMaskIntoConstraints = NO;
@@ -904,7 +911,7 @@
         [vStack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
         [vStack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-14.0],
 
-        [_pingButton.heightAnchor constraintEqualToConstant:38.0],
+        [_pingButton.heightAnchor constraintGreaterThanOrEqualToConstant:44.0],
         [_pingSpinner.centerYAnchor constraintEqualToAnchor:_pingButton.centerYAnchor],
         [_pingSpinner.trailingAnchor constraintEqualToAnchor:_pingButton.trailingAnchor constant:-16.0]
     ]];
@@ -974,8 +981,7 @@
     card.backgroundColor = [UIColor ppSurfaceElevated];
     card.layer.borderWidth = 0.5;
     card.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
-    PPApplyContinuousCorners(card, PPCornerCard);
-    PPApplyCardShadow(card);
+    PPApplyContinuousCorners(card, 18.0);
     [container addSubview:card];
 
     UILabel *themeTitle = [[UILabel alloc] init];
@@ -1353,8 +1359,7 @@
     card.backgroundColor = [UIColor ppSurfaceElevated];
     card.layer.borderWidth = 0.5;
     card.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
-    PPApplyContinuousCorners(card, PPCornerCard);
-    PPApplyCardShadow(card);
+    PPApplyContinuousCorners(card, 18.0);
     [container addSubview:card];
 
     UIStackView *vStack = [[UIStackView alloc] init];
@@ -1502,8 +1507,7 @@
     card.backgroundColor = [UIColor ppSurfaceElevated];
     card.layer.borderWidth = 0.5;
     card.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
-    PPApplyContinuousCorners(card, PPCornerCard);
-    PPApplyCardShadow(card);
+    PPApplyContinuousCorners(card, 18.0);
     [container addSubview:card];
 
     UIImageView *driveIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"internaldrive.fill"]];
@@ -1522,7 +1526,7 @@
 
     _cacheFootprintLabel = [[UILabel alloc] init];
     _cacheFootprintLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _cacheFootprintLabel.text = @"0.0 MB";
+    _cacheFootprintLabel.text = @"—";
     _cacheFootprintLabel.font = [Styling fontBold:16.0];
     _cacheFootprintLabel.textColor = [UIColor ppPrimary];
     _cacheFootprintLabel.textAlignment = [Language isRTL] ? NSTextAlignmentLeft : NSTextAlignmentRight;
@@ -1533,7 +1537,8 @@
     _cacheProgressBar.progressTintColor = [UIColor ppPrimary];
     _cacheProgressBar.trackTintColor = [[UIColor ppPrimary] colorWithAlphaComponent:0.12];
     PPApplyContinuousCorners(_cacheProgressBar, 4.0);
-    _cacheProgressBar.progress = 0.35;
+    _cacheProgressBar.progress = 0;
+    _cacheProgressBar.hidden = YES;
     [card addSubview:_cacheProgressBar];
 
     UIButton *purgeBtn = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -1575,12 +1580,12 @@
         [_cacheProgressBar.topAnchor constraintEqualToAnchor:driveIcon.bottomAnchor constant:14.0],
         [_cacheProgressBar.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16.0],
         [_cacheProgressBar.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16.0],
-        [_cacheProgressBar.heightAnchor constraintEqualToConstant:8.0],
+        [_cacheProgressBar.heightAnchor constraintEqualToConstant:0.0],
 
         [purgeBtn.topAnchor constraintEqualToAnchor:_cacheProgressBar.bottomAnchor constant:16.0],
         [purgeBtn.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16.0],
         [purgeBtn.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16.0],
-        [purgeBtn.heightAnchor constraintEqualToConstant:40.0],
+        [purgeBtn.heightAnchor constraintGreaterThanOrEqualToConstant:44.0],
         [purgeBtn.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16.0]
     ]];
 
@@ -1602,8 +1607,7 @@
     card.backgroundColor = [UIColor ppSurfaceElevated];
     card.layer.borderWidth = 0.5;
     card.layer.borderColor = [UIColor ppSurfaceBorder].CGColor;
-    PPApplyContinuousCorners(card, PPCornerCard);
-    PPApplyCardShadow(card);
+    PPApplyContinuousCorners(card, 18.0);
     [container addSubview:card];
 
     UIStackView *vStack = [[UIStackView alloc] init];
@@ -1715,7 +1719,7 @@
 
     UILabel *stamp = [[UILabel alloc] init];
     stamp.translatesAutoresizingMaskIntoConstraints = NO;
-    stamp.text = [Language isRTL] ? @"منصة Pure Pets • الإدارة المركزية السيادية • إصدار 6.2" : @"Pure Pets Platform • Sovereign Administration Core • v6.2";
+    stamp.text = [NSString stringWithFormat:@"Pure Pets • %@", [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—"];
     stamp.font = [Styling fontMedium:11.5];
     stamp.textColor = [UIColor ppTextTertiary];
     stamp.textAlignment = NSTextAlignmentCenter;
@@ -1838,24 +1842,47 @@
     [PPAdminImageLoader calculateDiskCacheSizeWithCompletion:^(NSNumber * _Nullable bytes) {
         double mbSize = bytes ? bytes.unsignedLongLongValue / (1024.0 * 1024.0) : 0;
         self.cacheFootprintLabel.text = [NSString stringWithFormat:@"%.1f MB", mbSize];
-        float ratio = MIN(MAX((float)(mbSize / 150.0), 0.05f), 1.0f);
-        self.cacheProgressBar.progress = ratio;
+        self.cacheProgressBar.hidden = YES;
     }];
 }
 
 #pragma mark - User Actions
 
 - (void)pp_testConnectivity {
+    if (!self.pingButton.enabled) return;
+    NSString *uid = [FIRAuth auth].currentUser.uid;
+    self.pingStatusLabel.hidden = NO;
+    if (!uid.length) {
+        self.pingStatusLabel.text = [Language isRTL] ? @"يلزم تسجيل الدخول للفحص." : @"Sign in to run this check.";
+        return;
+    }
     [PPFunc pp_playTapEffect];
     [self.pingSpinner startAnimating];
     self.pingButton.enabled = NO;
-
+    self.pingStatusLabel.textColor = [UIColor ppTextSecondary];
+    self.pingStatusLabel.text = [Language isRTL] ? @"جارٍ فحص قراءة سجل الموظف..." : @"Checking staff record read...";
+    CFTimeInterval start = CACurrentMediaTime();
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [weakSelf.pingSpinner stopAnimating];
-        weakSelf.pingButton.enabled = YES;
-        [PPHUD showSuccess:kLang(@"Settings_Telemetry_Ping_Success") ?: @"الاتصال ممتاز: استجابة خوادم Firebase طبيعية وسريعة"];
-    });
+    FIRDocumentReference *ref = [[[FIRFirestore firestore] collectionWithPath:@"staff_users"] documentWithPath:uid];
+    [ref getDocumentWithSource:FIRFirestoreSourceServer completion:^(FIRDocumentSnapshot *snapshot, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) owner = weakSelf;
+            if (!owner) return;
+            [owner.pingSpinner stopAnimating];
+            owner.pingButton.enabled = YES;
+            if (![[FIRAuth auth].currentUser.uid isEqualToString:uid]) {
+                owner.pingStatusLabel.text = [Language isRTL] ? @"تغيرت الجلسة. أعد الفحص." : @"Session changed. Run the check again.";
+                return;
+            }
+            if (error || !snapshot.exists) {
+                owner.pingStatusLabel.textColor = [UIColor ppError];
+                owner.pingStatusLabel.text = [Language isRTL] ? @"تعذرت قراءة سجل الموظف من الخادم." : @"Could not read the staff record from the server.";
+                return;
+            }
+            owner.pingStatusLabel.textColor = [UIColor ppSuccess];
+            owner.pingStatusLabel.text = [NSString stringWithFormat:([Language isRTL] ? @"نجحت قراءة سجل الموظف • %.0f ms" : @"Staff record read succeeded • %.0f ms"), (CACurrentMediaTime() - start) * 1000.0];
+        });
+    }];
 }
 
 - (void)pp_hapticsToggled:(UISwitch *)sender {

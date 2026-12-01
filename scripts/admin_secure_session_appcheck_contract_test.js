@@ -1,0 +1,16 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const read = name => fs.readFileSync(path.join(__dirname,'../PurePetsAdmin',name),'utf8');
+const manager = read('AppManager.m');
+const staff = read('UsersSection/SecFil/PPStaffAuth.m');
+const root = read('App/AdminAppRoot.swift');
+const bridge = read('Services/Session/PPAdminSessionBridge.m');
+const provider = manager.slice(manager.indexOf('static BOOL PPShouldUseDebugAppCheckProvider'), manager.indexOf('static BOOL PPShouldUseAppAttestAppCheckProvider'));
+assert.ok(provider.includes('PP_ENABLE_DEBUG_APPCHECK'), 'physical debug attestation must be explicit opt-in');
+assert.ok(staff.includes('tokenForcingRefresh:forceRefresh'), 'restore validates attestation');
+assert.ok(staff.includes('FIRFirestoreSourceServer'), 'restore must not grant access from cached staff data');
+assert.ok(staff.includes('PPStaffSessionVerificationError'), 'typed error identifies attestation failure');
+assert.ok(root.includes('PPStaffSessionVerificationError'), 'typed error is localized without parsing English');
+assert.ok(bridge.includes('PPAdminSessionBridgeErrorSessionChanged'), 'stale session must not populate user model');
+console.log('Admin secure session source contract passed');

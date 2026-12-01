@@ -1916,9 +1916,9 @@ struct AdminCommunityControlCenterView: View {
                     Image(systemName: Language.isRTL() ? "chevron.right" : "chevron.left")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(AdminSurface.primaryText)
-                        .frame(width: 40, height: 40)
-                        .background(AdminSurface.surface, in: Circle())
-                        .overlay(Circle().stroke(AdminSurface.hairline, lineWidth: 0.8))
+                        .frame(width: 44, height: 44)
+                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
                         .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 2)
                 }
                 .buttonStyle(.plain)
@@ -1986,12 +1986,11 @@ struct AdminCommunityControlCenterView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(store.isLoading ? activeLaneColor : AdminSurface.primaryText)
-                        .frame(width: 40, height: 40)
-                        .background(AdminSurface.surface, in: Circle())
-                        .overlay(Circle().stroke(AdminSurface.hairline, lineWidth: 0.8))
+                        .frame(width: 44, height: 44)
+                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
                         .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 2)
-                        .rotationEffect(.degrees(store.isLoading ? 360 : 0))
-                        .animation(store.isLoading ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default, value: store.isLoading)
+
                 }
                 .buttonStyle(.plain)
                 .disabled(store.isLoading || store.isMutating)
@@ -2110,7 +2109,7 @@ struct AdminCommunityControlCenterView: View {
             }
             .foregroundStyle(selected ? Color.white : AdminSurface.primaryText)
             .padding(.horizontal, compact ? 14 : 12)
-            .frame(minHeight: 38)
+            .frame(minHeight: 44)
             .frame(maxWidth: compact ? nil : .infinity, alignment: .leading)
             .background(
                 selected
@@ -2577,7 +2576,7 @@ private struct AdminCommunityAdoptionWorkspace: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 heroSanctuaryHeader
                 statusRibbon
                 searchAndSpeciesBar
@@ -2590,7 +2589,7 @@ private struct AdminCommunityAdoptionWorkspace: View {
                         spacing: 16
                     ) {
                         ForEach(adoptionRecords) { record in
-                            AdminAdoptionPetCard(record: record, store: store) {
+                            SovereignAdoptionRecord(record: record, store: store) {
                                 store.openDossier(record)
                             }
                         }
@@ -2602,7 +2601,7 @@ private struct AdminCommunityAdoptionWorkspace: View {
                 }
             }
             .padding(horizontalSizeClass == .regular ? 24 : 16)
-            .padding(.vertical, 20)
+            .padding(.vertical, 12)
         }
         .refreshable { await store.refresh() }
     }
@@ -2672,7 +2671,7 @@ private struct AdminCommunityAdoptionWorkspace: View {
                         }
                         .foregroundStyle(isSelected ? Color.white : AdminSurface.secondaryText)
                         .padding(.horizontal, 13)
-                        .frame(height: 36)
+                        .frame(minHeight: 44)
                         .background(
                             isSelected
                                 ? AnyShapeStyle(
@@ -2683,10 +2682,10 @@ private struct AdminCommunityAdoptionWorkspace: View {
                                     )
                                 )
                                 : AnyShapeStyle(AdminSurface.surface),
-                            in: Capsule()
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                         )
                         .overlay(
-                            Capsule().stroke(isSelected ? Color.clear : AdminSurface.hairline, lineWidth: 0.8)
+                            RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(isSelected ? Color.clear : AdminSurface.hairline, lineWidth: 0.8)
                         )
                         .shadow(color: isSelected ? option.tone.opacity(0.25) : Color.clear, radius: 4, x: 0, y: 2)
                     }
@@ -2738,7 +2737,7 @@ private struct AdminCommunityAdoptionWorkspace: View {
                             }
                             .foregroundStyle(isSelected ? Color.white : AdminSurface.secondaryText)
                             .padding(.horizontal, 12)
-                            .frame(height: 32)
+                            .frame(minHeight: 44)
                             .background(
                                 isSelected
                                     ? AnyShapeStyle(Color(hex: "#E11D48"))
@@ -2800,7 +2799,7 @@ private struct AdminCommunityAdoptionWorkspace: View {
 
 // MARK: - Dedicated Adoption Pet Card
 
-private struct AdminAdoptionPetCard: View {
+private struct SovereignAdoptionRecord: View {
     let record: CommunityAdminRecord
     @ObservedObject var store: AdminCommunityWorkspaceStore
     let onOpen: () -> Void
@@ -2847,11 +2846,21 @@ private struct AdminAdoptionPetCard: View {
     var body: some View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: 0) {
-                mediaCover
-                contentBody
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
+                        mediaCover.frame(width: 112)
+                        contentBody
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        mediaCover
+                        contentBody
+                    }
+                }
+                .padding(12)
                 Divider().overlay(AdminSurface.hairline)
                 cardFooter
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -2874,18 +2883,17 @@ private struct AdminAdoptionPetCard: View {
                 ) {
                     mediaPlaceholder
                 }
-                .frame(height: 164)
+                .frame(height: 120)
                 .frame(maxWidth: .infinity)
                 .clipped()
 
-                LinearGradient(
-                    colors: [Color.black.opacity(0.65), Color.clear],
-                    startPoint: .bottom,
-                    endPoint: .top
-                )
-                .frame(height: 64)
-
-                if !locationText.isEmpty {
+                if record.primaryMediaURL != nil && !locationText.isEmpty {
+                    LinearGradient(
+                        colors: [Color.black.opacity(0.65), Color.clear],
+                        startPoint: .bottom,
+                        endPoint: .top
+                    )
+                    .frame(height: 54)
                     HStack(spacing: 5) {
                         Image(systemName: "mappin.circle.fill")
                             .font(.system(size: 12, weight: .semibold))
@@ -2916,8 +2924,9 @@ private struct AdminAdoptionPetCard: View {
                     .shadow(color: Color.orange.opacity(0.3), radius: 4, x: 0, y: 2)
                 }
             }
-            .padding(12)
+            .padding(6)
         }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var mediaPlaceholder: some View {
@@ -2944,7 +2953,7 @@ private struct AdminAdoptionPetCard: View {
                 Text(record.title)
                     .font(AdminType.headline)
                     .foregroundStyle(AdminSurface.primaryText)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 if !record.lastUpdatedText.isEmpty {
                     Text(record.lastUpdatedText)
@@ -2953,14 +2962,19 @@ private struct AdminAdoptionPetCard: View {
                 }
             }
 
-            HStack(spacing: 6) {
-                chip(petBreed, symbol: "tag.fill", color: AdminSurface.primary)
-                if !petGender.isEmpty {
-                    chip(petGender, symbol: nil, color: petGender.contains("ذكر") ? .blue : .pink)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    petFacts
                 }
-                if !petAge.isEmpty {
-                    chip(petAge, symbol: "calendar", color: .purple)
+                VStack(alignment: .leading, spacing: 5) {
+                    petFacts
                 }
+            }
+
+            if !locationText.isEmpty {
+                Label(locationText, systemImage: "mappin")
+                    .font(AdminType.caption1)
+                    .foregroundStyle(AdminSurface.secondaryText)
             }
 
             if !record.subtitle.isEmpty && record.subtitle != locationText {
@@ -2972,20 +2986,20 @@ private struct AdminAdoptionPetCard: View {
             }
 
             if applicationsCount > 0 {
-                HStack(spacing: 7) {
-                    Image(systemName: "doc.text.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.indigo)
-                    Text("\(applicationsCount) " + Language.get("Community_Admin_Applications_Count", alter: "طلبات تبني مسجلة"))
-                        .font(AdminType.captionBold)
-                        .foregroundStyle(Color.indigo)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                Label("\(applicationsCount) " + Language.get("Community_Admin_Applications_Count", alter: "طلبات تبني مسجلة"), systemImage: "doc.text")
+                    .font(AdminType.captionBold)
+                    .foregroundStyle(Color.indigo)
             }
         }
-        .padding(14)
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var petFacts: some View {
+        chip(petBreed, symbol: "tag.fill", color: AdminSurface.primary)
+        if !petGender.isEmpty { chip(petGender, symbol: nil, color: .purple) }
+        if !petAge.isEmpty { chip(petAge, symbol: "calendar", color: .purple) }
     }
 
     private var cardFooter: some View {

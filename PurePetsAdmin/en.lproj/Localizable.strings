@@ -13064,8 +13064,8 @@
 "Providers_Search_Placeholder" = "Search by name, store, mobile, city, or ID...";
 "Providers_TakeDecision_CTA" = "Providers Take Decision CTA";
 "Providers_Telemetry_Radar" = "Onboarding Applications • Real-time Monitoring";
-"Providers_TotalApps_Format" = "Providers Total Apps Format";
-"Providers_TotalApps_Short" = "Providers Total Apps Short";
+"Providers_TotalApps_Format" = "%lld total applications";
+"Providers_TotalApps_Short" = "provider applications";
 "Providers_Type_General" = "Providers Type General";
 "Providers_Type_Marketplace" = "Providers Type Marketplace";
 "Providers_UnderReview" = "Providers Under Review";
@@ -13073,7 +13073,7 @@
 "Providers_UnderReview_Option" = "Providers Under Review Option";
 "Providers_UserID" = "Providers User ID";
 "Providers_Verified_QuickSelect" = "Providers Verified Quick Select";
-"Providers_Visible_Format" = "Providers Visible Format";
+"Providers_Visible_Format" = "%lld shown";
 "Pury_Authoring_Action_Hint" = "Generates suggestion for preview before applying in editor";
 "Pury_Authoring_Error" = "Pury Authoring Error";
 "Pury_Authoring_Processing" = "Pury Authoring Processing";
@@ -13942,3 +13942,109 @@
 
 "HomeControl_Section_Community_Label" = "Pure Pets Community";
 "HomeControl_Section_Community_Description" = "Home gateway to adoption, missing and found pets. Visibility and position follow published Home Control settings.";
+
+"SV11_BranchContext" = "Branch context";
+"SV11_DataUnavailable" = "Data unavailable";
+"SV11_LoadedPayments" = "Loaded orders";
+"SV11_FilterStatus" = "Order status";
+"SV11_PaymentRecord" = "Payment and fulfillment record";
+
+// Admin home: scoped overview sections
+"AdminHome_FinanceMonth" = "This month";
+"AdminHome_FinanceNet" = "Net operating profit";
+"AdminHome_FinanceMargin" = "Profit margin";
+"AdminHome_FinanceRevenue" = "Revenue";
+"AdminHome_FinanceExpenses" = "Expenses";
+"AdminHome_FinanceIncomeEntries" = "income entries";
+"AdminHome_FinanceExpenseEntries" = "expense vouchers";
+"AdminHome_FinanceExpenseRatio" = "Expenses as a share of revenue";
+"AdminHome_FinanceOpen" = "Open treasury & reports";
+"AdminHome_VetActiveRatio" = "Active accounts";
+
+"PaymentMgmt_OfficialFulfillment_VerificationTitle" = "Session verification failed";
+"PaymentMgmt_OfficialFulfillment_VerificationFailed" = "App or staff session verification failed. Refresh the order and sign in again if the problem persists.";
+
+// Secure session recovery
+"AdminSession_Title" = "Restore your workspace";
+"AdminSession_Description" = "We verify your account and permissions before opening the admin workspace.";
+"AdminSession_VerificationPaused" = "Session verification paused";
+"AdminSession_Verifying" = "Verifying access";
+"AdminSession_Wait" = "Waiting for server verification.";
+"AdminSession_CheckingNetwork" = "Checking network connection";
+"AdminSession_NetworkAvailable" = "Network connection available";
+"AdminSession_Diagnostic" = "Diagnostic reference for support";
+"AdminSession_SigningOut" = "Signing out";
+"AdminSession_Reauthenticate" = "Your session has expired. Sign out and sign in again.";
+"AdminSession_RateLimited" = "Too many attempts. Try again later.";
+"AdminSession_ServerDenied" = "The server denied access verification. Retry or contact support.";
+
+// Sovereign customer workspace
+"SOV11_Customer_canPostPetAds_Title" = "Post pet listings";
+"SOV11_Customer_canPostPetAds_Detail" = "Publish pets for sale in the catalog";
+"SOV11_Customer_canPostAdoption_Title" = "Adoption requests and offers";
+"SOV11_Customer_canPostAdoption_Detail" = "Share pets for adoption and care";
+"SOV11_Customer_canSellAccessories_Title" = "Sell supplies and food";
+"SOV11_Customer_canSellAccessories_Detail" = "List accessories and food for sale";
+"SOV11_Customer_canOfferServices_Title" = "Services and veterinary care";
+"SOV11_Customer_canOfferServices_Detail" = "Offer veterinary consultations, grooming and training";
+"SOV11_Customer_canUseChat_Title" = "Live conversations";
+"SOV11_Customer_canUseChat_Detail" = "Contact customer support and stores";
+"SOV11_Customer_canUseStories_Title" = "Stories and photo updates";
+"SOV11_Customer_canUseStories_Detail" = "Share pet updates and community activity";
+"SOV11_Customer_canAccessPremiumMarketplace_Title" = "Premium marketplace";
+"SOV11_Customer_canAccessPremiumMarketplace_Detail" = "Browse exclusive auctions and rare pets";
+"SOV11_Customer_canAccessProviderMarketplace_Title" = "Approved provider marketplace";
+"SOV11_Customer_canAccessProviderMarketplace_Detail" = "Order wholesale directly from suppliers";
+"SOV11_Customer_postingBlocked_Title" = "Block listing publication";
+"SOV11_Customer_postingBlocked_Detail" = "Prevent adding or renewing listings";
+"SOV11_Customer_chatBlocked_Title" = "Block chat";
+"SOV11_Customer_chatBlocked_Detail" = "Disable sending and receiving messages";
+"SOV11_Customer_purchaseBlocked_Title" = "Block purchases and POS";
+"SOV11_Customer_purchaseBlocked_Detail" = "Prevent payments and order purchases";
+"SOV11_Customer_withdrawalBlocked_Title" = "Block withdrawals and transfers";
+"SOV11_Customer_withdrawalBlocked_Detail" = "Freeze wallet withdrawals and transfers";
+"SOV11_Customer_AnimalGroup" = "Animals and commerce";
+"SOV11_Customer_ServiceGroup" = "Services and communication";
+"SOV11_Customer_MarketGroup" = "Marketplace and content";
+"SOV11_Customer_RegistrationHeading" = "Account details";
+"SOV11_Customer_RegistrationHint" = "Contact and sign-in information";
+
+"Driver_V10_Fleet_Context" = "Pure Pets fleet · Driver workspace";
+"Driver_V10_Empty_New_Title" = "No available jobs";
+"Driver_V10_Empty_History_Title" = "No delivery history yet";
+"Driver_V10_Readiness_Unverified" = "Fleet status not verified";
+"Driver_V10_Readiness_Recovery" = "Refresh to verify membership and availability.";
+
+"Audit_Inspector_RecordedOnly" = "Recorded event";
+"Audit_RecordedEvents" = "Recorded events";
+
+"V10_Provider_WhatsApp" = "WhatsApp";
+"V10_Provider_ApprovedGuidance" = "Application approved. Verify subscription and activation separately.";
+"V10_Provider_Unverified" = "Unverified";
+
+// Sovereign veterinary taxonomy
+"SOV11_Vet_SelectScope" = "Select the animal types you accept, then choose a primary specialty.";
+"SOV11_Vet_CatalogUnavailable" = "The animal catalog is currently unavailable.";
+"SOV11_Vet_RetryCatalog" = "Refresh catalog";
+"SOV11_Vet_ReviewOldKinds" = "Some saved animal types are no longer in the catalog. Review them before saving.";
+"SOV11_Vet_RemoveOldKind" = "Remove saved animal type";
+"SOV11_Vet_BrowseBreeds" = "Browse breeds";
+"SOV11_Vet_BreedReference" = "Catalog breeds · Reference only";
+"SOV11_Vet_NoBreeds" = "No breeds are loaded for this animal type.";
+"SOV11_Vet_SearchBreeds" = "Search breeds";
+"SOV11_Vet_RefineBreedSearch" = "Refine your search to see more breeds.";
+"SOV11_Vet_NoBreedMatches" = "No matching breeds.";
+
+/* Agents Sovereign V11 */
+"Agents_Sov_Title" = "Agents command center";
+"Agents_Sov_Total" = "Total agents";
+"Agents_Sov_Branches" = "Assigned branches";
+"Agents_Sov_Directory" = "Agent directory";
+"Agents_Sov_All" = "All";
+"Agents_Sov_Inactive" = "Inactive";
+"Agents_Sov_NoAccess" = "Access unavailable";
+"Agents_Sov_Retry" = "Retry";
+"Agents_Sov_Loading" = "Loading agent network…";
+"Agents_Sov_Empty" = "No agents yet";
+"Agents_Sov_NoResults" = "No matching agents";
+"Agents_Sov_Reset" = "Clear filters";

@@ -744,22 +744,20 @@ public final class PPListingsCommandCenterViewModel: ObservableObject {
 
 public struct PPListingsCommandCenterScreen: View {
     @StateObject public var viewModel: PPListingsCommandCenterViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public init(viewModel: PPListingsCommandCenterViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
     }
 
     public var body: some View {
-        ZStack(alignment: .top) {
-            // Background Canvas
-            AdminSurface.background
-                .ignoresSafeArea()
+        VStack(spacing: 0) {
+            sovereignNavigationBar
 
             // Main Content Area
             ScrollView {
-                VStack(spacing: 16) {
-                    // Safe Area Offset for Sovereign Navigation Bar
-                    Spacer().frame(height: 72)
+                LazyVStack(spacing: 12) {
 
                     // Floating Success Toast if triggered
                     if viewModel.showSuccessToast {
@@ -868,9 +866,8 @@ public struct PPListingsCommandCenterScreen: View {
                 }
             }
 
-            // Sovereign Glassmorphic Navigation Bar
-            sovereignNavigationBar
         }
+        .background(AdminSurface.background.ignoresSafeArea())
         .sheet(item: $viewModel.itemForRejectionSheet) { item in
             ListingRejectionReasonSheet(item: item, viewModel: viewModel)
         }
@@ -908,10 +905,12 @@ public struct PPListingsCommandCenterScreen: View {
     private var sovereignNavigationBar: some View {
         AdminSovereignNavigationBar(
             title: Language.get("ListingsAdmin_Title", alter: "إدارة الإعلانات والقوائم"),
-            subtitle: viewModel.pendingCount > 0
+            subtitle: viewModel.isLoading ? Language.get("Loading", alter: "جارٍ التحميل...") : viewModel.errorMessage != nil ? Language.get("Error", alter: "تعذر التحديث") : viewModel.pendingCount > 0
                 ? "\(viewModel.totalCount) " + Language.get("TotalListings", alter: "إعلان") + " • \(viewModel.pendingCount) " + Language.get("Listing_Queue_Critical", alter: "إعلانات تحتاج تدقيقك الفوري")
                 : "\(viewModel.totalCount) " + Language.get("TotalListings", alter: "إعلان") + " • " + Language.get("Listing_Queue_Healthy", alter: "كافة الإعلانات معتمدة ومحدثة"),
-            statusDotColor: viewModel.pendingCount > 0 ? Color(uiColor: .ppWarning) : Color(uiColor: .ppSuccess),
+            statusDotColor: viewModel.isLoading || viewModel.errorMessage != nil ? AdminSurface.secondaryText : (viewModel.pendingCount > 0 ? Color(uiColor: .ppWarning) : Color(uiColor: .ppSuccess)),
+            customTopSpacing: 0,
+            showsTopFade: false,
             onBack: {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 viewModel.onDismiss()
@@ -919,7 +918,7 @@ public struct PPListingsCommandCenterScreen: View {
         ) {
             AdminSquircleActionButton(
                 systemImage: "arrow.clockwise",
-                isLoading: false,
+                isLoading: viewModel.isLoading,
                 accessibilityLabel: Language.get("Refresh", alter: "تحديث")
             ) {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -931,43 +930,15 @@ public struct PPListingsCommandCenterScreen: View {
     // MARK: - High-Octane Telemetry Radar Deck
 
     private var telemetryRadarDeck: some View {
-        HStack(spacing: 8) {
-            // Total Listings Pod
-            telemetryPod(
-                title: Language.get("Telemetry_Total", alter: "الإجمالي"),
-                count: viewModel.totalCount,
-                accentColor: AdminSurface.primary,
-                icon: "square.stack.3d.up.fill",
-                showPulsingDot: false
-            )
-
-            // Pending Review Pod (Critical Call-To-Action)
-            telemetryPod(
-                title: Language.get("Telemetry_Pending", alter: "معلق"),
-                count: viewModel.pendingCount,
-                accentColor: Color(uiColor: .ppWarning),
-                icon: "clock.badge.exclamationmark.fill",
-                showPulsingDot: viewModel.pendingCount > 0
-            )
-
-            // Active Market Pod
-            telemetryPod(
-                title: Language.get("Telemetry_Active", alter: "نشط"),
-                count: viewModel.activeCount,
-                accentColor: Color(uiColor: .ppSuccess),
-                icon: "checkmark.seal.fill",
-                showPulsingDot: false
-            )
-
-            // Adoption Pets Pod
-            telemetryPod(
-                title: Language.get("Telemetry_Adoption", alter: "تبني"),
-                count: viewModel.adoptionCount,
-                accentColor: Color.blue,
-                icon: "heart.fill",
-                showPulsingDot: false
-            )
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
+            telemetryPod(title: Language.get("Telemetry_Total", alter: "الإجمالي"), count: viewModel.totalCount, accentColor: AdminSurface.primary, icon: "square.stack.3d.up", showPulsingDot: false)
+            telemetryPod(title: Language.get("Telemetry_Pending", alter: "معلق"), count: viewModel.pendingCount, accentColor: AdminSurface.amber, icon: "clock.badge.exclamationmark", showPulsingDot: viewModel.pendingCount > 0)
+            telemetryPod(title: Language.get("Telemetry_Active", alter: "نشط"), count: viewModel.activeCount, accentColor: AdminSurface.emerald, icon: "checkmark.seal", showPulsingDot: false)
+            telemetryPod(title: Language.get("Telemetry_Adoption", alter: "تبني"), count: viewModel.adoptionCount, accentColor: .blue, icon: "heart", showPulsingDot: false)
         }
+        .padding(8)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 0.75))
     }
 
     private func telemetryPod(
@@ -977,31 +948,30 @@ public struct PPListingsCommandCenterScreen: View {
         icon: String,
         showPulsingDot: Bool
     ) -> some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 4) {
-                if showPulsingDot {
-                    Circle()
-                        .fill(accentColor)
-                        .frame(width: 6, height: 6)
-                }
-                Text("\(count)")
-                    .font(AdminType.title3)
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(accentColor)
+                .frame(width: 36, height: 36)
+                .background(accentColor.opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: count.formatted())
+                    .font(AdminType.title2Bold)
                     .monospacedDigit()
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(AdminSurface.primaryText)
+                Text(title)
+                    .font(AdminType.caption1)
+                    .foregroundStyle(AdminSurface.secondaryText)
             }
-
-            Text(title)
-                .font(AdminType.caption2Bold)
-                .foregroundStyle(AdminCommandInk.secondary)
-                .lineLimit(1)
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, minHeight: 58)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(showPulsingDot ? accentColor.opacity(0.8) : Color(uiColor: .ppSurfaceBorder).opacity(0.65), lineWidth: showPulsingDot ? 1.5 : 0.75)
-        )
-        .shadow(color: showPulsingDot ? accentColor.opacity(0.18) : Color.clear, radius: 8, x: 0, y: 3)
+        .padding(8)
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .background(AdminSurface.control.opacity(0.55), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
+            .strokeBorder(showPulsingDot ? accentColor.opacity(0.50) : Color.clear, lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Search Field & Filter Rail
@@ -1042,7 +1012,7 @@ public struct PPListingsCommandCenterScreen: View {
 
                         Button {
                             UISelectionFeedbackGenerator().selectionChanged()
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                                 viewModel.selectedFilter = filter
                             }
                         } label: {
@@ -1066,13 +1036,12 @@ public struct PPListingsCommandCenterScreen: View {
                             }
                             .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
                             .padding(.horizontal, 12)
-                            .frame(height: 36)
+                            .frame(minHeight: 44)
                             .background(
                                 isSelected
                                     ? AnyView(
                                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                                             .fill(AdminSurface.primary)
-                                            .shadow(color: AdminSurface.primary.opacity(0.3), radius: 6, x: 0, y: 2)
                                     )
                                     : AnyView(
                                         RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -1097,151 +1066,38 @@ public struct PPListingsCommandCenterScreen: View {
         LazyVStack(spacing: 12) {
             ForEach(viewModel.filteredListings) { item in
                 listingCard(item)
-                    .onTapGesture {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        viewModel.selectedListingForDossier = item
-                    }
             }
         }
     }
 
     private func listingCard(_ item: PPListingModerationModel) -> some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 14) {
-                // High-Res Media Thumbnail Slot with Channel & Taxonomy Badges
-                ZStack(alignment: .bottomLeading) {
-                    if let url = URL(string: item.imageUrl), !item.imageUrl.isEmpty {
-                        AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 90, height: 90)) {
-                            thumbnailPlaceholder(item)
-                        }
-                        .frame(width: 90, height: 90)
-                        .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    } else {
-                        thumbnailPlaceholder(item)
-                            .frame(width: 90, height: 90)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    }
-
-                    // Channel Pill (Marketplace vs Adoption)
-                    HStack(spacing: 3) {
-                        Image(systemName: item.isMarketplace ? "bag.fill" : "heart.fill")
-                            .font(.system(size: 8))
-                        Text(item.isMarketplace ? Language.get("MarketTag", alter: "السوق") : Language.get("AdoptionTag", alter: "تبني"))
-                            .font(.system(size: 9, weight: .bold))
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(item.isMarketplace ? AdminSurface.primary : Color.blue, in: Capsule())
-                    .padding(5)
-                }
-
-                // Info & Metadata Stack
-                VStack(alignment: .leading, spacing: 4) {
-                    // Header: Title
-                    Text(item.title.isEmpty ? Language.get("UntitledListing", alter: "إعلان بدون عنوان") : item.title)
-                        .font(AdminType.headline)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
-
-                    // Taxonomy & Location Row
-                    HStack(spacing: 6) {
-                        // Taxonomy micro-pill
-                        HStack(spacing: 3) {
-                            Image(systemName: item.taxonomy.iconName)
-                                .font(.system(size: 9))
-                            Text(item.taxonomy.localizedTitle)
-                                .font(.system(size: 10, weight: .semibold))
-                        }
-                        .foregroundStyle(item.taxonomy.accentColor)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(item.taxonomy.accentColor.opacity(0.12), in: Capsule())
-
-                        if !item.location.isEmpty {
-                            HStack(spacing: 2) {
-                                Image(systemName: "mappin.circle.fill")
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(AdminCommandInk.secondary)
-                                Text(item.location)
-                                    .font(AdminType.caption2)
-                                    .foregroundStyle(AdminCommandInk.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-
-                        if !item.ownerName.isEmpty {
-                            Text("• " + item.ownerName)
-                                .font(AdminType.caption2)
-                                .foregroundStyle(AdminCommandInk.tertiary)
-                                .lineLimit(1)
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                viewModel.selectedListingForDossier = item
+            } label: {
+                ViewThatFits(in: .horizontal) {
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        HStack(alignment: .top, spacing: 12) {
+                        listingMedia(item)
+                        listingIdentity(item)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AdminSurface.secondaryText)
+                            .accessibilityHidden(true)
                         }
                     }
-
-                    // Price Readout
-                    Text(item.formattedPriceString)
-                        .font(AdminType.calloutBold)
-                        .foregroundStyle(item.isAdoption ? Color.blue : AdminSurface.primary)
-                        .monospacedDigit()
-
-                    // Bottom Row: Date & Status Pill
-                    HStack {
-                        Text(item.formattedDateString)
-                            .font(AdminType.caption2)
-                            .foregroundStyle(AdminCommandInk.tertiary)
-
-                        Spacer()
-
-                        if item.isInventoryProjection {
-                            HStack(spacing: 4) {
-                                Image(systemName: "shippingbox.fill")
-                                    .font(.system(size: 8))
-                                Text(Language.get("Inventory_Projection_Badge", alter: "مخزون"))
-                                    .font(AdminType.caption2Bold)
-                            }
-                            .foregroundStyle(Color(uiColor: .ppPrimary))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Color(uiColor: .ppPrimary).opacity(0.12), in: Capsule())
-                        }
-
-                        // Status Aura Pill
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(item.statusColor)
-                                .frame(width: 5, height: 5)
-                            Text(item.statusTitle)
-                                .font(AdminType.caption2Bold)
-                                .foregroundStyle(item.statusColor)
-                        }
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(item.statusColor.opacity(0.12), in: Capsule())
-                    }
-
-                    // Rejection Reason Callout (if rejected and present)
-                    if item.isRejected, let reason = item.rejectionReason, !reason.isEmpty {
-                        HStack(spacing: 4) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 8))
-                                .foregroundStyle(Color(uiColor: .ppError))
-                            Text(reason)
-                                .font(AdminType.caption2)
-                                .foregroundStyle(Color(uiColor: .ppError))
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color(uiColor: .ppError).opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    VStack(alignment: .leading, spacing: 10) {
+                        listingMedia(item)
+                        listingIdentity(item)
                     }
                 }
-
-                // Left Chevron Navigation Indicator
-                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AdminCommandInk.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
 
             // Inline High-Velocity Triage Bar (For Pending Market Listings)
             if item.isPending && item.isMarketplace && !item.isInventoryProjection && viewModel.canModerate {
@@ -1257,7 +1113,7 @@ public struct PPListingsCommandCenterScreen: View {
                         }
                         .font(AdminType.caption1Bold)
                         .foregroundColor(.white)
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(Color(uiColor: .ppSuccess), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.plain)
@@ -1272,7 +1128,7 @@ public struct PPListingsCommandCenterScreen: View {
                         }
                         .font(AdminType.caption1Bold)
                         .foregroundColor(Color(uiColor: .ppError))
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(Color(uiColor: .ppError).opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -1285,14 +1141,86 @@ public struct PPListingsCommandCenterScreen: View {
             }
         }
         .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(item.isPending ? Color(uiColor: .ppWarning).opacity(0.5) : Color(uiColor: .ppSurfaceBorder).opacity(0.65), lineWidth: item.isPending ? 1.2 : 0.75)
+                .strokeBorder(item.isPending ? Color(uiColor: .ppWarning).opacity(0.23) : AdminSurface.hairline.opacity(0.55), lineWidth: 0.75)
         )
     }
 
-    private func thumbnailPlaceholder(_ item: PPListingModerationModel) -> some View {
+    private func listingMedia(_ item: PPListingModerationModel) -> some View {
+        ZStack(alignment: .bottomTrailing) {
+            if let url = URL(string: item.imageUrl), !item.imageUrl.isEmpty {
+                AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 88, height: 88)) {
+                    thumbnailPlaceholder(item)
+                }
+            } else {
+                thumbnailPlaceholder(item)
+            }
+        }
+        .frame(width: 88, height: 88)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    private func listingIdentity(_ item: PPListingModerationModel) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(item.title.isEmpty ? Language.get("UntitledListing", alter: "إعلان بدون عنوان") : item.title)
+                .font(AdminType.headlineBold)
+                .foregroundStyle(AdminSurface.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(item.formattedPriceString)
+                .font(AdminType.title3)
+                .foregroundStyle(item.isAdoption ? Color.blue : AdminSurface.primary)
+                .monospacedDigit()
+            Text(item.taxonomy.localizedTitle + " · " + (item.isMarketplace ? Language.get("MarketTag", alter: "السوق") : Language.get("AdoptionTag", alter: "تبني")))
+                .font(AdminType.caption1Bold)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            if !item.ownerName.isEmpty || !item.location.isEmpty {
+                Text([item.ownerName, item.location].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(AdminType.caption1)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { listingStatus(item); listingDate(item) }
+                VStack(alignment: .leading, spacing: 4) { listingStatus(item); listingDate(item) }
+            }
+            if item.isInventoryProjection {
+                Label(Language.get("Inventory_Projection_Badge", alter: "مخزون"), systemImage: "shippingbox")
+                    .font(AdminType.caption1Bold)
+                    .foregroundStyle(AdminSurface.primary)
+            }
+            if item.isRejected, let reason = item.rejectionReason, !reason.isEmpty {
+                Label(reason, systemImage: "exclamationmark.triangle")
+                    .font(AdminType.caption1)
+                    .foregroundStyle(AdminSurface.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func listingStatus(_ item: PPListingModerationModel) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(item.statusColor).frame(width: 6, height: 6)
+            Text(item.statusTitle).font(AdminType.caption1Bold)
+        }
+        .foregroundStyle(item.statusColor)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(item.statusColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
+    private func listingDate(_ item: PPListingModerationModel) -> some View {
+        Text(item.formattedDateString)
+            .font(AdminType.caption1)
+            .foregroundStyle(AdminSurface.secondaryText)
+    }
+
+private func thumbnailPlaceholder(_ item: PPListingModerationModel) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(item.taxonomy.accentColor.opacity(0.12))

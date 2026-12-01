@@ -10,6 +10,7 @@
 //
 
 import SwiftUI
+import Combine
 import UIKit
 
 // MARK: - Qatar Municipalities & Coverage Catalog (Pro App Parity)
@@ -202,11 +203,50 @@ public struct PPSpeciesItem: Identifiable, Hashable, Sendable {
     public let nameAr: String
     public let nameEn: String
     public let imageName: String
+    public let iconName: String
+    public let breeds: [Breed]
+
+    public struct Breed: Identifiable, Hashable, Sendable {
+        public let id: Int
+        public let nameAr: String
+        public let nameEn: String
+        public var localizedName: String {
+            let preferred = Language.isRTL() ? nameAr : nameEn
+            return preferred.isEmpty ? (Language.isRTL() ? nameEn : nameAr) : preferred
+        }
+    }
 
     public var localizedName: String {
-        Language.isRTL() ? nameAr : nameEn
+        let preferred = Language.isRTL() ? nameAr : nameEn
+        return preferred.isEmpty ? (Language.isRTL() ? nameEn : nameAr) : preferred
     }
 }
+
+// Pure selection policy, exercised by a host Swift regression runner.
+enum PPVetSpeciesSelection {
+    static func toggle(_ id: Int, supportedKindIDs: inout Set<Int>, primary: inout Int) {
+        if supportedKindIDs.contains(id) {
+            guard supportedKindIDs.count > 1 else { return }
+            supportedKindIDs.remove(id)
+        } else {
+            guard id > 0 else { return }
+            supportedKindIDs.insert(id)
+        }
+        if !supportedKindIDs.contains(primary) {
+            primary = supportedKindIDs.sorted().first ?? 0
+        }
+    }
+
+    static func setPrimary(_ id: Int, supportedKindIDs: Set<Int>, primary: inout Int) {
+        guard supportedKindIDs.contains(id), id > 0 else { return }
+        primary = id
+    }
+
+    static func isValid(_ supported: Set<Int>, primary: Int, catalogIDs: Set<Int>) -> Bool {
+        primary > 0 && supported.contains(primary) && supported.isSubset(of: catalogIDs)
+    }
+}
+// END VET SELECTION LOGIC
 
 // MARK: - Clinical Registration & Editor Studio Screen
 
@@ -226,7 +266,7 @@ public struct PPVetEditorStudioScreen: View {
     @State private var hasAvailableDate: Bool = false
     @State private var availableDate: Date = Date()
     @State private var isDisabled: Bool = false
-    @State private var petMainKindID: Int = 1
+    @State private var petMainKindID: Int = 0
 
     // Media
     @State private var selectedImage: UIImage? = nil
@@ -244,8 +284,11 @@ public struct PPVetEditorStudioScreen: View {
     @State private var showAreaPickerSheet: Bool = false
 
     // Supported Pet Kinds & Species
-    @State private var supportedKindIDs: Set<Int> = [1, 2]
+    @State private var supportedKindIDs: Set<Int> = []
     @State private var availableSpecies: [PPSpeciesItem] = []
+    @State private var expandedBreedKindID: Int?
+    @State private var breedSearch = ""
+    @State private var catalogLoading = false
 
     // Clinical Practice Credentials & Availability
     @State private var licenseNumber: String = ""
@@ -277,7 +320,7 @@ public struct PPVetEditorStudioScreen: View {
             _whatsapp = State(initialValue: vet.whatsapp ?? "")
             _vetCost = State(initialValue: vet.vetCost > 0 ? String(format: "%.0f", vet.vetCost) : "")
             _isDisabled = State(initialValue: vet.isDisabled)
-            _petMainKindID = State(initialValue: vet.petMainKindID > 0 ? vet.petMainKindID : 1)
+            _petMainKindID = State(initialValue: max(0, vet.petMainKindID))
             _existingLogoURL = State(initialValue: vet.logoURL)
             if let date = vet.availableDate {
                 _hasAvailableDate = State(initialValue: true)
@@ -294,7 +337,7 @@ public struct PPVetEditorStudioScreen: View {
             if let ids = vet.supportedKindIDs, !ids.isEmpty {
                 _supportedKindIDs = State(initialValue: Set(ids.map { $0.intValue }))
             } else {
-                _supportedKindIDs = State(initialValue: [vet.petMainKindID > 0 ? vet.petMainKindID : 1])
+                _supportedKindIDs = State(initialValue: vet.petMainKindID > 0 ? [vet.petMainKindID] : [])
             }
 
             // Clinical Practice
@@ -317,12 +360,13 @@ public struct PPVetEditorStudioScreen: View {
     private var isClinic: Bool { type == .company }
 
     private var primaryAccent: Color {
-        isClinic ? Color(red: 0.12, green: 0.68, blue: 0.88) : Color(red: 0.08, green: 0.72, blue: 0.65)
+        isClinic ? Color(red: 0.10, green: 0.44, blue: 0.55) : Color(red: 0.08, green: 0.48, blue: 0.42)
     }
 
     private var isFormValid: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        PPVetSpeciesSelection.isValid(supportedKindIDs, primary: petMainKindID, catalogIDs: Set(availableSpecies.map(\.id)))
     }
 
     public var body: some View {
@@ -367,14 +411,18 @@ public struct PPVetEditorStudioScreen: View {
                         // 8. Governance & Regulatory Status
                         governanceStatusCard
 
-                        // 9. Save Trigger Bar
-                        saveTriggerCard
 
-                        // Bottom Inset
-                        Color.clear.frame(height: 36)
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
+                    .padding(.bottom, 16)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    saveTriggerCard
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(AdminSurface.background)
                 }
             }
 
@@ -397,8 +445,21 @@ public struct PPVetEditorStudioScreen: View {
                 .transition(.opacity)
             }
         }
-        .onAppear {
+        .onAppear { loadSpeciesData(requestIfEmpty: true) }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("MainKindsUpdatedNotification")).receive(on: RunLoop.main)) { _ in
             loadSpeciesData()
+        }
+        .task(id: catalogLoading) {
+            guard catalogLoading else { return }
+            // The shared manager does not publish a notification on its first seed.
+            // Poll its in-memory snapshot briefly, without retaining this editor in its listener.
+            for _ in 0..<16 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard !Task.isCancelled else { return }
+                loadSpeciesData()
+                if !availableSpecies.isEmpty { return }
+            }
+            catalogLoading = false
         }
         .actionSheet(isPresented: $showActionSheet) {
             ActionSheet(
@@ -924,120 +985,206 @@ public struct PPVetEditorStudioScreen: View {
 
     private var supportedSpeciesCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                sectionHeader(title: Language.get("Vet_Section_SupportedKinds", alter: "فصائل وأنواع الحيوانات المشمولة"), icon: "pawprint.fill")
-                Spacer()
-                Text("\(supportedKindIDs.count) " + Language.get("Kind", alter: "أنواع"))
-                    .font(AdminType.caption2Bold)
-                    .foregroundStyle(primaryAccent)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(primaryAccent.opacity(0.12), in: Capsule())
+            sectionHeader(title: Language.get("Vet_Section_SupportedKinds", alter: "فصائل وأنواع الحيوانات المشمولة"), icon: "pawprint.fill")
+
+            if let primary = availableSpecies.first(where: { $0.id == petMainKindID && supportedKindIDs.contains($0.id) }) {
+                HStack(alignment: .center, spacing: 12) {
+                    speciesArtwork(primary, size: 46)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(Language.get("Vet_Primary_Species", alter: "التخصص الرئيسي"))
+                            .font(AdminType.caption1Bold)
+                            .foregroundStyle(primaryAccent)
+                        Text(primary.localizedName)
+                            .font(AdminType.headline)
+                            .foregroundStyle(AdminSurface.primaryText)
+                    }
+                    Spacer(minLength: 0)
+                    Text(verbatim: supportedKindIDs.count.formatted())
+                        .font(AdminType.title2)
+                        .foregroundStyle(primaryAccent)
+                }
+                .padding(12)
+                .background(primaryAccent.opacity(0.075), in: RoundedRectangle(cornerRadius: 17))
+                .accessibilityElement(children: .combine)
             }
 
-            Text(Language.get("AdminVet_SpeciesSelection_Hint", alter: "حدد الحيوانات التي يستقبلها الطبيب/العيادة، واضغط على النجمة لتعيين التخصص الرئيسي."))
-                .font(AdminType.caption2)
+            Text(Language.get("SOV11_Vet_SelectScope", alter: "حدد أنواع الحيوانات التي تستقبلها، ثم اختر تخصصاً رئيسياً من الأنواع المحددة."))
+                .font(AdminType.footnote)
                 .foregroundStyle(AdminSurface.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
 
-            // Species Grid
-            let columns = [
-                GridItem(.flexible(), spacing: 10),
-                GridItem(.flexible(), spacing: 10)
-            ]
-
-            LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(availableSpecies) { item in
-                    let isSupported = supportedKindIDs.contains(item.id)
-                    let isPrimary = petMainKindID == item.id
-
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        if isSupported {
-                            // Don't allow deselecting if it's the only one
-                            if supportedKindIDs.count > 1 {
-                                supportedKindIDs.remove(item.id)
-                                if isPrimary, let firstRemaining = supportedKindIDs.first {
-                                    petMainKindID = firstRemaining
-                                }
-                            }
-                        } else {
-                            supportedKindIDs.insert(item.id)
-                        }
-                    } label: {
-                        HStack(spacing: 10) {
-                            // Species Icon
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(isSupported ? primaryAccent.opacity(0.15) : Color(uiColor: .separator).opacity(0.15))
-                                    .frame(width: 38, height: 38)
-
-                                Image(systemName: iconForSpecies(item.id))
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(isSupported ? primaryAccent : AdminSurface.secondaryText)
-                            }
-
-                            // Species Name
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.localizedName)
-                                    .font(AdminType.subheadlineBold)
-                                    .foregroundStyle(AdminSurface.primaryText)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .multilineTextAlignment(.leading)
-
-                                if isPrimary {
-                                    Text(Language.get("Vet_Primary_Species", alter: "التخصص الرئيسي"))
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(Color.orange)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .multilineTextAlignment(.leading)
-                                }
-                            }
-
-                            Spacer()
-
-                            // Primary Star Toggle
-                            if isSupported {
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                    petMainKindID = item.id
-                                } label: {
-                                    Image(systemName: isPrimary ? "star.fill" : "star")
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundStyle(isPrimary ? Color.orange : AdminSurface.secondaryText.opacity(0.4))
-                                }
-                                .buttonStyle(.plain)
-                            }
-
-                            // Selection Checkmark
-                            Image(systemName: isSupported ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(isSupported ? primaryAccent : Color(uiColor: .separator).opacity(0.5))
-                        }
-                        .padding(10)
-                        .background(
-                            isSupported
-                                ? primaryAccent.opacity(0.06)
-                                : Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.secondarySystemBackground : UIColor(red: 0.94, green: 0.95, blue: 0.97, alpha: 1.0) }),
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(isSupported ? primaryAccent : Color(uiColor: .separator).opacity(0.35), lineWidth: isSupported ? 1.4 : 0.8)
-                        )
+            if availableSpecies.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    if catalogLoading { ProgressView().tint(primaryAccent) }
+                    Text(Language.get("SOV11_Vet_CatalogUnavailable", alter: "دليل الحيوانات غير متاح حالياً."))
+                        .font(AdminType.subheadlineBold)
+                    Button { loadSpeciesData(requestIfEmpty: true, retry: true) } label: {
+                        Label(Language.get("SOV11_Vet_RetryCatalog", alter: "تحديث الدليل"), systemImage: "arrow.clockwise")
+                            .font(AdminType.subheadlineBold)
+                            .frame(minHeight: 44)
                     }
-                    .buttonStyle(.plain)
+                    .disabled(catalogLoading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+            } else {
+                let unresolved = supportedKindIDs.subtracting(Set(availableSpecies.map(\.id)))
+                if !unresolved.isEmpty {
+                    Text(Language.get("SOV11_Vet_ReviewOldKinds", alter: "توجد أنواع محفوظة لم تعد في الدليل. راجعها قبل الحفظ."))
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                    ForEach(unresolved.sorted(), id: \.self) { id in
+                        Button(role: .destructive) {
+                            // An explicit removal only; never silently rewrite existing coverage.
+                            guard supportedKindIDs.count > 1 else { return }
+                            changeSpecies(id)
+                        } label: {
+                            HStack {
+                                Text(verbatim: "#\(id)")
+                                Spacer()
+                                Image(systemName: "trash")
+                            }.frame(minHeight: 44)
+                        }
+                        .disabled(supportedKindIDs.count <= 1)
+                        .accessibilityLabel(Language.get("SOV11_Vet_RemoveOldKind", alter: "إزالة النوع المحفوظ") + " " + String(id))
+                    }
+                }
+                VStack(spacing: 8) {
+                    ForEach(availableSpecies) { item in
+                        sovereignSpeciesTile(item)
+                    }
                 }
             }
         }
         .padding(16)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous)
-                .strokeBorder(AdminSurface.hairline, lineWidth: 0.8)
-        )
+        .overlay(RoundedRectangle(cornerRadius: CommandCorner.card).strokeBorder(AdminSurface.hairline.opacity(0.55), lineWidth: 0.75))
+    }
+
+    private func changeSpecies(_ id: Int) {
+        var ids = supportedKindIDs
+        var primary = petMainKindID
+        PPVetSpeciesSelection.toggle(id, supportedKindIDs: &ids, primary: &primary)
+        supportedKindIDs = ids
+        petMainKindID = primary
+    }
+
+    private func speciesArtwork(_ item: PPSpeciesItem, size: CGFloat) -> some View {
+        Group {
+            if !item.imageName.isEmpty, let image = UIImage(named: item.imageName) {
+                Image(uiImage: image).resizable().scaledToFit().padding(6)
+            } else if !item.iconName.isEmpty, let image = UIImage(named: item.iconName) ?? UIImage(systemName: item.iconName) {
+                Image(uiImage: image).resizable().renderingMode(.template).scaledToFit().padding(9)
+            } else {
+                Image(systemName: "pawprint").font(.system(size: 19, weight: .medium))
+            }
+        }
+        .foregroundStyle(primaryAccent)
+        .frame(width: size, height: size)
+        .background(primaryAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
+        .accessibilityHidden(true)
+    }
+
+    private func sovereignSpeciesTile(_ item: PPSpeciesItem) -> some View {
+        let selected = supportedKindIDs.contains(item.id)
+        let primary = selected && petMainKindID == item.id
+        let expanded = expandedBreedKindID == item.id
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Button {
+                    changeSpecies(item.id)
+                } label: {
+                    HStack(spacing: 10) {
+                        speciesArtwork(item, size: 42)
+                        Text(item.localizedName)
+                            .font(AdminType.subheadlineBold)
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 20))
+                            .foregroundStyle(selected ? primaryAccent : AdminSurface.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(selected && supportedKindIDs.count == 1)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+
+                if selected {
+                    Button {
+                        var value = petMainKindID
+                        PPVetSpeciesSelection.setPrimary(item.id, supportedKindIDs: supportedKindIDs, primary: &value)
+                        petMainKindID = value
+                    } label: {
+                        Image(systemName: primary ? "star.fill" : "star")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(primary ? Color.orange : AdminSurface.secondaryText)
+                            .frame(width: 44, height: 44)
+                            .background(primary ? Color.orange.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Language.get("Vet_Primary_Species", alter: "التخصص الرئيسي") + " " + item.localizedName)
+                    .accessibilityAddTraits(primary ? .isSelected : [])
+                }
+                Button {
+                    expandedBreedKindID = expanded ? nil : item.id
+                    breedSearch = ""
+                } label: {
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Language.get("SOV11_Vet_BrowseBreeds", alter: "عرض السلالات") + " " + item.localizedName)
+            }
+            if expanded {
+                sovereignBreedCatalog(item)
+            }
+        }
+        .padding(10)
+        .background(selected ? primaryAccent.opacity(0.055) : AdminSurface.control, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(primaryAccent.opacity(selected ? 0.30 : 0.07), lineWidth: 1))
+    }
+
+    private func sovereignBreedCatalog(_ item: PPSpeciesItem) -> some View {
+        let query = breedSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        let breeds = item.breeds.filter { query.isEmpty || $0.nameAr.localizedCaseInsensitiveContains(query) || $0.nameEn.localizedCaseInsensitiveContains(query) }
+        return VStack(alignment: .leading, spacing: 9) {
+            Divider()
+            Text(Language.get("SOV11_Vet_BreedReference", alter: "السلالات في الدليل • للعرض فقط"))
+                .font(AdminType.caption1Bold)
+                .foregroundStyle(AdminSurface.secondaryText)
+            if item.breeds.isEmpty {
+                Text(Language.get("SOV11_Vet_NoBreeds", alter: "لا توجد سلالات محملة لهذا النوع في الدليل."))
+                    .font(AdminType.footnote)
+                    .foregroundStyle(AdminSurface.secondaryText)
+            } else {
+                TextField(Language.get("SOV11_Vet_SearchBreeds", alter: "ابحث عن سلالة"), text: $breedSearch)
+                    .font(AdminType.footnote)
+                    .padding(10)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 10))
+                ForEach(breeds.prefix(30)) { breed in
+                    Text(breed.localizedName)
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if breeds.count > 30 {
+                    Text(Language.get("SOV11_Vet_RefineBreedSearch", alter: "استخدم البحث لعرض المزيد من السلالات."))
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
+                if breeds.isEmpty {
+                    Text(Language.get("SOV11_Vet_NoBreedMatches", alter: "لا توجد نتائج مطابقة."))
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
+            }
+        }
+        .padding(.top, 8)
     }
 
     // MARK: - 6. Clinical Availability, Working Hours & Fees Card
@@ -1360,10 +1507,13 @@ public struct PPVetEditorStudioScreen: View {
     private func sectionHeader(title: String, icon: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(primaryAccent)
+                .frame(width: 36, height: 36)
+                .background(primaryAccent.opacity(0.10), in: RoundedRectangle(cornerRadius: 11))
             Text(title)
-                .font(AdminType.subheadlineBold)
+                .font(AdminType.headline)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(AdminSurface.primaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1384,55 +1534,58 @@ public struct PPVetEditorStudioScreen: View {
         .background(Color(red: 0.92, green: 0.35, blue: 0.28).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func iconForSpecies(_ kindID: Int) -> String {
-        switch kindID {
-        case 1: return "pawprint.fill"      // Dogs
-        case 2: return "cat.fill"           // Cats
-        case 3: return "bird.fill"          // Birds
-        case 4: return "fish.fill"          // Fish
-        case 5: return "hare.fill"          // Horses / Large pets
-        case 6: return "tortoise.fill"      // Small Pets
-        case 7: return "lizard.fill"        // Reptiles
-        default: return "pawprint.fill"
-        }
-    }
-
-    private func loadSpeciesData() {
-        var species: [PPSpeciesItem] = []
+    private func loadSpeciesData(requestIfEmpty: Bool = false, retry: Bool = false) {
         let mainKindsManager = MainKindsArrayManager.shared()
-        if let mainKinds = mainKindsManager.mainKindsArray as? [MainKindsModel], !mainKinds.isEmpty {
-            for kind in mainKinds {
-                species.append(PPSpeciesItem(
-                    id: Int(kind.id),
-                    nameAr: kind.kindNameAr ?? "",
-                    nameEn: kind.kindNameEn ?? "",
-                    imageName: kind.kindImageNamed ?? ""
-                ))
+        let mainKinds = mainKindsManager.mainKindsArray as? [MainKindsModel] ?? []
+        var seen = Set<Int>()
+        availableSpecies = mainKinds.compactMap { kind in
+            let id = Int(kind.id)
+            let ar = kind.kindNameAr ?? ""
+            let en = kind.kindNameEn ?? ""
+            guard id > 0, !ar.isEmpty || !en.isEmpty, seen.insert(id).inserted else { return nil }
+            var seenBreeds = Set<Int>()
+            let breeds = (kind.subKindsArray as? [SubKindModel] ?? []).compactMap { sub -> PPSpeciesItem.Breed? in
+                let subID = Int(sub.id)
+                let subAr = sub.subKindNameAr ?? ""
+                let subEn = sub.subKindNameEn ?? ""
+                guard subID > 0, !subAr.isEmpty || !subEn.isEmpty, seenBreeds.insert(subID).inserted else { return nil }
+                return PPSpeciesItem.Breed(id: subID, nameAr: subAr, nameEn: subEn)
+            }
+            return PPSpeciesItem(id: id, nameAr: ar, nameEn: en, imageName: kind.kindImageNamed ?? "",
+                                 iconName: kind.kindIconName ?? "", breeds: breeds)
+        }
+        if !availableSpecies.isEmpty {
+            catalogLoading = false
+            if !supportedKindIDs.contains(petMainKindID),
+               let first = availableSpecies.first(where: { supportedKindIDs.contains($0.id) }) {
+                petMainKindID = first.id
+            }
+        } else if requestIfEmpty {
+            catalogLoading = true
+            if retry || mainKindsManager.mainKindsListener == nil {
+                mainKindsManager.loadMainDataCompletionHandler { _ in }
+                loadSpeciesData()
             }
         }
-
-        // Resilient fallback if MainKinds not yet loaded from memory
-        if species.isEmpty {
-            species = [
-                PPSpeciesItem(id: 1, nameAr: "كلاب", nameEn: "Dogs", imageName: "dogs"),
-                PPSpeciesItem(id: 2, nameAr: "قطط", nameEn: "Cats", imageName: "cats"),
-                PPSpeciesItem(id: 3, nameAr: "طيور", nameEn: "Birds", imageName: "birds"),
-                PPSpeciesItem(id: 4, nameAr: "أسماك", nameEn: "Fish", imageName: "fish"),
-                PPSpeciesItem(id: 5, nameAr: "خيول", nameEn: "Horses", imageName: "horses"),
-                PPSpeciesItem(id: 6, nameAr: "حيوانات صغيرة", nameEn: "Small Pets", imageName: "small_pets"),
-                PPSpeciesItem(id: 7, nameAr: "زواحف", nameEn: "Reptiles", imageName: "reptiles")
-            ]
-        }
-        availableSpecies = species
     }
 
     private func saveAction() {
-        guard isFormValid else { return }
+        guard isFormValid, !isSaving else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         errorMessage = nil
         isSaving = true
 
-        let target = vetToEdit != nil ? (vetToEdit!.copy() as! PPVetModel) : PPVetModel()
+        let target: PPVetModel
+        if let vetToEdit {
+            guard let copied = vetToEdit.copy() as? PPVetModel else {
+                isSaving = false
+                errorMessage = Language.get("Error", alter: "تعذر تجهيز البيانات")
+                return
+            }
+            target = copied
+        } else {
+            target = PPVetModel()
+        }
         target.type = type
         target.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         target.descriptionText = descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)

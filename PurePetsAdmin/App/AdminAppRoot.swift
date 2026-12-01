@@ -74,7 +74,9 @@ final class AdminSessionStore: ObservableObject {
     private nonisolated(unsafe) var observers: [NSObjectProtocol] = []
     private nonisolated(unsafe) var staffObservation: PPAdminSessionObservation?
     private var restoreGeneration = UUID()
-    private var restoreInFlight = false
+    @Published private(set) var restoreInFlight = false
+    @Published private(set) var restoreDiagnostic: String?
+    private var restoringUID: String?
 
     init() {
         startObserving()
@@ -87,26 +89,34 @@ final class AdminSessionStore: ObservableObject {
     }
 
     func restoreCurrentSession() {
-        guard Auth.auth().currentUser != nil else {
+        guard !isSigningOut else { return }
+        guard let authUserUID = Auth.auth().currentUser?.uid else {
+            restoreGeneration = UUID()
+            restoringUID = nil
             restoreInFlight = false
             restoreError = nil
+            restoreDiagnostic = nil
             state = .unauthenticated
             return
         }
         guard !PPAdminLoginInProgress() else { return }
-        guard !restoreInFlight else { return }
+        guard !restoreInFlight || restoringUID != authUserUID else { return }
 
         let generation = UUID()
         restoreGeneration = generation
+        restoringUID = authUserUID
         restoreInFlight = true
         restoreError = nil
+        restoreDiagnostic = nil
         accessMessage = nil
         state = .restoring
 
         PPAdminSessionBridge.restoreCurrentSession { [weak self] snapshot, error in
             Task { @MainActor in
-                guard let self, self.restoreGeneration == generation else { return }
+                guard let self, self.restoreGeneration == generation,
+                      Auth.auth().currentUser?.uid == authUserUID, !self.isSigningOut else { return }
                 self.restoreInFlight = false
+                self.restoringUID = nil
                 if let error {
                     let nsError = error as NSError
                     if nsError.domain == PPAdminSessionBridgeErrorDomain,
@@ -119,9 +129,8 @@ final class AdminSessionStore: ObservableObject {
                     }
                     return
                 }
-                guard let snapshot else {
-                    NSLog("🛡️  [PPADMIN COMMAND CENTER] Root State: Unauthenticated (Presenting Login Screen)")
-                    self.state = .unauthenticated
+                guard let snapshot, snapshot.uid == authUserUID else {
+                    self.restoreError = Language.get("StatusUserDocError", alter: nil)
                     return
                 }
                 let session = AdminSession(source: snapshot)
@@ -130,6 +139,7 @@ final class AdminSessionStore: ObservableObject {
                 self.state = .authenticated(session)
                 self.startStaffObservation(for: session.uid)
                 PPStaffAuth.shared().fetchStaffDoc(session.uid) { staffDoc, _ in
+                    guard Auth.auth().currentUser?.uid == session.uid else { return }
                     PPBranchContextManager.shared().configure(withStaff: staffDoc) {
                         DispatchQueue.main.async {
                             NotificationCenter.default.post(
@@ -160,7 +170,9 @@ final class AdminSessionStore: ObservableObject {
         isSigningOut = true
         restoreInFlight = false
         restoreGeneration = UUID()
+        restoringUID = nil
         restoreError = nil
+        restoreDiagnostic = nil
         staffObservation?.invalidate()
         staffObservation = nil
         Task { @MainActor [weak self] in
@@ -173,7 +185,8 @@ final class AdminSessionStore: ObservableObject {
             }
             guard let self else { return }
             self.isSigningOut = false
-            if signOutError != nil {
+            if let signOutError {
+                self.restoreError = self.localizedRestoreError(signOutError)
                 if case let .authenticated(session) = self.state {
                     self.startStaffObservation(for: session.uid)
                 }
@@ -195,6 +208,27 @@ final class AdminSessionStore: ObservableObject {
     }
 
     private func localizedRestoreError(_ error: Error) -> String {
+        let nsError = error as NSError
+        let domain = nsError.domain
+        let safeDomain = domain.count <= 80 && domain.unicodeScalars.allSatisfy {
+            CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-")).contains($0)
+        }
+        restoreDiagnostic = (safeDomain ? domain : "Session") + " / " + String(nsError.code)
+        NSLog("[AdminSession] verification failed: %@", restoreDiagnostic ?? "Session")
+        if domain == "FIRAuthErrorDomain" {
+            if [17017, 17021].contains(nsError.code) {
+                return Language.get("AdminSession_Reauthenticate", alter: nil)
+            }
+            if nsError.code == 17005 { return Language.get("StatusAccountDisabled", alter: nil) }
+            if nsError.code == 17020 { return Language.get("StatusNetworkError", alter: nil) }
+            if nsError.code == 17010 { return Language.get("AdminSession_RateLimited", alter: nil) }
+        }
+        if domain == "FIRFirestoreErrorDomain", nsError.code == 7 {
+            return Language.get("AdminSession_ServerDenied", alter: nil)
+        }
+        if nsError.domain == "PPStaffSessionVerificationError", nsError.code == 1 {
+            return Language.get("StatusAppCheckInvalid", alter: nil)
+        }
         let message = error.localizedDescription.lowercased()
         if message.contains("app check") || message.contains("appcheck") || message.contains("attest") {
             return Language.get("StatusAppCheckInvalid", alter: nil)
@@ -206,7 +240,7 @@ final class AdminSessionStore: ObservableObject {
     }
 
     private func restoreCurrentSessionPreservingShell() {
-        guard !PPAdminLoginInProgress(), !restoreInFlight else { return }
+        guard !isSigningOut, !PPAdminLoginInProgress(), !restoreInFlight else { return }
         guard let authUserUID = Auth.auth().currentUser?.uid, !authUserUID.isEmpty else {
             state = .unauthenticated
             return
@@ -214,11 +248,14 @@ final class AdminSessionStore: ObservableObject {
 
         let generation = UUID()
         restoreGeneration = generation
+        restoringUID = authUserUID
         restoreInFlight = true
         PPAdminSessionBridge.restoreCurrentSession { [weak self] snapshot, error in
             Task { @MainActor in
-                guard let self, self.restoreGeneration == generation else { return }
+                guard let self, self.restoreGeneration == generation,
+                      Auth.auth().currentUser?.uid == authUserUID, !self.isSigningOut else { return }
                 self.restoreInFlight = false
+                self.restoringUID = nil
                 if let error {
                     let nsError = error as NSError
                     if nsError.domain == PPAdminSessionBridgeErrorDomain,
@@ -236,6 +273,7 @@ final class AdminSessionStore: ObservableObject {
                     return
                 }
                 self.restoreError = nil
+                self.restoreDiagnostic = nil
                 self.state = .authenticated(AdminSession(source: snapshot))
             }
         }
@@ -302,10 +340,28 @@ final class AdminSessionStore: ObservableObject {
 
     private func signOutAndMarkUnauthenticated() {
         Task { @MainActor [weak self] in
-            _ = try? await PPAdminSessionBridge.signOut()
             guard let self else { return }
-            self.state = .unauthenticated
+            await self.performRevokedSignOut()
         }
+    }
+
+    private func performRevokedSignOut() async {
+        guard !isSigningOut else { return }
+        isSigningOut = true
+        restoreGeneration = UUID()
+        restoringUID = nil
+        restoreInFlight = false
+        staffObservation?.invalidate()
+        staffObservation = nil
+        state = .restoring
+        do {
+            try await PPAdminSessionBridge.signOut()
+            state = .unauthenticated
+            BranchContextStore.shared.clear()
+        } catch {
+            restoreError = localizedRestoreError(error)
+        }
+        isSigningOut = false
     }
 
     private func startObserving() {
@@ -314,10 +370,12 @@ final class AdminSessionStore: ObservableObject {
                 guard let self else { return }
                 if user == nil {
                     self.restoreGeneration = UUID()
+                    self.restoringUID = nil
                     self.restoreInFlight = false
                     self.staffObservation?.invalidate()
                     self.staffObservation = nil
                     self.restoreError = nil
+                    self.restoreDiagnostic = nil
                     self.state = .unauthenticated
                 } else if !PPAdminLoginInProgress() {
                     if case let .authenticated(session) = self.state, session.uid == user?.uid { return }

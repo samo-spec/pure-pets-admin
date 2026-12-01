@@ -26,6 +26,7 @@ final class PaymentListViewModel: ObservableObject {
     @Published var selectedStatusFilter: String? = nil
     @Published var selectedDateRange: PPPaymentAdminDateRange = .all
 
+    private var requestGeneration: UInt64 = 0
     private var nextCursor: DocumentSnapshot? = nil
     private let pageSize: Int = 20
     private var hasMorePages = true
@@ -37,65 +38,60 @@ final class PaymentListViewModel: ObservableObject {
     var statsTotal: Int { records.count }
     var statsPending: Int {
         records.filter {
-            PPPaymentAdminRecord.canApproveOrderStatus($0.rawStatus ?? "")
+            $0.workflowStatusKey() == "pending"
         }.count
     }
     var statsProcessing: Int {
         records.filter {
-            PPPaymentAdminRecord.isProcessingLikeStatus($0.rawStatus ?? "")
+            $0.workflowStatusKey() == "processing"
         }.count
     }
 
     func statusDisplayTitle(_ key: String) -> String {
-        PPPaymentAdminDisplayTitleForWorkflowStatus(key)
+        key == "all" ? Language.get("PaymentMgmt_Filter_AllStatuses", alter: "كل الحالات") : PPPaymentAdminDisplayTitleForWorkflowStatus(key)
+    }
+
+    func invalidateQuery() {
+        requestGeneration &+= 1
+        records = []
+        nextCursor = nil
+        hasMorePages = false
+        isLoading = true
+        isRefreshing = false
+        errorMessage = nil
     }
 
     func load() {
-        guard !isLoading else { return }
-        isLoading = true
-        errorMessage = nil
-        nextCursor = nil
-        hasMorePages = true
-
-        let filters = buildFilters()
-        PPPaymentManagementService.shared().fetchOrders(
-            with: filters,
-            pageSize: pageSize,
-            startAfter: nil
-        ) { [weak self] records, cursor, error in
-            Task { @MainActor in
-                guard let self else { return }
-                self.isLoading = false
-                if let error {
-                    self.errorMessage = error.localizedDescription
-                    return
-                }
-                self.records = records ?? []
-                self.nextCursor = cursor
-                self.hasMorePages = cursor != nil
-            }
-        }
+        replacePage(refresh: false)
     }
 
     func refresh() {
-        guard !isRefreshing else { return }
-        isRefreshing = true
-        errorMessage = nil
+        replacePage(refresh: true)
+    }
 
-        let filters = buildFilters()
+    private func replacePage(refresh: Bool) {
+        requestGeneration &+= 1
+        let generation = requestGeneration
+        if !refresh { records = [] }
+        isLoading = !refresh
+        isRefreshing = refresh
+        errorMessage = nil
+        nextCursor = nil
+        hasMorePages = false
+
         PPPaymentManagementService.shared().fetchOrders(
-            with: filters,
-            pageSize: pageSize,
-            startAfter: nil
+            with: buildFilters(), pageSize: pageSize, startAfter: nil
         ) { [weak self] records, cursor, error in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.requestGeneration == generation else { return }
+                self.isLoading = false
                 self.isRefreshing = false
                 if let error {
                     self.errorMessage = error.localizedDescription
                     return
                 }
-                self.records = records ?? []
+                var seen = Set<String>()
+                self.records = records.filter { seen.insert($0.orderId).inserted }
                 self.nextCursor = cursor
                 self.hasMorePages = cursor != nil
             }
@@ -103,34 +99,29 @@ final class PaymentListViewModel: ObservableObject {
     }
 
     func loadMoreIfNeeded() {
-        guard !isLoading, hasMorePages, let cursor = nextCursor else { return }
+        guard !isLoading, !isRefreshing, hasMorePages, let cursor = nextCursor else { return }
+        let generation = requestGeneration
         isLoading = true
-        let filters = buildFilters()
         PPPaymentManagementService.shared().fetchOrders(
-            with: filters,
-            pageSize: pageSize,
-            startAfter: cursor
+            with: buildFilters(), pageSize: pageSize, startAfter: cursor
         ) { [weak self] records, cursor, error in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.requestGeneration == generation else { return }
                 self.isLoading = false
                 if let error {
                     self.errorMessage = error.localizedDescription
                     return
                 }
-                self.records.append(contentsOf: records)
+                var seen = Set(self.records.map(\.orderId))
+                self.records.append(contentsOf: records.filter { seen.insert($0.orderId).inserted })
+                self.hasMorePages = cursor != nil && cursor?.documentID != self.nextCursor?.documentID
                 self.nextCursor = cursor
-                self.hasMorePages = cursor != nil
             }
         }
     }
 
     func toggleStatusFilter(_ key: String) {
-        if selectedStatusFilter == key {
-            selectedStatusFilter = nil
-        } else {
-            selectedStatusFilter = key
-        }
+        selectedStatusFilter = key == "all" ? nil : key
         load()
     }
 
@@ -171,11 +162,13 @@ struct AdminPaymentListView: View {
     private var paymentListContent: some View {
         VStack(spacing: 0) {
             dossierHeaderView
-            statsHeader
-            searchAndFilterBar
-            Divider().background(AdminSurface.hairline)
+            ScrollView {
+                VStack(spacing: 0) {
+                    statsHeader
+                    searchAndFilterBar
+                    Divider().background(AdminSurface.hairline.opacity(0.3))
 
-            if viewModel.isLoading && viewModel.records.isEmpty {
+            if (viewModel.isLoading || viewModel.isRefreshing) && viewModel.records.isEmpty {
                 Spacer()
                 ProgressView()
                     .tint(AdminSurface.primary)
@@ -185,7 +178,7 @@ struct AdminPaymentListView: View {
                 ordersList
             } else if let error = viewModel.errorMessage {
                 Spacer()
-                AdminErrorBanner(message: error) { viewModel.refresh() }
+                Text(error).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
                     .padding(.horizontal, AdminSpacing.screenMargin)
                 Spacer()
             } else {
@@ -199,13 +192,17 @@ struct AdminPaymentListView: View {
                 )
                 Spacer()
             }
+                }
+                .padding(.bottom, AdminSpacing.xxl)
+            }
+            .refreshable { await refreshAction() }
+            .scrollDismissesKeyboard(.interactively)
         }
         .background(AdminSurface.background)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .background(paymentDetailPushLink)
-        .onAppear {
-            if viewModel.records.isEmpty { viewModel.load() }
-        }
+        .onAppear { viewModel.load() }
+        .onDisappear { searchDebounceTask?.cancel() }
     }
 
     private var paymentDetailPushLink: some View {
@@ -245,6 +242,7 @@ struct AdminPaymentListView: View {
             AdminSovereignNavigationBar(
                 title: Language.get("PaymentMgmt_Dashboard_Title", alter: "إدارة المدفوعات"),
                 subtitle: Language.get("CommandCenter_Payments_Workspace", alter: "مساحة المدفوعات"),
+                statusDotColor: nil,
                 onBack: handleBackAction
             ) {
                 if viewModel.isLoading || viewModel.isRefreshing {
@@ -280,28 +278,42 @@ struct AdminPaymentListView: View {
     // MARK: - Stats Header
 
     private var statsHeader: some View {
-        HStack(spacing: AdminSpacing.md) {
-            StatPill(
-                title: Language.get("PaymentMgmt_Total", alter: "الإجمالي"),
-                value: "\(viewModel.statsTotal)",
-                color: AdminSurface.primary,
-                symbol: "tray.full.fill"
-            )
-            StatPill(
-                title: Language.get("PaymentMgmt_Pending", alter: "معلق"),
-                value: "\(viewModel.statsPending)",
-                color: .orange,
-                symbol: "clock.fill"
-            )
-            StatPill(
-                title: Language.get("PaymentMgmt_Processing", alter: "قيد المعالجة"),
-                value: "\(viewModel.statsProcessing)",
-                color: .blue,
-                symbol: "arrow.triangle.2.circlepath"
-            )
-        }
-        .padding(.horizontal, AdminSpacing.screenMargin)
-        .padding(.vertical, AdminSpacing.sm)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(Language.get("SV11_LoadedPayments", alter: "الطلبات المحملة"))
+                        .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                    Text((viewModel.isLoading || viewModel.isRefreshing || viewModel.errorMessage != nil) && viewModel.records.isEmpty ? "—" : "\(viewModel.statsTotal)")
+                        .font(AdminType.largeTitle).monospacedDigit().foregroundStyle(AdminSurface.primaryText)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "creditcard")
+                    .font(.system(size: 28, weight: .medium))
+                    .foregroundStyle(AdminSurface.primary)
+                    .frame(width: 56, height: 56)
+                    .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                    .accessibilityHidden(true)
+            }
+            Divider()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { summaryMetrics }
+                VStack(spacing: 8) { summaryMetrics }
+            }
+        }.padding(16)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22))
+            .padding(.horizontal, AdminSpacing.screenMargin)
+            .padding(.vertical, AdminSpacing.sm)
+    }
+
+    private var unavailableMetrics: Bool {
+        viewModel.records.isEmpty && (viewModel.isLoading || viewModel.isRefreshing || viewModel.errorMessage != nil)
+    }
+
+    @ViewBuilder private var summaryMetrics: some View {
+        StatPill(title: Language.get("PaymentMgmt_Pending", alter: "معلق"),
+                 value: unavailableMetrics ? "—" : "\(viewModel.statsPending)", color: .orange, symbol: "clock")
+        StatPill(title: Language.get("PaymentMgmt_Processing", alter: "قيد المعالجة"),
+                 value: unavailableMetrics ? "—" : "\(viewModel.statsProcessing)", color: .blue, symbol: "arrow.triangle.2.circlepath")
     }
 
     // MARK: - Search & Filter Bar
@@ -314,6 +326,7 @@ struct AdminPaymentListView: View {
             )
             .onChange(of: viewModel.searchText) { _ in
                 searchDebounceTask?.cancel()
+                viewModel.invalidateQuery()
                 searchDebounceTask = Task {
                     try? await Task.sleep(nanoseconds: 400_000_000)
                     guard !Task.isCancelled else { return }
@@ -322,30 +335,36 @@ struct AdminPaymentListView: View {
             }
             .padding(.horizontal, AdminSpacing.screenMargin)
 
+            HStack {
+                Text(Language.get("SV11_FilterStatus", alter: "حالة الطلب"))
+                    .font(AdminType.captionBold).foregroundStyle(AdminSurface.secondaryText)
+                Spacer()
+                Menu {
+                    ForEach(dateRangeOptions, id: \.self) { range in
+                        Button {
+                            viewModel.setDateRange(range)
+                        } label: {
+                            if range == viewModel.selectedDateRange {
+                                Label(dateRangeTitle(range), systemImage: "checkmark")
+                            } else { Text(dateRangeTitle(range)) }
+                        }
+                    }
+                } label: {
+                    Label(dateRangeTitle(viewModel.selectedDateRange), systemImage: "calendar")
+                        .font(AdminType.captionBold).foregroundStyle(AdminSurface.primaryText)
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12))
+                }
+            }.padding(.horizontal, AdminSpacing.screenMargin)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: AdminSpacing.sm) {
+                HStack(spacing: 6) {
                     ForEach(viewModel.statusFilterKeys, id: \.self) { key in
-                        FilterChip(
-                            title: viewModel.statusDisplayTitle(key),
-                            isSelected: viewModel.selectedStatusFilter == key
-                        ) {
+                        FilterChip(title: viewModel.statusDisplayTitle(key),
+                                   isSelected: (viewModel.selectedStatusFilter ?? "all") == key) {
                             viewModel.toggleStatusFilter(key)
                         }
                     }
-
-                    Divider().frame(height: 28).background(AdminSurface.hairline)
-
-                    ForEach(dateRangeOptions, id: \.self) { range in
-                        FilterChip(
-                            title: dateRangeTitle(range),
-                            isSelected: viewModel.selectedDateRange == range,
-                            symbol: dateRangeSymbol(range)
-                        ) {
-                            viewModel.setDateRange(range)
-                        }
-                    }
-                }
-                .padding(.horizontal, AdminSpacing.screenMargin)
+                }.padding(.horizontal, AdminSpacing.screenMargin)
             }
         }
         .padding(.vertical, AdminSpacing.sm)
@@ -354,8 +373,7 @@ struct AdminPaymentListView: View {
     // MARK: - Orders List
 
     private var ordersList: some View {
-        ScrollView {
-            LazyVStack(spacing: AdminSpacing.sm) {
+        LazyVStack(spacing: AdminSpacing.sm) {
                 ForEach(Array(viewModel.records.enumerated()), id: \.element.orderId) { idx, record in
                     Button {
                         selectedOrderID = record.orderId
@@ -376,13 +394,13 @@ struct AdminPaymentListView: View {
             }
             .padding(.horizontal, AdminSpacing.screenMargin)
             .padding(.vertical, AdminSpacing.sm)
-        }
-        .refreshable { await refreshAction() }
     }
 
     private func refreshAction() async {
         viewModel.refresh()
-        try? await Task.sleep(nanoseconds: 200_000_000)
+        while viewModel.isRefreshing && !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
     }
 
     // MARK: - Helpers
@@ -461,7 +479,7 @@ private struct StatPill: View {
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .stroke(AdminSurface.hairline)
+                .stroke(AdminSurface.hairline.opacity(0.15), lineWidth: 0.5)
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title): \(value)")
@@ -485,12 +503,12 @@ private struct FilterChip: View {
                     .font(AdminType.captionBold)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .frame(minHeight: 44)
             .background(
                 isSelected
                     ? AdminSurface.primary
                     : AdminSurface.control,
-                in: Capsule()
+                in: RoundedRectangle(cornerRadius: 12)
             )
             .foregroundColor(
                 isSelected
@@ -498,7 +516,7 @@ private struct FilterChip: View {
                     : AdminSurface.secondaryText
             )
             .overlay(
-                Capsule()
+                RoundedRectangle(cornerRadius: 12)
                     .stroke(
                         isSelected ? Color.clear : AdminSurface.hairline,
                         lineWidth: 1
@@ -515,65 +533,63 @@ private struct PaymentOrderCard: View {
     let record: PPPaymentAdminRecord
 
     var body: some View {
-        VStack(spacing: AdminSpacing.sm) {
-            HStack(alignment: .top) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "doc.text")
+                    .font(.system(size: 19, weight: .medium)).foregroundStyle(AdminSurface.primary)
+                    .frame(width: 42, height: 42)
+                    .background(AdminSurface.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("#\(record.displayOrderReference())")
-                        .font(AdminType.headline)
-                        .foregroundColor(AdminSurface.primaryText)
+                    Text(verbatim: "#\(record.displayOrderReference())")
+                        .font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
+                        .environment(\.layoutDirection, .leftToRight)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(record.userDisplayName ?? record.userEmail ?? "")
-                        .font(AdminType.subheadline)
-                        .foregroundColor(AdminSurface.secondaryText)
+                        .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                statusBadge
+                Spacer(minLength: 0)
+                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(AdminSurface.secondaryText)
+                    .accessibilityHidden(true)
             }
-
-            HStack {
-                Label(
-                    formatCurrency(record.totalAmount),
-                    systemImage: "dollarsign.circle.fill"
-                )
-                .font(AdminType.footnoteBold)
-                .foregroundColor(AdminSurface.primaryText)
-
-                Spacer()
-
-                if hasOpenRequests {
-                    HStack(spacing: 4) {
-                        Image(systemName: "exclamationmark.bubble.fill")
-                            .font(.system(size: 10))
-                        Text(Language.get("PaymentMgmt_Open_Request", alter: "طلب مفتوح"))
-                            .font(AdminType.caption2Bold)
-                    }
-                    .foregroundColor(.orange)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.orange.opacity(0.10), in: Capsule())
-                }
-
-                Text(formattedDate(record.createdAt))
-                    .font(AdminType.caption2)
-                    .foregroundColor(AdminSurface.secondaryText)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center) { amount; Spacer(minLength: 8); statusBadge }
+                VStack(alignment: .leading, spacing: 8) { amount; statusBadge }
             }
-
+            Divider()
             if !primaryItems.isEmpty {
-                Divider().background(AdminSurface.hairline)
-                Text(primaryItems)
-                    .font(AdminType.caption2)
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(primaryItems).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                    .lineLimit(2)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack { dateLabel; Spacer(minLength: 6); requestLabel }
+                VStack(alignment: .leading, spacing: 6) { dateLabel; requestLabel }
             }
         }
-        .padding(AdminSpacing.base)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .stroke(AdminSurface.hairline)
-        )
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    private var amount: some View {
+        Text(formatCurrency(record.totalAmount)).font(AdminType.title2).monospacedDigit()
+            .foregroundStyle(AdminSurface.primaryText)
+    }
+
+    private var dateLabel: some View {
+        Label(formattedDate(record.createdAt), systemImage: "clock")
+            .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+    }
+
+    @ViewBuilder private var requestLabel: some View {
+        if hasOpenRequests {
+            Label(Language.get("PaymentMgmt_Open_Request", alter: "طلب مفتوح"), systemImage: "exclamationmark.bubble")
+                .font(AdminType.captionBold).foregroundStyle(AdminSurface.primaryText)
+        }
     }
 
     private var statusBadge: some View {

@@ -1519,7 +1519,6 @@ struct AdminSecurityVaultSheetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var isPulseActive: Bool = false
     @State private var copiedTokenToast: Bool = false
     @State private var toastTask: Task<Void, Never>? = nil
 
@@ -1559,22 +1558,23 @@ struct AdminSecurityVaultSheetView: View {
     }
 
     private var deviceModelDisplayName: String {
-        let name = UIDevice.current.name
-        if !name.isEmpty && name != "iPhone" && name != "iPad" {
-            return name
-        }
-        return UIDevice.current.userInterfaceIdiom == .pad ? "iPad Pro (M-Series)" : "iPhone 13 Pro Max"
+        UIDevice.current.model
     }
 
     private var deviceOSDisplayName: String {
-        "iOS " + UIDevice.current.systemVersion
+        UIDevice.current.systemName + " " + UIDevice.current.systemVersion
     }
 
-    private var sessionTokenDigest: String {
-        guard let uid = viewModel.currentUser?.uid, uid.count >= 8 else {
-            return "SHA256: 7F8A91C2...E92D"
+    private var accountReference: String {
+        guard let uid = viewModel.currentUser?.uid, !uid.isEmpty else { return "—" }
+        return String(uid.prefix(6)) + "…" + String(uid.suffix(4))
+    }
+
+    private var biometricStatus: String {
+        if viewModel.biometricsEnabled {
+            return Language.isRTL() ? "البصمة مفعلة" : "Biometrics enabled"
         }
-        return "SHA256: " + uid.prefix(6).uppercased() + "..." + uid.suffix(4).uppercased()
+        return Language.isRTL() ? "البصمة غير مفعلة" : "Biometrics disabled"
     }
 
     var body: some View {
@@ -1604,73 +1604,27 @@ struct AdminSecurityVaultSheetView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .onAppear {
-            if !reduceMotion {
-                withAnimation(Animation.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
-                    isPulseActive = true
-                }
-            }
-        }
+        .onDisappear { toastTask?.cancel() }
     }
 
     // MARK: - Sovereign Vault Header Bar
     private var vaultSovereignHeader: some View {
         HStack(spacing: 12) {
-            AdminSquircleCloseButton {
-                dismiss()
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(Language.get("SecurityVault_SheetTitle", alter: "خزنة الأمان والجلسات"))
-                        .font(AdminType.title3Bold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
-
-                    // Enclave Attestation Chip
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber)
-                            .frame(width: 6, height: 6)
-                        Text(viewModel.biometricsEnabled ? "SECURE" : "ADVISORY")
-                            .font(.system(size: 8.5, weight: .heavy, design: .rounded))
-                            .foregroundStyle(viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber)
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background((viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber).opacity(0.12), in: Capsule())
-                }
-
-                Text(Language.get("SecurityVault_SheetSubtitle", alter: "الرقابة العتادية والتشفير السيادي للجلسة"))
-                    .font(AdminType.caption2)
+            AdminSquircleCloseButton { dismiss() }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Language.get("SecurityVault_SheetTitle", alter: "خزنة الأمان والجلسات"))
+                    .font(AdminType.title3Bold)
+                    .foregroundStyle(AdminSurface.primaryText)
+                Text(Language.isRTL() ? "حماية الوصول وإدارة الاعتماد" : "Access protection and credentials")
+                    .font(AdminType.caption1)
                     .foregroundStyle(AdminSurface.secondaryText)
-                    .lineLimit(1)
             }
-
             Spacer(minLength: 0)
-
-            // Live Cipher Protocol Badge
-            HStack(spacing: 4) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 10, weight: .bold))
-                Text("App Attest")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-            }
-            .foregroundStyle(AdminSurface.secondaryText)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(AdminSurface.control, in: Capsule())
-            .overlay(Capsule().stroke(AdminSurface.hairline, lineWidth: 0.75))
         }
         .padding(.horizontal, AdminSpacing.screenMargin)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
-        .background(AdminSurface.surface.opacity(0.95))
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(AdminSurface.hairline)
-                .frame(height: 0.5)
-        }
+        .padding(.vertical, 12)
+        .background(AdminSurface.surface)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     // MARK: - iPhone Vertical Layout
@@ -1717,138 +1671,52 @@ struct AdminSecurityVaultSheetView: View {
 
     // MARK: - Dominant Visual Anchor: Enclave Hero Radar Pedestal
     private var enclaveHeroRadarPedestal: some View {
-        VStack(spacing: 14) {
-            // Holographic Enclave Shield Graphic
-            ZStack {
-                // Outer ambient defense aura
-                Circle()
-                    .fill((viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber).opacity(isPulseActive ? 0.16 : 0.08))
-                    .frame(width: 104, height: 104)
-                    .scaleEffect(isPulseActive ? 1.08 : 0.96)
-
-                Circle()
-                    .stroke(
-                        (viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber).opacity(0.24),
-                        lineWidth: 1.5
-                    )
-                    .frame(width: 88, height: 88)
-
-                // Central Shield Squircle
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                (viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber).opacity(0.18),
-                                AdminSurface.surface
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 68, height: 68)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .strokeBorder(
-                                (viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber).opacity(0.4),
-                                lineWidth: 1.2
-                            )
-                    )
-                    .shadow(
-                        color: (viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber).opacity(0.18),
-                        radius: 10,
-                        x: 0,
-                        y: 4
-                    )
-
-                Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 32, weight: .bold))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [
-                                viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber,
-                                viewModel.biometricsEnabled ? Color(red: 0.1, green: 0.8, blue: 0.5) : Color.orange
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-            }
-            .padding(.top, 4)
-
-            // Title & Status
-            VStack(spacing: 4) {
-                Text(Language.get("SecurityVault_Hero_Title", alter: "خزنة الأمان وحماية الجلسة الإدارية"))
-                    .font(AdminType.title3Bold)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .multilineTextAlignment(.center)
-
-                Text(Language.get("SecurityVault_Hero_Subtitle", alter: "المصادقة البيومترية، فحص العتاد المعتمد، وتشفير الجلسات"))
-                    .font(AdminType.caption)
-                    .foregroundStyle(AdminSurface.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16)
-            }
-
-            // Identity & Clearance Footer Deck
-            HStack(spacing: 8) {
-                // Identity Pill
-                HStack(spacing: 5) {
-                    Image(systemName: "person.badge.key.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(AdminSurface.primary)
-                    Text(viewModel.currentUser?.ppBestDisplayName() ?? viewModel.name)
-                        .font(AdminType.caption1Bold)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: viewModel.biometricsEnabled ? "lock.shield" : "shield")
+                    .font(.system(size: 28, weight: .semibold))
+                    .foregroundStyle(AdminSurface.primary)
+                    .frame(width: 60, height: 60)
+                    .background(AdminSurface.primary.opacity(0.11), in: RoundedRectangle(cornerRadius: 18))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(Language.isRTL() ? "ضوابط الوصول" : "Access controls")
+                        .font(AdminType.title3Bold)
                         .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
+                    Text(biometricStatus)
+                        .font(AdminType.calloutBold)
+                        .foregroundStyle(viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.secondaryText)
+                    Text(Language.isRTL() ? "إعداد محلي؛ لا يمثل إثباتاً للتحقق من الخادم." : "Local preference; not proof of server attestation.")
+                        .font(AdminType.caption1)
+                        .foregroundStyle(AdminSurface.secondaryText)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(AdminSurface.control, in: Capsule())
-
-                // Staff ID Token
-                Button {
-                    copyTokenToClipboard(viewModel.staffID, label: Language.get("SecurityVault_StaffID_Copied", alter: "تم نسخ معرّف المسؤول"))
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("#\(viewModel.staffID)")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(AdminSurface.secondaryText)
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 9))
-                            .foregroundStyle(AdminSurface.secondaryText.opacity(0.7))
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(AdminSurface.control, in: Capsule())
-                    .overlay(Capsule().stroke(AdminSurface.hairline, lineWidth: 0.6))
-                }
-                .buttonStyle(.plain)
-
-                // Enclave Health Pill
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber)
-                        .frame(width: 6, height: 6)
-                    Text(viewModel.biometricsEnabled ? (Language.isRTL() ? "100% موثق" : "100% Secured") : (Language.isRTL() ? "تنبيه دفاعي" : "Advisory"))
-                        .font(AdminType.caption2Bold)
-                        .foregroundStyle(viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber)
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background((viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber).opacity(0.10), in: Capsule())
+                Spacer(minLength: 0)
             }
+            Divider()
+            Text(viewModel.currentUser?.ppBestDisplayName() ?? viewModel.name)
+                .font(AdminType.headline)
+                .foregroundStyle(AdminSurface.primaryText)
+            Button {
+                copyTokenToClipboard(viewModel.staffID, label: Language.get("SecurityVault_StaffID_Copied", alter: "تم نسخ معرّف المسؤول"))
+            } label: {
+                HStack {
+                    Text("#" + viewModel.staffID)
+                        .font(AdminType.caption1Bold)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                    Spacer()
+                    Image(systemName: "doc.on.doc").foregroundStyle(AdminSurface.primary)
+                }
+                .frame(minHeight: 44)
+                .padding(.horizontal, 12)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Language.isRTL() ? "نسخ معرّف المسؤول" : "Copy staff identifier")
         }
-        .padding(AdminSpacing.cardPadding)
-        .frame(maxWidth: .infinity)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .strokeBorder(
-                    (viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.amber).opacity(0.28),
-                    lineWidth: 1.0
-                )
-        )
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.04), radius: 10, x: 0, y: 3)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline, lineWidth: 0.75))
     }
 
     // MARK: - Chamber 1: Biometric Hardware Defense Chamber
@@ -1911,7 +1779,7 @@ struct AdminSecurityVaultSheetView: View {
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(viewModel.biometricsEnabled ? AdminSurface.emerald : AdminSurface.secondaryText)
                 Text(viewModel.biometricsEnabled
-                    ? (Language.isRTL() ? "الجلسة محمية: لا يمكن استئناف لوحة التحكم دون المصادقة البيومترية." : "Protected session: Command Center requires biometric unlock.")
+                    ? (Language.isRTL() ? "تم تفعيل طلب المصادقة البيومترية في إعدادات الجهاز." : "Biometric authentication is enabled in local settings.")
                     : (Language.isRTL() ? "تنبيه أمني: يوصى بتفعيل البصمة لحماية العمليات والبيانات المالية." : "Security advisory: Enable biometrics to safeguard customer operations.")
                 )
                 .font(AdminType.caption2)
@@ -1933,112 +1801,46 @@ struct AdminSecurityVaultSheetView: View {
     // MARK: - Chamber 2: Hardware App Check & Attestation Telemetry
     private var hardwareAttestationChamber: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Header Row
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(AdminSurface.control)
-                        .frame(width: 44, height: 44)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(AdminSurface.hairline, lineWidth: 0.75)
-                        )
-
-                    Image(systemName: UIDevice.current.userInterfaceIdiom == .pad ? "ipad.gen2" : "iphone.gen3")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(AdminSurface.primary)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(deviceModelDisplayName)
-                            .font(AdminType.calloutBold)
-                            .foregroundStyle(AdminSurface.primaryText)
-
-                        Spacer(minLength: 4)
-
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(AdminSurface.emerald)
-                                .frame(width: 6, height: 6)
-                            Text(Language.get("SecurityVault_Attested_Badge", alter: "موثق بعتاد Apple"))
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(AdminSurface.emerald)
-                        }
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(AdminSurface.emerald.opacity(0.12), in: Capsule())
-                    }
-
-                    Text(Language.get("SecurityVault_AppCheck_Desc", alter: "جلسة مصادقة مشفرة ومحمية عبر Firebase App Check (Apple DeviceCheck / App Attest)"))
-                        .font(AdminType.caption2)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                }
-            }
-
-            // Micro-Telemetry 3-Column Deck
+            Label(Language.isRTL() ? "الجهاز والتحقق" : "Device and verification", systemImage: "iphone")
+                .font(AdminType.headline)
+                .foregroundStyle(AdminSurface.primaryText)
             HStack(spacing: 8) {
-                telemetryMetricTile(
-                    title: Language.isRTL() ? "التشفير" : "Cipher",
-                    value: "AES-256",
-                    icon: "lock.shield",
-                    color: AdminSurface.primary
-                )
-                telemetryMetricTile(
-                    title: Language.isRTL() ? "البروتوكول" : "Protocol",
-                    value: "App Attest",
-                    icon: "checkmark.seal.fill",
-                    color: AdminSurface.emerald
-                )
-                telemetryMetricTile(
-                    title: Language.isRTL() ? "النظام" : "Platform",
-                    value: deviceOSDisplayName,
-                    icon: "applelogo",
-                    color: AdminSurface.secondaryText
-                )
+                telemetryMetricTile(title: Language.isRTL() ? "الجهاز" : "Device", value: deviceModelDisplayName, icon: "iphone", color: AdminSurface.primary)
+                telemetryMetricTile(title: Language.isRTL() ? "النظام" : "System", value: deviceOSDisplayName, icon: "applelogo", color: AdminSurface.secondaryText)
             }
-
-            // Session SHA256 Token Preview & Copy Affordance
+            VStack(alignment: .leading, spacing: 5) {
+                Label("Firebase App Check", systemImage: "shield")
+                    .font(AdminType.calloutBold)
+                    .foregroundStyle(AdminSurface.primaryText)
+                Text(Language.isRTL() ? "لم يتم التحقق من حالة المصادقة في هذه الشاشة." : "Attestation status has not been verified in this view.")
+                    .font(AdminType.caption1)
+                    .foregroundStyle(AdminSurface.secondaryText)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
             Button {
-                copyTokenToClipboard(sessionTokenDigest, label: Language.get("SecurityVault_Digest_Copied", alter: "تم نسخ بصمة الجلسة المشفرة"))
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "key.horizontal.fill")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(AdminSurface.secondaryText)
-
-                    Text(sessionTokenDigest)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 4)
-
-                    HStack(spacing: 3) {
-                        Text(Language.isRTL() ? "نسخ البصمة" : "Copy")
-                            .font(AdminType.caption2Bold)
-                        Image(systemName: "doc.on.doc.fill")
-                            .font(.system(size: 9))
-                    }
-                    .foregroundStyle(AdminSurface.primary)
+                if let uid = viewModel.currentUser?.uid, !uid.isEmpty {
+                    copyTokenToClipboard(uid, label: Language.isRTL() ? "تم نسخ معرّف الحساب" : "Account identifier copied")
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(AdminSurface.hairline, lineWidth: 0.6)
-                )
+            } label: {
+                HStack(spacing: 8) {
+                    Text(accountReference).font(AdminType.caption1Bold)
+                    Spacer(minLength: 0)
+                    Label(Language.isRTL() ? "نسخ معرّف الحساب" : "Copy account ID", systemImage: "doc.on.doc")
+                        .font(AdminType.caption1Bold)
+                }
+                .foregroundStyle(AdminSurface.primary)
+                .padding(12)
+                .frame(minHeight: 44)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Language.isRTL() ? "نسخ بصمة تشفير الجلسة" : "Copy session cryptographic digest")
+            .disabled(viewModel.currentUser?.uid.isEmpty != false)
         }
-        .padding(AdminSpacing.cardPadding)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .strokeBorder(AdminSurface.hairline, lineWidth: 1.0)
-        )
+        .padding(16)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline, lineWidth: 0.75))
     }
 
     private func telemetryMetricTile(title: String, value: String, icon: String, color: Color) -> some View {

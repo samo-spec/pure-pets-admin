@@ -94,12 +94,12 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     self.cardContainer.translatesAutoresizingMaskIntoConstraints = NO;
     self.cardContainer.backgroundColor = [UIColor ppSurface];
     self.cardContainer.layer.cornerRadius = 20.0;
-    self.cardContainer.layer.borderWidth = 1.0;
-    self.cardContainer.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.7].CGColor;
+    self.cardContainer.layer.borderWidth = 0.5;
+    self.cardContainer.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.14].CGColor;
     self.cardContainer.layer.shadowColor = [UIColor.blackColor colorWithAlphaComponent:0.04].CGColor;
     self.cardContainer.layer.shadowOffset = CGSizeMake(0, 4);
     self.cardContainer.layer.shadowRadius = 10.0;
-    self.cardContainer.layer.shadowOpacity = 1.0;
+    self.cardContainer.layer.shadowOpacity = 0.35;
     [self.contentView addSubview:self.cardContainer];
 
     // Sector Icon Emblem
@@ -118,6 +118,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     self.titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
     self.titleLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:17.0] ?: [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
     self.titleLabel.textColor = [UIColor ppTextPrimary];
+    self.titleLabel.numberOfLines = 0;
     self.titleLabel.textAlignment = [Language isRTL] ? NSTextAlignmentRight : NSTextAlignmentLeft;
     [self.cardContainer addSubview:self.titleLabel];
 
@@ -167,9 +168,9 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     // Financial Horizon Strip
     self.financialBox = [UIView new];
     self.financialBox.translatesAutoresizingMaskIntoConstraints = NO;
-    self.financialBox.backgroundColor = [[UIColor ppBackground] colorWithAlphaComponent:0.8];
+    self.financialBox.backgroundColor = [[UIColor ppBackground] colorWithAlphaComponent:0.65];
     self.financialBox.layer.cornerRadius = 14.0;
-    self.financialBox.layer.borderWidth = 0.5;
+    self.financialBox.layer.borderWidth = 0;
     self.financialBox.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.5].CGColor;
     [self.cardContainer addSubview:self.financialBox];
 
@@ -177,6 +178,9 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     self.priceLabel.translatesAutoresizingMaskIntoConstraints = NO;
     self.priceLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:15.5] ?: [UIFont systemFontOfSize:15.5 weight:UIFontWeightBold];
     self.priceLabel.textColor = [UIColor ppTextPrimary];
+    self.priceLabel.numberOfLines = 0;
+    self.priceLabel.font = [UIFontMetrics.defaultMetrics scaledFontForFont:self.priceLabel.font];
+    self.priceLabel.adjustsFontForContentSizeCategory = YES;
     [self.financialBox addSubview:self.priceLabel];
 
     // Commission Badge
@@ -202,7 +206,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     self.featuresBadgeLabel = [UILabel new];
     self.featuresBadgeLabel.translatesAutoresizingMaskIntoConstraints = NO;
     self.featuresBadgeLabel.font = [UIFont fontWithName:@"Beiruti-Medium" size:11.5] ?: [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
-    self.featuresBadgeLabel.textColor = [UIColor systemTealColor];
+    self.featuresBadgeLabel.textColor = [UIColor ppTextPrimary];
     [self.featuresBadgeView addSubview:self.featuresBadgeLabel];
 
     // Chevron
@@ -213,6 +217,12 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     self.chevronImageView.contentMode = UIViewContentModeScaleAspectFit;
     [self.cardContainer addSubview:self.chevronImageView];
 
+    // Content has an explicit leading/trailing boundary in both language directions.
+    self.cardContainer.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    for (UILabel *label in @[self.sectorBadgeLabel, self.statusBadgeLabel, self.recommendedBadgeLabel, self.featuresBadgeLabel, self.commissionBadgeLabel]) {
+        label.lineBreakMode = NSLineBreakByTruncatingTail;
+        [label setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    }
     // Auto Layout
     [NSLayoutConstraint activateConstraints:@[
         [self.cardContainer.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:6.0],
@@ -266,31 +276,34 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
         [self.recommendedBadgeView.centerYAnchor constraintEqualToAnchor:self.sectorBadgeView.centerYAnchor],
         [self.recommendedBadgeView.leadingAnchor constraintEqualToAnchor:self.statusBadgeView.trailingAnchor constant:6.0],
         [self.recommendedBadgeView.heightAnchor constraintEqualToConstant:20.0],
+        [self.recommendedBadgeView.trailingAnchor constraintLessThanOrEqualToAnchor:self.chevronImageView.leadingAnchor constant:-4.0],
 
         [self.recommendedBadgeLabel.leadingAnchor constraintEqualToAnchor:self.recommendedBadgeView.leadingAnchor constant:6.0],
         [self.recommendedBadgeLabel.trailingAnchor constraintEqualToAnchor:self.recommendedBadgeView.trailingAnchor constant:-6.0],
         [self.recommendedBadgeLabel.centerYAnchor constraintEqualToAnchor:self.recommendedBadgeView.centerYAnchor],
 
         // Financial Box
-        [self.financialBox.topAnchor constraintEqualToAnchor:self.sectorBadgeView.bottomAnchor constant:10.0],
+        [self.financialBox.topAnchor constraintGreaterThanOrEqualToAnchor:self.iconContainer.bottomAnchor constant:10.0],
+        [self.financialBox.topAnchor constraintGreaterThanOrEqualToAnchor:self.sectorBadgeView.bottomAnchor constant:10.0],
         [self.financialBox.leadingAnchor constraintEqualToAnchor:self.cardContainer.leadingAnchor constant:12.0],
         [self.financialBox.trailingAnchor constraintEqualToAnchor:self.cardContainer.trailingAnchor constant:-12.0],
         [self.financialBox.bottomAnchor constraintEqualToAnchor:self.cardContainer.bottomAnchor constant:-12.0],
 
         [self.priceLabel.topAnchor constraintEqualToAnchor:self.financialBox.topAnchor constant:8.0],
         [self.priceLabel.leadingAnchor constraintEqualToAnchor:self.financialBox.leadingAnchor constant:10.0],
-        [self.priceLabel.bottomAnchor constraintEqualToAnchor:self.financialBox.bottomAnchor constant:-8.0],
+        [self.priceLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.financialBox.trailingAnchor constant:-10.0],
 
-        [self.commissionBadgeView.centerYAnchor constraintEqualToAnchor:self.financialBox.centerYAnchor],
-        [self.commissionBadgeView.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.priceLabel.trailingAnchor constant:8.0],
-        [self.commissionBadgeView.trailingAnchor constraintEqualToAnchor:self.featuresBadgeView.leadingAnchor constant:-6.0],
+        [self.commissionBadgeView.topAnchor constraintEqualToAnchor:self.priceLabel.bottomAnchor constant:6.0],
+        [self.commissionBadgeView.bottomAnchor constraintEqualToAnchor:self.financialBox.bottomAnchor constant:-8.0],
+        [self.commissionBadgeView.leadingAnchor constraintEqualToAnchor:self.financialBox.leadingAnchor constant:10.0],
+        [self.commissionBadgeView.trailingAnchor constraintLessThanOrEqualToAnchor:self.featuresBadgeView.leadingAnchor constant:-6.0],
         [self.commissionBadgeView.heightAnchor constraintEqualToConstant:24.0],
 
         [self.commissionBadgeLabel.leadingAnchor constraintEqualToAnchor:self.commissionBadgeView.leadingAnchor constant:8.0],
         [self.commissionBadgeLabel.trailingAnchor constraintEqualToAnchor:self.commissionBadgeView.trailingAnchor constant:-8.0],
         [self.commissionBadgeLabel.centerYAnchor constraintEqualToAnchor:self.commissionBadgeView.centerYAnchor],
 
-        [self.featuresBadgeView.centerYAnchor constraintEqualToAnchor:self.financialBox.centerYAnchor],
+        [self.featuresBadgeView.centerYAnchor constraintEqualToAnchor:self.commissionBadgeView.centerYAnchor],
         [self.featuresBadgeView.trailingAnchor constraintEqualToAnchor:self.financialBox.trailingAnchor constant:-10.0],
         [self.featuresBadgeView.heightAnchor constraintEqualToConstant:24.0],
 
@@ -334,7 +347,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     self.priceLabel.text = [NSString stringWithFormat:@"%@ / %@", costText, intervalText];
 
     // Commission
-    self.commissionBadgeLabel.text = [NSString stringWithFormat:kLang(@"Providers_Percentage_Format"), plan.commissionRate];
+    self.commissionBadgeLabel.text = [NSString stringWithFormat:@"%@ · %@", kLang(@"Providers_Plans_Commission_Tag"), [NSString stringWithFormat:kLang(@"Providers_Percentage_Format"), plan.commissionRate]];
 
     // Features
     if (plan.featureCount > 0) {
@@ -349,7 +362,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 - (void)setHighlighted:(BOOL)highlighted animated:(BOOL)animated {
     [super setHighlighted:highlighted animated:animated];
     [UIView animateWithDuration:0.15 animations:^{
-        self.cardContainer.transform = highlighted ? CGAffineTransformMakeScale(0.98, 0.98) : CGAffineTransformIdentity;
+        self.cardContainer.transform = highlighted && !UIAccessibilityIsReduceMotionEnabled() ? CGAffineTransformMakeScale(0.98, 0.98) : CGAffineTransformIdentity;
         self.cardContainer.backgroundColor = highlighted ? [UIColor ppElevatedSurface] : [UIColor ppSurface];
     }];
 }
@@ -517,6 +530,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     self.addPlanButton.titleLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:13.5] ?: [UIFont systemFontOfSize:13.5 weight:UIFontWeightBold];
     self.addPlanButton.contentEdgeInsets = UIEdgeInsetsMake(6, 12, 6, 12);
     [self.addPlanButton addTarget:self action:@selector(pp_presentNewPlanForm) forControlEvents:UIControlEventTouchUpInside];
+    self.addPlanButton.hidden = !self.canManage;
     [navContentRow addSubview:self.addPlanButton];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -610,14 +624,15 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 - (void)pp_buildTableHeader {
     self.tableHeaderView = [UIView new];
     self.tableHeaderView.backgroundColor = [UIColor clearColor];
+    self.tableHeaderView.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
 
     // 1. Bento Grid Container
     self.bentoHorizonView = [UIView new];
     self.bentoHorizonView.translatesAutoresizingMaskIntoConstraints = NO;
     self.bentoHorizonView.backgroundColor = [UIColor ppSurface];
     self.bentoHorizonView.layer.cornerRadius = 22.0;
-    self.bentoHorizonView.layer.borderWidth = 1.0;
-    self.bentoHorizonView.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.7].CGColor;
+    self.bentoHorizonView.layer.borderWidth = 0.5;
+    self.bentoHorizonView.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.15].CGColor;
     self.bentoHorizonView.layer.shadowColor = [UIColor.blackColor colorWithAlphaComponent:0.03].CGColor;
     self.bentoHorizonView.layer.shadowOffset = CGSizeMake(0, 4);
     self.bentoHorizonView.layer.shadowRadius = 8.0;
@@ -665,9 +680,29 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     UIStackView *bentoStack = [[UIStackView alloc] initWithArrangedSubviews:@[topRowStack, bottomRowStack]];
     bentoStack.translatesAutoresizingMaskIntoConstraints = NO;
     bentoStack.axis = UILayoutConstraintAxisVertical;
-    bentoStack.distribution = UIStackViewDistributionFillEqually;
+    bentoStack.distribution = UIStackViewDistributionFill;
     bentoStack.spacing = 10.0;
-    [self.bentoHorizonView addSubview:bentoStack];
+    // Sovereign overview: editorial heading, actual plan metrics, one permission-bound action.
+    UILabel *overviewTitle = [UILabel new];
+    overviewTitle.font = [UIFontMetrics.defaultMetrics scaledFontForFont:([UIFont fontWithName:@"Beiruti-Bold" size:22] ?: [UIFont boldSystemFontOfSize:22])];
+    overviewTitle.adjustsFontForContentSizeCategory = YES;
+    overviewTitle.numberOfLines = 0;
+    overviewTitle.textColor = [UIColor ppTextPrimary];
+    overviewTitle.text = kLang(@"Providers_Plans_Nav_Title");
+    overviewTitle.textAlignment = [Language alignmentForCurrentLanguage];
+    UILabel *overviewSubtitle = [UILabel new];
+    overviewSubtitle.font = [UIFontMetrics.defaultMetrics scaledFontForFont:([UIFont fontWithName:@"Beiruti-Regular" size:13] ?: [UIFont systemFontOfSize:13])];
+    overviewSubtitle.adjustsFontForContentSizeCategory = YES;
+    overviewSubtitle.numberOfLines = 0;
+    overviewSubtitle.textColor = [UIColor ppTextSecondary];
+    overviewSubtitle.text = kLang(@"Providers_Plans_Nav_Subtitle");
+    overviewSubtitle.textAlignment = [Language alignmentForCurrentLanguage];
+    UIStackView *overview = [[UIStackView alloc] initWithArrangedSubviews:@[overviewTitle, overviewSubtitle, bentoStack]];
+    overview.translatesAutoresizingMaskIntoConstraints = NO;
+    overview.axis = UILayoutConstraintAxisVertical;
+    overview.spacing = 10.0;
+    [self.bentoHorizonView addSubview:overview];
+    [overview setCustomSpacing:16.0 afterView:overviewSubtitle];
 
     // 2. Sector Filter Horizontal Carousel
     self.filterScrollView = [UIScrollView new];
@@ -691,7 +726,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     self.searchContainerView.backgroundColor = [UIColor ppSurface];
     self.searchContainerView.layer.cornerRadius = 16.0;
     self.searchContainerView.layer.borderWidth = 1.0;
-    self.searchContainerView.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.7].CGColor;
+    self.searchContainerView.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.15].CGColor;
     [self.tableHeaderView addSubview:self.searchContainerView];
 
     UIImageView *searchIcon = [UIImageView new];
@@ -716,6 +751,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     [self.searchClearButton setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
     self.searchClearButton.tintColor = [[UIColor ppTextSecondary] colorWithAlphaComponent:0.6];
     self.searchClearButton.hidden = YES;
+    self.searchClearButton.accessibilityLabel = kLang(@"Clear");
     [self.searchClearButton addTarget:self action:@selector(pp_clearSearch) forControlEvents:UIControlEventTouchUpInside];
     [self.searchContainerView addSubview:self.searchClearButton];
 
@@ -727,51 +763,36 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     self.searchCountLabel.textAlignment = [Language isRTL] ? NSTextAlignmentRight : NSTextAlignmentLeft;
     [self.tableHeaderView addSubview:self.searchCountLabel];
 
-    // Layout
-    if (self.isEmbeddedInTab) {
+    // Create is placed inside the overview only for authorized staff; standalone nav retains its action.
+    if (self.isEmbeddedInTab && self.canManage) {
         self.addPlanButton = [UIButton buttonWithType:UIButtonTypeSystem];
         self.addPlanButton.translatesAutoresizingMaskIntoConstraints = NO;
         self.addPlanButton.backgroundColor = [UIColor ppPrimary];
-        self.addPlanButton.tintColor = [UIColor whiteColor];
-        self.addPlanButton.layer.cornerRadius = 16.0;
-        self.addPlanButton.layer.shadowColor = [[UIColor ppPrimary] colorWithAlphaComponent:0.3].CGColor;
-        self.addPlanButton.layer.shadowOffset = CGSizeMake(0, 3);
-        self.addPlanButton.layer.shadowRadius = 6.0;
-        self.addPlanButton.layer.shadowOpacity = 1.0;
+        self.addPlanButton.tintColor = UIColor.whiteColor;
+        self.addPlanButton.layer.cornerRadius = 13.0;
         [self.addPlanButton setTitle:[NSString stringWithFormat:@"+ %@", kLang(@"Providers_Plans_New")] forState:UIControlStateNormal];
-        self.addPlanButton.titleLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:13.5] ?: [UIFont systemFontOfSize:13.5 weight:UIFontWeightBold];
-        self.addPlanButton.contentEdgeInsets = UIEdgeInsetsMake(6, 14, 6, 14);
+        self.addPlanButton.titleLabel.font = [UIFontMetrics.defaultMetrics scaledFontForFont:([UIFont fontWithName:@"Beiruti-Bold" size:15] ?: [UIFont boldSystemFontOfSize:15])];
+        self.addPlanButton.titleLabel.adjustsFontForContentSizeCategory = YES;
+        self.addPlanButton.contentEdgeInsets = UIEdgeInsetsMake(10, 16, 10, 16);
         [self.addPlanButton addTarget:self action:@selector(pp_presentNewPlanForm) forControlEvents:UIControlEventTouchUpInside];
-        [self.tableHeaderView addSubview:self.addPlanButton];
-
-        [NSLayoutConstraint activateConstraints:@[
-            [self.addPlanButton.topAnchor constraintEqualToAnchor:self.tableHeaderView.topAnchor constant:8.0],
-            [self.addPlanButton.trailingAnchor constraintEqualToAnchor:self.tableHeaderView.trailingAnchor constant:-16.0],
-            [self.addPlanButton.heightAnchor constraintEqualToConstant:32.0],
-
-            [self.bentoHorizonView.topAnchor constraintEqualToAnchor:self.addPlanButton.bottomAnchor constant:8.0],
-            [self.bentoHorizonView.leadingAnchor constraintEqualToAnchor:self.tableHeaderView.leadingAnchor constant:16.0],
-            [self.bentoHorizonView.trailingAnchor constraintEqualToAnchor:self.tableHeaderView.trailingAnchor constant:-16.0],
-        ]];
-    } else {
-        [NSLayoutConstraint activateConstraints:@[
-            [self.bentoHorizonView.topAnchor constraintEqualToAnchor:self.tableHeaderView.topAnchor constant:12.0],
-            [self.bentoHorizonView.leadingAnchor constraintEqualToAnchor:self.tableHeaderView.leadingAnchor constant:16.0],
-            [self.bentoHorizonView.trailingAnchor constraintEqualToAnchor:self.tableHeaderView.trailingAnchor constant:-16.0],
-        ]];
+        [overview addArrangedSubview:self.addPlanButton];
+        [self.addPlanButton.heightAnchor constraintGreaterThanOrEqualToConstant:44.0].active = YES;
     }
 
     [NSLayoutConstraint activateConstraints:@[
-        [bentoStack.topAnchor constraintEqualToAnchor:self.bentoHorizonView.topAnchor constant:12.0],
-        [bentoStack.leadingAnchor constraintEqualToAnchor:self.bentoHorizonView.leadingAnchor constant:12.0],
-        [bentoStack.trailingAnchor constraintEqualToAnchor:self.bentoHorizonView.trailingAnchor constant:-12.0],
-        [bentoStack.bottomAnchor constraintEqualToAnchor:self.bentoHorizonView.bottomAnchor constant:-12.0],
+        [self.bentoHorizonView.topAnchor constraintEqualToAnchor:self.tableHeaderView.topAnchor constant:8.0],
+        [self.bentoHorizonView.leadingAnchor constraintEqualToAnchor:self.tableHeaderView.leadingAnchor constant:16.0],
+        [self.bentoHorizonView.trailingAnchor constraintEqualToAnchor:self.tableHeaderView.trailingAnchor constant:-16.0],
+        [overview.topAnchor constraintEqualToAnchor:self.bentoHorizonView.topAnchor constant:16.0],
+        [overview.leadingAnchor constraintEqualToAnchor:self.bentoHorizonView.leadingAnchor constant:16.0],
+        [overview.trailingAnchor constraintEqualToAnchor:self.bentoHorizonView.trailingAnchor constant:-16.0],
+        [overview.bottomAnchor constraintEqualToAnchor:self.bentoHorizonView.bottomAnchor constant:-16.0],
 
         // Filter ScrollView
         [self.filterScrollView.topAnchor constraintEqualToAnchor:self.bentoHorizonView.bottomAnchor constant:12.0],
         [self.filterScrollView.leadingAnchor constraintEqualToAnchor:self.tableHeaderView.leadingAnchor],
         [self.filterScrollView.trailingAnchor constraintEqualToAnchor:self.tableHeaderView.trailingAnchor],
-        [self.filterScrollView.heightAnchor constraintEqualToConstant:40.0],
+        [self.filterScrollView.heightAnchor constraintEqualToConstant:48.0],
 
         [self.filterStackView.topAnchor constraintEqualToAnchor:self.filterScrollView.topAnchor],
         [self.filterStackView.leadingAnchor constraintEqualToAnchor:self.filterScrollView.leadingAnchor constant:16.0],
@@ -796,8 +817,8 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 
         [self.searchClearButton.trailingAnchor constraintEqualToAnchor:self.searchContainerView.trailingAnchor constant:-12.0],
         [self.searchClearButton.centerYAnchor constraintEqualToAnchor:self.searchContainerView.centerYAnchor],
-        [self.searchClearButton.widthAnchor constraintEqualToConstant:20.0],
-        [self.searchClearButton.heightAnchor constraintEqualToConstant:20.0],
+        [self.searchClearButton.widthAnchor constraintEqualToConstant:44.0],
+        [self.searchClearButton.heightAnchor constraintEqualToConstant:44.0],
 
         // Count Label
         [self.searchCountLabel.topAnchor constraintEqualToAnchor:self.searchContainerView.bottomAnchor constant:8.0],
@@ -811,9 +832,9 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 
 - (UIView *)pp_createBentoTileWithIcon:(NSString *)symbol color:(UIColor *)color title:(NSString *)title label:(UILabel *)metricLabel {
     UIView *tile = [UIView new];
-    tile.backgroundColor = [UIColor ppBackground];
+    tile.backgroundColor = [color colorWithAlphaComponent:0.065];
     tile.layer.cornerRadius = 14.0;
-    tile.layer.borderWidth = 0.5;
+    tile.layer.borderWidth = 0;
     tile.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.4].CGColor;
 
     UIView *iconBg = [UIView new];
@@ -830,7 +851,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     [iconBg addSubview:iconView];
 
     metricLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    metricLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:18.0] ?: [UIFont systemFontOfSize:18.0 weight:UIFontWeightBold];
+    metricLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:23.0] ?: [UIFont systemFontOfSize:18.0 weight:UIFontWeightBold];
     metricLabel.textColor = [UIColor ppTextPrimary];
     metricLabel.text = @"0";
     [tile addSubview:metricLabel];
@@ -840,6 +861,9 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     titleLabel.font = [UIFont fontWithName:@"Beiruti-Medium" size:11.5] ?: [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
     titleLabel.textColor = [UIColor ppTextSecondary];
     titleLabel.text = title;
+    titleLabel.numberOfLines = 0;
+    titleLabel.textAlignment = [Language alignmentForCurrentLanguage];
+    titleLabel.adjustsFontForContentSizeCategory = YES;
     [tile addSubview:titleLabel];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -887,8 +911,8 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
         BOOL isSelected = (self.selectedSectorFilter == nil && key.length == 0) || [self.selectedSectorFilter isEqualToString:key];
 
         UIButton *chip = [UIButton buttonWithType:UIButtonTypeSystem];
-        chip.layer.cornerRadius = 16.0;
-        chip.layer.borderWidth = 1.0;
+        chip.layer.cornerRadius = 13.0;
+        chip.layer.borderWidth = 0.5;
         chip.contentEdgeInsets = UIEdgeInsetsMake(6, 14, 6, 14);
 
         if (isSelected) {
@@ -899,7 +923,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
         } else {
             chip.backgroundColor = [UIColor ppSurface];
             chip.tintColor = [UIColor ppTextSecondary];
-            chip.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.8].CGColor;
+            chip.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.15].CGColor;
             chip.titleLabel.font = [UIFont fontWithName:@"Beiruti-Medium" size:13.0] ?: [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
         }
 
@@ -907,6 +931,8 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
         chip.tag = [filters indexOfObject:filter];
         [chip addTarget:self action:@selector(pp_filterChipTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self.filterStackView addArrangedSubview:chip];
+        [chip.heightAnchor constraintGreaterThanOrEqualToConstant:44.0].active = YES;
+        if (isSelected) chip.accessibilityTraits |= UIAccessibilityTraitSelected;
     }
 }
 

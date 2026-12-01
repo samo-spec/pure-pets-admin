@@ -191,6 +191,10 @@ static void PPAdminLogPermissionsAndSession(PPAdminSessionSnapshot *snapshot, PP
 
     [[PPStaffAuth shared] refreshCurrentStaff:^(PPStaffDoc * _Nullable staffDoc,
                                                 NSError * _Nullable staffError) {
+        if (![[FIRAuth auth].currentUser.uid isEqualToString:authUser.uid]) {
+            if (completion) completion(nil, [self pp_errorWithCode:PPAdminSessionBridgeErrorSessionChanged description:@"Staff session changed."]);
+            return;
+        }
         if (staffError) {
             NSLog(@"❌ [PPADMIN BACKEND] Error refreshing staff doc for %@: %@", authUser.uid, staffError.localizedDescription);
             if (completion) completion(nil, staffError);
@@ -205,6 +209,10 @@ static void PPAdminLogPermissionsAndSession(PPAdminSessionSnapshot *snapshot, PP
 
         [[UserManager shared] loadUserByUIDOrID:authUser.uid completion:^(UserModel * _Nullable loadedUser,
                                                                           NSError * _Nullable userError) {
+            if (![[FIRAuth auth].currentUser.uid isEqualToString:authUser.uid]) {
+                if (completion) completion(nil, [self pp_errorWithCode:PPAdminSessionBridgeErrorSessionChanged description:@"Staff session changed."]);
+                return;
+            }
             UserModel *effectiveUser = [self pp_applyStaffDoc:staffDoc
                                                   toUserModel:loadedUser
                                                      authUser:authUser];
@@ -244,6 +252,7 @@ static void PPAdminLogPermissionsAndSession(PPAdminSessionSnapshot *snapshot, PP
     observation.registration = [[PPStaffAuth shared] listenStaffDoc:authUser.uid
                                                             onChange:^(PPStaffDoc * _Nullable staffDoc,
                                                                        NSError * _Nullable error) {
+        if (![[FIRAuth auth].currentUser.uid isEqualToString:authUser.uid]) return;
         if (error) {
             NSLog(@"❌ [PPADMIN BACKEND] Real-time listener error for %@: %@", authUser.uid, error.localizedDescription);
             dispatch_async(dispatch_get_main_queue(), ^{ if (change) change(nil, error); });

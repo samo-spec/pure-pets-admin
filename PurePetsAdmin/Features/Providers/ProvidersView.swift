@@ -151,13 +151,11 @@ public struct AdminProvidersView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(Language.get("Providers_Management_Title", alter: "إدارة منظومة المزودين"))
-                        .font(PPBrandFont.bold(size: 18, relativeTo: .headline))
+                        .font(PPBrandFont.bold(size: 20, relativeTo: .headline))
                         .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
+                        .lineLimit(2)
 
-                    Circle()
-                        .fill(Color(uiColor: .ppSuccess))
-                        .frame(width: 7, height: 7)
+
                 }
 
                 Text(Language.get("CommandCenter_Operations_Workspace", alter: "مساحة العمليات"))
@@ -168,26 +166,11 @@ public struct AdminProvidersView: View {
 
             Spacer(minLength: 4)
 
-            // Live Applications Count Badge
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(ProviderTheme.approved)
-                    .frame(width: 6, height: 6)
-                Text(Language.get("Live", alter: "مباشر"))
-                    .font(PPBrandFont.bold(size: 11, relativeTo: .caption2))
-                    .foregroundStyle(ProviderTheme.approved)
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(ProviderTheme.approved.opacity(0.12), in: Capsule(style: .continuous))
-            .overlay(
-                Capsule(style: .continuous)
-                    .strokeBorder(ProviderTheme.approved.opacity(0.25), lineWidth: 0.5)
-            )
+
         }
         .padding(.horizontal, AdminSpacing.screenMargin)
-        .padding(.top, 6)
-        .padding(.bottom, 6)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
         .background(AdminSurface.background)
     }
 
@@ -317,65 +300,48 @@ public struct AdminProvidersView: View {
 
     // MARK: - iPhone Tab Picker
     private var providerTabPicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 6) {
-            ForEach(ProviderTab.allCases, id: \.self) { tab in
-                let isSelected = selectedTab == tab
-                Button {
-                    UISelectionFeedbackGenerator().selectionChanged()
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                        selectedTab = tab
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
-                        Text(tab.localizedTitle)
-                            .font(isSelected ? AdminType.captionBold : AdminType.caption1)
-
-                        if tab == .applications && sharedViewModel.pendingCount > 0 {
-                            Text("\(sharedViewModel.pendingCount)")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1.5)
-                                .background(
-                                    isSelected
-                                        ? Color.white.opacity(0.28)
-                                        : ProviderTheme.pending,
-                                    in: Capsule(style: .continuous)
-                                )
-                                .foregroundStyle(.white)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(ProviderTab.allCases, id: \.self) { tab in
+                        let isSelected = selectedTab == tab
+                        Button {
+                            UISelectionFeedbackGenerator().selectionChanged()
+                            selectedTab = tab
+                        } label: {
+                            VStack(spacing: 5) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: tab.icon)
+                                        .font(.system(size: 13, weight: .semibold))
+                                    if tab == .applications && sharedViewModel.pendingCount > 0 {
+                                        Text("\(sharedViewModel.pendingCount)")
+                                            .font(PPBrandFont.bold(size: 11, relativeTo: .caption2))
+                                            .foregroundStyle(isSelected ? Color.white : ProviderTheme.pending)
+                                    }
+                                }
+                                Text(tab.localizedTitle)
+                                    .font(PPBrandFont.bold(size: 12, relativeTo: .caption))
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .foregroundStyle(isSelected ? Color.white : AdminSurface.primaryText)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 8)
+                            .frame(minWidth: 66, minHeight: 52)
+                            .background(isSelected ? AdminSurface.primary : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                         }
+                        .buttonStyle(ProviderPressStyle())
+                        .accessibilityLabel(tab.localizedTitle)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .id(tab)
                     }
-                    .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
-                    .fixedSize(horizontal: true, vertical: true)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .background(
-                        isSelected
-                            ? AnyView(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(AdminSurface.primary)
-                                    .shadow(color: AdminSurface.primary.opacity(0.3), radius: 6, x: 0, y: 2)
-                            )
-                            : AnyView(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(AdminSurface.control)
-                            )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(
-                                isSelected ? Color.clear : Color(uiColor: .ppSurfaceBorder).opacity(0.4),
-                                lineWidth: 0.75
-                            )
-                    )
                 }
-                .buttonStyle(ProviderPressStyle())
-                .accessibilityLabel(tab.localizedTitle)
+                .padding(4)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                .padding(.horizontal, AdminSpacing.screenMargin)
             }
-        }
-        .padding(.horizontal, AdminSpacing.screenMargin)
+            .onAppear { proxy.scrollTo(selectedTab, anchor: .center) }
+            .onChange(of: selectedTab) { _, tab in proxy.scrollTo(tab, anchor: .center) }
         }
     }
 
@@ -579,7 +545,7 @@ final class ProviderFeaturesViewModel: ObservableObject {
     var limitsCount: Int { allFeatures.filter { !$0.isUnlimited }.count }
 
     var activePercentage: Int {
-        totalCount > 0 ? Int((Double(activeCount) / Double(totalCount)) * 100) : 100
+        totalCount > 0 ? Int((Double(activeCount) / Double(totalCount)) * 100) : 0
     }
 
     var filteredFeatures: [ProviderFeatureModel] {
@@ -742,6 +708,8 @@ final class ProviderFeaturesViewModel: ObservableObject {
 public struct AdminProviderFeaturesView: View {
     public let isRegular: Bool
     @StateObject private var viewModel = ProviderFeaturesViewModel()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public init(isRegular: Bool) {
         self.isRegular = isRegular
@@ -750,7 +718,7 @@ public struct AdminProviderFeaturesView: View {
     public var body: some View {
         ZStack(alignment: .bottom) {
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 16) {
+                LazyVStack(spacing: 12) {
                     // 1. Apex Hero & Telemetry Bento Deck
                     heroTelemetryBentoDeck
 
@@ -792,171 +760,63 @@ public struct AdminProviderFeaturesView: View {
 
     // MARK: - 1. Hero & Telemetry Bento Deck
     private var heroTelemetryBentoDeck: some View {
-        VStack(spacing: 14) {
-            // Hero Title & Description Row
-            HStack(alignment: .top, spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(AdminSurface.primary.opacity(0.12))
-                    Image(systemName: "shield.lefthalf.filled.badge.checkmark")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(AdminSurface.primary)
-                }
-                .frame(width: 52, height: 52)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(Language.get("Providers_Features_Tag", alter: "تراخيص وميزات المزودين"))
-                            .font(PPBrandFont.bold(size: 12, relativeTo: .caption))
-                            .foregroundStyle(AdminSurface.primary)
-
-                        Circle()
-                            .fill(AdminSurface.primary.opacity(0.4))
-                            .frame(width: 4, height: 4)
-
-                        Text("NextGen V10")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(AdminSurface.primary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(AdminSurface.primary.opacity(0.08), in: Capsule())
-                    }
-
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "square.grid.2x2")
+                    .font(.system(size: 23, weight: .medium))
+                    .foregroundStyle(AdminSurface.primary)
+                    .frame(width: 48, height: 48)
+                    .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(Language.get("Providers_Features_HeroTitle", alter: "دليل الصلاحيات والميزات"))
-                        .font(PPBrandFont.bold(size: 21, relativeTo: .title3))
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
-
+                        .font(AdminType.title2).foregroundStyle(AdminSurface.primaryText)
                     Text(Language.get("Providers_Features_HeroSubtitle", alter: "استعراض وتدقيق قيود وميزات الخطط المعتمدة لجميع أنواع المزودين."))
-                        .font(PPBrandFont.regular(size: 12.5, relativeTo: .subheadline))
-                        .foregroundStyle(AdminCommandInk.secondary)
+                        .font(AdminType.footnote).foregroundStyle(AdminCommandInk.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-
-                Spacer(minLength: 0)
             }
-
-            // Bento 4-Metrics Interactive Horizon
-            HStack(spacing: 8) {
-                // Metric 1: Total
-                telemetryPill(
-                    title: Language.get("total_features_word", alter: "الإجمالي"),
-                    value: "\(viewModel.totalCount)",
-                    badge: nil,
-                    tint: AdminSurface.primary,
-                    icon: "square.grid.2x2.fill",
-                    isSelected: viewModel.activeFilter == .all && viewModel.selectedProviderType == nil
-                ) {
-                    UISelectionFeedbackGenerator().selectionChanged()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) {
-                        viewModel.activeFilter = .all
-                        viewModel.selectedProviderType = nil
-                    }
+            Divider()
+            if viewModel.isLoading && viewModel.allFeatures.isEmpty {
+                ProgressView()
+            } else if viewModel.error == nil {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 3), spacing: 8) {
+                    catalogMetrics
                 }
-
-                // Metric 2: Active
-                telemetryPill(
-                    title: Language.get("active_features_word", alter: "المفعلة"),
-                    value: "\(viewModel.activeCount)",
-                    badge: "\(viewModel.activePercentage)%",
-                    tint: Color(uiColor: .ppSuccess),
-                    icon: "checkmark.seal.fill",
-                    isSelected: viewModel.activeFilter == .activeOnly
-                ) {
-                    UISelectionFeedbackGenerator().selectionChanged()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) {
-                        viewModel.activeFilter = viewModel.activeFilter == .activeOnly ? .all : .activeOnly
-                    }
-                }
-
-                // Metric 3: Sectors
-                telemetryPill(
-                    title: Language.get("types_count_word", alter: "القطاعات"),
-                    value: "\(viewModel.sectorsCount)",
-                    badge: nil,
-                    tint: Color.indigo,
-                    icon: "building.2.crop.break.fill",
-                    isSelected: false
-                ) {
-                    UISelectionFeedbackGenerator().selectionChanged()
-                }
-
-                // Metric 4: Limits
-                telemetryPill(
-                    title: Language.get("limits_count_word", alter: "القيود"),
-                    value: "\(viewModel.limitsCount)",
-                    badge: nil,
-                    tint: Color.orange,
-                    icon: "gauge.with.needle.fill",
-                    isSelected: viewModel.activeFilter == .limitsOnly
-                ) {
-                    UISelectionFeedbackGenerator().selectionChanged()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) {
-                        viewModel.activeFilter = viewModel.activeFilter == .limitsOnly ? .all : .limitsOnly
-                    }
-                }
+                Label(String(viewModel.sectorsCount) + " " + Language.get("types_count_word", alter: "القطاعات"), systemImage: "building.2")
+                    .font(AdminType.caption).foregroundStyle(AdminCommandInk.secondary)
             }
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(AdminSurface.surface)
-                .shadow(color: Color.black.opacity(0.04), radius: 10, x: 0, y: 3)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.4), lineWidth: 0.8)
-        )
+        .padding(14)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 
-    private func telemetryPill(
-        title: String,
-        value: String,
-        badge: String?,
-        tint: Color,
-        icon: String,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                HStack(spacing: 4) {
-                    Image(systemName: icon)
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(tint)
-
-                    Text(value)
-                        .font(PPBrandFont.bold(size: 17, relativeTo: .headline))
-                        .foregroundStyle(tint)
-
-                    if let badge = badge {
-                        Text(badge)
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(tint)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(tint.opacity(0.12), in: Capsule())
-                    }
-                }
-
-                Text(title)
-                    .font(PPBrandFont.medium(size: 11, relativeTo: .caption2))
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .padding(.horizontal, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? tint.opacity(0.15) : tint.opacity(0.07))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(isSelected ? tint : Color.clear, lineWidth: 1.2)
-            )
+    @ViewBuilder private var catalogMetrics: some View {
+        telemetryPill(title: Language.get("total_features_word", alter: "الإجمالي"), value: viewModel.totalCount, icon: "square.grid.2x2", selected: viewModel.activeFilter == .all && viewModel.selectedProviderType == nil) {
+            viewModel.activeFilter = .all
+            viewModel.selectedProviderType = nil
         }
-        .buttonStyle(ProviderPressStyle())
+        telemetryPill(title: Language.get("active_features_word", alter: "المفعلة"), value: viewModel.activeCount, icon: "checkmark.circle", selected: viewModel.activeFilter == .activeOnly) {
+            viewModel.activeFilter = viewModel.activeFilter == .activeOnly ? .all : .activeOnly
+        }
+        telemetryPill(title: Language.get("limits_count_word", alter: "القيود"), value: viewModel.limitsCount, icon: "gauge.with.needle", selected: viewModel.activeFilter == .limitsOnly) {
+            viewModel.activeFilter = viewModel.activeFilter == .limitsOnly ? .all : .limitsOnly
+        }
+    }
+
+    private func telemetryPill(title: String, value: Int, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                Image(systemName: icon).font(.system(size: 14, weight: .medium))
+                Text(String(value)).font(AdminType.title2).monospacedDigit()
+                Text(title).font(AdminType.captionBold).fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+                .padding(9)
+                .foregroundStyle(selected ? Color.white : AdminSurface.primaryText)
+                .background(selected ? AdminSurface.primary : AdminSurface.control, in: RoundedRectangle(cornerRadius: 11))
+        }.buttonStyle(ProviderPressStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: - 2. Precision Search & Controls Deck
@@ -1018,8 +878,7 @@ public struct AdminProviderFeaturesView: View {
                     Image(systemName: "arrow.triangle.2.circlepath")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(AdminSurface.primary)
-                        .rotationEffect(.degrees(viewModel.isLoading ? 360 : 0))
-                        .animation(viewModel.isLoading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: viewModel.isLoading)
+                        .opacity(viewModel.isLoading ? 0.5 : 1)
                 }
             }
             .buttonStyle(ProviderPressStyle())
@@ -1034,7 +893,7 @@ public struct AdminProviderFeaturesView: View {
                 let isAllSelected = viewModel.selectedProviderType == nil
                 Button {
                     UISelectionFeedbackGenerator().selectionChanged()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                         viewModel.selectedProviderType = nil
                     }
                 } label: {
@@ -1048,15 +907,15 @@ public struct AdminProviderFeaturesView: View {
                     }
                     .foregroundStyle(isAllSelected ? Color.white : AdminSurface.primaryText)
                     .padding(.horizontal, 13)
-                    .frame(height: 36)
+                    .frame(minHeight: 44)
                     .background(
                         isAllSelected
                             ? AdminSurface.primary
                             : AdminSurface.control,
-                        in: Capsule(style: .continuous)
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                     )
                     .overlay(
-                        Capsule(style: .continuous)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(isAllSelected ? Color.clear : Color(uiColor: .ppSurfaceBorder).opacity(0.35), lineWidth: 0.75)
                     )
                 }
@@ -1066,37 +925,37 @@ public struct AdminProviderFeaturesView: View {
                 ForEach(viewModel.availableProviderTypes, id: \.self) { type in
                     let isSelected = viewModel.selectedProviderType == type
                     let count = viewModel.countForType(type)
-                    let sectorInfo = ProviderTheme.localizedType(type)
-                    let color = ProviderFeatureModel(
+                    let sector = ProviderFeatureModel(
                         id: "", featureKey: "", titleAr: "", titleEn: "", descriptionAr: "", descriptionEn: "",
                         planID: "", planNameAr: "", planNameEn: "", providerType: type, planStatus: "", enabled: true, limitValue: ""
-                    ).sectorColor
+                    )
+                    let color = sector.sectorColor
 
                     Button {
                         UISelectionFeedbackGenerator().selectionChanged()
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                             viewModel.selectedProviderType = isSelected ? nil : type
                         }
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: sectorInfo.icon)
+                            Image(systemName: sector.sectorIcon)
                                 .font(.system(size: 11, weight: isSelected ? .bold : .medium))
-                            Text(sectorInfo.text)
+                            Text(sector.localizedProviderType)
                                 .font(PPBrandFont.bold(size: 12.5, relativeTo: .caption))
                             Text("(\(count))")
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                         }
                         .foregroundStyle(isSelected ? Color.white : AdminSurface.primaryText)
                         .padding(.horizontal, 13)
-                        .frame(height: 36)
+                        .frame(minHeight: 44)
                         .background(
                             isSelected
                                 ? color
                                 : AdminSurface.control,
-                            in: Capsule(style: .continuous)
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                         )
                         .overlay(
-                            Capsule(style: .continuous)
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .strokeBorder(isSelected ? Color.clear : Color(uiColor: .ppSurfaceBorder).opacity(0.35), lineWidth: 0.75)
                         )
                     }
@@ -1218,7 +1077,7 @@ public struct AdminProviderFeaturesView: View {
                 .padding(.horizontal, 30)
 
             Button {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                     viewModel.searchQuery = ""
                     viewModel.selectedProviderType = nil
                     viewModel.activeFilter = .all
@@ -1255,7 +1114,7 @@ public struct AdminProviderFeaturesView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(
-            Capsule(style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.black.opacity(0.88))
                 .shadow(color: Color.black.opacity(0.25), radius: 12, x: 0, y: 4)
         )
@@ -1270,138 +1129,69 @@ private struct AdminFeatureCardView: View {
     let onInspect: () -> Void
 
     var body: some View {
-        Button(action: onInspect) {
-            VStack(alignment: .leading, spacing: 10) {
-                // Top Row: Sector Emblem + Title + Status Beacon
-                HStack(alignment: .center, spacing: 11) {
-                    // Sector Icon Box
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .fill(feature.sectorColor.opacity(0.12))
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: onInspect) {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(alignment: .top, spacing: 10) {
                         Image(systemName: feature.sectorIcon)
-                            .font(.system(size: 17, weight: .bold))
+                            .font(.system(size: 18, weight: .medium))
                             .foregroundStyle(feature.sectorColor)
+                            .frame(width: 38, height: 38)
+                            .background(feature.sectorColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(feature.localizedTitle).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
+                            Text(feature.localizedProviderType + " · " + feature.localizedPlanName)
+                                .font(AdminType.caption).foregroundStyle(AdminCommandInk.secondary)
+                        }.fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(AdminCommandInk.secondary)
+                            .accessibilityHidden(true)
                     }
-                    .frame(width: 42, height: 42)
-
-                    // Title & Key Column
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(feature.localizedTitle)
-                            .font(PPBrandFont.bold(size: 16, relativeTo: .headline))
-                            .foregroundStyle(AdminSurface.primaryText)
-                            .lineLimit(1)
-
-                        // Technical Monospaced Key Tag + Copy Button
-                        HStack(spacing: 4) {
-                            Text("[ \(feature.featureKey) ]")
-                                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(AdminCommandInk.secondary)
-                                .lineLimit(1)
-
-                            Button {
-                                onCopyKey()
-                            } label: {
-                                Image(systemName: "doc.on.doc")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(AdminSurface.primary)
-                                    .padding(4)
-                            }
-                            .buttonStyle(ProviderPressStyle())
-                        }
+                    if !feature.localizedDescription.isEmpty {
+                        Text(feature.localizedDescription).font(AdminType.footnote).foregroundStyle(AdminCommandInk.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-
-                    Spacer(minLength: 4)
-
-                    // Operational Status Beacon
-                    HStack(spacing: 4.5) {
-                        Circle()
-                            .fill(feature.enabled ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppTextSecondary))
-                            .frame(width: 6.5, height: 6.5)
-
-                        Text(feature.enabled ? Language.get("Providers_Status_Active", alter: "نشط") : Language.get("Providers_Status_Inactive", alter: "معطل"))
-                            .font(PPBrandFont.bold(size: 11.5, relativeTo: .caption2))
-                            .foregroundStyle(feature.enabled ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppTextSecondary))
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { statusLabel; Spacer(minLength: 0); quotaLabel }
+                        VStack(alignment: .leading, spacing: 5) { statusLabel; quotaLabel }
                     }
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3.5)
-                    .background(
-                        (feature.enabled ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppTextSecondary)).opacity(0.10),
-                        in: Capsule()
-                    )
-
-                    // Directional Chevron
-                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(AdminCommandInk.secondary.opacity(0.5))
-                }
-
-                // Description Preview (if available)
-                if !feature.localizedDescription.isEmpty {
-                    Text(feature.localizedDescription)
-                        .font(PPBrandFont.regular(size: 12, relativeTo: .caption))
-                        .foregroundStyle(AdminCommandInk.secondary)
-                        .lineLimit(2)
-                        .padding(.top, -2)
-                }
-
-                // Bottom Badges Row: Sector · Plan · Quota Limit
-                HStack(spacing: 6) {
-                    // Sector Tag
-                    Text(feature.localizedProviderType)
-                        .font(PPBrandFont.bold(size: 11, relativeTo: .caption2))
-                        .foregroundStyle(feature.sectorColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(feature.sectorColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-
-                    // Plan Tag
-                    Text(feature.localizedPlanName)
-                        .font(PPBrandFont.medium(size: 11, relativeTo: .caption2))
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-
-                    Spacer(minLength: 0)
-
-                    // Quota / Limit Badge
-                    if feature.isUnlimited {
-                        HStack(spacing: 3) {
-                            Image(systemName: "infinity")
-                                .font(.system(size: 10, weight: .bold))
-                            Text(Language.get("unlimited_limit", alter: "غير محدود"))
-                                .font(PPBrandFont.medium(size: 11, relativeTo: .caption2))
-                        }
-                        .foregroundStyle(Color.teal)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.teal.opacity(0.10), in: Capsule())
-                    } else {
-                        HStack(spacing: 3) {
-                            Image(systemName: "gauge.with.needle.fill")
-                                .font(.system(size: 10, weight: .bold))
-                            Text("\(feature.limitValue) " + Language.get("limit_units", alter: "عنصر"))
-                                .font(PPBrandFont.bold(size: 11, relativeTo: .caption2))
-                        }
-                        .foregroundStyle(Color.orange)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.orange.opacity(0.12), in: Capsule())
-                    }
-                }
+                }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }.buttonStyle(ProviderPressStyle())
+            HStack(spacing: 8) {
+                Text(feature.featureKey)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(AdminCommandInk.secondary)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button(action: onCopyKey) {
+                    Image(systemName: "doc.on.doc")
+                        .foregroundStyle(AdminSurface.primary)
+                        .frame(width: 44, height: 44)
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(Text(Language.get("Copy", alter: "نسخ") + " " + feature.featureKey))
             }
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(AdminSurface.surface)
-                    .shadow(color: Color.black.opacity(0.03), radius: 8, x: 0, y: 2)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.4), lineWidth: 0.75)
-            )
         }
-        .buttonStyle(ProviderPressStyle())
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(AdminSurface.hairline, lineWidth: 0.75))
+    }
+
+    private var statusLabel: some View {
+        Label(feature.enabled ? Language.get("Providers_Status_Active", alter: "نشط") : Language.get("Providers_Status_Inactive", alter: "معطل"),
+              systemImage: feature.enabled ? "checkmark.circle.fill" : "pause.circle")
+            .font(AdminType.captionBold)
+            .foregroundStyle(feature.enabled ? AdminSurface.emerald : AdminCommandInk.secondary)
+    }
+
+    private var quotaLabel: some View {
+        Label(feature.isUnlimited ? Language.get("unlimited_limit", alter: "غير محدود") : feature.limitValue + " " + Language.get("limit_units", alter: "عنصر"),
+              systemImage: feature.isUnlimited ? "infinity" : "gauge.with.needle")
+            .font(AdminType.caption).foregroundStyle(AdminCommandInk.secondary)
     }
 }
 
@@ -1411,224 +1201,92 @@ private struct AdminFeatureInspectorSheet: View {
     let feature: ProviderFeatureModel
     let onCopyKey: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var copied = false
 
-    var body: some View {
-        NavigationView {
-            ZStack {
-                AdminSurface.background.ignoresSafeArea()
-
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 18) {
-                        // 1. Hero Emblem & Title Card
-                        VStack(spacing: 12) {
-                            ZStack {
-                                Circle()
-                                    .fill(feature.sectorColor.opacity(0.14))
-                                    .frame(width: 76, height: 76)
-
-                                Image(systemName: feature.sectorIcon)
-                                    .font(.system(size: 34, weight: .bold))
-                                    .foregroundStyle(feature.sectorColor)
-                            }
-                            .padding(.top, 8)
-
-                            Text(feature.localizedTitle)
-                                .font(PPBrandFont.bold(size: 22, relativeTo: .title3))
-                                .foregroundStyle(AdminSurface.primaryText)
-                                .multilineTextAlignment(.center)
-
-                            HStack(spacing: 6) {
-                                Text(feature.localizedProviderType)
-                                    .font(PPBrandFont.bold(size: 12, relativeTo: .caption))
-                                    .foregroundStyle(feature.sectorColor)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(feature.sectorColor.opacity(0.12), in: Capsule())
-
-                                Text(feature.localizedPlanName)
-                                    .font(PPBrandFont.medium(size: 12, relativeTo: .caption))
-                                    .foregroundStyle(AdminSurface.primaryText)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(AdminSurface.control, in: Capsule())
-
-                                HStack(spacing: 4) {
-                                    Circle()
-                                        .fill(feature.enabled ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppTextSecondary))
-                                        .frame(width: 6, height: 6)
-                                    Text(feature.enabled ? Language.get("Providers_Status_Active", alter: "نشط") : Language.get("Providers_Status_Inactive", alter: "معطل"))
-                                        .font(PPBrandFont.bold(size: 12, relativeTo: .caption))
-                                        .foregroundStyle(feature.enabled ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppTextSecondary))
-                                }
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
-                                .background(
-                                    (feature.enabled ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppTextSecondary)).opacity(0.12),
-                                    in: Capsule()
-                                )
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(18)
-                        .background(
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .fill(AdminSurface.surface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.4), lineWidth: 0.8)
-                        )
-
-                        // 2. Technical Code Identifier Card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(Language.get("Providers_FeatureKey_Title", alter: "المفتاح البرمجي للصلاحية"))
-                                .font(PPBrandFont.bold(size: 13, relativeTo: .caption))
-                                .foregroundStyle(AdminCommandInk.secondary)
-
-                            HStack {
-                                Text(feature.featureKey)
-                                    .font(.system(size: 14.5, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(AdminSurface.primaryText)
-
-                                Spacer()
-
-                                Button {
-                                    onCopyKey()
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "doc.on.doc.fill")
-                                            .font(.system(size: 11.5))
-                                        Text(Language.get("Providers_Copy_Key", alter: "نسخ"))
-                                            .font(PPBrandFont.bold(size: 12, relativeTo: .caption))
-                                    }
-                                    .foregroundStyle(AdminSurface.primary)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(AdminSurface.primary.opacity(0.12), in: Capsule())
-                                }
-                                .buttonStyle(ProviderPressStyle())
-                            }
-                            .padding(12)
-                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .padding(16)
-                        .background(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .fill(AdminSurface.surface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.4), lineWidth: 0.8)
-                        )
-
-                        // 3. Technical Specifications Grid
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(Language.get("Providers_Specifications", alter: "المواصفات والحدود التشغيلية"))
-                                .font(PPBrandFont.bold(size: 14, relativeTo: .headline))
-                                .foregroundStyle(AdminSurface.primaryText)
-
-                            VStack(spacing: 8) {
-                                specRow(title: Language.get("Providers_Plan_Title", alter: "الخطة المربوطة"), value: feature.localizedPlanName, icon: "sparkles.rectangle.stack.fill")
-                                specRow(title: Language.get("Providers_Type_Title", alter: "قطاع المزود"), value: feature.localizedProviderType, icon: feature.sectorIcon)
-                                specRow(
-                                    title: Language.get("Providers_Limit_Title", alter: "سقف الاستخدام والقيود"),
-                                    value: feature.isUnlimited ? Language.get("unlimited_limit", alter: "غير محدود") : "\(feature.limitValue) " + Language.get("limit_units", alter: "عنصر"),
-                                    icon: "gauge.with.needle.fill"
-                                )
-                                specRow(title: Language.get("Providers_Plan_Status", alter: "حالة الخطة المعتمدة"), value: feature.planStatus, icon: "checkmark.shield.fill")
-                            }
-                        }
-                        .padding(16)
-                        .background(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .fill(AdminSurface.surface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.4), lineWidth: 0.8)
-                        )
-
-                        // 4. Description & Notes (if any)
-                        if !feature.localizedDescription.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(Language.get("Description", alter: "الوصف وبيان الصلاحية"))
-                                    .font(PPBrandFont.bold(size: 13.5, relativeTo: .headline))
-                                    .foregroundStyle(AdminSurface.primaryText)
-
-                                Text(feature.localizedDescription)
-                                    .font(PPBrandFont.regular(size: 13, relativeTo: .body))
-                                    .foregroundStyle(AdminCommandInk.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(16)
-                            .background(
-                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .fill(AdminSurface.surface)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.4), lineWidth: 0.8)
-                            )
-                        }
-
-                        // 5. Direct Copy Action Button
-                        Button {
-                            onCopyKey()
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "doc.on.doc.fill")
-                                Text(Language.get("Providers_Copy_Key", alter: "نسخ المفتاح البرمجي"))
-                            }
-                            .font(PPBrandFont.bold(size: 15, relativeTo: .subheadline))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        }
-                        .buttonStyle(ProviderPressStyle())
-                        .padding(.top, 4)
-                        .padding(.bottom, 20)
-                    }
-                    .padding(16)
-                }
-            }
-            .navigationTitle(Language.get("Providers_Features_Detail_Title", alter: "تفاصيل الصلاحية والميزة"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 20))
-                            .foregroundStyle(AdminCommandInk.secondary)
-                    }
-                }
-            }
+    private var planState: String {
+        switch feature.planStatus.lowercased() {
+        case "active": return Language.get("Providers_Status_Active", alter: "نشط")
+        case "inactive", "disabled": return Language.get("Providers_Status_Inactive", alter: "معطل")
+        case "paused": return Language.get("PartnerSub_Status_paused", alter: "متوقف مؤقتًا")
+        case "expired": return Language.get("PartnerSub_Status_expired", alter: "منتهي الصلاحية")
+        default: return feature.planStatus.isEmpty ? "—" : feature.planStatus
         }
     }
 
-    private func specRow(title: String, value: String, icon: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(AdminSurface.primary)
-                .frame(width: 22)
+    var body: some View {
+        VStack(spacing: 0) {
+            AdminSovereignNavigationBar(title: Language.get("Providers_Features_Detail_Title", alter: "تفاصيل الصلاحية والميزة"), isModal: true, onBack: { dismiss() }) { EmptyView() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: feature.sectorIcon)
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundStyle(feature.sectorColor)
+                            .frame(width: 52, height: 52)
+                            .background(feature.sectorColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 15))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(feature.localizedTitle).font(AdminType.title2).foregroundStyle(AdminSurface.primaryText)
+                            Label(feature.enabled ? Language.get("Providers_Status_Active", alter: "نشط") : Language.get("Providers_Status_Inactive", alter: "معطل"),
+                                  systemImage: feature.enabled ? "checkmark.circle.fill" : "pause.circle")
+                                .font(AdminType.captionBold).foregroundStyle(AdminSurface.primaryText)
+                            if !feature.localizedDescription.isEmpty {
+                                Text(feature.localizedDescription).font(AdminType.body).foregroundStyle(AdminCommandInk.secondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(Language.get("Providers_Specifications", alter: "المواصفات والحدود التشغيلية"))
+                            .font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
+                        specRow(title: Language.get("Providers_Plan_Title", alter: "الخطة المربوطة"), value: feature.localizedPlanName, icon: "rectangle.stack")
+                        Divider()
+                        specRow(title: Language.get("Providers_Type_Title", alter: "قطاع المزود"), value: feature.localizedProviderType, icon: feature.sectorIcon)
+                        Divider()
+                        specRow(title: Language.get("Providers_Limit_Title", alter: "سقف الاستخدام والقيود"), value: feature.isUnlimited ? Language.get("unlimited_limit", alter: "غير محدود") : feature.limitValue, icon: "gauge.with.needle")
+                        Divider()
+                        specRow(title: Language.get("Providers_Plan_Status", alter: "حالة الخطة"), value: planState, icon: "checkmark.shield")
+                    }.padding(16).background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(Language.get("Providers_FeatureKey_Title", alter: "المفتاح البرمجي للصلاحية"))
+                            .font(AdminType.captionBold).foregroundStyle(AdminCommandInk.secondary)
+                        Text(feature.featureKey)
+                            .font(.system(.body, design: .monospaced))
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .environment(\.layoutDirection, .leftToRight)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                        Button {
+                            onCopyKey()
+                            copied = true
+                        } label: {
+                            Label(copied ? Language.get("Copied", alter: "تم النسخ") : Language.get("Providers_Copy_Key", alter: "نسخ المفتاح البرمجي"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                                .font(AdminType.calloutBold).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .padding(.horizontal, 8)
+                                .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 13))
+                        }.buttonStyle(ProviderPressStyle())
 
-            Text(title)
-                .font(PPBrandFont.medium(size: 13, relativeTo: .body))
-                .foregroundStyle(AdminCommandInk.secondary)
-
-            Spacer()
-
-            Text(value)
-                .font(PPBrandFont.bold(size: 13.5, relativeTo: .body))
-                .foregroundStyle(AdminSurface.primaryText)
+                    }.padding(16).background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
+                }.padding(16).frame(maxWidth: 640).frame(maxWidth: .infinity)
+            }.background(AdminSurface.background)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(AdminSurface.background)
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+    }
+
+    private func specRow(title: String, value: String, icon: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon).foregroundStyle(AdminSurface.primary).frame(width: 26).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(AdminType.caption).foregroundStyle(AdminCommandInk.secondary)
+                Text(value).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }.padding(.vertical, 3)
     }
 }
 
@@ -2279,181 +1937,96 @@ struct AdminProviderApplicationsView: View {
     // MARK: - Apex Health & Metrics Hero
     
     private var apexHealthHero: some View {
-        VStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(ProviderTheme.pending)
-                            .frame(width: 8, height: 8)
-                            .shadow(color: ProviderTheme.pending.opacity(0.8), radius: 4, x: 0, y: 0)
-                        Text(Language.get("Providers_Telemetry_Radar", alter: "رصد طلبات الانضمام • تحديث فوري"))
-                            .font(AdminType.caption2Bold)
-                            .foregroundStyle(ProviderTheme.pending)
-                    }
-                    
                     Text(Language.get("Providers_Applications_HeroTitle", alter: "طلبات انضمام المزودين"))
-                        .font(PPBrandFont.bold(size: isRegular ? 24 : 20, relativeTo: .title2))
-                        .foregroundColor(AdminSurface.primaryText)
-                    
+                        .font(AdminType.title2).foregroundStyle(AdminSurface.primaryText)
                     Text(Language.get("Providers_Applications_HeroSubtitle", alter: "فحص الأهلية التجارية، تدقيق التراخيص والمستندات، واعتماد تفعيل المتاجر والعيادات."))
-                        .font(AdminType.caption1)
-                        .foregroundColor(AdminCommandInk.secondary)
-                        .lineLimit(isRegular ? 1 : 2)
+                        .font(AdminType.footnote).foregroundStyle(AdminCommandInk.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                
-                Spacer(minLength: 8)
-                
-                Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    withAnimation(.easeInOut(duration: 0.6)) {
-                        spinAngle += 360
-                    }
-                    viewModel.fetch()
-                } label: {
-                    ZStack {
-                        Circle()
-                            .fill(AdminSurface.control)
-                            .frame(width: 38, height: 38)
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(AdminSurface.primary)
-                            .rotationEffect(.degrees(spinAngle))
-                    }
+                Spacer(minLength: 6)
+                Button { viewModel.fetch() } label: {
+                    Image(systemName: "arrow.clockwise").foregroundStyle(AdminSurface.primary)
+                        .frame(width: 44, height: 44).background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+                }.buttonStyle(ProviderPressStyle()).accessibilityLabel(Language.get("Refresh", alter: "تحديث"))
+            }
+            if viewModel.isLoading && viewModel.applications.isEmpty {
+                ProgressView()
+            } else if viewModel.error == nil {
+                interactiveMetricTile(title: Language.get("Providers_Pending", alter: "بانتظار القرار"), count: viewModel.pendingCount, color: ProviderTheme.pending, icon: "hourglass", targetFilter: .pending)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { outcomeMetrics }
+                    VStack(spacing: 6) { outcomeMetrics }
                 }
-                .buttonStyle(ProviderPressStyle())
-                .accessibilityLabel(Language.get("Refresh", alter: "تحديث"))
+                if !viewModel.applications.isEmpty { distributionSpectrum }
             }
-            
-            // 3-Metric Horizontal Deck (Interactive Triage Stations)
-            HStack(spacing: 10) {
-                interactiveMetricTile(
-                    title: Language.get("Providers_Pending", alter: "بانتظار القرار"),
-                    subtitle: Language.get("Providers_Pending_Sub", alter: "تحتاج مراجعة"),
-                    count: viewModel.pendingCount,
-                    color: ProviderTheme.pending,
-                    icon: "hourglass",
-                    targetFilter: .pending
-                )
-                interactiveMetricTile(
-                    title: Language.get("Providers_Approved", alter: "مقبول ومفعّل"),
-                    subtitle: Language.get("Providers_Approved_Sub", alter: "متاجر نشطة"),
-                    count: viewModel.approvedCount,
-                    color: ProviderTheme.approved,
-                    icon: "checkmark.seal.fill",
-                    targetFilter: .approved
-                )
-                interactiveMetricTile(
-                    title: Language.get("Providers_Rejected", alter: "مرفوض"),
-                    subtitle: Language.get("Providers_Rejected_Sub", alter: "غير مستوفٍ"),
-                    count: viewModel.rejectedCount,
-                    color: ProviderTheme.rejected,
-                    icon: "xmark.octagon.fill",
-                    targetFilter: .rejected
-                )
-            }
-            
-            // Proportional Distribution Spectrum
-            if !viewModel.applications.isEmpty {
-                distributionSpectrum
-            }
-        }
-        .padding(18)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(AdminSurface.surface)
-                .shadow(color: Color.black.opacity(0.04), radius: 10, x: 0, y: 3)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.60), lineWidth: 0.75)
-        )
+        }.padding(14).background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
     }
-    
-    private func interactiveMetricTile(title: String, subtitle: String, count: Int, color: Color, icon: String, targetFilter: ProviderApplicationsViewModel.AppFilter) -> some View {
-        let isFilterActive = viewModel.selectedFilter == targetFilter
+
+    @ViewBuilder private var outcomeMetrics: some View {
+        interactiveMetricTile(title: Language.get("Providers_Approved", alter: "مقبول"), count: viewModel.approvedCount, color: ProviderTheme.approved, icon: "checkmark.seal", targetFilter: .approved)
+        interactiveMetricTile(title: Language.get("Providers_Rejected", alter: "مرفوض"), count: viewModel.rejectedCount, color: ProviderTheme.rejected, icon: "xmark.circle", targetFilter: .rejected)
+    }
+
+    private func interactiveMetricTile(title: String, count: Int, color: Color, icon: String, targetFilter: ProviderApplicationsViewModel.AppFilter) -> some View {
+        let selected = viewModel.selectedFilter == targetFilter
         return Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                viewModel.selectedFilter = isFilterActive ? .all : targetFilter
-            }
+            viewModel.selectedFilter = selected ? .all : targetFilter
         } label: {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Image(systemName: icon)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(color)
-                    Spacer()
-                    Text("\(count)")
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundStyle(color)
+            HStack(spacing: 8) {
+                Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(color)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(AdminType.captionBold).foregroundStyle(AdminSurface.primaryText)
+                    Text(String(count)).font(AdminType.title2).monospacedDigit().foregroundStyle(AdminSurface.primaryText)
                 }
-                Text(title)
-                    .font(AdminType.caption2Bold)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(PPBrandFont.regular(size: 10, relativeTo: .caption2))
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .lineLimit(1)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(color.opacity(isFilterActive ? 0.16 : 0.08))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(color.opacity(isFilterActive ? 0.70 : 0.25), lineWidth: isFilterActive ? 1.5 : 0.75)
-            )
-        }
-        .buttonStyle(ProviderPressStyle())
+                Spacer(minLength: 0)
+                if selected { Image(systemName: "checkmark").foregroundStyle(AdminSurface.primary) }
+            }.padding(10).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .background(selected ? color.opacity(0.15) : AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+        }.buttonStyle(ProviderPressStyle()).accessibilityAddTraits(selected ? .isSelected : [])
     }
-    
+
     private var distributionSpectrum: some View {
-        let total = max(1, viewModel.applications.count)
-        let pendingFrac = CGFloat(viewModel.pendingCount) / CGFloat(total)
-        let approvedFrac = CGFloat(viewModel.approvedCount) / CGFloat(total)
-        let rejectedFrac = CGFloat(viewModel.rejectedCount) / CGFloat(total)
-        
-        return VStack(spacing: 4) {
+        let total = viewModel.applications.count
+        let other = max(0, total - viewModel.pendingCount - viewModel.approvedCount - viewModel.rejectedCount)
+        let segments: [(Int, Color)] = [(viewModel.pendingCount, ProviderTheme.pending),
+                                        (viewModel.approvedCount, ProviderTheme.approved),
+                                        (viewModel.rejectedCount, ProviderTheme.rejected),
+                                        (other, AdminCommandInk.tertiary)]
+        return VStack(alignment: .leading, spacing: 8) {
             GeometryReader { proxy in
-                HStack(spacing: 2) {
-                    if pendingFrac > 0 {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(ProviderTheme.pending)
-                            .frame(width: max(4, proxy.size.width * pendingFrac))
-                    }
-                    if approvedFrac > 0 {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(ProviderTheme.approved)
-                            .frame(width: max(4, proxy.size.width * approvedFrac))
-                    }
-                    if rejectedFrac > 0 {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(ProviderTheme.rejected)
-                            .frame(width: max(4, proxy.size.width * rejectedFrac))
+                HStack(spacing: 0) {
+                    ForEach(segments.indices, id: \.self) { index in
+                        Rectangle()
+                            .fill(segments[index].1)
+                            .frame(width: proxy.size.width * CGFloat(segments[index].0) / CGFloat(max(1, total)))
                     }
                 }
             }
-            .frame(height: 5)
+            .frame(height: 6)
             .clipShape(Capsule())
-            .background(AdminSurface.control, in: Capsule())
-            
-            HStack {
-                Text(Language.get("Providers_TotalApps_Format", alter: "\(viewModel.applications.count) طلب انضمام إجمالي"))
-                    .font(AdminType.caption2)
-                    .foregroundStyle(AdminCommandInk.tertiary)
-                Spacer()
-                Text(Language.get("Providers_Visible_Format", alter: "\(viewModel.filteredApps.count) معروض"))
-                    .font(AdminType.caption2Bold)
-                    .foregroundStyle(AdminSurface.primary)
+            .accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                HStack { totalApplicationsLabel; Spacer(minLength: 6); visibleApplicationsLabel }
+                VStack(alignment: .leading, spacing: 4) { totalApplicationsLabel; visibleApplicationsLabel }
             }
         }
-        .padding(.top, 2)
     }
-    
+
+    private var totalApplicationsLabel: some View {
+        Text(String(format: Language.get("Providers_TotalApps_Format", alter: "%lld طلب انضمام إجمالي"), Int64(viewModel.applications.count)))
+            .font(AdminType.caption2)
+            .foregroundStyle(AdminCommandInk.secondary)
+    }
+
+    private var visibleApplicationsLabel: some View {
+        Text(String(format: Language.get("Providers_Visible_Format", alter: "%lld معروض"), Int64(viewModel.filteredApps.count)))
+            .font(AdminType.caption2Bold)
+            .foregroundStyle(AdminSurface.primary)
+    }
+
     // MARK: - Search & Filter Deck
     
     private var searchAndFilterDeck: some View {
@@ -2557,7 +2130,7 @@ struct AdminProviderApplicationsView: View {
                             }
                             .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .frame(minHeight: 44)
                             .background(
                                 isSelected
                                     ? AnyView(Capsule(style: .continuous).fill(AdminSurface.primary))
@@ -2597,7 +2170,7 @@ struct AdminProviderApplicationsView: View {
                             }
                             .foregroundStyle(isSelected ? Color.white : AdminSurface.primaryText)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            .frame(minHeight: 44)
                             .background(
                                 isSelected ? AdminSurface.primary : AdminSurface.surface,
                                 in: Capsule(style: .continuous)
@@ -2633,7 +2206,7 @@ struct AdminProviderApplicationsView: View {
                             }
                             .foregroundStyle(isSelected ? Color.white : AdminSurface.primaryText)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            .frame(minHeight: 44)
                             .background(
                                 isSelected ? (riskFilter == .highRisk ? Color(uiColor: .ppError) : AdminSurface.primary) : AdminSurface.surface,
                                 in: Capsule(style: .continuous)
@@ -2945,6 +2518,7 @@ private struct PPProviderApplicationCard: View {
         let dateText = resolvedDateText
         let isPending = application.status.lowercased() == "pending" || application.status.lowercased() == "under_review" || application.status.isEmpty
         
+        VStack(alignment: .leading, spacing: 10) {
         Button(action: {
             if isBatchMode {
                 onToggleBatchSelect?()
@@ -2956,10 +2530,7 @@ private struct PPProviderApplicationCard: View {
                 // Top Header Row: (Batch Checkbox) + Emblem + Name + Type + Status Pill
                 HStack(alignment: .center, spacing: 12) {
                     if isBatchMode {
-                        Button {
-                            onToggleBatchSelect?()
-                        } label: {
-                            ZStack {
+                        ZStack {
                                 Circle()
                                     .strokeBorder(isBatchSelected ? AdminSurface.primary : Color(uiColor: .ppSurfaceBorder), lineWidth: 1.5)
                                     .frame(width: 22, height: 22)
@@ -2972,9 +2543,7 @@ private struct PPProviderApplicationCard: View {
                                         .foregroundStyle(.white)
                                 }
                             }
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                        .transition(.scale.combined(with: .opacity))
+                        .accessibilityHidden(true)
                     }
                     
                     ZStack {
@@ -2988,9 +2557,9 @@ private struct PPProviderApplicationCard: View {
                     
                     VStack(alignment: .leading, spacing: 3) {
                         Text(name)
-                            .font(PPBrandFont.bold(size: 16, relativeTo: .headline))
+                            .font(PPBrandFont.bold(size: 18, relativeTo: .headline))
                             .foregroundStyle(AdminSurface.primaryText)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                         
                         HStack(spacing: 6) {
                             Text(typeInfo.text)
@@ -3099,47 +2668,38 @@ private struct PPProviderApplicationCard: View {
                     
                     Spacer()
                     
-                    if isPending {
-                        Button {
-                            onReviewAction()
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "checkmark.seal")
-                                    .font(.system(size: 11, weight: .bold))
-                                Text(Language.get("Providers_Decide", alter: "اتخاذ القرار"))
-                                    .font(AdminType.caption2Bold)
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(ProviderTheme.pending, in: Capsule(style: .continuous))
-                        }
-                        .buttonStyle(ProviderPressStyle())
-                    } else {
-                        HStack(spacing: 4) {
-                            Text(Language.get("ViewDossier", alter: "عرض الملف"))
-                                .font(AdminType.caption2Bold)
-                                .foregroundStyle(AdminSurface.primary)
-                            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(AdminSurface.primary)
-                        }
-                    }
+                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AdminCommandInk.secondary)
+                        .accessibilityHidden(true)
                 }
             }
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(isSelected ? AdminSurface.primary.opacity(0.08) : AdminSurface.surface)
-                    .shadow(color: isSelected ? AdminSurface.primary.opacity(0.12) : Color.black.opacity(0.03), radius: isSelected ? 8 : 6, x: 0, y: 2)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(isSelected ? AdminSurface.primary : Color(uiColor: .ppSurfaceBorder).opacity(0.55), lineWidth: isSelected ? 1.75 : 0.75)
-            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(ProviderPressStyle())
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isBatchSelected ? .isSelected : [])
+        if isPending {
+            Button(action: { onReviewAction() }) {
+                Label(Language.get("Providers_Decide", alter: "اتخاذ القرار"), systemImage: "checkmark.seal")
+                    .font(AdminType.captionBold)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(ProviderTheme.pending.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(ProviderPressStyle())
+        }
+        }
+        .padding(14)
+        .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(isSelected ? AdminSurface.primary.opacity(0.08) : AdminSurface.surface)
+
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(isSelected ? AdminSurface.primary : Color.clear, lineWidth: 1)
+            )
     }
     
     private var resolvedName: String {
@@ -3487,7 +3047,7 @@ public struct AdminProviderApplicationDetailView: View {
                     Text(name)
                         .font(PPBrandFont.bold(size: 20, relativeTo: .title3))
                         .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                     
                     Text(typeInfo.text)
                         .font(AdminType.caption1)
@@ -3506,8 +3066,8 @@ public struct AdminProviderApplicationDetailView: View {
                     .font(AdminType.headline)
                     .foregroundStyle(statusTone.color)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(9)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(statusTone.color.opacity(0.10))
@@ -3553,7 +3113,7 @@ public struct AdminProviderApplicationDetailView: View {
                                     .font(AdminType.caption2Bold)
                             }
                             .foregroundStyle(ProviderTheme.approved)
-                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .background(ProviderTheme.approved.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                     }
@@ -3567,11 +3127,11 @@ public struct AdminProviderApplicationDetailView: View {
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: 14, height: 14)
-                                Text("WhatsApp")
+                                Text(Language.get("V10_Provider_WhatsApp", alter: "واتساب"))
                                     .font(AdminType.caption2Bold)
                             }
                             .foregroundStyle(Color(red: 0.15, green: 0.70, blue: 0.35))
-                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Color(red: 0.15, green: 0.70, blue: 0.35).opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                     }
@@ -3586,7 +3146,7 @@ public struct AdminProviderApplicationDetailView: View {
                                 .font(AdminType.caption2Bold)
                         }
                         .foregroundStyle(AdminSurface.primary)
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(AdminSurface.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                 }
@@ -3596,11 +3156,11 @@ public struct AdminProviderApplicationDetailView: View {
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(AdminSurface.surface)
-                .shadow(color: Color.black.opacity(0.04), radius: 10, x: 0, y: 3)
+
         )
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(statusTone.color.opacity(0.25), lineWidth: 0.75)
+                .strokeBorder(Color.clear, lineWidth: 0)
         )
     }
     
@@ -3645,8 +3205,8 @@ public struct AdminProviderApplicationDetailView: View {
                 Text(value)
                     .font(.system(size: 13, weight: .semibold, design: .monospaced))
                     .foregroundStyle(AdminSurface.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
                     .environment(\.layoutDirection, .leftToRight)
             }
             
@@ -3668,10 +3228,10 @@ public struct AdminProviderApplicationDetailView: View {
                 }
                 .foregroundStyle(copiedField == title ? ProviderTheme.approved : AdminSurface.primary)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .frame(minHeight: 44)
                 .background(
                     (copiedField == title ? ProviderTheme.approved : AdminSurface.primary).opacity(0.10),
-                    in: Capsule(style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 10)
                 )
             }
             .buttonStyle(ProviderPressStyle())
@@ -3682,12 +3242,18 @@ public struct AdminProviderApplicationDetailView: View {
     // MARK: - Applicant & Business Contact
     
     private var applicantAndBusinessSection: some View {
-        let fullName = (application.form["fullName"] as? String) ?? (application.userSummary["displayName"] as? String) ?? "—"
-        let phone = (application.form["phone"] as? String) ?? (application.userSummary["phone"] as? String) ?? "—"
-        let email = (application.form["email"] as? String) ?? (application.userSummary["email"] as? String) ?? "—"
-        let city = (application.form["city"] as? String) ?? "—"
-        let address = (application.form["address"] as? String) ?? "—"
+        let fullNameRaw = (application.form["fullName"] as? String) ?? (application.userSummary["displayName"] as? String) ?? "—"
+        let phoneRaw = (application.form["phone"] as? String) ?? (application.userSummary["phone"] as? String) ?? "—"
+        let emailRaw = (application.form["email"] as? String) ?? (application.userSummary["email"] as? String) ?? "—"
+        let cityRaw = (application.form["city"] as? String) ?? "—"
+        let addressRaw = (application.form["address"] as? String) ?? "—"
         
+        let fullName = fullNameRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : fullNameRaw
+        let phone = phoneRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : phoneRaw
+        let email = emailRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : emailRaw
+        let city = cityRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : cityRaw
+        let address = addressRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : addressRaw
+
         return VStack(alignment: .leading, spacing: 10) {
             SectionHeader(
                 title: Language.get("Providers_Contact_Title", alter: "مقدم الطلب والتواصل"),
@@ -3716,8 +3282,8 @@ public struct AdminProviderApplicationDetailView: View {
                                     Image(systemName: "phone.fill")
                                         .font(.system(size: 12, weight: .bold))
                                         .foregroundStyle(ProviderTheme.approved)
-                                        .frame(width: 32, height: 32)
-                                        .background(ProviderTheme.approved.opacity(0.12), in: Circle())
+                                        .frame(width: 44, height: 44)
+                                        .background(ProviderTheme.approved.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                                 }
                             }
                         }
@@ -3743,8 +3309,8 @@ public struct AdminProviderApplicationDetailView: View {
                             Image(systemName: "envelope.fill")
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(AdminSurface.primary)
-                                .frame(width: 32, height: 32)
-                                .background(AdminSurface.primary.opacity(0.12), in: Circle())
+                                .frame(width: 44, height: 44)
+                                .background(AdminSurface.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                         }
                     }
                 }
@@ -3762,11 +3328,11 @@ public struct AdminProviderApplicationDetailView: View {
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(AdminSurface.surface)
-                    .shadow(color: Color.black.opacity(0.03), radius: 6, x: 0, y: 2)
+
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.55), lineWidth: 0.75)
+                    .strokeBorder(Color.clear, lineWidth: 0)
             )
         }
     }
@@ -3797,7 +3363,8 @@ public struct AdminProviderApplicationDetailView: View {
         let taxNumber = (application.form["taxNumber"] as? String)
         let iban = (application.form["bankIban"] as? String) ?? (application.form["iban"] as? String)
         
-        if crNumber != nil || licenseNumber != nil || taxNumber != nil || iban != nil {
+        let commercialValues = [crNumber, licenseNumber, taxNumber, iban]
+        if commercialValues.contains(where: { !($0 ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader(
                     title: Language.get("Providers_Commercial_Title", alter: "البيانات التجارية والترخيص"),
@@ -4143,31 +3710,22 @@ public struct AdminProviderApplicationDetailView: View {
     private var planSection: some View {
         let partner = subscriptionWorkspace?["partner"] as? [String: Any]
         let sub = partner?["subscription"] as? [String: Any]
-        let planSnapshot = (sub?["planSnapshot"] as? [String: Any]) ?? application.planSnapshot as! [String : Any]
-        let rawStatus = (partner?["status"] as? String) ?? (sub?["status"] as? String) ?? (application.status == "approved" ? "active" : "unmanaged")
+        let planSnapshot = (sub?["planSnapshot"] as? [String: Any]) ?? (application.planSnapshot as? [String: Any] ?? [:])
+        let rawStatus = (partner?["status"] as? String) ?? (sub?["status"] as? String) ?? "unverified"
         let statusTone = subscriptionStatusTone(for: rawStatus)
         
-        let planName = localizedPlanName(planSnapshot["name"]) ?? (application.planId.isEmpty ? Language.get("StandardPlan", alter: "الباقة القياسية") : application.planId)
+        let planName = localizedPlanName(planSnapshot["name"]) ?? (application.planId.isEmpty ? "—" : application.planId)
         let commission = (planSnapshot["commissionRate"] as? Double) ?? (planSnapshot["platformCommissionRate"] as? Double) ?? 0
         let price = (planSnapshot["price"] as? Double) ?? (planSnapshot["priceAmount"] as? Double) ?? (planSnapshot["price"] as? NSNumber)?.doubleValue ?? 0
         let currency = (planSnapshot["currency"] as? String) ?? "QAR"
         let billingInterval = (planSnapshot["billingInterval"] as? String) ?? "monthly"
         let intervalText = localizedBillingInterval(billingInterval)
         
-        let rawAllowed = partner?["allowedActions"] as? [String]
-        let effectiveAllowedActions: [String] = {
-            if let actions = rawAllowed, !actions.isEmpty {
-                return actions
-            }
-            switch rawStatus {
-            case "active": return ["change_plan", "pause", "renew", "cancel"]
-            case "paused": return ["activate", "change_plan", "renew", "cancel"]
-            case "expired": return ["create", "renew", "cancel"]
-            case "cancelled", "unmanaged": return ["create"]
-            default: return ["create"]
-            }
-        }()
-        
+        let rawAllowed = partner?["allowedActions"] as? [String] ?? []
+        let effectiveAllowedActions = !isLoadingSubscription && subscriptionError == nil &&
+            (subscriptionWorkspace?["canManage"] as? Bool == true)
+            ? rawAllowed.filter { ["create", "change_plan", "pause", "activate", "renew", "cancel"].contains($0) } : []
+
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 SectionHeader(
@@ -4195,6 +3753,11 @@ public struct AdminProviderApplicationDetailView: View {
             }
             
             VStack(spacing: 14) {
+                if let subscriptionError {
+                    Label(subscriptionError, systemImage: "exclamationmark.circle")
+                        .font(AdminType.footnote).foregroundStyle(AdminCommandInk.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 // Success Banner if an action just occurred
                 if let banner = subscriptionSuccessBanner {
                     HStack(spacing: 8) {
@@ -4227,7 +3790,7 @@ public struct AdminProviderApplicationDetailView: View {
                             .font(AdminType.headline)
                             .foregroundStyle(AdminSurface.primaryText)
                         
-                        Text(intervalText + " · " + Language.get("Providers_SubscriptionActiveTerms", alter: "شروط العضوية المعتمدة"))
+                        Text(partner == nil || subscriptionError != nil ? Language.get("V10_Provider_Unverified", alter: "غير متحقق") : intervalText)
                             .font(AdminType.caption2)
                             .foregroundStyle(AdminCommandInk.secondary)
                     }
@@ -4260,7 +3823,10 @@ public struct AdminProviderApplicationDetailView: View {
                             .font(AdminType.caption2)
                             .foregroundStyle(AdminCommandInk.secondary)
                         
-                        if commission > 0 {
+                        if partner == nil || subscriptionError != nil {
+                            Text(Language.get("V10_Provider_Unverified", alter: "غير متحقق"))
+                                .font(AdminType.captionBold).foregroundStyle(AdminCommandInk.secondary)
+                        } else if commission > 0 {
                             Text("\(String(format: "%.1f", commission))% " + Language.get("Commission", alter: "عمولة"))
                                 .font(AdminType.calloutBold)
                                 .foregroundStyle(ProviderTheme.approved)
@@ -4284,7 +3850,10 @@ public struct AdminProviderApplicationDetailView: View {
                             .font(AdminType.caption2)
                             .foregroundStyle(AdminCommandInk.secondary)
                         
-                        if let expiresAt = sub?["expiresAt"] {
+                        if partner == nil || subscriptionError != nil {
+                            Text(Language.get("V10_Provider_Unverified", alter: "غير متحقق"))
+                                .font(AdminType.captionBold).foregroundStyle(AdminCommandInk.secondary)
+                        } else if let expiresAt = sub?["expiresAt"], !(expiresAt is NSNull) {
                             Text(formatSubscriptionDate(expiresAt))
                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                                 .foregroundStyle(AdminSurface.primaryText)
@@ -4311,7 +3880,7 @@ public struct AdminProviderApplicationDetailView: View {
                         .foregroundStyle(AdminCommandInk.secondary)
                     
                     // Dynamic Responsive Actions Grid
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 8)], spacing: 8) {
                         ForEach(effectiveAllowedActions, id: \.self) { action in
                             let config = actionConfig(for: action)
                             Button {
@@ -4325,11 +3894,11 @@ public struct AdminProviderApplicationDetailView: View {
                                     Text(config.title)
                                         .font(AdminType.caption1Bold)
                                         .foregroundStyle(AdminSurface.primaryText)
-                                        .lineLimit(1)
+                                        .fixedSize(horizontal: false, vertical: true)
                                     Spacer(minLength: 0)
                                 }
                                 .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
+                                .frame(minHeight: 44)
                                 .background(config.color.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -4421,11 +3990,12 @@ public struct AdminProviderApplicationDetailView: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
                 .background(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(AdminSurface.surface)
-                        .shadow(color: Color.black.opacity(0.03), radius: 6, x: 0, y: 2)
+
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -4505,7 +4075,7 @@ public struct AdminProviderApplicationDetailView: View {
     private var nextMoveText: String {
         switch application.status.lowercased() {
         case "approved":
-            return Language.get("Providers_NextMove_Approved", alter: "تمت الموافقة وتفعيل حساب المزود بنجاح. لا يلزم أي إجراء مراجعة آخر.")
+            return Language.get("V10_Provider_ApprovedGuidance", alter: "تم قبول الطلب. تحقق من حالة الاشتراك والتفعيل بشكل مستقل.")
         case "rejected":
             return Language.get("Providers_NextMove_Rejected", alter: "تم رفض الطلب لعدم استيفاء الشروط المطلوبة. يمكن للمزود تقديم طلب جديد.")
         case "changes_requested":
@@ -4542,8 +4112,10 @@ public struct AdminProviderApplicationDetailView: View {
     private func loadSubscription() {
         let profileId = resolvedProfileId
         guard !profileId.isEmpty else { return }
+        guard !isLoadingSubscription else { return }
         isLoadingSubscription = true
         subscriptionError = nil
+        subscriptionWorkspace = nil
         
         PPProviderService.shared().fetchSubscriptionWorkspace(["profileId": profileId]) { workspace, error in
             isLoadingSubscription = false
@@ -4612,6 +4184,8 @@ public struct AdminProviderApplicationDetailView: View {
             return (Language.get("PartnerSub_Status_expired", alter: "منتهي الصلاحية"), ProviderTheme.rejected, "exclamationmark.circle.fill")
         case "cancelled":
             return (Language.get("PartnerSub_Status_cancelled", alter: "ملغي"), AdminCommandInk.secondary, "xmark.circle.fill")
+        case "unverified":
+            return (Language.get("V10_Provider_Unverified", alter: "غير متحقق"), AdminCommandInk.secondary, "questionmark.circle")
         case "unmanaged":
             return (Language.get("PartnerSub_Status_unmanaged", alter: "غير مدار"), Color.purple, "questionmark.circle.fill")
         default:
@@ -6175,11 +5749,13 @@ private struct PPDocumentInspectionSheet: View {
 // MARK: - Press Style
 
 private struct ProviderPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1.0)
             .opacity(configuration.isPressed ? 0.85 : 1.0)
-            .animation(.easeInOut(duration: 0.15), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: configuration.isPressed)
     }
 }
 
