@@ -3,7 +3,7 @@ import re
 root=Path(__file__).resolve().parents[1]
 s=(root/'PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift').read_text()
 def between(a,b): return s.split(a,1)[1].split(b,1)[0]
-q=between('private struct CommandQuickActionsDeck: View {','// MARK: - Priority Runway')
+q=between('private struct CommandQuickActionsDeck: View {','// MARK: - Source and Recovery')
 v=s.split('private struct CommandVeterinaryDeck: View {',1)[1]
 f=between('private struct CommandAccountingSovereignCard: View {','// MARK: - NextGen V9: Unified Pets Hotel')
 assert 'LazyVGrid' in q and 'quickActionsRailView' not in q, 'Quick actions must be discoverable without horizontal scrolling'

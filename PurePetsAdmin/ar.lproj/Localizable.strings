@@ -14077,3 +14077,14 @@
 "Agents_Sov_Empty" = "لا يوجد وكلاء حالياً";
 "Agents_Sov_NoResults" = "لا يوجد وكلاء مطابقون";
 "Agents_Sov_Reset" = "مسح التصفية";
+
+/* Smart shortcuts */
+"HomeControl_Section_SmartShortcuts_Label" = "اختصارات ذكية";
+"HomeControl_Section_SmartShortcuts_Description" = "وجهات ملائمة حسب نشاط المستخدم الحالي.";
+
+// Home Control publication verification
+"HomeControl_ConfigUnavailable" = "تعذر التحقق من إعدادات الصفحة الرئيسية الحالية. حدّث البيانات قبل الحفظ.";
+"HomeControl_CatalogMismatch" = "قائمة أقسام التطبيق لا تطابق قائمة الخادم. يجب تحديث خدمة التحكم في الصفحة الرئيسية قبل النشر. تعديلاتك محفوظة محلياً.";
+"HomeControl_PublishUnconfirmed" = "لم يؤكد الخادم قائمة الأقسام المنشورة بدقة. تعديلاتك محفوظة محلياً. أعد المحاولة أو حدّث للتحقق.";
+"HomeControl_CheckingSync" = "جارٍ التحقق";
+"HomeControl_SyncUnconfirmed" = "المزامنة غير مؤكدة";

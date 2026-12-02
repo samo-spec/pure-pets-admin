@@ -149,7 +149,6 @@ private final class PPProLoginViewModel: ObservableObject {
 private struct PPProLoginScreen: View {
     @ObservedObject var viewModel: PPProLoginViewModel
     @FocusState private var focusedField: PPProLoginField?
-    @State private var drift = false
 
     var body: some View {
         ZStack {
@@ -162,18 +161,17 @@ private struct PPProLoginScreen: View {
                     loginCard
                     footerLabel
                 }
-                .padding(.horizontal, 22)
+                .padding(.horizontal, 20)
                 .padding(.top, 18)
                 .padding(.bottom, 28)
+                .frame(maxWidth: 510)
+                .frame(maxWidth: .infinity)
             }
         }
         .environment(\.layoutDirection, viewModel.layoutDirection)
         .background(Color.pp("AppBackgroundClr"))
         .onAppear {
             focusedField = nil
-            withAnimation(.easeInOut(duration: 4.8).repeatForever(autoreverses: true)) {
-                drift.toggle()
-            }
         }
         .alert(item: $viewModel.alertPayload) { payload in
             Alert(
@@ -185,36 +183,7 @@ private struct PPProLoginScreen: View {
     }
 
     private var backgroundLayer: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color.pp("AppBackgroundClr"),
-                    Color.pp("AppBackgroundClrShiner").opacity(0.95),
-                    Color.pp("AppBackgroundClr")
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-
-            Circle()
-                .fill(Color.white.opacity(0.06))
-                .frame(width: 240, height: 240)
-                .blur(radius: 18)
-                .offset(x: drift ? 116 : 72, y: -190)
-
-            Circle()
-                .fill(Color.white.opacity(0.04))
-                .frame(width: 180, height: 180)
-                .blur(radius: 20)
-                .offset(x: drift ? -114 : -72, y: 210)
-
-            RoundedRectangle(cornerRadius: 36, style: .continuous)
-                .fill(Color.white.opacity(0.18))
-                .frame(width: 320, height: 320)
-                .blur(radius: 90)
-                .offset(y: -40)
-        }
+        AdminEntryCanvas()
     }
 
     private var headerBar: some View {
@@ -226,10 +195,10 @@ private struct PPProLoginScreen: View {
                 .padding(.vertical, 8)
                 .background(
                     Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.58))
+                        .fill(AdminSurface.surface)
                         .overlay(
                             Capsule(style: .continuous)
-                                .stroke(Color.white.opacity(0.65), lineWidth: 1)
+                                .stroke(AdminSurface.borderSubtle.opacity(0.5), lineWidth: 1)
                         )
                 )
 
@@ -247,10 +216,10 @@ private struct PPProLoginScreen: View {
                 .padding(.vertical, 10)
                 .background(
                     Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.48))
+                        .fill(AdminSurface.surface)
                         .overlay(
                             Capsule(style: .continuous)
-                                .stroke(Color.white.opacity(0.62), lineWidth: 1)
+                                .stroke(AdminSurface.borderSubtle.opacity(0.5), lineWidth: 1)
                         )
                 )
             }
@@ -261,29 +230,8 @@ private struct PPProLoginScreen: View {
 
     private var heroSection: some View {
         VStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.pp("AppForgroundColr"),
-                                Color.pp("AppBackgroundClrShiner")
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 88, height: 88)
-                    .shadow(color: Color.black.opacity(0.08), radius: 24, x: 0, y: 18)
-
-                Circle()
-                    .stroke(Color.white.opacity(0.88), lineWidth: 1.4)
-                    .frame(width: 88, height: 88)
-
-                brandImage
-                    .frame(width: 56, height: 56)
-            }
-            .padding(.top, 8)
+            AdminEntrySeal(diameter: 104)
+                .padding(.top, 8)
 
             VStack(spacing: 6) {
                 Text(viewModel.localized("ProLoginTitle"))
@@ -298,21 +246,6 @@ private struct PPProLoginScreen: View {
                     .multilineTextAlignment(.center)
                     .lineSpacing(4)
                     .padding(.horizontal, 10)
-            }
-        }
-    }
-
-    private var brandImage: some View {
-        Group {
-            if let image = UIImage(named: "pure shelid icon filled") {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-            } else {
-                Image(systemName: "shield.lefthalf.filled")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(Color.pp("AppPrimaryClr"))
             }
         }
     }
@@ -444,11 +377,11 @@ private struct PPProLoginScreen: View {
                 .padding(.vertical, 16)
                 .background(
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(Color.white.opacity(0.82))
+                        .fill(AdminSurface.control)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(Color.white.opacity(0.94), lineWidth: 1)
+                        .stroke(AdminSurface.borderSubtle.opacity(0.5), lineWidth: 1)
                 )
                 .shadow(color: Color.black.opacity(0.04), radius: 12, x: 0, y: 8)
             }
@@ -475,11 +408,11 @@ private struct PPProLoginScreen: View {
                     .padding(.vertical, 16)
                     .background(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(Color.white.opacity(0.6))
+                            .fill(AdminSurface.control)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .stroke(Color.white.opacity(0.8), lineWidth: 1)
+                            .stroke(AdminSurface.borderSubtle.opacity(0.5), lineWidth: 1)
                     )
                 }
                 .buttonStyle(PPProScaleButtonStyle())
@@ -493,18 +426,18 @@ private struct PPProLoginScreen: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 2)
         }
-        .padding(24)
+        .padding(16)
         .background(cardBackground)
     }
 
     private var cardBackground: some View {
-        RoundedRectangle(cornerRadius: 34, style: .continuous)
-            .fill(.ultraThinMaterial)
+        RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .fill(AdminSurface.surface)
             .overlay(
-                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .stroke(Color.white.opacity(0.72), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(AdminSurface.borderSubtle.opacity(0.55), lineWidth: 0.7)
+                    .allowsHitTesting(false)
             )
-            .shadow(color: Color.black.opacity(0.07), radius: 32, x: 0, y: 16)
     }
 
     private var footerLabel: some View {

@@ -92,23 +92,23 @@ public struct HomeSectionStateItem: Identifiable, Hashable, Equatable, Sendable 
     public var id: Int { sectionID }
 }
 
-// MARK: - Catalog Definition (22 Canonical Sections)
+// MARK: - Catalog Definition (23 Canonical Sections)
 
 private let kHomeCatalog: [HomeSectionCatalogItem] = [
     HomeSectionCatalogItem(sectionID: 20, type: "PPHomeSectionPureLens", labelKey: "HomeControl_Section_PureLens_Label", descKey: "HomeControl_Section_PureLens_Description", defaultVisible: true, critical: false, conditional: false, symbol: "viewfinder.circle.fill", accentColor: .purple, category: .gateway),
     HomeSectionCatalogItem(sectionID: 15, type: "PPHomeSectionPremiumSearch", labelKey: "HomeControl_Section_PremiumSearch_Label", descKey: "HomeControl_Section_PremiumSearch_Description", defaultVisible: true, critical: false, conditional: false, symbol: "magnifyingglass", accentColor: .blue, category: .gateway),
-    HomeSectionCatalogItem(sectionID: 17, type: "PPHomeSectionMarketplaceHero", labelKey: "HomeControl_Section_MarketplaceHero_Label", descKey: "HomeControl_Section_MarketplaceHero_Description", defaultVisible: false, critical: false, conditional: false, symbol: "bag.fill", accentColor: .orange, category: .commerce),
+    HomeSectionCatalogItem(sectionID: 17, type: "PPHomeSectionMarketplaceHero", labelKey: "HomeControl_Section_MarketplaceHero_Label", descKey: "HomeControl_Section_MarketplaceHero_Description", defaultVisible: false, critical: false, conditional: true, symbol: "bag.fill", accentColor: .orange, category: .commerce),
     HomeSectionCatalogItem(sectionID: 16, type: "PPHomeSectionProviderCategoryNav", labelKey: "HomeControl_Section_ProviderCategoryNav_Label", descKey: "HomeControl_Section_ProviderCategoryNav_Description", defaultVisible: false, critical: false, conditional: false, symbol: "rectangle.grid.1x2.fill", accentColor: .indigo, category: .gateway),
-    HomeSectionCatalogItem(sectionID: 0, type: "PPHomeSectionHero", labelKey: "HomeControl_Section_Hero_Label", descKey: "HomeControl_Section_Hero_Description", defaultVisible: true, critical: true, conditional: false, symbol: "photo.stack.fill", accentColor: .pink, category: .gateway),
-    HomeSectionCatalogItem(sectionID: 5, type: "PPHomeSectionMainKinds", labelKey: "HomeControl_Section_MainKinds_Label", descKey: "HomeControl_Section_MainKinds_Description", defaultVisible: true, critical: true, conditional: false, symbol: "pawprint.fill", accentColor: .teal, category: .gateway),
+    HomeSectionCatalogItem(sectionID: 0, type: "PPHomeSectionHero", labelKey: "HomeControl_Section_Hero_Label", descKey: "HomeControl_Section_Hero_Description", defaultVisible: true, critical: true, conditional: true, symbol: "photo.stack.fill", accentColor: .pink, category: .gateway),
+    HomeSectionCatalogItem(sectionID: 5, type: "PPHomeSectionMainKinds", labelKey: "HomeControl_Section_MainKinds_Label", descKey: "HomeControl_Section_MainKinds_Description", defaultVisible: true, critical: true, conditional: true, symbol: "pawprint.fill", accentColor: .teal, category: .gateway),
     HomeSectionCatalogItem(sectionID: 9, type: "PPHomeSectionPremiumCare", labelKey: "HomeControl_Section_PremiumCare_Label", descKey: "HomeControl_Section_PremiumCare_Description", defaultVisible: true, critical: false, conditional: false, symbol: "cross.case.fill", accentColor: .red, category: .care),
     HomeSectionCatalogItem(sectionID: 1, type: "PPHomeSectionQuickActions", labelKey: "HomeControl_Section_QuickActions_Label", descKey: "HomeControl_Section_QuickActions_Description", defaultVisible: true, critical: false, conditional: false, symbol: "square.grid.3x3.fill", accentColor: .cyan, category: .gateway),
-    HomeSectionCatalogItem(sectionID: 2, type: "PPHomeSectionCurrentOrders", labelKey: "HomeControl_Section_CurrentOrders_Label", descKey: "HomeControl_Section_CurrentOrders_Description", defaultVisible: true, critical: false, conditional: false, symbol: "truck.box.fill", accentColor: .green, category: .discovery),
+    HomeSectionCatalogItem(sectionID: 2, type: "PPHomeSectionCurrentOrders", labelKey: "HomeControl_Section_CurrentOrders_Label", descKey: "HomeControl_Section_CurrentOrders_Description", defaultVisible: true, critical: false, conditional: true, symbol: "truck.box.fill", accentColor: .green, category: .discovery),
     HomeSectionCatalogItem(sectionID: 7, type: "PPHomeSectionAccessories", labelKey: "HomeControl_Section_Accessories_Label", descKey: "HomeControl_Section_Accessories_Description", defaultVisible: true, critical: false, conditional: false, symbol: "shippingbox.fill", accentColor: .brown, category: .commerce),
     HomeSectionCatalogItem(sectionID: 18, type: "PPHomeSectionSuggestionAds", labelKey: "HomeControl_Section_SuggestionAds_Label", descKey: "HomeControl_Section_SuggestionAds_Description", defaultVisible: true, critical: false, conditional: false, symbol: "megaphone.fill", accentColor: .indigo, category: .discovery),
     HomeSectionCatalogItem(sectionID: 19, type: "PPHomeSectionSuggestionAccessories", labelKey: "HomeControl_Section_SuggestionAccessories_Label", descKey: "HomeControl_Section_SuggestionAccessories_Description", defaultVisible: true, critical: false, conditional: false, symbol: "sparkle.magnifyingglass", accentColor: .orange, category: .commerce),
     HomeSectionCatalogItem(sectionID: 6, type: "PPHomeSectionSuggestions", labelKey: "HomeControl_Section_Suggestions_Label", descKey: "HomeControl_Section_Suggestions_Description", defaultVisible: true, critical: false, conditional: false, symbol: "lightbulb.fill", accentColor: .yellow, category: .commerce),
-    HomeSectionCatalogItem(sectionID: 4, type: "PPHomeSectionCarousel", labelKey: "HomeControl_Section_Carousel_Label", descKey: "HomeControl_Section_Carousel_Description", defaultVisible: true, critical: true, conditional: false, symbol: "play.rectangle.fill", accentColor: .mint, category: .commerce),
+    HomeSectionCatalogItem(sectionID: 4, type: "PPHomeSectionCarousel", labelKey: "HomeControl_Section_Carousel_Label", descKey: "HomeControl_Section_Carousel_Description", defaultVisible: true, critical: true, conditional: true, symbol: "play.rectangle.fill", accentColor: .mint, category: .commerce),
     HomeSectionCatalogItem(sectionID: 10, type: "PPHomeSectionLastFood", labelKey: "HomeControl_Section_LastFood_Label", descKey: "HomeControl_Section_LastFood_Description", defaultVisible: true, critical: false, conditional: false, symbol: "takeoutbag.and.cup.and.straw.fill", accentColor: .orange, category: .commerce),
     HomeSectionCatalogItem(sectionID: 21, type: "PPHomeSectionMedicines", labelKey: "HomeControl_Section_Medicines_Label", descKey: "HomeControl_Section_Medicines_Description", defaultVisible: true, critical: false, conditional: false, symbol: "cross.case.circle.fill", accentColor: .red, category: .care),
     HomeSectionCatalogItem(sectionID: 12, type: "PPHomeSectionAdsNearBy", labelKey: "HomeControl_Section_AdsNearBy_Label", descKey: "HomeControl_Section_AdsNearBy_Description", defaultVisible: true, critical: false, conditional: false, symbol: "mappin.and.ellipse", accentColor: .blue, category: .discovery),
@@ -116,7 +116,8 @@ private let kHomeCatalog: [HomeSectionCatalogItem] = [
     HomeSectionCatalogItem(sectionID: 13, type: "PPHomeSectionAdopt", labelKey: "HomeControl_Section_Adopt_Label", descKey: "HomeControl_Section_Adopt_Description", defaultVisible: true, critical: false, conditional: false, symbol: "heart.fill", accentColor: .pink, category: .care),
     HomeSectionCatalogItem(sectionID: 22, type: "PPHomeSectionCommunity", labelKey: "HomeControl_Section_Community_Label", descKey: "HomeControl_Section_Community_Description", defaultVisible: true, critical: false, conditional: false, symbol: "heart.circle.fill", accentColor: .purple, category: .gateway),
     HomeSectionCatalogItem(sectionID: 14, type: "PPHomeSectionBuyAgain", labelKey: "HomeControl_Section_BuyAgain_Label", descKey: "HomeControl_Section_BuyAgain_Description", defaultVisible: true, critical: false, conditional: true, symbol: "arrow.triangle.2.circlepath", accentColor: .teal, category: .commerce),
-    HomeSectionCatalogItem(sectionID: 8, type: "PPHomeSectionPetProfile", labelKey: "HomeControl_Section_PetProfile_Label", descKey: "HomeControl_Section_PetProfile_Description", defaultVisible: true, critical: false, conditional: false, symbol: "person.crop.circle.badge.plus", accentColor: .purple, category: .care)
+    HomeSectionCatalogItem(sectionID: 8, type: "PPHomeSectionPetProfile", labelKey: "HomeControl_Section_PetProfile_Label", descKey: "HomeControl_Section_PetProfile_Description", defaultVisible: true, critical: false, conditional: false, symbol: "person.crop.circle.badge.plus", accentColor: .purple, category: .care),
+    HomeSectionCatalogItem(sectionID: 23, type: "PPHomeSectionSmartShortcuts", labelKey: "HomeControl_Section_SmartShortcuts_Label", descKey: "HomeControl_Section_SmartShortcuts_Description", defaultVisible: true, critical: false, conditional: false, symbol: "arrow.turn.up.right", accentColor: .indigo, category: .gateway)
 ]
 
 // MARK: - Global Settings Model
@@ -243,6 +244,11 @@ public final class AdminHomeControlViewModel: ObservableObject {
     private var savedSections: [HomeSectionStateItem] = []
     private var savedGlobalSettings = HomeGlobalSettings()
     private var loadedConfigVersion = 0
+    @Published public private(set) var hasVerifiedConfig = false
+    private var loadInFlight = false
+    private var pendingPublish: (version: Int, sections: [HomeSectionStateItem], settings: HomeGlobalSettings, commandID: String)?
+    private static let catalogVersion = 2
+
     private let configRef = Firestore.firestore().collection("AppConfigCol").document("HomeConfig")
 
     public var enabledSectionsCount: Int {
@@ -271,7 +277,7 @@ public final class AdminHomeControlViewModel: ObservableObject {
     }
 
     public var visibleSectionsInOrder: [HomeSectionCatalogItem] {
-        sections.filter { $0.visible }.compactMap { item in
+        sections.filter { $0.visible && ($0.sectionID != 20 || globalSettings.pureLensVisible) }.compactMap { item in
             kHomeCatalog.first(where: { $0.sectionID == item.sectionID })
         }
     }
@@ -322,26 +328,31 @@ public final class AdminHomeControlViewModel: ObservableObject {
     }
 
     public func isFirst(sectionID: Int) -> Bool {
-        sections.first?.sectionID == sectionID
+        filteredSections.first?.sectionID == sectionID
     }
 
     public func isLast(sectionID: Int) -> Bool {
-        sections.last?.sectionID == sectionID
+        filteredSections.last?.sectionID == sectionID
     }
 
     public func moveUp(sectionID: Int) {
-        guard let index = sections.firstIndex(where: { $0.sectionID == sectionID }), index > 0 else { return }
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-            sections.swapAt(index, index - 1)
-        }
-        markDirty()
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        moveRelative(sectionID: sectionID, offset: -1)
     }
 
     public func moveDown(sectionID: Int) {
-        guard let index = sections.firstIndex(where: { $0.sectionID == sectionID }), index < sections.count - 1 else { return }
+        moveRelative(sectionID: sectionID, offset: 1)
+    }
+
+    private func moveRelative(sectionID: Int, offset: Int) {
+        let displayed = filteredSections
+        guard let index = displayed.firstIndex(where: { $0.sectionID == sectionID }),
+              displayed.indices.contains(index + offset),
+              let source = sections.firstIndex(where: { $0.sectionID == sectionID }),
+              let target = sections.firstIndex(where: { $0.sectionID == displayed[index + offset].sectionID })
+        else { return }
         withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-            sections.swapAt(index, index + 1)
+            let item = sections.remove(at: source)
+            sections.insert(item, at: target)
         }
         markDirty()
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -463,19 +474,29 @@ public final class AdminHomeControlViewModel: ObservableObject {
     // MARK: - Firestore Sync
 
     public func loadConfig() {
+        guard !isSaving, !loadInFlight else { return }
+        loadInFlight = true
         isLoading = true
+        hasVerifiedConfig = false
         errorMessage = nil
 
-        configRef.getDocument { [weak self] snapshot, error in
+        configRef.getDocument(source: .server) { [weak self] snapshot, error in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.isLoading = false
+                self.loadInFlight = false
                 if let error {
                     self.errorMessage = error.localizedDescription
                     return
                 }
 
-                guard let snapshot, snapshot.exists, let data = snapshot.data() else {
+                guard let snapshot else {
+                    self.errorMessage = Language.get("HomeControl_ConfigUnavailable", alter: nil)
+                    return
+                }
+                self.pendingPublish = nil
+                guard snapshot.exists, let data = snapshot.data() else {
+                    self.hasVerifiedConfig = true
                     self.loadedConfigVersion = 0
                     self.resetToDefaultState()
                     self.savedSections = self.sections
@@ -484,7 +505,18 @@ public final class AdminHomeControlViewModel: ObservableObject {
                     return
                 }
 
-                self.loadedConfigVersion = (data["configVersion"] as? NSNumber)?.intValue ?? 0
+                if let rawVersion = data["configVersion"] {
+                    guard let number = rawVersion as? NSNumber,
+                          let version = Int(exactly: number.doubleValue),
+                          version >= 0, version < 9_007_199_254_740_991 else {
+                        self.errorMessage = Language.get("HomeControl_ConfigUnavailable", alter: nil)
+                        return
+                    }
+                    self.loadedConfigVersion = version
+                } else {
+                    self.loadedConfigVersion = 0
+                }
+                self.hasVerifiedConfig = true
                 var loadedSections: [HomeSectionStateItem] = []
                 var seenIDs = Set<Int>()
 
@@ -492,7 +524,7 @@ public final class AdminHomeControlViewModel: ObservableObject {
                     for raw in rawSections {
                         let sid = (raw["id"] as? Int) ?? (raw["id"] as? String).flatMap(Int.init)
                         let stype = raw["type"] as? String
-                        guard let match = kHomeCatalog.first(where: { ($0.sectionID == sid) || ($0.type == stype) }) else { continue }
+                        guard let match = (sid.flatMap { id in kHomeCatalog.first(where: { $0.sectionID == id }) } ?? kHomeCatalog.first(where: { $0.type == stype })) else { continue }
                         if seenIDs.contains(match.sectionID) { continue }
                         seenIDs.insert(match.sectionID)
 
@@ -534,7 +566,22 @@ public final class AdminHomeControlViewModel: ObservableObject {
     }
 
     public func save(completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
+        guard !isSaving else { return }
+        guard hasVerifiedConfig, !isLoading else {
+            completion(false, Language.get("HomeControl_ConfigUnavailable", alter: nil))
+            return
+        }
+        let canonical = Dictionary(uniqueKeysWithValues: kHomeCatalog.map { ($0.sectionID, $0.type) })
+        guard sections.count == canonical.count,
+              Set(sections.map(\.sectionID)).count == canonical.count,
+              sections.allSatisfy({ canonical[$0.sectionID] == $0.type }) else {
+            completion(false, Language.get("HomeControl_CatalogMismatch", alter: nil))
+            return
+        }
         isSaving = true
+        errorMessage = nil
+        let publishingSections = sections
+        let publishingSettings = globalSettings
 
         let sectionsPayload = sections.map { item -> [String: Any] in
             [
@@ -561,29 +608,59 @@ public final class AdminHomeControlViewModel: ObservableObject {
             "BBUniversalCellUseSwiftUI": globalSettings.universalCellsSwiftUI
         ]
 
-        let commandId = UUID().uuidString
+        // Retrying an ambiguous transport failure must reuse the same command.
+        let expectedVersion = loadedConfigVersion
+        let commandId: String
+        if let pendingPublish, pendingPublish.version == expectedVersion,
+           pendingPublish.sections == publishingSections, pendingPublish.settings == publishingSettings {
+            commandId = pendingPublish.commandID
+        } else {
+            commandId = UUID().uuidString
+            pendingPublish = (expectedVersion, publishingSections, publishingSettings, commandId)
+        }
         Functions.functions().httpsCallable("publishHomeConfig").call([
             "commandId": commandId,
-            "expectedVersion": loadedConfigVersion,
+            "expectedVersion": expectedVersion,
+            "catalogVersion": Self.catalogVersion,
             "config": payload
         ]) { [weak self] result, error in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.isSaving = false
                 if let error {
-                    completion(false, error.localizedDescription)
+                    let message = error.localizedDescription
+                    let lower = message.lowercased()
+                    let display = lower.contains("canonical home section list") || lower.contains("home catalog version mismatch") || lower.contains("invalid or duplicate section")
+                        ? Language.get("HomeControl_CatalogMismatch", alter: nil)
+                        : message
+                    self.errorMessage = display
+                    completion(false, display)
                     return
                 }
                 guard let response = result?.data as? [String: Any],
                       response["ok"] as? Bool == true,
-                      let version = response["configVersion"] as? Int else {
-                    completion(false, "Home configuration publish returned an invalid response.")
+                      response["commandId"] as? String == commandId,
+                      response["catalogVersion"] as? Int == Self.catalogVersion,
+                      let version = response["configVersion"] as? Int,
+                      version == expectedVersion + 1,
+                      let rows = response["sections"] as? [[String: Any]],
+                      rows.count == publishingSections.count,
+                      zip(rows, publishingSections).allSatisfy({ pair in
+                          pair.0["id"] as? Int == pair.1.sectionID &&
+                          pair.0["type"] as? String == pair.1.type &&
+                          pair.0["visible"] as? Bool == pair.1.visible
+                      }) else {
+                    let message = Language.get("HomeControl_PublishUnconfirmed", alter: nil)
+                    self.errorMessage = message
+                    completion(false, message)
                     return
                 }
+                self.pendingPublish = nil
+                self.errorMessage = nil
                 self.loadedConfigVersion = version
-                self.savedSections = self.sections
-                self.savedGlobalSettings = self.globalSettings
-                self.isDirty = false
+                self.savedSections = publishingSections
+                self.savedGlobalSettings = publishingSettings
+                self.markDirty()
                 completion(true, Language.get("HomeControl_Saved", alter: "تم حفظ إعدادات الصفحة الرئيسية بنجاح"))
             }
         }
@@ -748,28 +825,32 @@ public struct AdminHomeControlView: View {
     }
 
     private var liveStatusBeacon: some View {
-        HStack(spacing: 5) {
+        let healthy = viewModel.hasVerifiedConfig && viewModel.errorMessage == nil && !viewModel.isLoading
+        let statusColor = healthy && !viewModel.isDirty ? Color.green : AdminSurface.amber
+        return HStack(spacing: 5) {
             Circle()
-                .fill(viewModel.isDirty ? AdminSurface.amber : Color.green)
+                .fill(statusColor)
                 .frame(width: 6, height: 6)
-                .shadow(color: (viewModel.isDirty ? AdminSurface.amber : Color.green).opacity(0.7), radius: 4)
+                .shadow(color: statusColor.opacity(0.7), radius: 4)
 
-            Text(viewModel.isDirty
+            Text(viewModel.isLoading ? Language.get("HomeControl_CheckingSync", alter: nil) :
+                 !healthy ? Language.get("HomeControl_SyncUnconfirmed", alter: nil) :
+                 viewModel.isDirty
                  ? String(format: Language.get("HomeControl_Unsaved_Count", alter: "%d غير محفوظة"), viewModel.unsavedChangesCount)
                  : Language.get("HomeControl_LiveStatus_Synced", alter: "مباشر"))
                 .font(AdminType.caption2Bold)
-                .foregroundColor(viewModel.isDirty ? AdminSurface.amber : Color.green)
+                .foregroundColor(statusColor)
                 .lineLimit(1)
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
         .background(
-            (viewModel.isDirty ? AdminSurface.amber : Color.green).opacity(0.08),
+            statusColor.opacity(0.08),
             in: Capsule()
         )
         .overlay(
             Capsule()
-                .strokeBorder((viewModel.isDirty ? AdminSurface.amber : Color.green).opacity(0.25), lineWidth: 0.8)
+                .strokeBorder(statusColor.opacity(0.25), lineWidth: 0.8)
         )
     }
 
@@ -846,6 +927,17 @@ public struct AdminHomeControlView: View {
                 // Sequential Section Reorder Deck
                 if viewModel.isLoading {
                     loadingDeck
+                } else if !viewModel.hasVerifiedConfig {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(viewModel.errorMessage ?? Language.get("HomeControl_ConfigUnavailable", alter: nil))
+                            .font(AdminType.captionBold)
+                            .foregroundColor(AdminSurface.secondaryText)
+                        Button(Language.get("Reload", alter: "تحديث")) { viewModel.loadConfig() }
+                            .font(AdminType.captionBold)
+                            .foregroundColor(AdminSurface.primary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
                 } else if viewModel.filteredSections.isEmpty {
                     emptySearchState
                 } else {
@@ -1626,7 +1718,7 @@ public struct AdminHomeControlView: View {
                         .shadow(color: AdminSurface.primary.opacity(0.4), radius: 8, y: 3)
                     }
                     .buttonStyle(.plain)
-                    .disabled(viewModel.isSaving || viewModel.isLoading)
+                    .disabled(viewModel.isSaving || viewModel.isLoading || !viewModel.hasVerifiedConfig)
                 }
                 .padding(10)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))

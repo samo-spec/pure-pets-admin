@@ -1,6 +1,7 @@
 #import "PPHomeControlPanelViewController.h"
 @import FirebaseFirestore;
 @import FirebaseAuth;
+@import FirebaseFunctions;
 #import "Language.h"
 #import "Styling.h"
 #import "PPAlertHelper.h"
@@ -34,7 +35,8 @@ typedef NS_ENUM(NSInteger, PPHomeSectionID) {
     PPHomeSectionSuggestionAccessories = 19,
     PPHomeSectionPureLens = 20,
     PPHomeSectionMedicines = 21,
-    PPHomeSectionCommunity = 22
+    PPHomeSectionCommunity = 22,
+    PPHomeSectionSmartShortcuts = 23
 };
 
 static NSString * const PPHomeControlFieldTitleMode = @"titleViewMode";
@@ -293,6 +295,11 @@ static NSString *PPHomeControlLocalizedValue(NSString *key, NSString *languageCo
 @property (nonatomic, assign) BOOL isDirty;
 @property (nonatomic, assign) BOOL isSaving;
 @property (nonatomic, assign) BOOL isLoading;
+@property (nonatomic, assign) BOOL hasVerifiedConfig;
+@property (nonatomic, assign) NSInteger loadedConfigVersion;
+@property (nonatomic, copy) NSString *pendingCommandID;
+@property (nonatomic, copy) NSDictionary *pendingPublishPayload;
+@property (nonatomic, assign) NSInteger pendingPublishVersion;
 @property (nonatomic, assign) BOOL globalSettingsExpanded;
 @property (nonatomic, assign) BOOL isSizingHeader;
 @property (nonatomic, strong) FIRDocumentReference *configRef;
@@ -318,18 +325,18 @@ static NSArray<PPHomeSectionMeta *> *PPBuildHomeCatalog(void) {
     // the consumer iOS fallback order. The IDs are sparse by contract.
     return @[ PPHomeSectionMetaWithValues(PPHomeSectionPureLens, @"PPHomeSectionPureLens", PPHomeControlLocalizedValue(@"HomeControl_Section_PureLens_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PureLens_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_PureLens_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PureLens_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionPremiumSearch, @"PPHomeSectionPremiumSearch", PPHomeControlLocalizedValue(@"HomeControl_Section_PremiumSearch_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PremiumSearch_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_PremiumSearch_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PremiumSearch_Description", @"ar"), YES, NO, NO),
-        PPHomeSectionMetaWithValues(PPHomeSectionMarketplaceHero, @"PPHomeSectionMarketplaceHero", PPHomeControlLocalizedValue(@"HomeControl_Section_MarketplaceHero_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_MarketplaceHero_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_MarketplaceHero_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_MarketplaceHero_Description", @"ar"), NO, NO, NO),
+        PPHomeSectionMetaWithValues(PPHomeSectionMarketplaceHero, @"PPHomeSectionMarketplaceHero", PPHomeControlLocalizedValue(@"HomeControl_Section_MarketplaceHero_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_MarketplaceHero_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_MarketplaceHero_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_MarketplaceHero_Description", @"ar"), NO, NO, YES),
         PPHomeSectionMetaWithValues(PPHomeSectionProviderCategoryNav, @"PPHomeSectionProviderCategoryNav", PPHomeControlLocalizedValue(@"HomeControl_Section_ProviderCategoryNav_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_ProviderCategoryNav_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_ProviderCategoryNav_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_ProviderCategoryNav_Description", @"ar"), NO, NO, NO),
-        PPHomeSectionMetaWithValues(PPHomeSectionHero, @"PPHomeSectionHero", PPHomeControlLocalizedValue(@"HomeControl_Section_Hero_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Hero_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_Hero_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Hero_Description", @"ar"), YES, YES, NO),
-        PPHomeSectionMetaWithValues(PPHomeSectionMainKinds, @"PPHomeSectionMainKinds", PPHomeControlLocalizedValue(@"HomeControl_Section_MainKinds_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_MainKinds_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_MainKinds_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_MainKinds_Description", @"ar"), YES, YES, NO),
+        PPHomeSectionMetaWithValues(PPHomeSectionHero, @"PPHomeSectionHero", PPHomeControlLocalizedValue(@"HomeControl_Section_Hero_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Hero_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_Hero_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Hero_Description", @"ar"), YES, YES, YES),
+        PPHomeSectionMetaWithValues(PPHomeSectionMainKinds, @"PPHomeSectionMainKinds", PPHomeControlLocalizedValue(@"HomeControl_Section_MainKinds_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_MainKinds_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_MainKinds_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_MainKinds_Description", @"ar"), YES, YES, YES),
         PPHomeSectionMetaWithValues(PPHomeSectionPremiumCare, @"PPHomeSectionPremiumCare", PPHomeControlLocalizedValue(@"HomeControl_Section_PremiumCare_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PremiumCare_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_PremiumCare_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PremiumCare_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionQuickActions, @"PPHomeSectionQuickActions", PPHomeControlLocalizedValue(@"HomeControl_Section_QuickActions_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_QuickActions_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_QuickActions_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_QuickActions_Description", @"ar"), YES, NO, NO),
-        PPHomeSectionMetaWithValues(PPHomeSectionCurrentOrders, @"PPHomeSectionCurrentOrders", PPHomeControlLocalizedValue(@"HomeControl_Section_CurrentOrders_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_CurrentOrders_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_CurrentOrders_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_CurrentOrders_Description", @"ar"), YES, NO, NO),
+        PPHomeSectionMetaWithValues(PPHomeSectionCurrentOrders, @"PPHomeSectionCurrentOrders", PPHomeControlLocalizedValue(@"HomeControl_Section_CurrentOrders_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_CurrentOrders_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_CurrentOrders_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_CurrentOrders_Description", @"ar"), YES, NO, YES),
         PPHomeSectionMetaWithValues(PPHomeSectionAccessories, @"PPHomeSectionAccessories", PPHomeControlLocalizedValue(@"HomeControl_Section_Accessories_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Accessories_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_Accessories_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Accessories_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionSuggestionAds, @"PPHomeSectionSuggestionAds", PPHomeControlLocalizedValue(@"HomeControl_Section_SuggestionAds_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_SuggestionAds_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_SuggestionAds_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_SuggestionAds_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionSuggestionAccessories, @"PPHomeSectionSuggestionAccessories", PPHomeControlLocalizedValue(@"HomeControl_Section_SuggestionAccessories_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_SuggestionAccessories_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_SuggestionAccessories_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_SuggestionAccessories_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionSuggestions, @"PPHomeSectionSuggestions", PPHomeControlLocalizedValue(@"HomeControl_Section_Suggestions_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Suggestions_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_Suggestions_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Suggestions_Description", @"ar"), YES, NO, NO),
-        PPHomeSectionMetaWithValues(PPHomeSectionCarousel, @"PPHomeSectionCarousel", PPHomeControlLocalizedValue(@"HomeControl_Section_Carousel_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Carousel_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_Carousel_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Carousel_Description", @"ar"), YES, YES, NO),
+        PPHomeSectionMetaWithValues(PPHomeSectionCarousel, @"PPHomeSectionCarousel", PPHomeControlLocalizedValue(@"HomeControl_Section_Carousel_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Carousel_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_Carousel_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Carousel_Description", @"ar"), YES, YES, YES),
         PPHomeSectionMetaWithValues(PPHomeSectionLastFood, @"PPHomeSectionLastFood", PPHomeControlLocalizedValue(@"HomeControl_Section_LastFood_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_LastFood_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_LastFood_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_LastFood_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionMedicines, @"PPHomeSectionMedicines", PPHomeControlLocalizedValue(@"HomeControl_Section_Medicines_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Medicines_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_Medicines_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Medicines_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionAdsNearBy, @"PPHomeSectionAdsNearBy", PPHomeControlLocalizedValue(@"HomeControl_Section_AdsNearBy_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_AdsNearBy_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_AdsNearBy_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_AdsNearBy_Description", @"ar"), YES, NO, NO),
@@ -337,7 +344,8 @@ static NSArray<PPHomeSectionMeta *> *PPBuildHomeCatalog(void) {
         PPHomeSectionMetaWithValues(PPHomeSectionAdopt, @"PPHomeSectionAdopt", PPHomeControlLocalizedValue(@"HomeControl_Section_Adopt_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Adopt_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_Adopt_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Adopt_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionCommunity, @"PPHomeSectionCommunity", PPHomeControlLocalizedValue(@"HomeControl_Section_Community_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Community_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_Community_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_Community_Description", @"ar"), YES, NO, NO),
         PPHomeSectionMetaWithValues(PPHomeSectionBuyAgain, @"PPHomeSectionBuyAgain", PPHomeControlLocalizedValue(@"HomeControl_Section_BuyAgain_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_BuyAgain_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_BuyAgain_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_BuyAgain_Description", @"ar"), YES, NO, YES),
-        PPHomeSectionMetaWithValues(PPHomeSectionPetProfile, @"PPHomeSectionPetProfile", PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Description", @"ar"), YES, NO, NO)
+        PPHomeSectionMetaWithValues(PPHomeSectionPetProfile, @"PPHomeSectionPetProfile", PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_PetProfile_Description", @"ar"), YES, NO, NO),
+        PPHomeSectionMetaWithValues(PPHomeSectionSmartShortcuts, @"PPHomeSectionSmartShortcuts", PPHomeControlLocalizedValue(@"HomeControl_Section_SmartShortcuts_Label", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_SmartShortcuts_Label", @"ar"), PPHomeControlLocalizedValue(@"HomeControl_Section_SmartShortcuts_Description", @"en"), PPHomeControlLocalizedValue(@"HomeControl_Section_SmartShortcuts_Description", @"ar"), YES, NO, NO)
     ];
 }
 
@@ -912,12 +920,14 @@ static PPHomeSectionMeta *PPHomeSectionMetaWithValues(PPHomeSectionID sid, NSStr
 }
 
 - (void)loadConfig {
+    if (self.isSaving || self.isLoading) return;
     self.isLoading = YES;
+    self.hasVerifiedConfig = NO;
     [self.tableView reloadData];
     [self pp_updateNavigationItems];
 
     __weak typeof(self) weakSelf = self;
-    [self.configRef getDocumentWithCompletion:^(FIRDocumentSnapshot *snapshot, NSError *error) {
+    [self.configRef getDocumentWithSource:FIRFirestoreSourceServer completion:^(FIRDocumentSnapshot *snapshot, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             weakSelf.isLoading = NO;
             if (error) {
@@ -926,6 +936,16 @@ static PPHomeSectionMeta *PPHomeSectionMetaWithValues(PPHomeSectionID sid, NSStr
                 [weakSelf pp_updateNavigationItems];
                 return;
             }
+            id rawVersion = snapshot.data[@"configVersion"];
+            if (!snapshot || (rawVersion && (![rawVersion isKindOfClass:NSNumber.class] || [rawVersion doubleValue] < 0 || [rawVersion doubleValue] >= 9007199254740991.0 || [rawVersion doubleValue] != (double)[rawVersion integerValue]))) {
+                [PPAlertHelper showAlertIn:weakSelf title:kLang(@"Error_Title") subtitle:kLang(@"HomeControl_ConfigUnavailable")];
+                [weakSelf pp_updateNavigationItems];
+                return;
+            }
+            weakSelf.loadedConfigVersion = [rawVersion integerValue];
+            weakSelf.hasVerifiedConfig = YES;
+            weakSelf.pendingCommandID = nil;
+            weakSelf.pendingPublishPayload = nil;
             [weakSelf buildSectionsFromSnapshot:snapshot];
             [weakSelf pp_applyGlobalValuesFromSnapshot:snapshot];
             if (!snapshot.exists) {
@@ -1096,7 +1116,21 @@ static PPHomeSectionMeta *PPHomeSectionMetaWithValues(PPHomeSectionID sid, NSStr
 }
 
 - (void)pp_commitSaveWithSections:(NSArray<PPHomeSectionState *> *)sections {
-    if (self.isSaving || sections.count == 0) return;
+    if (self.isSaving || self.isLoading || !self.hasVerifiedConfig) return;
+    NSMutableSet<NSNumber *> *seen = [NSMutableSet set];
+    BOOL canonical = sections.count == self.catalog.count;
+    for (PPHomeSectionState *state in sections) {
+        PPHomeSectionMeta *meta = [self metaForID:state.sectionID];
+        if (!meta || ![meta.type isEqualToString:state.type] || [seen containsObject:@(state.sectionID)]) {
+            canonical = NO;
+            break;
+        }
+        [seen addObject:@(state.sectionID)];
+    }
+    if (!canonical) {
+        [PPAlertHelper showAlertIn:self title:kLang(@"Error_Title") subtitle:kLang(@"HomeControl_CatalogMismatch")];
+        return;
+    }
 
     self.isSaving = YES;
     [self pp_updateNavigationItems];
@@ -1134,19 +1168,40 @@ static PPHomeSectionMeta *PPHomeSectionMetaWithValues(PPHomeSectionID sid, NSStr
     payload[PPHomeControlFieldUltraCare] = @([formValues[PPHomeControlFieldUltraCare] boolValue]);
     payload[PPHomeControlFieldLegacyBar] = @([formValues[PPHomeControlFieldLegacyBar] boolValue]);
     payload[PPHomeControlFieldUniversalCells] = @([formValues[PPHomeControlFieldUniversalCells] boolValue]);
-    payload[@"updatedAt"] = [FIRFieldValue fieldValueForServerTimestamp];
-
+    NSInteger expectedVersion = self.loadedConfigVersion;
+    if (!self.pendingCommandID || self.pendingPublishVersion != expectedVersion || ![self.pendingPublishPayload isEqualToDictionary:payload]) {
+        self.pendingCommandID = NSUUID.UUID.UUIDString;
+        self.pendingPublishVersion = expectedVersion;
+        self.pendingPublishPayload = [payload copy];
+    }
+    NSString *commandID = self.pendingCommandID;
     __weak typeof(self) weakSelf = self;
-    [self.configRef setData:payload merge:YES completion:^(NSError *error) {
+    FIRHTTPSCallable *callable = [[FIRFunctions functions] HTTPSCallableWithName:@"publishHomeConfig"];
+    [callable callWithObject:@{@"commandId": commandID, @"expectedVersion": @(expectedVersion), @"catalogVersion": @2, @"config": payload} completion:^(FIRHTTPSCallableResult *result, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             weakSelf.isSaving = NO;
-            if (error) {
+            NSDictionary *receipt = [result.data isKindOfClass:NSDictionary.class] ? result.data : nil;
+            BOOL confirmed = [receipt[@"ok"] isEqual:@YES] && [receipt[@"commandId"] isEqual:commandID] &&
+                [receipt[@"catalogVersion"] isEqual:@2] && [receipt[@"configVersion"] isEqual:@(expectedVersion + 1)] &&
+                [receipt[@"sections"] isKindOfClass:NSArray.class] && [receipt[@"sections"] isEqualToArray:sectionsPayload];
+            if (error || !confirmed) {
+                NSString *message = error.localizedDescription ?: kLang(@"HomeControl_PublishUnconfirmed");
+                NSString *lower = message.lowercaseString;
+                if ([lower containsString:@"canonical home section list"] || [lower containsString:@"home catalog version mismatch"] || [lower containsString:@"invalid or duplicate section"]) message = kLang(@"HomeControl_CatalogMismatch");
                 [weakSelf pp_updateNavigationItems];
-                [PPAlertHelper showAlertIn:weakSelf title:kLang(@"Error_Title") subtitle:error.localizedDescription];
+                [PPAlertHelper showAlertIn:weakSelf title:kLang(@"Error_Title") subtitle:message];
             } else {
-                weakSelf.isDirty = NO;
+                weakSelf.loadedConfigVersion = expectedVersion + 1;
+                weakSelf.pendingCommandID = nil;
+                weakSelf.pendingPublishPayload = nil;
                 weakSelf.savedSections = [weakSelf pp_copySections:sections];
-                weakSelf.savedGlobalValues = [[weakSelf.globalFormView values] copy];
+                weakSelf.savedGlobalValues = [formValues copy];
+                BOOL unchanged = weakSelf.sections.count == sections.count;
+                for (NSUInteger i = 0; unchanged && i < sections.count; i++) {
+                    PPHomeSectionState *current = weakSelf.sections[i], *published = sections[i];
+                    unchanged = current.sectionID == published.sectionID && current.visible == published.visible;
+                }
+                weakSelf.isDirty = !unchanged || ![[weakSelf.globalFormView values] isEqualToDictionary:formValues];
                 [weakSelf pp_updateHeroCount];
                 [weakSelf pp_updateNavigationItems];
                 [weakSelf pp_updatePreview];
@@ -1184,7 +1239,7 @@ static PPHomeSectionMeta *PPHomeSectionMetaWithValues(PPHomeSectionID sid, NSStr
 }
 
 - (void)pp_updateSaveButton {
-    self.navigationItem.rightBarButtonItem.enabled = !self.isSaving && !self.isLoading;
+    self.navigationItem.rightBarButtonItem.enabled = !self.isSaving && !self.isLoading && self.hasVerifiedConfig;
     self.navigationItem.rightBarButtonItem.title = (self.isSaving || self.isLoading) ? kLang(@"Loading") : kLang(@"Save");
 }
 

@@ -3,3 +3,5 @@
 {"t": "read", "ts": "2026-11-06T19:37:35Z", "session": "01a1a3ae-aea9-7b23-bcf7-cefffc2f11e3", "tool": "Bash", "path": "AGENTS.md", "agent": "main", "client": "codex", "tool_use_id": "exec-aff70ce5-eb87-4a0e-914c-e12606fa6cdd", "schema_version": 1}
 {"t": "read", "ts": "2026-11-07T02:43:59Z", "session": "01a1a3ae-aea9-7b23-bcf7-cefffc2f11e3", "tool": "Bash", "path": "AGENTS.md", "agent": "main", "client": "codex", "tool_use_id": "exec-99fc5646-a674-42d0-b833-7f33eb43f6ab", "schema_version": 1}
 {"t": "read", "ts": "2026-11-10T01:17:53Z", "session": "01a1bf74-23ad-7b03-86a1-58c53b581e02", "tool": "Bash", "path": "AGENTS.md", "agent": "main", "client": "codex", "tool_use_id": "exec-4ff36ad8-6403-4836-97b6-db8a2b5efd03", "schema_version": 1}
+{"t": "session", "ts": "2026-12-02T17:41:21Z", "session": "01a23782-fb06-7553-a7fe-e07e88005056", "source": "compact", "git_head": "d4ceec65de6c1280ac135d3d084f493ce3654a21", "client": "codex", "schema_version": 1}
+{"t": "prompt", "ts": "2026-12-02T17:42:14Z", "session": "01a23782-fb06-7553-a7fe-e07e88005056", "client": "codex", "prompt_hash": "a385c0b3ad", "schema_version": 1}

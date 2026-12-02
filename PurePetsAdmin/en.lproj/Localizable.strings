@@ -14048,3 +14048,14 @@
 "Agents_Sov_Empty" = "No agents yet";
 "Agents_Sov_NoResults" = "No matching agents";
 "Agents_Sov_Reset" = "Clear filters";
+
+/* Smart shortcuts */
+"HomeControl_Section_SmartShortcuts_Label" = "Smart shortcuts";
+"HomeControl_Section_SmartShortcuts_Description" = "Contextual destinations based on the user’s current activity.";
+
+// Home Control publication verification
+"HomeControl_ConfigUnavailable" = "Could not verify the current home configuration. Reload before saving.";
+"HomeControl_CatalogMismatch" = "The server and app home section catalogs do not match. Update the Home Control backend before publishing. Your changes are preserved.";
+"HomeControl_PublishUnconfirmed" = "The server did not confirm the exact published section list. Your changes are preserved. Retry or reload to verify.";
+"HomeControl_CheckingSync" = "Checking sync";
+"HomeControl_SyncUnconfirmed" = "Sync unconfirmed";

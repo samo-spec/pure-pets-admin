@@ -2132,9 +2132,9 @@ private struct DossierCustomerCard: View {
                     HStack(spacing: 8) {
                         Button(action: onCall) {
                             ZStack {
-                                Circle()
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .fill(Color(uiColor: .systemBlue))
-                                    .frame(width: 36, height: 36)
+                                    .frame(width: 44, height: 44)
                                 Image(systemName: "phone.fill")
                                     .font(.system(size: 14, weight: .bold))
                                     .foregroundColor(.white)
@@ -2145,9 +2145,9 @@ private struct DossierCustomerCard: View {
 
                         Button(action: onWhatsApp) {
                             ZStack {
-                                Circle()
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .fill(POSReceiptWhatsAppSender.brandColor)
-                                    .frame(width: 36, height: 36)
+                                    .frame(width: 44, height: 44)
 
                                 if isPreparingWhatsApp {
                                     ProgressView().tint(.white)
@@ -2194,6 +2194,22 @@ private struct DossierFinancialCard: View {
 
                 DossierPaymentBadge(paymentMethod: receipt.paymentMethod)
             }
+
+                // Grand Total Banner
+                VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Language.get("POS_GrandTotal", alter: "الإجمالي النهائي"))
+                            .font(DossierFont.bold(15, relativeTo: .headline))
+                            .foregroundColor(AdminSurface.primaryText)
+                    }
+
+                    Text(verbatim: POSReceiptFormat.currency(receipt.total, code: receipt.currency))
+                        .font(DossierFont.bold(30, relativeTo: .largeTitle))
+                        .foregroundColor(AdminSurface.primaryText)
+                        .monospacedDigit()
+                }
+                .padding(.top, 2)
+            Divider().background(AdminSurface.hairline)
 
             VStack(spacing: 9) {
                 // Subtotal
@@ -2265,24 +2281,7 @@ private struct DossierFinancialCard: View {
                     )
                 }
 
-                Divider().background(AdminSurface.hairline)
 
-                // Grand Total Banner
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("POS_GrandTotal", alter: "الإجمالي النهائي"))
-                            .font(DossierFont.bold(15, relativeTo: .headline))
-                            .foregroundColor(AdminSurface.primaryText)
-                    }
-
-                    Spacer()
-
-                    Text(verbatim: POSReceiptFormat.currency(receipt.total, code: receipt.currency))
-                        .font(DossierFont.bold(22, relativeTo: .title2))
-                        .foregroundColor(AdminSurface.primaryText)
-                        .monospacedDigit()
-                }
-                .padding(.top, 2)
             }
         }
         .padding(14)
@@ -2542,6 +2541,8 @@ struct POSTransactionDossier_iPhone: View {
     let onOpenReturnCase: (LivePetReturnCase) -> Void
     let onDismiss: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private var routesToLivePetReturn: Bool {
         receipt.hasIndividuallyTrackedLivePets && !receipt.hasGenericMerchandise
     }
@@ -2573,18 +2574,6 @@ struct POSTransactionDossier_iPhone: View {
         ZStack {
             AdminSurface.background.ignoresSafeArea()
 
-            // Atmospheric Ambient Glow
-            VStack {
-                LinearGradient(
-                    colors: [statusKind.tintColor.opacity(0.12), Color.clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 220)
-                .ignoresSafeArea()
-                Spacer()
-            }
-
             VStack(spacing: 0) {
                 // Sovereign Navigation Bar (Inventory Pattern)
                 AdminSovereignNavigationBar(
@@ -2595,27 +2584,24 @@ struct POSTransactionDossier_iPhone: View {
                     customTopSpacing: 0,
                     showsTopFade: false,
                     onBack: onDismiss
-                ) {
-                    // Status Pill
-                    HStack(spacing: 5) {
-                        Image(systemName: statusKind.iconName)
-                            .font(.system(size: 11, weight: .bold))
-                        Text(statusKind.localizedTitle)
-                            .font(DossierFont.bold(11, relativeTo: .caption2))
-                    }
-                    .foregroundColor(statusKind.tintColor)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(statusKind.tintColor.opacity(0.12), in: Capsule())
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(statusKind.tintColor.opacity(0.3), lineWidth: 1)
-                    )
-                }
+                )
 
                 // Scrollable Content
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: AdminSpacing.md) {
+                ScrollView(.vertical, showsIndicators: true) {
+                    LazyVStack(spacing: AdminSpacing.md) {
+                        HStack(spacing: 8) {
+                            Image(systemName: statusKind.iconName)
+                                .accessibilityHidden(true)
+                            Text(statusKind.localizedTitle)
+                                .font(DossierFont.bold(14, relativeTo: .subheadline))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundColor(AdminSurface.primaryText)
+                        .padding(12)
+                        .background(statusKind.tintColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityElement(children: .combine)
+
                         // Cancellation / Refund Banner
                         if statusKind != .completed {
                             DossierStatusBanner(
@@ -2634,6 +2620,12 @@ struct POSTransactionDossier_iPhone: View {
                             )
                         }
 
+                        // Financial Ledger Card
+                        DossierFinancialCard(
+                            receipt: receipt,
+                            effectiveRefundedAmount: effectiveRefundedAmount
+                        )
+
                         // Customer Conduit Card
                         DossierCustomerCard(
                             customerName: receipt.customerName,
@@ -2647,10 +2639,11 @@ struct POSTransactionDossier_iPhone: View {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
                                 Text(Language.get("POS_Dossier_Items_Section", alter: "العناصر المشتراة"))
-                                    .font(DossierFont.bold(13, relativeTo: .caption))
-                                    .foregroundColor(AdminSurface.secondaryText)
+                                    .font(DossierFont.bold(19, relativeTo: .headline))
+                                    .foregroundColor(AdminSurface.primaryText)
+                                    .accessibilityAddTraits(.isHeader)
 
-                                Spacer()
+                                Spacer(minLength: 8)
 
                                 Text(String(format: Language.get("POS_Dossier_ItemsCount", alter: "%d عنصر"), receipt.items.count))
                                     .font(DossierFont.medium(12, relativeTo: .caption2))
@@ -2677,20 +2670,13 @@ struct POSTransactionDossier_iPhone: View {
                             )
                         }
 
-                        // Financial Ledger Card
-                        DossierFinancialCard(
-                            receipt: receipt,
-                            effectiveRefundedAmount: effectiveRefundedAmount
-                        )
-
                         // Server Audit & Governance Card
                         DossierAuditCard(
                             receipt: receipt,
                             onCopyServerID: onCopyServerID
                         )
 
-                        // Safe Area Cushion
-                        Spacer().frame(height: 70)
+
                     }
                     .padding(AdminSpacing.screenMargin)
                 }
@@ -2699,7 +2685,10 @@ struct POSTransactionDossier_iPhone: View {
                 VStack(spacing: 10) {
                     Divider().background(AdminSurface.hairline)
 
-                    HStack(spacing: 10) {
+                    let dockLayout = typeSize >= .xxxLarge
+                        ? AnyLayout(VStackLayout(spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 8))
+                    dockLayout {
                         // Print Button (Icon Only)
                         Button(action: onPrint) {
                             Image(systemName: "printer.fill")
@@ -2723,10 +2712,11 @@ struct POSTransactionDossier_iPhone: View {
                                 Text(refundActionTitle)
                                     .font(DossierFont.bold(13, relativeTo: .subheadline))
                             }
-                            .foregroundColor(refundDisabled ? AdminSurface.secondaryText.opacity(0.5) : Color(uiColor: .systemOrange))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background(Color(uiColor: .systemOrange).opacity(refundDisabled ? 0.04 : 0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .foregroundColor(refundDisabled ? AdminSurface.secondaryText : .white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(refundDisabled ? AdminSurface.control : AdminSurface.primary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .disabled(refundDisabled)
@@ -2739,10 +2729,11 @@ struct POSTransactionDossier_iPhone: View {
                                 Text(Language.get("POS_Action_Cancel", alter: "إلغاء"))
                                     .font(DossierFont.bold(13, relativeTo: .subheadline))
                             }
-                            .foregroundColor(isCancelled || isRefunded ? AdminSurface.secondaryText.opacity(0.5) : Color(uiColor: .systemRed))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background(Color(uiColor: .systemRed).opacity(isCancelled || isRefunded ? 0.04 : 0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .foregroundColor(isCancelled || isRefunded ? AdminSurface.secondaryText : Color(uiColor: .systemRed))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .disabled(isCancelled || isRefunded)
@@ -3328,6 +3319,7 @@ struct POSRefundStudioSheet: View {
     @ObservedObject var viewModel: POSHistoryViewModel
     let onSuccess: (PPPOSReceipt) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var isFullRefund: Bool = true
     @State private var itemQuantities: [String: Double] = [:]
@@ -3407,7 +3399,7 @@ struct POSRefundStudioSheet: View {
                 )
 
                 // Scrollable Body
-                ScrollView(.vertical, showsIndicators: false) {
+                ScrollView(.vertical, showsIndicators: true) {
                     VStack(spacing: AdminSpacing.md) {
                         // Error Banner
                         if let error = viewModel.reversalError {
@@ -3422,8 +3414,11 @@ struct POSRefundStudioSheet: View {
                             livePetRoutingNotice
                         }
 
-                        // Mode Selector: Full Refund vs Partial
-                        HStack(spacing: 10) {
+                        // Mode choice is a native adaptive control, not two competing CTAs.
+                        let modeLayout = dynamicTypeSize >= .xxxLarge
+                            ? AnyLayout(VStackLayout(spacing: 6))
+                            : AnyLayout(HStackLayout(spacing: 6))
+                        modeLayout {
                             modeButton(
                                 title: Language.get("POS_Refund_Full_Action", alter: "استرداد كامل"),
                                 isSelected: isFullRefund
@@ -3439,6 +3434,11 @@ struct POSRefundStudioSheet: View {
                                 isFullRefund = false
                             }
                         }
+                        .padding(4)
+                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
+
+                        // Live amount stays ahead of the line editor.
+                        refundSummarySection
 
                         // Item Selection & Condition Section (Always displayed)
                         itemSelectionSection
@@ -3459,8 +3459,7 @@ struct POSRefundStudioSheet: View {
                         // Reason Selection
                         reasonSection
 
-                        // Summary of Refund
-                        refundSummarySection
+
                     }
                     .padding(AdminSpacing.screenMargin)
                 }
@@ -3468,6 +3467,14 @@ struct POSRefundStudioSheet: View {
                 // Submit Button
                 VStack(spacing: 8) {
                     Divider().background(AdminSurface.hairline)
+
+                    if !canSubmit && customReason.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 {
+                        Label(Language.get("POS_Refund_Reason_Title", alter: "سبب الاسترداد (مطلوب)"),
+                              systemImage: "info.circle")
+                            .font(AdminType.caption)
+                            .foregroundColor(AdminSurface.secondaryText)
+                            .padding(.horizontal, AdminSpacing.screenMargin)
+                    }
 
                     Button(action: executeRefund) {
                         HStack(spacing: 8) {
@@ -3483,11 +3490,11 @@ struct POSRefundStudioSheet: View {
                             Text(String(format: Language.get("POS_Refund_Confirm_Button", alter: "تأكيد الاسترداد المالي (%@)"), amountStr))
                                 .font(AdminType.headline)
                         }
-                        .foregroundColor(.white)
+                        .foregroundColor(canSubmit || viewModel.isSubmittingReversal ? .white : AdminSurface.secondaryText)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 52)
+                        .frame(minHeight: 52)
                         .background(
-                            canSubmit ? Color(uiColor: .systemOrange) : Color.gray.opacity(0.4),
+                            (canSubmit || viewModel.isSubmittingReversal) ? AdminSurface.primary : Color(uiColor: .ppBackgroundSecondary),
                             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                         )
                     }
@@ -3523,17 +3530,23 @@ struct POSRefundStudioSheet: View {
 
     private func modeButton(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(AdminType.headline)
-                .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(
-                    isSelected ? Color(uiColor: .ppPrimary) : Color(uiColor: .ppBackgroundSecondary),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                )
+            HStack(spacing: 8) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .accessibilityHidden(true)
+                Text(title)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .font(AdminType.subheadlineBold)
+            .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.primaryText)
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .background(isSelected ? AdminSurface.primary.opacity(0.10) : AdminSurface.control,
+                        in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func initializeQuantities() {
@@ -3603,12 +3616,13 @@ struct POSRefundStudioSheet: View {
                     let currentQty = isFullRefund ? (isLivePet ? 0 : available) : (itemQuantities[item.receiptLineID] ?? 0)
 
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
+                        VStack(alignment: .leading, spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 4) {
                                     Text(item.name)
-                                        .font(AdminType.body)
+                                        .font(AdminType.bodyBold)
                                         .foregroundColor(AdminSurface.primaryText)
+                                        .fixedSize(horizontal: false, vertical: true)
 
                                     if !isLivePet, let variant = item.variantOptionName?.trimmingCharacters(in: .whitespacesAndNewlines), !variant.isEmpty, !variant.lowercased().contains("catalog_"), !variant.lowercased().hasPrefix("catalog") {
                                         if let smart = POSReceiptFormat.smartVariantOptionDisplay(variant) {
@@ -3638,7 +3652,8 @@ struct POSRefundStudioSheet: View {
                                     .foregroundColor(AdminSurface.secondaryText)
                             }
 
-                            Spacer()
+                            HStack {
+                            Spacer(minLength: 0)
 
                             if isLivePet {
                                 Button {
@@ -3673,6 +3688,8 @@ struct POSRefundStudioSheet: View {
                                     } label: {
                                         Image(systemName: "minus.circle.fill")
                                             .font(.system(size: 24))
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
                                             .foregroundColor(currentQty > 0 ? Color(uiColor: .ppPrimary) : Color.gray.opacity(0.3))
                                     }
                                     .buttonStyle(.plain)
@@ -3701,6 +3718,8 @@ struct POSRefundStudioSheet: View {
                                     } label: {
                                         Image(systemName: "plus.circle.fill")
                                             .font(.system(size: 24))
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
                                             .foregroundColor(currentQty < available ? Color(uiColor: .ppPrimary) : Color.gray.opacity(0.3))
                                     }
                                     .buttonStyle(.plain)
@@ -3709,41 +3728,12 @@ struct POSRefundStudioSheet: View {
                             }
                         }
 
-                        // Condition Selector Chips (Only rendered for merchandise items with returned quantity)
-                        if !isLivePet && currentQty > 0 {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(Language.get("pos_refund_condition_title", alter: "حالة المنتج المرتجع ومصير المخزون"))
-                                    .font(AdminType.caption)
-                                    .foregroundColor(AdminSurface.secondaryText)
+                        }
 
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 6) {
-                                        ForEach(returnConditionOptions) { opt in
-                                            let selectedCondition = itemConditions[item.receiptLineID] ?? "sellable"
-                                            let isSelected = selectedCondition == opt.id
-                                            Button {
-                                                itemConditions[item.receiptLineID] = opt.id
-                                            } label: {
-                                                HStack(spacing: 4) {
-                                                    Image(systemName: opt.icon)
-                                                        .font(.system(size: 11, weight: .bold))
-                                                    Text(Language.get(opt.titleKey, alter: opt.defaultTitle))
-                                                        .font(AdminType.caption)
-                                                }
-                                                .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
-                                                .padding(.horizontal, 10)
-                                                .padding(.vertical, 6)
-                                                .background(
-                                                    isSelected ? opt.tint : Color(uiColor: .ppBackgroundSecondary),
-                                                    in: Capsule()
-                                                )
-                                            }
-                                            .buttonStyle(.plain)
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(.top, 2)
+                        // Each returned line exposes its current stock destination.
+                        // Native menu makes all existing conditions discoverable without clipping.
+                        if !isLivePet && currentQty > 0 {
+                            conditionPicker(for: item)
                         }
                     }
                     .padding(.vertical, 4)
@@ -3756,6 +3746,49 @@ struct POSRefundStudioSheet: View {
         }
     }
 
+    private func conditionPicker(for item: PPPOSCartItem) -> some View {
+        let selectedID = itemConditions[item.receiptLineID] ?? "sellable"
+        let current = returnConditionOptions.first { $0.id == selectedID } ?? returnConditionOptions[0]
+        return Menu {
+            ForEach(returnConditionOptions) { option in
+                Button {
+                    itemConditions[item.receiptLineID] = option.id
+                } label: {
+                    Label(Language.get(option.titleKey, alter: option.defaultTitle),
+                          systemImage: option.id == selectedID ? "checkmark" : option.icon)
+                }
+                .accessibilityAddTraits(option.id == selectedID ? .isSelected : [])
+            }
+        } label: {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: current.icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(current.tint)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Language.get("pos_refund_condition_title", alter: "حالة المنتج المرتجع ومصير المخزون"))
+                        .font(AdminType.caption2)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(Language.get(current.titleKey, alter: current.defaultTitle))
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .accessibilityLabel(Language.get("pos_refund_condition_title", alter: "حالة المنتج المرتجع ومصير المخزون"))
+        .accessibilityValue(Language.get(current.titleKey, alter: current.defaultTitle))
+    }
+
     private var reasonSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(Language.get("POS_Refund_Reason_Title", alter: "سبب الاسترداد (مطلوب)"))
@@ -3763,10 +3796,9 @@ struct POSRefundStudioSheet: View {
                 .foregroundColor(AdminSurface.secondaryText)
 
             // Preset Chips
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
                     ForEach(reasonPresets, id: \.self) { preset in
-                        let isSelected = selectedReason == preset
+                        let isSelected = customReason == preset
                         Button {
                             selectedReason = preset
                             customReason = preset
@@ -3775,15 +3807,15 @@ struct POSRefundStudioSheet: View {
                                 .font(AdminType.caption)
                                 .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
                                 .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
+                                .padding(.vertical, 8)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(
                                     isSelected ? Color(uiColor: .ppPrimary) : Color(uiColor: .ppBackgroundSecondary),
-                                    in: Capsule()
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 )
                         }
                         .buttonStyle(.plain)
                     }
-                }
             }
 
             // Custom Reason Field
@@ -3799,22 +3831,26 @@ struct POSRefundStudioSheet: View {
     }
 
     private var refundSummarySection: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text("المبلغ المسترد الإجمالي")
-                    .font(AdminType.headline)
-                    .foregroundColor(AdminSurface.primaryText)
-
-                Spacer()
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Language.get("LivePet_TotalRefundDue", alter: "المبلغ الإجمالي المستحق"))
+                    .font(AdminType.captionBold)
+                    .foregroundColor(AdminSurface.secondaryText)
 
                 Text(verbatim: POSReceiptFormat.currency(calculatedRefundAmount, code: receipt.currency))
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundColor(Color(uiColor: .systemOrange))
+                    .font(DossierFont.bold(38, relativeTo: .largeTitle))
+                    .foregroundColor(AdminSurface.primaryText)
                     .monospacedDigit()
             }
         }
-        .padding(14)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(AdminSurface.hairline, lineWidth: 0.8)
+                .allowsHitTesting(false)
+        }
     }
 
     private var calculatedRefundAmount: Double {
@@ -4258,6 +4294,7 @@ struct POSCancelConfirmationSheet: View {
     @ObservedObject var viewModel: POSHistoryViewModel
     let onSuccess: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var cancelReason: String = ""
     @State private var selectedPresetId: String? = nil
@@ -4294,13 +4331,11 @@ struct POSCancelConfirmationSheet: View {
                 studioHeader
 
                 // Scrollable Content
-                ScrollView(showsIndicators: false) {
+                ScrollView(showsIndicators: true) {
                     VStack(spacing: AdminSpacing.base) {
-                        // Dossier Identity Card
-                        dossierIdentityCard
-
-                        // Financial Reversal Hero Display
+                        // Financial consequence first, then receipt identity.
                         financialReversalHero
+                        dossierIdentityCard
 
                         // Live Restock Manifest
                         restockManifestSection
@@ -4316,11 +4351,11 @@ struct POSCancelConfirmationSheet: View {
                         // Intelligent Reason Studio
                         reasonStudioSection
 
-                        Spacer(minLength: 20)
+
                     }
                     .padding(.horizontal, AdminSpacing.screenMargin)
                     .padding(.top, AdminSpacing.sm)
-                    .padding(.bottom, 90)
+                    .padding(.bottom, AdminSpacing.md)
                 }
 
                 // Pinned Bottom Slide-to-Void Dock
@@ -4454,7 +4489,7 @@ struct POSCancelConfirmationSheet: View {
                         .foregroundColor(Color(uiColor: .systemRed))
 
                     Text(verbatim: "−" + POSReceiptFormat.currency(receipt.total, code: receipt.currency))
-                        .font(.system(size: 30, weight: .black, design: .rounded))
+                        .font(DossierFont.bold(34, relativeTo: .largeTitle))
                         .foregroundColor(Color(uiColor: .systemRed))
                         .monospacedDigit()
                 }
@@ -4484,10 +4519,10 @@ struct POSCancelConfirmationSheet: View {
             }
         }
         .padding(16)
-        .background(Color(uiColor: .systemRed).opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color(uiColor: .systemRed).opacity(0.25), lineWidth: 1)
+                .strokeBorder(AdminSurface.hairline, lineWidth: 1)
         )
     }
 
@@ -4529,7 +4564,7 @@ struct POSCancelConfirmationSheet: View {
                             Text(item.name)
                                 .font(AdminType.bodyBold)
                                 .foregroundColor(AdminSurface.primaryText)
-                                .lineLimit(1)
+                                .fixedSize(horizontal: false, vertical: true)
 
                             let isLive = item.isLivePet || (item.inventoryMode?.uppercased() == "INDIVIDUAL_TRACKED") || !item.unitRingTags.isEmpty || !item.unitIDs.isEmpty
                             if isLive {
@@ -4548,7 +4583,7 @@ struct POSCancelConfirmationSheet: View {
                                     Text(smart)
                                         .font(AdminType.caption2Bold)
                                         .foregroundColor(AdminSurface.primary)
-                                        .lineLimit(1)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
 
@@ -4600,7 +4635,7 @@ struct POSCancelConfirmationSheet: View {
                 .font(AdminType.captionBold)
                 .foregroundColor(AdminSurface.secondaryText)
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
                 impactPill(
                     icon: "shippingbox.and.arrow.backward.fill",
                     color: Color(uiColor: .systemGreen),
@@ -4646,7 +4681,6 @@ struct POSCancelConfirmationSheet: View {
             Text(desc)
                 .font(AdminType.caption2)
                 .foregroundColor(AdminSurface.secondaryText)
-                .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(10)
@@ -4683,7 +4717,7 @@ struct POSCancelConfirmationSheet: View {
             }
 
             // 2x2 Preset Tiles
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
                 ForEach(presets) { preset in
                     let isSelected = selectedPresetId == preset.id
                     Button {
@@ -4754,7 +4788,7 @@ struct POSCancelConfirmationSheet: View {
         .padding(.bottom, 16)
         .background(
             AdminSurface.surface
-                .shadow(color: Color.black.opacity(0.08), radius: 10, y: -4)
+                .overlay(alignment: .top) { Divider().background(AdminSurface.hairline) }
                 .ignoresSafeArea(edges: .bottom)
         )
     }

@@ -1,6 +1,41 @@
 import SwiftUI
 import UIKit
 
+// SOV11: one entry identity for staff authentication and session recovery.
+// Static orbit is a brand motif, not a claim about progress or verification.
+struct AdminEntrySeal: View {
+    var diameter: CGFloat = 104
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(AdminSurface.primary.opacity(0.16), lineWidth: 1)
+            Circle().trim(from: 0.06, to: 0.33)
+                .stroke(AdminSurface.primary, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .padding(1.5)
+            Circle().fill(AdminSurface.surface).padding(11)
+            Image("pure shelid icon filled full size")
+                .renderingMode(.original).resizable().scaledToFit()
+                .frame(width: diameter * 0.57, height: diameter * 0.57)
+        }
+        .frame(width: diameter, height: diameter)
+        .accessibilityHidden(true)
+    }
+}
+
+struct AdminEntryCanvas: View {
+    var body: some View {
+        ZStack {
+            AdminSurface.background
+            RadialGradient(colors: [AdminSurface.primary.opacity(0.12), .clear],
+                           center: .topLeading, startRadius: 0, endRadius: 420)
+            RadialGradient(colors: [AdminSurface.primary.opacity(0.06), .clear],
+                           center: .bottomTrailing, startRadius: 0, endRadius: 340)
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
 private enum AdminLoginField: Hashable {
     case phone, verificationCode, email, password
 }
@@ -18,20 +53,23 @@ struct AdminLoginView: View {
         GeometryReader { geometry in
             let wide = geometry.size.width >= 800 && !typeSize.isAccessibilitySize
             let layout = wide
-                ? AnyLayout(HStackLayout(alignment: .center, spacing: 0))
-                : AnyLayout(VStackLayout(alignment: .center, spacing: 0))
+                ? AnyLayout(HStackLayout(alignment: .center, spacing: 24))
+                : AnyLayout(VStackLayout(alignment: .center, spacing: 16))
 
             ScrollView {
                 layout {
                     masthead(wide: wide)
-                    LoginPassFold(vertical: wide)
                     form
-                        .padding(wide ? 36 : 22)
+                        .padding(wide ? 28 : 16)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(AdminSurface.borderSubtle.opacity(0.55), lineWidth: 0.7)
+                                .allowsHitTesting(false)
+                        }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .background(AdminSurface.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .frame(maxWidth: wide ? 900 : 510)
                 .padding(.horizontal, wide ? 40 : 16)
                 .padding(.vertical, wide ? 32 : 16)
@@ -39,7 +77,7 @@ struct AdminLoginView: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .background(AdminSurface.background.ignoresSafeArea())
+        .background(AdminEntryCanvas())
         .foregroundStyle(AdminSurface.primaryText)
         .font(AdminType.body)
         .tint(accent)
@@ -56,17 +94,14 @@ struct AdminLoginView: View {
     private func masthead(wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: wide ? 32 : 14) {
             HStack(alignment: .center, spacing: 12) {
-                Image("pure shelid icon filled full size")
-                    .renderingMode(.original)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: wide ? 90 : 56, height: wide ? 90 : 56)
-                    .accessibilityHidden(true)
+                AdminEntrySeal(diameter: wide ? 132 : 94)
                 Spacer(minLength: 0)
                 Button(action: state.toggleLanguage) {
                     Label(state.localized("StaffLogin_OtherLanguage"), systemImage: "globe")
                         .font(AdminType.calloutBold)
-                        .frame(minHeight: 44)
+                        .padding(.horizontal, 10)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
                 .accessibilityLabel(state.localized("StaffLogin_SwitchLanguage"))
                 .disabled(state.isBusy)
@@ -102,14 +137,13 @@ struct AdminLoginView: View {
             }
         }
         .buttonStyle(.plain)
-        .padding(wide ? 32 : 22)
-        .frame(width: wide ? 280 : nil)
-        .frame(maxWidth: wide ? nil : .infinity, maxHeight: wide ? .infinity : nil, alignment: .leading)
-        .background(Color(uiColor: .ppSurfaceOverlay))
+        .padding(wide ? 20 : 4)
+        .frame(width: wide ? 300 : nil)
+        .frame(maxWidth: wide ? nil : .infinity, alignment: .leading)
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 18) {
             methodPicker
             VStack(alignment: .leading, spacing: 14) {
                 if enteringCode {
@@ -130,12 +164,14 @@ struct AdminLoginView: View {
     private var methodPicker: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(spacing: 20))
+            : AnyLayout(HStackLayout(spacing: 6))
         return layout {
             method(.phone, "PhoneTitle")
             method(.email, "Email")
         }
+        .padding(4)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func method(_ mode: AdminAuthMode, _ title: String) -> some View {
@@ -148,10 +184,11 @@ struct AdminLoginView: View {
             Text(state.localized(title))
                 .font(selected ? AdminType.headline : AdminType.body)
                 .foregroundStyle(selected ? AdminSurface.primaryText : AdminSurface.secondaryText)
-                .padding(.horizontal, 3)
-                .frame(minWidth: 44, minHeight: 44)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(selected ? AdminSurface.surface : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .bottom) {
-                    if selected { Capsule().fill(accent).frame(height: 3) }
+                    if selected { Capsule().fill(accent).frame(width: 22, height: 3).padding(.bottom, 2) }
                 }
         }
         .buttonStyle(.plain)
@@ -166,11 +203,15 @@ struct AdminLoginView: View {
                 .foregroundStyle(AdminSurface.secondaryText)
                 .accessibilityHidden(true)
             content()
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            Rectangle()
-                .fill(focus == expectedFocus ? accent : Color(uiColor: .ppSeparator))
-                .frame(height: focus == expectedFocus ? 2 : 1)
-                .accessibilityHidden(true)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                .background(AdminSurface.fieldBackground, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(focus == expectedFocus ? accent : AdminSurface.borderSubtle,
+                                      lineWidth: focus == expectedFocus ? 1.5 : 0.6)
+                        .allowsHitTesting(false)
+                }
         }
     }
 
@@ -301,7 +342,11 @@ struct AdminLoginView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                    .fill(LinearGradient(colors: [AdminSurface.primaryPressed, AdminSurface.primary],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
         }
         .buttonStyle(.plain)
         .accessibilityValue(state.activeAction == primaryAction ? state.localized("Please wait") : "")
@@ -367,36 +412,13 @@ struct AdminLoginView: View {
                 }
             }
             .font(AdminType.calloutBold)
-            .frame(minHeight: 46)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 48)
+            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityValue(state.activeAction == action ? state.localized("Please wait") : "")
-    }
-}
-
-// The dashed fold and its two open ends rotate as the pass opens on iPad.
-private struct LoginPassFold: View {
-    let vertical: Bool
-
-    var body: some View {
-        Canvas { context, size in
-            let middle = CGPoint(x: size.width / 2, y: size.height / 2)
-            let start = vertical ? CGPoint(x: middle.x, y: 0) : CGPoint(x: 0, y: middle.y)
-            let end = vertical ? CGPoint(x: middle.x, y: size.height) : CGPoint(x: size.width, y: middle.y)
-            var line = Path()
-            line.move(to: start)
-            line.addLine(to: end)
-            context.stroke(line, with: .color(Color(uiColor: .ppSeparator)),
-                           style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-            for point in [start, end] {
-                let notch = CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12)
-                context.fill(Path(ellipseIn: notch), with: .color(AdminSurface.background))
-            }
-        }
-        .frame(width: vertical ? 14 : nil, height: vertical ? nil : 14)
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
     }
 }
 

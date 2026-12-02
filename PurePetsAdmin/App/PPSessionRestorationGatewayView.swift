@@ -68,7 +68,7 @@ struct PPSessionRestorationGatewayView: View {
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 16) {
                     brandHeader
                     statusPanel
                     actions
@@ -79,7 +79,7 @@ struct PPSessionRestorationGatewayView: View {
                 .frame(minHeight: proxy.size.height, alignment: .center)
                 .frame(maxWidth: .infinity)
             }
-            .background(AdminSurface.background.ignoresSafeArea())
+            .background(AdminEntryCanvas())
         }
         .onAppear { wasOffline = offline }
         .onDisappear { reconnectTask?.cancel(); reconnectTask = nil }
@@ -98,29 +98,25 @@ struct PPSessionRestorationGatewayView: View {
         }
     }
 
+    // SOV11: one quiet seal; status comes only from the real session store.
     private var brandHeader: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image("AD_LOGO")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 66, height: 66)
-                .padding(15)
-                .background(AdminSurface.surface, in: Circle())
-                .overlay(Circle().strokeBorder(AdminSurface.borderSubtle, lineWidth: 1))
-                .accessibilityHidden(true)
-            Text(verbatim: "Pure Pets Admin")
-                .font(AdminType.captionBold)
+        VStack(alignment: .center, spacing: 8) {
+            AdminEntrySeal(diameter: dynamicTypeSize.isAccessibilitySize ? 94 : 136)
+            Text(Language.get("StaffLogin_Brand", alter: nil))
+                .font(AdminType.subheadlineBold)
                 .foregroundStyle(AdminSurface.primary)
             Text(Language.get("AdminSession_Title", alter: nil))
-                .font(Font.custom("Beiruti-Bold", size: 32, relativeTo: .largeTitle))
+                .font(AdminType.title)
                 .foregroundStyle(AdminSurface.primaryText)
                 .accessibilityAddTraits(.isHeader)
+                .fixedSize(horizontal: false, vertical: true)
             Text(Language.get("AdminSession_Description", alter: nil))
                 .font(AdminType.callout)
                 .foregroundStyle(AdminSurface.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
     }
 
     private var statusPanel: some View {
@@ -130,6 +126,7 @@ struct PPSessionRestorationGatewayView: View {
                     ProgressView()
                         .tint(AdminSurface.primary)
                         .frame(width: 44, height: 44)
+                        .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .accessibilityHidden(true)
                 } else {
                     Image(systemName: offline ? "wifi.slash" : "lock.shield")
@@ -149,7 +146,7 @@ struct PPSessionRestorationGatewayView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Divider()
+            Rectangle().fill(AdminSurface.borderSubtle.opacity(0.55)).frame(height: 1).accessibilityHidden(true)
             Label(Language.get(!networkMonitor.hasReceivedPath ? "AdminSession_CheckingNetwork" : offline ? "CommandCenter_Network_Offline" : "AdminSession_NetworkAvailable", alter: nil),
                   systemImage: offline ? "wifi.slash" : "network")
                 .font(AdminType.footnote)
@@ -175,7 +172,7 @@ struct PPSessionRestorationGatewayView: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(AdminSurface.borderSubtle, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(AdminSurface.borderSubtle.opacity(0.55), lineWidth: 0.7).allowsHitTesting(false))
     }
 
     private var actions: some View {

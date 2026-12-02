@@ -588,6 +588,8 @@ struct AdminAccountingView: View {
     @StateObject private var viewModel = AccountingViewModel()
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(session: AdminSession? = nil, onDismiss: (() -> Void)? = nil) {
         self.session = session ?? AdminSession(source: PPAdminSessionSnapshot())
@@ -606,10 +608,8 @@ struct AdminAccountingView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: AdminSpacing.groupSpacing) {
                         // Spatial Balance Prism (Hero Financial Card)
-                        heroBalancePrism
-
-                        // Fluid Period Selector Matrix
                         periodSelectorMatrix
+                        heroBalancePrism
 
                         // Interactive KPI Quadrant Pods
                         metricQuadrantGrid
@@ -692,180 +692,113 @@ struct AdminAccountingView: View {
 
     // MARK: - 2. Hero Financial Prism
 
+    // SOV11: evidence-aware financial instrument, not a decorative profit badge.
+    private var financeEvidenceAvailable: Bool {
+        viewModel.evidenceAvailable && !viewModel.isLoading
+    }
+
+    private var balanceTint: Color {
+        financeEvidenceAvailable ? (viewModel.isProfitable ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppError)) : AdminSurface.secondaryText
+    }
+
     private var heroBalancePrism: some View {
-        ZStack {
-            // Background Mesh Surface
-            RoundedRectangle(cornerRadius: AdminRadius.hero, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            AdminSurface.control,
-                            viewModel.isProfitable
-                                ? Color(uiColor: .ppSuccess).opacity(colorScheme == .dark ? 0.12 : 0.08)
-                                : Color(uiColor: .ppError).opacity(colorScheme == .dark ? 0.14 : 0.09)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+        VStack(alignment: .leading, spacing: 15) {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: "chart.line.uptrend.xyaxis")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(balanceTint)
+                    .frame(width: 38, height: 38)
+                    .background(balanceTint.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
+                Text(Language.get(viewModel.isProfitable || !financeEvidenceAvailable ? "Accounting_NetProfit" : "Accounting_NetLoss", alter: Language.isRTL() ? "صافي التشغيل" : "Net operating balance"))
+                    .font(AdminType.calloutBold)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            if financeEvidenceAvailable {
+                Text(PPFormatMoneyString(viewModel.netProfit))
+                    .font(.custom("Beiruti-Bold", size: 40, relativeTo: .largeTitle))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(String(format: "%.1f%% %@", viewModel.profitMarginPercent, Language.get("Accounting_ProfitMargin", alter: Language.isRTL() ? "هامش الربح" : "Profit margin")))
+                    .font(AdminType.calloutBold)
+                    .foregroundStyle(balanceTint)
+            } else {
+                Text("—").font(AdminType.title)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                Text(viewModel.evidenceErrorDescription ?? (Language.isRTL() ? "جارٍ التحقق من البيانات المالية" : "Verifying financial data"))
+                    .font(AdminType.caption)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            cashFlowInstrument
+            Divider()
+            let summaryLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+            summaryLayout {
+                balanceMetric(Language.get("Accounting_GrossRevenue", alter: Language.isRTL() ? "الإيرادات" : "Revenue"), value: PPFormatMoneyString(viewModel.grossRevenue), tint: Color(uiColor: .ppSuccess))
+                balanceMetric(Language.get("Accounting_TotalExpenses", alter: Language.isRTL() ? "المصروفات" : "Expenses"), value: PPFormatMoneyString(viewModel.totalExpenses), tint: Color(uiColor: .ppError))
+                balanceMetric(Language.get("Accounting_SettledOrders", alter: Language.isRTL() ? "الطلبات" : "Orders"), value: String(viewModel.paidOrderCount), tint: AdminSurface.primaryText)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(balanceTint.opacity(0.16), lineWidth: 0.7)
+                .allowsHitTesting(false)
+        }
+    }
 
-            // Specular Highlight Stroke
-            RoundedRectangle(cornerRadius: AdminRadius.hero, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            viewModel.isProfitable
-                                ? Color(uiColor: .ppSuccess).opacity(0.35)
-                                : Color(uiColor: .ppError).opacity(0.35),
-                            AdminSurface.hairline
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1.2
-                )
+    private func balanceMetric(_ label: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(financeEvidenceAvailable ? value : "—")
+                .font(AdminType.calloutBold).foregroundStyle(tint)
+                .monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
-            VStack(spacing: 16) {
-                // Status Header Row
-                HStack(alignment: .center) {
-                    HStack(spacing: 6) {
-                        Image(systemName: viewModel.isProfitable ? "chart.line.uptrend.xyaxis.circle.fill" : "exclamationmark.triangle.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(viewModel.isProfitable ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppError))
-                        Text(viewModel.isProfitable ? Language.get("Accounting_NetProfit", alter: "صافي الربح التشغيلي") : Language.get("Accounting_NetLoss", alter: "عجز تشغيلي"))
-                            .font(AdminType.captionBold)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-
-                    Spacer()
-
-                    // Margin Health Chip
-                    HStack(spacing: 5) {
-                        Image(systemName: viewModel.isProfitable ? "checkmark.circle.fill" : "arrow.down.circle.fill")
-                            .font(.system(size: 10, weight: .bold))
-                        Text(String(format: "%.1f%% %@", viewModel.profitMarginPercent, Language.get("Accounting_ProfitMargin", alter: "الهامش")))
-                            .font(AdminType.caption2Bold)
-                    }
-                    .foregroundColor(viewModel.isProfitable ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppError))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(
-                        (viewModel.isProfitable ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppError)).opacity(0.12),
-                        in: Capsule()
-                    )
-                }
-
-                // Large Net Operating Figure
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(viewModel.isProfitable ? "+" : "-")
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
-                        .foregroundColor(viewModel.isProfitable ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppError))
-
-                    Text(PPFormatMoneyString(abs(viewModel.netProfit)))
-                        .font(.custom("Beiruti-Bold", size: 36, relativeTo: .largeTitle))
-                        .foregroundColor(AdminSurface.primaryText)
-                        .minimumScaleFactor(0.70)
-                        .lineLimit(1)
-
-                    Spacer()
-                }
-
-                // Interactive Cash Inflow / Outflow Visual Split Bar
-                VStack(spacing: 6) {
-                    GeometryReader { geo in
-                        let totalFlow = max(viewModel.grossRevenue + viewModel.totalExpenses, 1.0)
-                        let inflowRatio = max(min(CGFloat(viewModel.grossRevenue / totalFlow), 0.96), 0.04)
-
-                        HStack(spacing: 3) {
-                            // Inflow Segment
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(uiColor: .ppSuccess), Color(uiColor: .ppSuccess).opacity(0.80)],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: geo.size.width * inflowRatio)
-
-                            // Outflow Segment
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(uiColor: .ppError).opacity(0.80), Color(uiColor: .ppError)],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: geo.size.width * (1.0 - inflowRatio) - 3)
+    private var cashFlowInstrument: some View {
+        let income = max(0, viewModel.grossRevenue)
+        let expense = max(0, viewModel.totalExpenses)
+        let total = income + expense
+        let ratio = total.isFinite && total > 0 ? CGFloat(income / total) : 0
+        return VStack(alignment: .leading, spacing: 7) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(AdminSurface.control)
+                    if financeEvidenceAvailable && total.isFinite && total > 0 {
+                        HStack(spacing: 0) {
+                            if income > 0 {
+                                Rectangle().fill(Color(uiColor: .ppSuccess))
+                                    .frame(width: max(0, geo.size.width * ratio))
+                            }
+                            if expense > 0 {
+                                Rectangle().fill(Color(uiColor: .ppError))
+                                    .frame(width: max(0, geo.size.width * (1 - ratio)))
+                            }
                         }
+                        .clipShape(Capsule())
                     }
-                    .frame(height: 8)
-
-                    // Labels below bar
-                    HStack {
-                        HStack(spacing: 4) {
-                            Circle().fill(Color(uiColor: .ppSuccess)).frame(width: 6, height: 6)
-                            Text(Language.get("Accounting_CashInflow", alter: "تدفق داخل"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-                        Spacer()
-                        HStack(spacing: 4) {
-                            Circle().fill(Color(uiColor: .ppError)).frame(width: 6, height: 6)
-                            Text(Language.get("Accounting_CashOutflow", alter: "تدفق خارج"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-                    }
-                }
-
-                Divider().overlay(AdminSurface.hairline)
-
-                // Bottom Metric Triad
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("Accounting_GrossRevenue", alter: "المقبوضات"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                        Text(PPFormatMoneyString(viewModel.grossRevenue))
-                            .font(AdminType.subheadlineBold)
-                            .foregroundColor(Color(uiColor: .ppSuccess))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.80)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Divider().frame(height: 28).overlay(AdminSurface.hairline)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("Accounting_TotalExpenses", alter: "المصروفات"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                        Text(PPFormatMoneyString(viewModel.totalExpenses))
-                            .font(AdminType.subheadlineBold)
-                            .foregroundColor(Color(uiColor: .ppError))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.80)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Divider().frame(height: 28).overlay(AdminSurface.hairline)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("Accounting_SettledOrders", alter: "الطلبات"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                        Text("\(viewModel.paidOrderCount)")
-                            .font(AdminType.subheadlineBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(18)
+            .frame(height: 10)
+            .accessibilityHidden(true)
+            HStack(alignment: .top) {
+                Label(Language.get("Accounting_CashInflow", alter: Language.isRTL() ? "التدفق الداخل" : "Inflow"), systemImage: "arrow.down.left")
+                Spacer(minLength: 6)
+                Label(Language.get("Accounting_CashOutflow", alter: Language.isRTL() ? "التدفق الخارج" : "Outflow"), systemImage: "arrow.up.right")
+            }
+            .font(AdminType.caption2)
+            .foregroundStyle(AdminSurface.secondaryText)
         }
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.05), radius: 14, x: 0, y: 6)
     }
 
     // MARK: - 3. Fluid Period Selector Matrix
@@ -877,7 +810,7 @@ struct AdminAccountingView: View {
                     let isSelected = viewModel.selectedPeriod == period
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78)) {
                             viewModel.selectedPeriod = period
                         }
                     } label: {
@@ -889,13 +822,10 @@ struct AdminAccountingView: View {
                         }
                         .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
                         .padding(.horizontal, 14)
-                        .frame(height: 38)
+                        .frame(minHeight: 44)
                         .background(
                             isSelected ? AdminSurface.primary : AdminSurface.control,
-                            in: Capsule()
-                        )
-                        .overlay(
-                            Capsule().stroke(isSelected ? Color.clear : AdminSurface.hairline)
+                            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
                         )
                     }
                     .buttonStyle(.plain)
@@ -908,7 +838,7 @@ struct AdminAccountingView: View {
     // MARK: - 4. Metric Quadrant Grid
 
     private var metricQuadrantGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
             // Pod 1: Inflow / Gross Revenue
             metricPod(
                 title: Language.get("Accounting_GrossRevenue", alter: "إجمالي الإيرادات"),
@@ -948,42 +878,31 @@ struct AdminAccountingView: View {
     }
 
     private func metricPod(title: String, value: String, subtitle: String, symbol: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(tint.opacity(0.12))
-                    Image(systemName: symbol)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(tint)
-                }
-                .frame(width: 32, height: 32)
-
-                Spacer()
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 29, height: 29)
+                    .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .accessibilityHidden(true)
+                Text(title).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
             }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(AdminType.caption2)
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .lineLimit(1)
-
-                Text(value)
-                    .font(AdminType.headline)
-                    .foregroundColor(AdminSurface.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-
-                Text(subtitle)
-                    .font(AdminType.caption2)
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .lineLimit(1)
+            Text(financeEvidenceAvailable ? value : "—")
+                .font(AdminType.title3Bold).monospacedDigit()
+                .foregroundStyle(AdminSurface.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            if financeEvidenceAvailable {
+                Text(subtitle).font(AdminType.caption2).foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous).stroke(AdminSurface.hairline))
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - 5. Category Waterfall Spectrum
@@ -1046,12 +965,14 @@ struct AdminAccountingView: View {
     // MARK: - 6. Mode Switcher Control
 
     private var modeSegmentedControl: some View {
-        HStack(spacing: 4) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+        return layout {
             ForEach(AccountingLedgerMode.allCases) { mode in
                 let isSelected = viewModel.selectedLedgerMode == mode
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.80)) {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.80)) {
                         viewModel.selectedLedgerMode = mode
                     }
                 } label: {
@@ -1063,7 +984,7 @@ struct AdminAccountingView: View {
                     }
                     .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.secondaryText)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 40)
+                    .frame(minHeight: 44)
                     .background(
                         isSelected ? AdminSurface.surface : Color.clear,
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -1416,6 +1337,8 @@ struct AdminAccountingView: View {
 struct AdminAddExpenseSheet: View {
     @ObservedObject var viewModel: AccountingViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @FocusState private var amountFocused: Bool
 
     @State private var amountText: String = ""
     @State private var selectedCategory: String = "supplies"
@@ -1442,11 +1365,14 @@ struct AdminAddExpenseSheet: View {
                         // Staff Audit Assurance Card
                         auditAssuranceNotice
 
-                        // Submit Button
-                        submitButton
                     }
                     .padding(AdminSpacing.screenMargin)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 12)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .disabled(isSubmitting)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    expenseReviewDock
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -1456,6 +1382,7 @@ struct AdminAddExpenseSheet: View {
                         dismiss()
                     }
                     .foregroundColor(AdminSurface.secondaryText)
+                    .disabled(isSubmitting)
                 }
                 ToolbarItem(placement: .principal) {
                     Text(Language.get("Accounting_ExpenseStudioTitle", alter: "تسجيل قيد مصروف"))
@@ -1465,6 +1392,29 @@ struct AdminAddExpenseSheet: View {
             }
         }
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .interactiveDismissDisabled(isSubmitting)
+    }
+
+    private var expenseReviewDock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let error = validationError {
+                Text(error).font(AdminType.caption).foregroundStyle(Color(uiColor: .ppError))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                let category = AccountingCategoryConfig.config(for: selectedCategory)
+                Image(systemName: category.symbol).foregroundStyle(category.color).accessibilityHidden(true)
+                Text(category.localizedTitle).font(AdminType.captionBold).foregroundStyle(AdminSurface.secondaryText)
+                Spacer(minLength: 0)
+                Text(amountText.isEmpty ? "—" : amountText)
+                    .font(AdminType.calloutBold).monospacedDigit()
+                    .foregroundStyle(AdminSurface.primaryText)
+                Text(Language.get("Accounting_QAR", alter: "QAR")).font(AdminType.caption)
+            }
+            submitButton
+        }
+        .padding(12)
+        .background(AdminSurface.surface)
     }
 
     private var amountInputCard: some View {
@@ -1476,6 +1426,10 @@ struct AdminAddExpenseSheet: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 TextField("0.00", text: $amountText)
                     .keyboardType(.decimalPad)
+                    .focused($amountFocused)
+                    .accessibilityLabel(Language.get("Accounting_Amount", alter: "Amount"))
+                    .monospacedDigit()
+                    .environment(\.layoutDirection, .leftToRight)
                     .font(.custom("Beiruti-Bold", size: 42, relativeTo: .largeTitle))
                     .foregroundColor(AdminSurface.primaryText)
                     .multilineTextAlignment(.center)
@@ -1486,11 +1440,6 @@ struct AdminAddExpenseSheet: View {
                     .foregroundColor(AdminSurface.primary)
             }
 
-            if let error = validationError {
-                Text(error)
-                    .font(AdminType.caption)
-                    .foregroundColor(Color(uiColor: .ppError))
-            }
         }
         .padding(20)
         .frame(maxWidth: .infinity)
@@ -1504,7 +1453,7 @@ struct AdminAddExpenseSheet: View {
                 .font(AdminType.captionBold)
                 .foregroundColor(AdminSurface.secondaryText)
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 7), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 7) {
                 ForEach(AccountingCategoryConfig.allCategories) { cat in
                     let isSelected = selectedCategory == cat.key
                     Button {
@@ -1524,28 +1473,29 @@ struct AdminAddExpenseSheet: View {
                             Text(cat.localizedTitle)
                                 .font(isSelected ? AdminType.captionBold : AdminType.caption)
                                 .foregroundColor(isSelected ? AdminSurface.primaryText : AdminSurface.secondaryText)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
+                                .fixedSize(horizontal: false, vertical: true)
 
                             Spacer()
 
                             if isSelected {
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(AdminSurface.primary)
+                                    .foregroundColor(cat.color)
                             }
                         }
-                        .padding(10)
+                        .padding(9)
+                        .frame(minHeight: 48)
                         .background(
                             isSelected ? cat.color.opacity(0.12) : AdminSurface.surface,
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(isSelected ? cat.color : AdminSurface.hairline, lineWidth: isSelected ? 1.5 : 0.75)
+                                .stroke(isSelected ? cat.color : AdminSurface.hairline, lineWidth: isSelected ? 1.2 : 0.4)
                         )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
@@ -1602,22 +1552,28 @@ struct AdminAddExpenseSheet: View {
             }
             .foregroundColor(.white)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
-            .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .shadow(color: AdminSurface.primary.opacity(0.35), radius: 8, x: 0, y: 4)
+            .frame(minHeight: 52)
+            .background(LinearGradient(colors: [AdminSurface.primaryPressed, AdminSurface.primary], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .disabled(isSubmitting)
     }
 
     private func submitExpense() {
-        let clean = amountText.replacingOccurrences(of: ",", with: ".")
-        guard let amt = Double(clean), amt > 0 else {
+        guard !isSubmitting else { return }
+        let clean = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+            .replacingOccurrences(of: "٫", with: ".")
+        let normalized = clean.map { character in
+            character.wholeNumberValue.map(String.init) ?? String(character)
+        }.joined()
+        guard let amt = Double(normalized), amt.isFinite, amt > 0 else {
             validationError = Language.get("Accounting_InvalidAmount", alter: "يرجى إدخال مبلغ صحيح أكبر من صفر.")
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             return
         }
 
         validationError = nil
+        amountFocused = false
         isSubmitting = true
 
         viewModel.addExpense(amount: amt, category: selectedCategory, description: descriptionText) { result in
