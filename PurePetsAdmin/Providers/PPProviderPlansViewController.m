@@ -1109,38 +1109,27 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 
 - (void)pp_presentPlanDetailViewController:(PPProviderPlan *)plan {
     [PPFunc pp_playSelectionEffect];
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:PPProviderLocalizedText(plan.name, plan.planID)
-                                                                   message:kLang(@"Providers_Plans_Actions")
-                                                            preferredStyle:UIAlertControllerStyleActionSheet];
-
-    if (self.canManage) {
-        // Toggle Status Action
-        BOOL isActive = [plan.status.lowercaseString isEqualToString:@"active"];
-        NSString *toggleTitle = isActive ? kLang(@"Providers_Plans_Toggle_Suspend") : kLang(@"Providers_Plans_Toggle_Active");
-        [sheet addAction:[UIAlertAction actionWithTitle:toggleTitle style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-            [self pp_togglePlanStatus:plan];
-        }]];
-
-        // Edit Plan Action
-        [sheet addAction:[UIAlertAction actionWithTitle:kLang(@"Providers_Plans_Edit_Action") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-            [self pp_presentEditPlanForm:plan];
-        }]];
-
-        // Delete Plan Action
-        [sheet addAction:[UIAlertAction actionWithTitle:kLang(@"Delete") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
-            [self pp_confirmDeletePlan:plan];
-        }]];
-    }
-
-    [sheet addAction:[UIAlertAction actionWithTitle:kLang(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-
-    UIPopoverPresentationController *popover = sheet.popoverPresentationController;
-    if (popover) {
-        popover.sourceView = self.view;
-        popover.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 0, 0);
-        popover.permittedArrowDirections = 0;
-    }
-    [self presentViewController:sheet animated:YES completion:nil];
+    NSString *title = PPProviderLocalizedText(plan.name, plan.planID);
+    NSString *subtitle = kLang(@"Providers_Plans_Actions");
+    BOOL isActive = [plan.status.lowercaseString isEqualToString:@"active"];
+    NSString *toggleTitle = isActive ? kLang(@"Providers_Plans_Toggle_Suspend") : kLang(@"Providers_Plans_Toggle_Active");
+    NSArray<NSString *> *options = self.canManage ? @[toggleTitle, kLang(@"Providers_Plans_Edit_Action"), kLang(@"Delete")] : @[];
+    __weak typeof(self) weakSelf = self;
+    [PPAlertHelper showOptionsIn:self
+                           title:title
+                        subtitle:subtitle
+                         options:options
+                     cancelTitle:kLang(@"Cancel")
+                       selection:^(NSUInteger index) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self || !self.canManage || self.isMutating) return;
+        switch (index) {
+            case 0: [self pp_togglePlanStatus:plan]; break;
+            case 1: [self pp_presentEditPlanForm:plan]; break;
+            case 2: [self pp_confirmDeletePlan:plan]; break;
+            default: break;
+        }
+    }];
 }
 
 - (void)pp_togglePlanStatus:(PPProviderPlan *)plan {
@@ -1284,7 +1273,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 }
 
 - (void)pp_confirmDeletePlan:(PPProviderPlan *)plan {
-    [PPAlertHelper showConfirmationIn:self
+    [PPAlertHelper showDestructiveConfirmationIn:self
                                 title:kLang(@"Providers_Plans_Delete_Title")
                              subtitle:kLang(@"Providers_Plans_Delete_Explanation")
                         confirmButton:kLang(@"Delete")

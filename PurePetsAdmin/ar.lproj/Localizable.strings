@@ -14155,3 +14155,8 @@
 "Driver_Assigned_Queue_Title" = "التوصيلات المسندة إليّ";
 "Driver_Assigned_Queue_Unverified" = "لم يتم التحقق من قائمة التوصيلات. حدّث للتحقق.";
 "Driver_Assigned_Queue_Count" = "تم تحميل %@ من التوصيلات";
+
+"AccessReview_resumeReview" = "استئناف المراجعة";
+"AccessReview_waitingForApplicant" = "بانتظار رد مقدم الطلب. يمكنك استئناف المراجعة أو طلب معلومات إضافية.";
+
+"AccessReview_applicantResponse" = "رد مقدم الطلب";

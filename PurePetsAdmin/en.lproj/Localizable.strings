@@ -14126,3 +14126,8 @@
 "Driver_Assigned_Queue_Title" = "Assigned deliveries";
 "Driver_Assigned_Queue_Unverified" = "Delivery list not verified. Refresh to check.";
 "Driver_Assigned_Queue_Count" = "%@ deliveries loaded";
+
+"AccessReview_resumeReview" = "Resume review";
+"AccessReview_waitingForApplicant" = "Waiting for the applicant. You can resume review or request more information.";
+
+"AccessReview_applicantResponse" = "Applicant response";
