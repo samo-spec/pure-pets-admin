@@ -843,8 +843,8 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
 
         [self.refreshNavButton.trailingAnchor constraintEqualToAnchor:navContentRow.trailingAnchor],
         [self.refreshNavButton.centerYAnchor constraintEqualToAnchor:navContentRow.centerYAnchor],
-        [self.refreshNavButton.widthAnchor constraintEqualToConstant:36.0],
-        [self.refreshNavButton.heightAnchor constraintEqualToConstant:36.0],
+        [self.refreshNavButton.widthAnchor constraintEqualToConstant:44.0],
+        [self.refreshNavButton.heightAnchor constraintEqualToConstant:44.0],
 
         [navBorder.leadingAnchor constraintEqualToAnchor:self.customNavBar.leadingAnchor],
         [navBorder.trailingAnchor constraintEqualToAnchor:self.customNavBar.trailingAnchor],
@@ -1046,7 +1046,7 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
         [_chipsScrollView.topAnchor constraintEqualToAnchor:_searchBar.bottomAnchor constant:6.0],
         [_chipsScrollView.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
         [_chipsScrollView.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
-        [_chipsScrollView.heightAnchor constraintEqualToConstant:36.0],
+        [_chipsScrollView.heightAnchor constraintEqualToConstant:44.0],
         [_chipsScrollView.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-14.0],
 
         [_chipsStackView.topAnchor constraintEqualToAnchor:_chipsScrollView.topAnchor],
@@ -1160,7 +1160,7 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
     }] forControlEvents:UIControlEventTouchUpInside];
 
     [self.chipsStackView addArrangedSubview:chip];
-    [chip.heightAnchor constraintEqualToConstant:32.0].active = YES;
+    [chip.heightAnchor constraintEqualToConstant:44.0].active = YES;
 }
 
 #pragma mark - Data Loading & Filtering

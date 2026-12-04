@@ -14059,3 +14059,56 @@
 "HomeControl_PublishUnconfirmed" = "The server did not confirm the exact published section list. Your changes are preserved. Retry or reload to verify.";
 "HomeControl_CheckingSync" = "Checking sync";
 "HomeControl_SyncUnconfirmed" = "Sync unconfirmed";
+
+"AccessReview_title" = "Delivery access requests";
+"AccessReview_subtitle" = "Review verified identities before granting official workforce access.";
+"AccessReview_error" = "Could not verify requests. Refresh to retry.";
+"AccessReview_empty" = "No applications found.";
+"AccessReview_applicant" = "Applicant";
+"AccessReview_car" = "Car";
+"AccessReview_motorcycle" = "Motorcycle";
+"AccessReview_bicycle" = "Bicycle";
+"AccessReview_other" = "Other";
+"AccessReview_more" = "Load more";
+"AccessReview_refresh" = "Refresh";
+"AccessReview_close" = "Close";
+"AccessReview_confirm" = "Confirm decision";
+"AccessReview_reason" = "Reason";
+"AccessReview_approvalNotice" = "Grant official fleet driver access only. Automatic order acceptance remains disabled.";
+"AccessReview_resume" = "Resume approval";
+"AccessReview_START_REVIEW" = "Start review";
+"AccessReview_REQUEST_INFO" = "Request information";
+"AccessReview_REJECT" = "Reject";
+"AccessReview_APPROVE" = "Approve for official fleet";
+"AccessReview_SUBMITTED" = "Submitted";
+"AccessReview_UNDER_REVIEW" = "Under review";
+"AccessReview_INFORMATION_REQUIRED" = "Information required";
+"AccessReview_PROVISIONING" = "Preparing access";
+"AccessReview_ACTIVE" = "Active";
+"AccessReview_REJECTED" = "Rejected";
+
+/* AION — delivery access decision desk */
+"AccessReview_loadedRequests" = "Loaded requests";
+"AccessReview_decisionContext" = "Review decision";
+"AccessReview_reviewNotice" = "Move this request into review without granting delivery access.";
+"AccessReview_infoNotice" = "Send a request for additional information to the applicant.";
+"AccessReview_rejectNotice" = "Reject this application without granting fleet access.";
+"AccessReview_reasonHint" = "Explain the decision clearly. This reason is shared with the applicant.";
+"AccessReview_submitting" = "Submitting decision…";
+"AccessReview_location" = "Location";
+"AccessReview_transport" = "Transport";
+"AccessReview_actions" = "Available decisions";
+"AccessReview_revision" = "Revision";
+"AccessReview_loading" = "Verifying requests…";
+"AccessReview_ownRequest" = "You cannot review your own request.";
+"AccessReview_unsupportedTransport" = "Unknown transport";
+
+/* Delivery access review recovery */
+"AccessReview_sessionError" = "Your account session could not be verified. Sign in again if refreshing does not resolve it.";
+"AccessReview_permissionError" = "Your current account is not authorized to review delivery access requests.";
+"AccessReview_connectionError" = "Could not connect to the review service. Check your connection and refresh.";
+"AccessReview_serviceError" = "The delivery review service is unavailable or not ready. Refresh or contact the administrator.";
+"AccessReview_responseError" = "The review service returned an unexpected response. Refresh or contact the administrator.";
+"AccessReview_decisionError" = "The decision result could not be confirmed. Refresh the requests before attempting another decision.";
+"AccessReview_appCheckError" = "This device could not be verified. Reopen the app and refresh.";
+"AccessReview_staleError" = "This request or your session has changed. Refresh before making another decision.";

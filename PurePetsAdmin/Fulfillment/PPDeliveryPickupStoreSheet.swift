@@ -259,6 +259,8 @@ public struct PPDeliveryPickupStoreSheet: View {
     private let onCancel: @MainActor () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isConfirmPressed = false
 
     public init(
@@ -282,7 +284,7 @@ public struct PPDeliveryPickupStoreSheet: View {
 
                 // Scrollable Content Matrix
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 18) {
+                    VStack(spacing: 12) {
                         // Operational Briefing Hero Card
                         operationalHeroCard
 
@@ -298,8 +300,7 @@ public struct PPDeliveryPickupStoreSheet: View {
                         }
 
                         // Bottom Spacer for Dock clearance
-                        Spacer()
-                            .frame(height: 90)
+                        Spacer(minLength: 12)
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
@@ -318,22 +319,7 @@ public struct PPDeliveryPickupStoreSheet: View {
     // MARK: - Atmosphere Canvas
 
     private var canvasBackground: some View {
-        ZStack {
-            AdminSurface.background
-                .ignoresSafeArea()
-
-            // Subtle warm luxury radiant aura
-            RadialGradient(
-                gradient: Gradient(colors: [
-                    AdminSurface.primarySoft.opacity(colorScheme == .dark ? 0.14 : 0.08),
-                    Color.clear
-                ]),
-                center: .top,
-                startRadius: 20,
-                endRadius: 360
-            )
-            .ignoresSafeArea()
-        }
+        AdminSurface.background.ignoresSafeArea()
     }
 
     // MARK: - Top Navigation Header
@@ -408,103 +394,40 @@ public struct PPDeliveryPickupStoreSheet: View {
     // MARK: - Operational Briefing Hero Card
 
     private var operationalHeroCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
-                // Illuminated Courier 3D Icon Badge
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    AdminSurface.primary.opacity(0.22),
-                                    AdminSurface.primarySoft.opacity(0.10)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 52, height: 52)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(AdminSurface.primary.opacity(0.35), lineWidth: 1)
-                        )
-
-                    Image(systemName: "shippingbox.and.arrow.backward.fill")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundColor(AdminSurface.primary)
-                }
-
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(Language.get("PickupStore_Intro", alter: "من أين يستلم المندوب هذا الطلب؟"))
-                        .font(AdminType.title3Bold)
-                        .foregroundColor(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    let orderNo = viewModel.record.parentOrderNumber
-                    if !orderNo.isEmpty {
-                        HStack(spacing: 6) {
-                            Text(Language.get("OrderNumber_Label", alter: "طلب رقم:"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-
-                            Text("#\(orderNo)")
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            let customer = viewModel.record.customerName
-                            if !customer.isEmpty {
-                                Text("•")
-                                    .foregroundColor(AdminSurface.secondaryText.opacity(0.5))
-                                Text(customer)
-                                    .font(AdminType.caption2)
-                                    .foregroundColor(AdminSurface.secondaryText)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            Label(Language.get("PickupStore_Intro", alter: "Where should the courier collect this order?"), systemImage: "shippingbox.and.arrow.backward.fill")
+                .font(AdminType.title3Bold).foregroundStyle(AdminSurface.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            if !viewModel.record.parentOrderNumber.isEmpty {
+                Text(viewModel.record.parentOrderNumber)
+                    .font(AdminType.subheadlineBold).monospacedDigit()
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .environment(\.layoutDirection, .leftToRight)
             }
-
-            // Inventory Safety Rail Banner ("حماية المخزون")
+            if !viewModel.record.customerName.isEmpty {
+                Text(viewModel.record.customerName).font(AdminType.caption)
+                    .foregroundStyle(AdminSurface.secondaryText)
+            }
+            Divider()
+            let unavailable = viewModel.isCurrentStoreUnavailable
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "shield.lefthalf.filled")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(AdminSurface.emerald)
-                    .padding(.top, 1)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("PickupStore_InventorySafetyTitle", alter: "حماية حجز المخزون"))
-                        .font(AdminType.caption1Bold)
-                        .foregroundColor(AdminSurface.primaryText)
-
-                    Text(viewModel.isCurrentStoreUnavailable
-                         ? Language.get("PickupStore_CurrentUnavailable", alter: "المتجر الحالي غير متوفر للاستلام. يرجى اختيار متجر بديل للمتابعة.")
-                         : Language.get("PickupStore_InventoryUnaffected", alter: "تابع بمتجر الاستلام الحالي أو اختر متجراً آخر ضمن صلاحياتك. يتغير موقع استلام التوصيل فقط ولا يتأثر مخزون الطلب."))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
+                Image(systemName: unavailable ? "exclamationmark.shield" : "checkmark.shield.fill")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(unavailable ? AdminSurface.amber : AdminSurface.emerald)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Language.get("PickupStore_InventorySafetyTitle", alter: "Inventory reservation"))
+                        .font(AdminType.subheadlineBold).foregroundStyle(AdminSurface.primaryText)
+                    Text(unavailable
+                         ? Language.get("PickupStore_CurrentUnavailable", alter: "Select an available store.")
+                         : Language.get("PickupStore_InventoryUnaffected", alter: "Only the pickup location changes."))
+                        .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(AdminSurface.emerald.opacity(colorScheme == .dark ? 0.12 : 0.07))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(AdminSurface.emerald.opacity(0.22), lineWidth: 1)
-                    )
-            )
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(AdminSurface.card)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(AdminSurface.hairline, lineWidth: 1)
-                )
-                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.04), radius: 10, x: 0, y: 4)
-        )
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 
     // MARK: - Store Choices Matrix
@@ -593,124 +516,49 @@ public struct PPDeliveryPickupStoreSheet: View {
     // MARK: - Store Row Card
 
     private func storeRowCard(store: PPDeliveryStoreChoice, isHeroCurrent: Bool) -> some View {
-        let isSelected = viewModel.selectedBranchId == store.branchId
-
-        return Button(action: {
-            viewModel.selectChoice(store)
-        }) {
-            HStack(alignment: .top, spacing: 14) {
-                // Radio Concentric Checkmark Indicator
-                ZStack {
-                    Circle()
-                        .stroke(
-                            isSelected ? AdminSurface.primary : AdminSurface.hairline,
-                            lineWidth: isSelected ? 2.5 : 1.5
-                        )
-                        .frame(width: 24, height: 24)
-
-                    if isSelected {
-                        Circle()
-                            .fill(AdminSurface.primary)
-                            .frame(width: 14, height: 14)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .padding(.top, 4)
-
-                // Store Information Block
+        let selected = viewModel.selectedBranchId == store.branchId
+        return Button { viewModel.selectChoice(store) } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "storefront.fill")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(selected ? AdminSurface.primary : AdminSurface.secondaryText)
+                    .frame(width: 38, height: 38)
+                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 11))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .center, spacing: 8) {
-                        Text(store.displayName)
-                            .font(AdminType.headlineBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                            .multilineTextAlignment(.leading)
-
-                        Spacer()
-
-                        // Badge for Default or Current Store
-                        if let badge = store.titleBadge {
-                            Text(badge)
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(isHeroCurrent ? AdminSurface.primary : AdminSurface.secondaryText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(
-                                    Capsule()
-                                        .fill(isHeroCurrent
-                                              ? AdminSurface.primarySoft.opacity(colorScheme == .dark ? 0.25 : 0.15)
-                                              : AdminSurface.control)
-                                )
-                        }
+                    Text(store.displayName).font(AdminType.headlineBold).foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let badge = store.titleBadge {
+                        Text(badge).font(AdminType.captionBold)
+                            .foregroundStyle(isHeroCurrent ? AdminSurface.primary : AdminSurface.secondaryText)
                     }
-
-                    // Secondary Name (English/Arabic)
                     if let secondary = store.secondaryName {
-                        Text(secondary)
-                            .font(AdminType.caption1)
-                            .foregroundColor(AdminSurface.secondaryText.opacity(0.9))
+                        Text(secondary).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
                     }
-
-                    // Formatted Street Address with Pin
                     if !store.formattedAddress.isEmpty {
-                        HStack(alignment: .center, spacing: 5) {
-                            Image(systemName: "mappin.circle.fill")
-                                .font(.system(size: 12))
-                                .foregroundColor(AdminSurface.secondaryText)
-
-                            Text(store.formattedAddress)
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                        }
-                        .padding(.top, 2)
+                        Label(store.formattedAddress, systemImage: "mappin")
+                            .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-
-                    // Optional Distance or Telephone Metadata
                     if let phone = store.phone, !phone.isEmpty {
-                        HStack(spacing: 5) {
-                            Image(systemName: "phone.fill")
-                                .font(.system(size: 11))
-                                .foregroundColor(AdminSurface.secondaryText)
-
-                            Text(phone)
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-                        .padding(.top, 1)
+                        Label(phone, systemImage: "phone")
+                            .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
                     }
                 }
+                Spacer(minLength: 0)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 23, weight: .medium))
+                    .foregroundStyle(selected ? AdminSurface.primary : AdminSurface.secondaryText)
+                    .accessibilityHidden(true)
             }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(
-                        isSelected
-                            ? (colorScheme == .dark
-                               ? AdminSurface.primarySoft.opacity(0.12)
-                               : AdminSurface.primarySoft.opacity(0.08))
-                            : AdminSurface.card
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(
-                                isSelected ? AdminSurface.primary : AdminSurface.hairline,
-                                lineWidth: isSelected ? 2 : 1
-                            )
-                    )
-                    .shadow(
-                        color: isSelected
-                            ? AdminSurface.primary.opacity(0.12)
-                            : Color.black.opacity(colorScheme == .dark ? 0.18 : 0.03),
-                        radius: isSelected ? 8 : 4,
-                        x: 0,
-                        y: 2
-                    )
-            )
+            .padding(14).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .background(selected ? AdminSurface.primary.opacity(0.07) : AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(selected ? AdminSurface.primary : Color.clear, lineWidth: 1.5).allowsHitTesting(false))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(PlainButtonStyle())
-        .scaleEffect(isSelected ? 1.005 : 1.0)
-        .animation(.spring(response: 0.32, dampingFraction: 0.75), value: isSelected)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
     }
 
     // MARK: - Diagnostic Recovery Portal (State in User Screenshot)
@@ -896,14 +744,21 @@ public struct PPDeliveryPickupStoreSheet: View {
             Divider()
                 .background(AdminSurface.hairline.opacity(0.5))
 
-            HStack(spacing: 12) {
+            if let selected = viewModel.choices.first(where: { $0.branchId == viewModel.selectedBranchId }) {
+                Label(selected.displayName, systemImage: "mappin.circle.fill")
+                    .font(AdminType.captionBold).foregroundStyle(AdminSurface.primaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.top, 10)
+            }
+            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+            layout {
                 // Secondary Cancel Button
                 Button(action: onCancel) {
                     Text(Language.get("Cancel", alter: "إلغاء"))
                         .font(AdminType.headlineBold)
                         .foregroundColor(AdminSurface.secondaryText)
                         .frame(maxWidth: 110)
-                        .frame(height: 52)
+                        .frame(minHeight: 52)
                         .background(
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
                                 .fill(AdminSurface.control)
@@ -933,34 +788,8 @@ public struct PPDeliveryPickupStoreSheet: View {
                     }
                     .foregroundColor(Color.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(
-                                canConfirm
-                                    ? LinearGradient(
-                                        colors: [
-                                            AdminSurface.primary,
-                                            Color(red: 0.93, green: 0.28, blue: 0.44)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                    : LinearGradient(
-                                        colors: [AdminSurface.control, AdminSurface.control],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                            )
-                            .shadow(
-                                color: canConfirm
-                                    ? AdminSurface.primary.opacity(0.38)
-                                    : Color.clear,
-                                radius: 10,
-                                x: 0,
-                                y: 4
-                            )
-                    )
+                    .frame(minHeight: 52)
+                    .background(canConfirm ? AdminSurface.primary : AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
                     .opacity(canConfirm ? 1.0 : 0.45)
                 }
                 .disabled(!canConfirm)

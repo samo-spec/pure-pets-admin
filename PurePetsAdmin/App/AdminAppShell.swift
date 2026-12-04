@@ -686,6 +686,7 @@ private extension EnvironmentValues {
 }
 
 struct V6GlobalTabBar: View {
+    // AION — Workspace Dock: one quiet navigation plane, one unmistakable selection.
     @Binding var selectedTab: AdminTab
     var tabs: [AdminTab] = AdminTab.allCases
     var session: AdminSession? = nil
@@ -698,43 +699,46 @@ struct V6GlobalTabBar: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
-    private var wide: Bool { isPad && availableWidth >= 880 && !dynamicTypeSize.isAccessibilitySize }
+    private var wide: Bool {
+        AIONDockLayout.usesWideLayout(isPad: isPad, width: availableWidth,
+                                      accessibility: dynamicTypeSize.isAccessibilitySize)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             Group {
                 if wide {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 14) {
                         SovereignDockContext(session: session, isOperator: false)
                             .frame(width: 148, alignment: .leading)
                         SovereignCommandRail(selectedTab: $selectedTab, tabs: tabs,
-                                             availableWidth: availableWidth - 360, horizontal: true)
+                                             availableWidth: max(0, availableWidth - 384), horizontal: true)
                             .frame(maxWidth: 760)
                             .frame(maxWidth: .infinity)
                         SovereignDockContext(session: session, isOperator: true)
                             .frame(width: 148, alignment: .trailing)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
                 } else {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 8) {
                         if isPad {
                             HStack(spacing: 8) {
                                 SovereignDockContext(session: session, isOperator: false)
-                                Spacer(minLength: 0)
+                                Spacer(minLength: 8)
                                 SovereignDockContext(session: session, isOperator: true)
                             }
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, 14)
                         }
                         SovereignCommandRail(selectedTab: $selectedTab, tabs: tabs,
-                                             availableWidth: availableWidth - 20, horizontal: false)
-                            .padding(.horizontal, 10)
+                                             availableWidth: max(0, availableWidth - 24), horizontal: false)
+                            .padding(.horizontal, 12)
                     }
                 }
             }
-            .padding(.top, 6)
-            .padding(.bottom, 5)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
 
-            // Actual window inset is provided by the shell; no second safe-area owner.
+            // The shell owns the actual window inset. Avoid stacking two insets.
             Color.clear.frame(height: max(10, bottomSafeAreaInset))
         }
         .frame(maxWidth: .infinity)
@@ -744,14 +748,15 @@ struct V6GlobalTabBar: View {
             } else {
                 Rectangle()
                     .fill(.regularMaterial)
-                    .overlay(AdminSurface.surface.opacity(colorScheme == .dark ? 0.72 : 0.86))
+                    .overlay(AdminSurface.surface.opacity(colorScheme == .dark ? 0.88 : 0.94))
             }
         }
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(AdminSurface.hairline)
+                .fill(AdminSurface.hairline.opacity(contrast == .increased ? 1 : 0.55))
                 .frame(height: contrast == .increased ? 1 : 0.5)
                 .accessibilityHidden(true)
+                .allowsHitTesting(false)
         }
         .background {
             GeometryReader { geometry in
@@ -762,8 +767,18 @@ struct V6GlobalTabBar: View {
     }
 }
 
-// Equal-width destinations keep their spatial memory. At narrow widths or AX
-// sizes the same native buttons reflow into a scrollable rail, not an overflow menu.
+private enum AIONDockLayout {
+    static func usesWideLayout(isPad: Bool, width: CGFloat, accessibility: Bool) -> Bool {
+        isPad && width >= 880 && !accessibility
+    }
+
+    static func needsScrolling(width: CGFloat, count: Int, horizontal: Bool, accessibility: Bool) -> Bool {
+        guard count > 0 else { return false }
+        return accessibility || width < CGFloat(count) * (horizontal ? 108 : 60) + CGFloat(max(0, count - 1)) * 4
+    }
+}
+
+// Selection stays in the shell; motion is restricted to the selection plate.
 private struct SovereignCommandRail: View {
     @Binding var selectedTab: AdminTab
     let tabs: [AdminTab]
@@ -772,14 +787,14 @@ private struct SovereignCommandRail: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
-    @ScaledMetric(relativeTo: .caption) private var iconSize: CGFloat = 19
-    @ScaledMetric(relativeTo: .caption) private var accessibilityItemWidth: CGFloat = 98
+    @ScaledMetric(relativeTo: .caption) private var iconSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .caption) private var accessibilityItemWidth: CGFloat = 104
+    @Namespace private var selectionNamespace
 
     private var needsScrolling: Bool {
-        dynamicTypeSize.isAccessibilitySize ||
-        availableWidth < CGFloat(tabs.count) * (horizontal ? 92 : 52) + 8
+        AIONDockLayout.needsScrolling(width: availableWidth, count: tabs.count,
+                                      horizontal: horizontal, accessibility: dynamicTypeSize.isAccessibilitySize)
     }
 
     var body: some View {
@@ -790,11 +805,11 @@ private struct SovereignCommandRail: View {
                         HStack(spacing: 4) {
                             ForEach(tabs) { tab in
                                 tabItem(tab)
-                                    .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? accessibilityItemWidth : 76)
+                                    .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? accessibilityItemWidth : (horizontal ? 108 : 76))
                                     .id(tab)
                             }
                         }
-                        .padding(4)
+                        .padding(.horizontal, 2)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .onAppear { proxy.scrollTo(selectedTab, anchor: .center) }
@@ -802,22 +817,15 @@ private struct SovereignCommandRail: View {
                         if reduceMotion { proxy.scrollTo(tab, anchor: .center) }
                         else { withAnimation(.easeOut(duration: 0.20)) { proxy.scrollTo(tab, anchor: .center) } }
                     }
+                    .onChange(of: tabs) { _, _ in proxy.scrollTo(selectedTab, anchor: .center) }
                 }
             } else {
                 HStack(spacing: 4) {
                     ForEach(tabs) { tab in tabItem(tab) }
                 }
-                .padding(4)
             }
         }
-        .background(AdminSurface.control.opacity(colorScheme == .dark ? 0.72 : 0.52),
-                    in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                .strokeBorder(AdminSurface.hairline.opacity(contrast == .increased ? 1 : 0.7), lineWidth: 1)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: selectedTab)
     }
 
     private func tabItem(_ tab: AdminTab) -> some View {
@@ -826,13 +834,12 @@ private struct SovereignCommandRail: View {
         return Button {
             guard selectedTab != tab else { return }
             UISelectionFeedbackGenerator().selectionChanged()
-            // Avoid animating the entire workspace replacement. Only the
-            // destination's visual treatment animates below.
+            // Never animate the actual workspace replacement.
             selectedTab = tab
         } label: {
             Group {
                 if horizontal {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 7) {
                         glyph(tab, selected: isSelected)
                         destinationTitle(title, selected: isSelected)
                         Text(tab.shortcutBadge)
@@ -840,42 +847,35 @@ private struct SovereignCommandRail: View {
                             .foregroundStyle(AdminSurface.secondaryText)
                             .accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, 8)
                 } else {
                     VStack(spacing: 3) {
                         glyph(tab, selected: isSelected)
                         destinationTitle(title, selected: isSelected)
                     }
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, 3)
                 }
             }
-            .padding(.vertical, 5)
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 48)
             .background {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(isSelected ? AdminSurface.primary.opacity(colorScheme == .dark ? 0.22 : 0.105) : Color.clear)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .strokeBorder(isSelected ? AdminSurface.primary.opacity(contrast == .increased ? 1 : 0.34) : Color.clear,
-                                  lineWidth: contrast == .increased ? 1.5 : 1)
-                    .allowsHitTesting(false)
-            }
-            .overlay(alignment: .bottom) {
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(isSelected ? AdminSurface.primary : Color.clear)
-                    .frame(width: 18, height: 3)
-                    .padding(.bottom, 1)
-                    .accessibilityHidden(true)
+                if isSelected {
+                    if reduceMotion || needsScrolling {
+                        AIONDockSelectionPlate()
+                    } else {
+                        AIONDockSelectionPlate()
+                            .matchedGeometryEffect(id: "active-workspace", in: selectionNamespace)
+                    }
+                }
             }
             .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: isSelected)
         }
         .buttonStyle(SovereignDockPressStyle())
         .keyboardShortcut(tab.keyEquivalent, modifiers: .command)
         .hoverEffect(.highlight)
         .accessibilityLabel(title)
+        .accessibilityIdentifier("admin.dock.\(tab.rawValue)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -884,16 +884,43 @@ private struct SovereignCommandRail: View {
             .font(.system(size: iconSize, weight: selected ? .semibold : .medium))
             .symbolRenderingMode(.monochrome)
             .foregroundStyle(selected ? AdminSurface.primary : AdminSurface.secondaryText)
+            .frame(minWidth: 25, minHeight: 25)
             .accessibilityHidden(true)
     }
 
     private func destinationTitle(_ title: String, selected: Bool) -> some View {
         Text(title)
-            .font(.custom(selected ? "Beiruti-Bold" : "Beiruti-Medium", size: 12, relativeTo: .caption))
+            .font(.custom(selected ? "Beiruti-Bold" : "Beiruti-Medium", size: 13, relativeTo: .caption))
             .foregroundStyle(selected ? AdminSurface.primaryText : AdminSurface.secondaryText)
             .multilineTextAlignment(.center)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// A single inset, semi-square active plate. The short top signature and filled
+// icon communicate selection without relying on color alone.
+private struct AIONDockSelectionPlate: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 15, style: .continuous)
+            .fill(AdminSurface.primary.opacity(colorScheme == .dark ? 0.23 : 0.10))
+            .overlay(alignment: .top) {
+                Capsule()
+                    .fill(AdminSurface.primary)
+                    .frame(width: 20, height: contrast == .increased ? 3 : 2)
+                    .padding(.top, 2)
+            }
+            .overlay {
+                if contrast == .increased {
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(AdminSurface.primary, lineWidth: 1.5)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

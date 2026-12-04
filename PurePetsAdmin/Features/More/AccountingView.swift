@@ -612,7 +612,6 @@ struct AdminAccountingView: View {
                         heroBalancePrism
 
                         // Interactive KPI Quadrant Pods
-                        metricQuadrantGrid
 
                         // Category Cost Centers Waterfall (if expenses exist)
                         if !viewModel.categoryBreakdown.isEmpty {
@@ -702,56 +701,52 @@ struct AdminAccountingView: View {
     }
 
     private var heroBalancePrism: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            HStack(alignment: .center, spacing: 8) {
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(balanceTint)
-                    .frame(width: 38, height: 38)
-                    .background(balanceTint.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .accessibilityHidden(true)
-                Text(Language.get(viewModel.isProfitable || !financeEvidenceAvailable ? "Accounting_NetProfit" : "Accounting_NetLoss", alter: Language.isRTL() ? "صافي التشغيل" : "Net operating balance"))
-                    .font(AdminType.calloutBold)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 10) {
+                Label(Language.get(viewModel.isProfitable || !financeEvidenceAvailable ? "Accounting_NetProfit" : "Accounting_NetLoss", alter: Language.isRTL() ? "صافي التشغيل" : "Net operating balance"), systemImage: "chart.line.uptrend.xyaxis")
+                    .font(AdminType.subheadlineBold)
                     .foregroundStyle(AdminSurface.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+                Image(systemName: financeEvidenceAvailable ? "checkmark.shield" : "clock")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(balanceTint)
+                    .accessibilityHidden(true)
             }
             if financeEvidenceAvailable {
                 Text(PPFormatMoneyString(viewModel.netProfit))
-                    .font(.custom("Beiruti-Bold", size: 40, relativeTo: .largeTitle))
+                    .font(.custom("Beiruti-Bold", size: 38, relativeTo: .largeTitle))
                     .foregroundStyle(AdminSurface.primaryText)
                     .monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
-                Text(String(format: "%.1f%% %@", viewModel.profitMarginPercent, Language.get("Accounting_ProfitMargin", alter: Language.isRTL() ? "هامش الربح" : "Profit margin")))
-                    .font(AdminType.calloutBold)
-                    .foregroundStyle(balanceTint)
             } else {
-                Text("—").font(AdminType.title)
-                    .foregroundStyle(AdminSurface.secondaryText)
+                Text("—").font(AdminType.title).foregroundStyle(AdminSurface.secondaryText)
                 Text(viewModel.evidenceErrorDescription ?? (Language.isRTL() ? "جارٍ التحقق من البيانات المالية" : "Verifying financial data"))
-                    .font(AdminType.caption)
-                    .foregroundStyle(AdminSurface.secondaryText)
+                    .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             cashFlowInstrument
             Divider()
             let summaryLayout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             summaryLayout {
-                balanceMetric(Language.get("Accounting_GrossRevenue", alter: Language.isRTL() ? "الإيرادات" : "Revenue"), value: PPFormatMoneyString(viewModel.grossRevenue), tint: Color(uiColor: .ppSuccess))
-                balanceMetric(Language.get("Accounting_TotalExpenses", alter: Language.isRTL() ? "المصروفات" : "Expenses"), value: PPFormatMoneyString(viewModel.totalExpenses), tint: Color(uiColor: .ppError))
-                balanceMetric(Language.get("Accounting_SettledOrders", alter: Language.isRTL() ? "الطلبات" : "Orders"), value: String(viewModel.paidOrderCount), tint: AdminSurface.primaryText)
+                balanceMetric(Language.get("Accounting_GrossRevenue", alter: "Revenue"), value: PPFormatMoneyString(viewModel.grossRevenue), tint: Color(uiColor: .ppSuccess))
+                balanceMetric(Language.get("Accounting_TotalExpenses", alter: "Expenses"), value: PPFormatMoneyString(viewModel.totalExpenses), tint: Color(uiColor: .ppError))
             }
+            Divider()
+            summaryLayout {
+                balanceMetric(Language.get("Accounting_ProfitMargin", alter: "Profit margin"), value: String(format: "%.1f%%", viewModel.profitMarginPercent), tint: balanceTint)
+                balanceMetric(Language.get("Accounting_AverageOrder", alter: "Average order"), value: PPFormatMoneyString(viewModel.averageOrderValue), tint: AdminSurface.primaryText)
+            }
+            summaryLayout {
+                balanceMetric(Language.get("Accounting_SettledOrders", alter: "Settled orders"), value: String(viewModel.paidOrderCount), tint: AdminSurface.primaryText)
+                balanceMetric(Language.get("Accounting_TotalExpenses", alter: "Expenses") + " · " + Language.get("Accounting_Transaction", alter: "Entries"), value: String(viewModel.expenses.count), tint: AdminSurface.primaryText)
+            }
+            balanceMetric(Language.get("Accounting_ExpenseRatio", alter: "Expense ratio"), value: String(format: "%.1f%%", viewModel.expenseToRevenueRatio), tint: AdminSurface.secondaryText)
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(balanceTint.opacity(0.16), lineWidth: 0.7)
-                .allowsHitTesting(false)
-        }
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func balanceMetric(_ label: String, value: String, tint: Color) -> some View {
@@ -969,37 +964,31 @@ struct AdminAccountingView: View {
             ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
         return layout {
             ForEach(AccountingLedgerMode.allCases) { mode in
-                let isSelected = viewModel.selectedLedgerMode == mode
+                let selected = viewModel.selectedLedgerMode == mode
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.80)) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                         viewModel.selectedLedgerMode = mode
                     }
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: mode.symbol)
-                            .font(.system(size: 12, weight: isSelected ? .bold : .medium))
-                        Text(mode.localizedTitle)
-                            .font(isSelected ? AdminType.captionBold : AdminType.caption)
+                    VStack(spacing: 5) {
+                        Image(systemName: mode.symbol).font(.system(size: 17, weight: .medium))
+                        Text(mode.localizedTitle).font(selected ? AdminType.captionBold : AdminType.caption)
+                            .multilineTextAlignment(.center)
+                        Capsule().fill(selected ? AdminSurface.primary : Color.clear)
+                            .frame(width: 22, height: 3)
                     }
-                    .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.secondaryText)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 44)
-                    .background(
-                        isSelected ? AdminSurface.surface : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(isSelected ? AdminSurface.hairline : Color.clear)
-                    )
+                    .foregroundStyle(selected ? AdminSurface.primary : AdminSurface.secondaryText)
+                    .frame(maxWidth: .infinity, minHeight: 58)
+                    .padding(.vertical, 5)
+                    .background(selected ? AdminSurface.primary.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(4)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AdminSurface.hairline))
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
     }
 
     // MARK: - 7. Dynamic Ledger Content
@@ -1049,7 +1038,8 @@ struct AdminAccountingView: View {
     }
 
     private func transactionCardRow(_ txn: PPAccountingTransaction) -> some View {
-        HStack(spacing: 12) {
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+        return layout {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Color(uiColor: .ppSuccess).opacity(0.12))
@@ -1057,13 +1047,13 @@ struct AdminAccountingView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(Color(uiColor: .ppSuccess))
             }
-            .frame(width: 44, height: 44)
+            .frame(width: 36, height: 36)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(txn.desc.isEmpty ? "\(Language.get("Accounting_Transaction", alter: "معاملة")) #\(txn.txnID.prefix(8))" : txn.desc)
                     .font(AdminType.calloutBold)
                     .foregroundColor(AdminSurface.primaryText)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
 
                 HStack(spacing: 6) {
                     Text(PPFormatDateRelative(txn.createdAt))
@@ -1080,18 +1070,17 @@ struct AdminAccountingView: View {
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
             Text("+\(PPFormatMoneyString(txn.amount))")
                 .font(AdminType.calloutBold)
                 .foregroundColor(Color(uiColor: .ppSuccess))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color(uiColor: .ppSuccess).opacity(0.10), in: Capsule())
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous).stroke(AdminSurface.hairline))
+        .padding(12)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Sub-View: Expenses Stream
@@ -1170,7 +1159,8 @@ struct AdminAccountingView: View {
     private func expenseCardRow(_ exp: PPAccountingExpense) -> some View {
         let catCfg = AccountingCategoryConfig.config(for: exp.category)
 
-        return HStack(spacing: 12) {
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+        return layout {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(catCfg.color.opacity(0.14))
@@ -1178,13 +1168,13 @@ struct AdminAccountingView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(catCfg.color)
             }
-            .frame(width: 44, height: 44)
+            .frame(width: 36, height: 36)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(exp.desc.isEmpty ? catCfg.localizedTitle : exp.desc)
                     .font(AdminType.calloutBold)
                     .foregroundColor(AdminSurface.primaryText)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
 
                 HStack(spacing: 6) {
                     Text(catCfg.localizedTitle)
@@ -1201,18 +1191,17 @@ struct AdminAccountingView: View {
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
             Text("-\(PPFormatMoneyString(exp.amount))")
                 .font(AdminType.calloutBold)
                 .foregroundColor(Color(uiColor: .ppError))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color(uiColor: .ppError).opacity(0.10), in: Capsule())
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous).stroke(AdminSurface.hairline))
+        .padding(12)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Sub-View: Analytics & Intel
@@ -1261,8 +1250,8 @@ struct AdminAccountingView: View {
                 }
             }
             .padding(16)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous).stroke(AdminSurface.hairline))
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
 
             // Audit Assurance Notice
             HStack(spacing: 12) {
@@ -1288,9 +1277,10 @@ struct AdminAccountingView: View {
                 .font(AdminType.callout)
                 .foregroundColor(AdminSurface.secondaryText)
             Spacer()
-            Text(value)
+            Text(financeEvidenceAvailable ? value : "—")
                 .font(AdminType.calloutBold)
-                .foregroundColor(tint)
+                .monospacedDigit()
+                .foregroundColor(financeEvidenceAvailable ? tint : AdminSurface.secondaryText)
         }
     }
 
@@ -1352,7 +1342,7 @@ struct AdminAddExpenseSheet: View {
                 AdminSurface.background.ignoresSafeArea()
 
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 20) {
+                    VStack(spacing: 14) {
                         // Amount Keypad Header
                         amountInputCard
 
@@ -1409,7 +1399,7 @@ struct AdminAddExpenseSheet: View {
                 Text(amountText.isEmpty ? "—" : amountText)
                     .font(AdminType.calloutBold).monospacedDigit()
                     .foregroundStyle(AdminSurface.primaryText)
-                Text(Language.get("Accounting_QAR", alter: "QAR")).font(AdminType.caption)
+                Text(Language.get("Accounting_QAR", alter: "QAR")).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
             }
             submitButton
         }
@@ -1418,7 +1408,7 @@ struct AdminAddExpenseSheet: View {
     }
 
     private var amountInputCard: some View {
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(Language.get("Accounting_Amount", alter: "المبلغ المطلوب قيده"))
                 .font(AdminType.captionBold)
                 .foregroundColor(AdminSurface.secondaryText)
@@ -1432,7 +1422,7 @@ struct AdminAddExpenseSheet: View {
                     .environment(\.layoutDirection, .leftToRight)
                     .font(.custom("Beiruti-Bold", size: 42, relativeTo: .largeTitle))
                     .foregroundColor(AdminSurface.primaryText)
-                    .multilineTextAlignment(.center)
+                    .multilineTextAlignment(.leading)
                     .frame(minHeight: 54)
 
                 Text(Language.get("Accounting_QAR", alter: "ر.ق"))
@@ -1441,10 +1431,10 @@ struct AdminAddExpenseSheet: View {
             }
 
         }
-        .padding(20)
+        .padding(16)
         .frame(maxWidth: .infinity)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous).stroke(AdminSurface.hairline))
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
     }
 
     private var categoryGridCard: some View {
@@ -1486,12 +1476,12 @@ struct AdminAddExpenseSheet: View {
                         .padding(9)
                         .frame(minHeight: 48)
                         .background(
-                            isSelected ? cat.color.opacity(0.12) : AdminSurface.surface,
+                            isSelected ? cat.color.opacity(0.12) : AdminSurface.control,
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(isSelected ? cat.color : AdminSurface.hairline, lineWidth: isSelected ? 1.2 : 0.4)
+                                .strokeBorder(isSelected ? cat.color : Color.clear, lineWidth: 1.5)
                         )
                     }
                     .buttonStyle(.plain)
@@ -1500,8 +1490,8 @@ struct AdminAddExpenseSheet: View {
             }
         }
         .padding(16)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous).stroke(AdminSurface.hairline))
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
     }
 
     private var noteFieldCard: some View {
@@ -1518,8 +1508,8 @@ struct AdminAddExpenseSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AdminSurface.hairline))
         }
         .padding(16)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous).stroke(AdminSurface.hairline))
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
     }
 
     private var auditAssuranceNotice: some View {
@@ -1553,7 +1543,7 @@ struct AdminAddExpenseSheet: View {
             .foregroundColor(.white)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 52)
-            .background(LinearGradient(colors: [AdminSurface.primaryPressed, AdminSurface.primary], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .disabled(isSubmitting)
     }

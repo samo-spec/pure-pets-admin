@@ -459,7 +459,7 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
     self.statusRailScrollView.showsVerticalScrollIndicator = NO;
     self.statusRailScrollView.clipsToBounds = NO;
     self.statusRailScrollView.semanticContentAttribute = Language.semanticAttributeForCurrentLanguage;
-    [self.statusRailScrollView.heightAnchor constraintEqualToConstant:38].active = YES;
+    [self.statusRailScrollView.heightAnchor constraintEqualToConstant:44].active = YES;
 
     self.statusRailStackView = [UIStackView new];
     self.statusRailStackView.translatesAutoresizingMaskIntoConstraints = NO;

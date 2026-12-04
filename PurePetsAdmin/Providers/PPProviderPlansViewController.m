@@ -555,7 +555,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 
         [self.addPlanButton.trailingAnchor constraintEqualToAnchor:navContentRow.trailingAnchor],
         [self.addPlanButton.centerYAnchor constraintEqualToAnchor:navContentRow.centerYAnchor],
-        [self.addPlanButton.heightAnchor constraintEqualToConstant:32.0],
+        [self.addPlanButton.heightAnchor constraintEqualToConstant:44.0],
 
         [navBorder.leadingAnchor constraintEqualToAnchor:self.customNavBar.leadingAnchor],
         [navBorder.trailingAnchor constraintEqualToAnchor:self.customNavBar.trailingAnchor],

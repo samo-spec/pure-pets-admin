@@ -1,0 +1,2 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'); const s=fs.readFileSync('PurePetsAdmin/Features/Providers/ProvidersView.swift','utf8');
+assert.match(s,/AdminDeliveryAccessReviewSheet/);assert.match(s,/httpsCallable\("listProAccessRequests"\)/);assert.match(s,/httpsCallable\("reviewDeliveryAccessRequest"\)/);assert.match(s,/approvalRevision/);assert.match(s,/canResumeApproval/);assert.match(s,/Auth\.auth\(\)\.currentUser\?\.uid == uid/);console.log('PASS Admin iOS access review source contracts (not native UI verification)');

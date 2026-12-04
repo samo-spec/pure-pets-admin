@@ -744,6 +744,7 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
                         if (hasSupport) [notificationScopes addObject:@"staff.support"];
                         if (hasModeration) [notificationScopes addObject:@"staff.moderation"];
                         if ([staffSession hasPermission:kStaffPermNotificationsSend]) [notificationScopes addObject:@"staff.manual"];
+                        if ([staffSession.roleIdentifier isEqualToString:@"super_admin"] && [staffSession hasPermission:@"iam.staff.create"]) [notificationScopes addObject:@"staff.access"];
                         if (notificationScopes.count == 0) {
                             NSLog(@"PPLAB NotificationsV2 admin registration skipped | reason=scope_permissions_no_v2_scope appId=%@", PPAdminNotificationV2AppID);
                             [strongSelf pp_finishAdminNotificationV2RegistrationCycle];

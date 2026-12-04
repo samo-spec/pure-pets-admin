@@ -22,6 +22,11 @@
 	</array>
 	<key>PPNotificationsEnvironment</key>
 	<string>production</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+		<string>fetch</string>
+	</array>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Beiruti-Bold.ttf</string>

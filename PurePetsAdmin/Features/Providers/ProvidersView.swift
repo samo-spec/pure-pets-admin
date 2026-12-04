@@ -7,6 +7,8 @@
 
 import SwiftUI
 import UIKit
+import FirebaseAuth
+import FirebaseFunctions
 
 extension PPProviderApplication: @unchecked Sendable, Identifiable {
     public var id: String {
@@ -101,8 +103,15 @@ public struct AdminProvidersView: View {
     public var onDismiss: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedTab: ProviderTab
     @StateObject private var sharedViewModel = ProviderApplicationsViewModel()
+    @State private var deliveryAccessPresentation: AdminDeliveryReviewerPresentation? = nil
+    private var deliveryReviewerUID: String? {
+        guard let uid = Auth.auth().currentUser?.uid, let staff = PPStaffAuth.shared().cachedCurrentStaff,
+              staff.uid == uid, staff.isActive(), staff.roleIdentifier == "super_admin" else { return nil }
+        return uid
+    }
 
     public init(initialTab: ProviderTab = .subscriptions, onDismiss: (() -> Void)? = nil) {
         _selectedTab = State(initialValue: initialTab)
@@ -126,10 +135,15 @@ public struct AdminProvidersView: View {
                     } else {
                         iphoneHeaderBar
                         providerTabPicker
-                            .padding(.top, 4)
-                            .padding(.bottom, 6)
+                            .padding(.bottom, 8)
                     }
 
+                    if deliveryReviewerUID != nil {
+                        deliveryReviewAction
+                            .frame(maxWidth: containerMaxWidth)
+                            .padding(.horizontal, AdminSpacing.screenMargin)
+                            .padding(.bottom, 10)
+                    }
                     // Tab Content
                     providerTabContent(isRegular: isRegular)
                         .frame(maxWidth: containerMaxWidth)
@@ -139,39 +153,85 @@ public struct AdminProvidersView: View {
         }
         .ignoresSafeArea()
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .sheet(item: $deliveryAccessPresentation) { presentation in
+            AdminDeliveryAccessReviewSheet(uid: presentation.id).id(presentation.id)
+        }
     }
 
-    // MARK: - iPhone Header Bar (Zero Excess Gap)
+    // MARK: - AION · Compact provider workspace
     private var iphoneHeaderBar: some View {
-        HStack(spacing: 12) {
-            AdminSquircleBackButton {
-                handleDismiss()
+        HStack(alignment: .center, spacing: 12) {
+            Button(action: handleDismiss) {
+                Image(systemName: "chevron.backward")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .frame(width: 44, height: 44)
+                    .background(AdminSurface.control,
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
+            .buttonStyle(ProviderPressStyle())
+            .accessibilityLabel(Language.get("Back", alter: "رجوع"))
 
             VStack(alignment: .leading, spacing: 2) {
+                Text(Language.get("Providers_Management_Title", alter: "إدارة منظومة المزودين"))
+                    .font(PPBrandFont.bold(size: 22, relativeTo: .title3))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+
                 HStack(spacing: 6) {
-                    Text(Language.get("Providers_Management_Title", alter: "إدارة منظومة المزودين"))
-                        .font(PPBrandFont.bold(size: 20, relativeTo: .headline))
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(2)
-
-
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(AdminSurface.primary)
+                        .frame(width: 13, height: 3)
+                        .accessibilityHidden(true)
+                    Text(Language.get("CommandCenter_Operations_Workspace", alter: "مساحة العمليات"))
+                        .font(PPBrandFont.medium(size: 13, relativeTo: .caption))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                Text(Language.get("CommandCenter_Operations_Workspace", alter: "مساحة العمليات"))
-                    .font(PPBrandFont.medium(size: 11.5, relativeTo: .caption))
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .lineLimit(1)
             }
-
-            Spacer(minLength: 4)
-
-
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, AdminSpacing.screenMargin)
-        .padding(.top, 8)
-        .padding(.bottom, 10)
-        .background(AdminSurface.background)
+        .padding(.top, 6)
+        .padding(.bottom, 12)
+    }
+
+    private var deliveryReviewAction: some View {
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            guard let uid = deliveryReviewerUID else { return }
+            deliveryAccessPresentation = AdminDeliveryReviewerPresentation(id: uid)
+        } label: {
+            HStack(spacing: 11) {
+                Image(systemName: "person.badge.shield.checkmark")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(AdminSurface.primary)
+                    .frame(width: 40, height: 40)
+                    .background(AdminSurface.primary.opacity(0.10),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
+
+                Text(Language.get("AccessReview_title", alter: nil))
+                    .font(PPBrandFont.bold(size: 16, relativeTo: .body))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: "chevron.forward")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: 56)
+            .background(AdminSurface.surface,
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(ProviderPressStyle())
+        .accessibilityHint(Language.get("AccessReview_subtitle", alter: nil))
     }
 
     // MARK: - iPad Aerospace Command Bar
@@ -298,51 +358,90 @@ public struct AdminProvidersView: View {
         }
     }
 
-    // MARK: - iPhone Tab Picker
+    // MARK: - AION · Workspace rail
     private var providerTabPicker: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                scrollingProviderRail
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 2) {
+                        ForEach(ProviderTab.allCases, id: \.self) { tab in
+                            providerRailButton(tab, expands: true)
+                        }
+                    }
+                    scrollingProviderRail
+                }
+            }
+        }
+        .padding(4)
+        .background(AdminSurface.surface,
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, AdminSpacing.screenMargin)
+    }
+
+    private var scrollingProviderRail: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(ProviderTab.allCases, id: \.self) { tab in
-                        let isSelected = selectedTab == tab
-                        Button {
-                            UISelectionFeedbackGenerator().selectionChanged()
-                            selectedTab = tab
-                        } label: {
-                            VStack(spacing: 5) {
-                                HStack(spacing: 5) {
-                                    Image(systemName: tab.icon)
-                                        .font(.system(size: 13, weight: .semibold))
-                                    if tab == .applications && sharedViewModel.pendingCount > 0 {
-                                        Text("\(sharedViewModel.pendingCount)")
-                                            .font(PPBrandFont.bold(size: 11, relativeTo: .caption2))
-                                            .foregroundStyle(isSelected ? Color.white : ProviderTheme.pending)
-                                    }
-                                }
-                                Text(tab.localizedTitle)
-                                    .font(PPBrandFont.bold(size: 12, relativeTo: .caption))
-                                    .fixedSize(horizontal: true, vertical: false)
-                            }
-                            .foregroundStyle(isSelected ? Color.white : AdminSurface.primaryText)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 8)
-                            .frame(minWidth: 66, minHeight: 52)
-                            .background(isSelected ? AdminSurface.primary : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                        }
-                        .buttonStyle(ProviderPressStyle())
-                        .accessibilityLabel(tab.localizedTitle)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                        .id(tab)
+                        providerRailButton(tab, expands: false)
+                            .id(tab)
                     }
                 }
-                .padding(4)
-                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                .padding(.horizontal, AdminSpacing.screenMargin)
             }
             .onAppear { proxy.scrollTo(selectedTab, anchor: .center) }
-            .onChange(of: selectedTab) { _, tab in proxy.scrollTo(tab, anchor: .center) }
+            .onChange(of: selectedTab) { _, tab in
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(tab, anchor: .center)
+                }
+            }
         }
+    }
+
+    private func providerRailButton(_ tab: ProviderTab, expands: Bool) -> some View {
+        let isSelected = selectedTab == tab
+        let pendingCount = tab == .applications ? sharedViewModel.pendingCount : 0
+        return Button {
+            guard selectedTab != tab else { return }
+            UISelectionFeedbackGenerator().selectionChanged()
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                selectedTab = tab
+            }
+        } label: {
+            VStack(spacing: 4) {
+                HStack(spacing: 3) {
+                    Image(systemName: tab.icon)
+                        .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
+                    if pendingCount > 0 {
+                        Text(pendingCount, format: .number)
+                            .font(PPBrandFont.bold(size: 10, relativeTo: .caption2))
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(ProviderTheme.pending.opacity(0.24), in: Capsule())
+                    }
+                }
+                Text(tab.localizedTitle)
+                    .font(PPBrandFont.bold(size: 12.5, relativeTo: .caption))
+                    .fixedSize(horizontal: true, vertical: false)
+                Capsule()
+                    .fill(isSelected ? AdminSurface.primary : Color.clear)
+                    .frame(width: 18, height: 3)
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(isSelected ? AdminSurface.primary : AdminSurface.secondaryText)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 6)
+            .frame(minWidth: 54, maxWidth: expands ? .infinity : nil, minHeight: 54)
+            .background(isSelected ? AdminSurface.primary.opacity(0.10) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ProviderPressStyle())
+        .accessibilityLabel(tab.localizedTitle)
+        .accessibilityValue(pendingCount > 0 ? String(pendingCount) : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -5830,5 +5929,678 @@ private struct ProviderPressStyle: ButtonStyle {
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: animated)
+    }
+}
+
+// MARK: - Official delivery access review (server-authoritative)
+private struct AccessReviewSendablePayload: @unchecked Sendable {
+    let dict: [String: Any]
+}
+private struct AdminDeliveryReviewerPresentation: Identifiable { let id: String }
+
+// Classify errors without exposing applicant identifiers, tokens, or raw server messages.
+private enum AccessReviewFailure {
+    static let domain = "AccessReview"
+    static let session = NSError(domain: domain, code: 10, userInfo: nil)
+    static let permission = NSError(domain: domain, code: 11, userInfo: nil)
+
+    static func isUnauthenticated(_ error: NSError) -> Bool {
+        (error.domain == FunctionsErrorDomain || error.domain == "com.firebase.functions")
+            && error.code == FunctionsErrorCode.unauthenticated.rawValue
+    }
+
+    static func key(for error: NSError, decision: Bool = false) -> String {
+        if error.domain == domain {
+            switch error.code {
+            case 10: return "sessionError"
+            case 11: return "permissionError"
+            case 1, 3, 4: return decision ? "decisionError" : "responseError"
+            case 5: return "staleError"
+            default: return "responseError"
+            }
+        }
+        if error.domain == "PPStaffSessionVerificationError" {
+            return error.code == 1 ? "appCheckError" : "sessionError"
+        }
+        if error.domain == "FIRAuthErrorDomain" {
+            return error.code == 17020 ? "connectionError" : "sessionError"
+        }
+        if error.domain == NSURLErrorDomain { return decision ? "decisionError" : "connectionError" }
+        if error.domain == FunctionsErrorDomain || error.domain == "com.firebase.functions" || error.domain == "FIRFirestoreErrorDomain" {
+            switch error.code {
+            case FunctionsErrorCode.unauthenticated.rawValue: return "sessionError"
+            case FunctionsErrorCode.permissionDenied.rawValue: return "permissionError"
+            case FunctionsErrorCode.notFound.rawValue: return decision ? "staleError" : "serviceError"
+            case FunctionsErrorCode.aborted.rawValue, FunctionsErrorCode.failedPrecondition.rawValue:
+                return decision ? "staleError" : "serviceError"
+            case FunctionsErrorCode.unavailable.rawValue, FunctionsErrorCode.deadlineExceeded.rawValue,
+                 FunctionsErrorCode.resourceExhausted.rawValue:
+                return decision ? "decisionError" : "connectionError"
+            default: break
+            }
+        }
+        return decision ? "decisionError" : "error"
+    }
+}
+private struct AdminDeliveryAccessRow: Identifiable {
+    let id: String, status: String, country: String, city: String, transport: String, reason: String
+    let revision: Int
+    let companyId: String?, approvalRevision: Int?
+    let canResumeApproval: Bool
+    init(_ row: [String: Any]) throws {
+        guard let uid = row["uid"] as? String, !uid.isEmpty, let state = row["status"] as? String,
+              ["SUBMITTED","UNDER_REVIEW","INFORMATION_REQUIRED","PROVISIONING","ACTIVE","REJECTED"].contains(state),
+              let rev = row["revision"] as? Int, rev > 0, let form = row["form"] as? [String: Any],
+              let c = form["country"] as? String, let town = form["city"] as? String, let mode = form["transport"] as? String else { throw NSError(domain: "AccessReview", code: 1) }
+        id = uid; status = state; revision = rev; country = c; city = town; transport = mode; reason = row["reason"] as? String ?? ""
+        companyId = row["companyId"] as? String; approvalRevision = row["approvalRevision"] as? Int; canResumeApproval = row["canResumeApproval"] as? Bool ?? false
+    }
+    var actions: [String] {
+        switch status {
+        case "SUBMITTED": return ["START_REVIEW","REQUEST_INFO","REJECT","APPROVE"]
+        case "UNDER_REVIEW": return ["REQUEST_INFO","REJECT","APPROVE"]
+        case "PROVISIONING": return canResumeApproval && approvalRevision != nil && companyId != nil ? ["APPROVE"] : []
+        default: return []
+        }
+    }
+    func command(_ action: String, reason: String) throws -> [String: Any] {
+        guard actions.contains(action), reason.count <= 500, !["REQUEST_INFO","REJECT"].contains(action) || !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NSError(domain: "AccessReview", code: 2) }
+        var payload: [String: Any] = ["uid": id, "action": action, "expectedRevision": status == "PROVISIONING" ? (approvalRevision ?? 0) : revision]
+        if !reason.isEmpty { payload["reason"] = reason }
+        if action == "APPROVE" { payload["companyId"] = status == "PROVISIONING" ? (companyId ?? "") : "PUIDPOFFICILAL20262214" }
+        return payload
+    }
+}
+
+// AION — decision desk. Presentation and mutation share a single immutable intent.
+private struct AdminDeliveryReviewDecision: Identifiable {
+    let id = UUID()
+    let row: AdminDeliveryAccessRow
+    let action: String
+    var requiresReason: Bool { ["REQUEST_INFO", "REJECT"].contains(action) }
+    var titleKey: String { action == "APPROVE" && row.status == "PROVISIONING" ? "resume" : action }
+    var noticeKey: String {
+        switch action {
+        case "APPROVE": return "approvalNotice"
+        case "REJECT": return "rejectNotice"
+        case "REQUEST_INFO": return "infoNotice"
+        default: return "reviewNotice"
+        }
+    }
+    var symbol: String {
+        switch action {
+        case "APPROVE": return "checkmark.shield"
+        case "REJECT": return "xmark.circle"
+        case "REQUEST_INFO": return "text.bubble"
+        default: return "doc.text.magnifyingglass"
+        }
+    }
+    var tone: Color { action == "REJECT" ? AdminSurface.crimson : AdminSurface.primary }
+}
+
+private func accessReviewText(_ key: String) -> String { Language.get("AccessReview_" + key, alter: nil) }
+
+private extension AdminDeliveryAccessRow {
+    var statusSymbol: String {
+        switch status {
+        case "ACTIVE": return "checkmark.seal.fill"
+        case "REJECTED": return "xmark.circle.fill"
+        case "UNDER_REVIEW": return "doc.text.magnifyingglass"
+        case "INFORMATION_REQUIRED": return "text.bubble"
+        case "PROVISIONING": return "gearshape"
+        default: return "tray.and.arrow.down"
+        }
+    }
+    var statusTone: Color {
+        switch status {
+        case "ACTIVE": return AdminSurface.emerald
+        case "REJECTED": return AdminSurface.crimson
+        case "INFORMATION_REQUIRED", "SUBMITTED": return AdminSurface.amber
+        default: return AdminSurface.primary
+        }
+    }
+    var transportTitle: String {
+        accessReviewText(["car", "motorcycle", "bicycle", "other"].contains(transport) ? transport : "unsupportedTransport")
+    }
+    var transportSymbol: String {
+        switch transport {
+        case "car": return "car.side"
+        case "motorcycle": return "motorcycle"
+        case "bicycle": return "bicycle"
+        default: return "shippingbox"
+        }
+    }
+}
+
+private struct AdminAccessReviewHeader: View {
+    let title: String
+    let close: () -> Void
+    var refresh: (() -> Void)? = nil
+    var busy = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(ProviderPressStyle())
+            .accessibilityLabel(accessReviewText("close"))
+            Text(title)
+                .font(PPBrandFont.bold(size: 23, relativeTo: .title2))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            if let refresh {
+                Button(action: refresh) {
+                    Group {
+                        if busy { ProgressView().tint(AdminSurface.primary) }
+                        else { Image(systemName: "arrow.clockwise").font(.system(size: 18, weight: .semibold)) }
+                    }
+                    .frame(width: 44, height: 44)
+                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(ProviderPressStyle())
+                .accessibilityLabel(accessReviewText("refresh"))
+                .disabled(busy)
+            }
+        }
+        .foregroundStyle(AdminSurface.primaryText)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(AdminSurface.background)
+    }
+}
+
+private struct AdminAccessReviewIdentity: View {
+    let row: AdminDeliveryAccessRow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: row.statusSymbol)
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(row.statusTone)
+                    .frame(width: 48, height: 48)
+                    .background(row.statusTone.opacity(0.12), in: RoundedRectangle(cornerRadius: 15))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(accessReviewText(row.status))
+                        .font(PPBrandFont.bold(size: 23, relativeTo: .title2))
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(accessReviewText("revision") + " " + String(row.revision))
+                        .font(PPBrandFont.medium(size: 12, relativeTo: .caption))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(accessReviewText("applicant"))
+                    .font(PPBrandFont.medium(size: 13, relativeTo: .caption))
+                    .foregroundStyle(AdminSurface.secondaryText)
+                Text(row.id)
+                    .font(PPBrandFont.medium(size: 15, relativeTo: .body))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 13))
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 18) { location; transport }
+                VStack(alignment: .leading, spacing: 10) { location; transport }
+            }
+            if !row.reason.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(accessReviewText("reason")).font(PPBrandFont.medium(size: 13, relativeTo: .caption))
+                    Text(row.reason).font(PPBrandFont.regular(size: 16, relativeTo: .body))
+                        .foregroundStyle(AdminSurface.primaryText)
+                }
+                .foregroundStyle(AdminSurface.secondaryText)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var location: some View {
+        detail(symbol: "mappin.and.ellipse", title: accessReviewText("location"), value: "\(row.city) · \(row.country)")
+    }
+    private var transport: some View {
+        detail(symbol: row.transportSymbol, title: accessReviewText("transport"), value: row.transportTitle)
+    }
+    private func detail(symbol: String, title: String, value: String) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: symbol).font(.system(size: 16, weight: .medium))
+                .foregroundStyle(AdminSurface.primary).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(PPBrandFont.medium(size: 12, relativeTo: .caption))
+                    .foregroundStyle(AdminSurface.secondaryText)
+                Text(value).font(PPBrandFont.bold(size: 16, relativeTo: .body))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct AdminAccessReviewActionButton: View {
+    let title: String
+    let symbol: String
+    var tone: Color = AdminSurface.primary
+    var prominent = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(tone)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(PPBrandFont.bold(size: 16, relativeTo: .body))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AdminSurface.secondaryText).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 11)
+            .frame(minHeight: 48)
+            .background(prominent ? tone.opacity(0.13) : AdminSurface.control,
+                        in: RoundedRectangle(cornerRadius: 14))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ProviderPressStyle())
+    }
+}
+
+@MainActor
+private struct AdminDeliveryAccessReviewSheet: View {
+    let uid: String
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var rows: [AdminDeliveryAccessRow] = []
+    @State private var cursor: String? = nil
+    @State private var verified = false
+    @State private var busy = false
+    @State private var failed = false
+    @State private var failureKey = "error"
+    @State private var decision: AdminDeliveryReviewDecision? = nil
+    @State private var authListener: AuthStateDidChangeListenerHandle? = nil
+    @State private var visible = false
+    @State private var loadEpoch = UUID()
+    private func l(_ key: String) -> String { accessReviewText(key) }
+    private var isCurrentReviewer: Bool { Auth.auth().currentUser?.uid == uid && PPStaffAuth.shared().cachedCurrentStaff?.uid == uid && PPStaffAuth.shared().cachedCurrentStaff?.roleIdentifier == "super_admin" && PPStaffAuth.shared().cachedCurrentStaff?.isActive() == true }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            AdminAccessReviewHeader(title: l("title"), close: { dismiss() }, refresh: { Task { await load() } }, busy: busy)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    overview
+                    if busy { statePanel("loading", symbol: "hourglass", tone: AdminSurface.primary) }
+                    if failed {
+                        statePanel(failureKey, symbol: "exclamationmark.triangle", tone: AdminSurface.crimson)
+                        AdminAccessReviewActionButton(title: l("refresh"), symbol: "arrow.clockwise") { Task { await load() } }
+                            .disabled(busy)
+                    }
+                    if verified && rows.isEmpty && !busy {
+                        statePanel("empty", symbol: "tray", tone: AdminSurface.secondaryText)
+                    }
+                    if verified {
+                        ForEach(rows) { row in requestCard(row) }
+                        if cursor != nil {
+                            AdminAccessReviewActionButton(title: l("more"), symbol: "arrow.down.circle") { Task { await load(append: true) } }
+                                .disabled(busy)
+                        }
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 700)
+                .frame(maxWidth: .infinity)
+            }
+            .refreshable { await load() }
+        }
+        .background(AdminSurface.background)
+        .font(PPBrandFont.medium(size: 16, relativeTo: .body))
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .onAppear {
+            visible = true
+            if authListener == nil {
+                authListener = Auth.auth().addStateDidChangeListener { _, user in
+                    if user?.uid != uid {
+                        Task { @MainActor in invalidate(); dismiss() }
+                    }
+                }
+            }
+        }
+        .task(id: uid) {
+            visible = true
+            await load()
+        }
+        .onDisappear {
+            visible = false
+            if let authListener { Auth.auth().removeStateDidChangeListener(authListener) }
+            authListener = nil
+            invalidate()
+        }
+        .sheet(item: $decision) { intent in
+            AdminDeliveryDecisionSheet(decision: intent) { reason in
+                submit(intent, reason: reason)
+            }
+            .id(intent.id)
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        }
+    }
+
+    private var overview: some View {
+        HStack(alignment: .top, spacing: 13) {
+            Image(systemName: "person.badge.shield.checkmark")
+                .font(.system(size: 25, weight: .medium))
+                .foregroundStyle(AdminSurface.primary)
+                .frame(width: 52, height: 52)
+                .background(AdminSurface.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(l("subtitle"))
+                    .font(PPBrandFont.medium(size: 16, relativeTo: .body))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                if verified {
+                    Text(l("loadedRequests") + " · " + rows.count.formatted())
+                        .font(PPBrandFont.bold(size: 14, relativeTo: .caption))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private func statePanel(_ key: String, symbol: String, tone: Color) -> some View {
+        HStack(spacing: 12) {
+            if key == "loading" { ProgressView().tint(tone) }
+            else { Image(systemName: symbol).foregroundStyle(tone).accessibilityHidden(true) }
+            Text(l(key)).font(PPBrandFont.medium(size: 16, relativeTo: .body))
+                .foregroundStyle(AdminSurface.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func requestCard(_ row: AdminDeliveryAccessRow) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            AdminAccessReviewIdentity(row: row)
+            if row.id == uid {
+                Text(l("ownRequest")).font(PPBrandFont.medium(size: 14, relativeTo: .caption))
+                    .foregroundStyle(AdminSurface.secondaryText)
+            } else if !row.actions.isEmpty {
+                Rectangle().fill(AdminSurface.hairline).frame(height: 1).accessibilityHidden(true)
+                Text(l("actions")).font(PPBrandFont.bold(size: 15, relativeTo: .body))
+                    .foregroundStyle(AdminSurface.primaryText)
+                if row.actions.contains("START_REVIEW") {
+                    actionButton(row, item: "START_REVIEW")
+                }
+                let secondary = row.actions.filter { $0 != "START_REVIEW" && $0 != "APPROVE" }
+                if !secondary.isEmpty {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 300 : 148), spacing: 8)], spacing: 8) {
+                        ForEach(secondary, id: \.self) { item in actionButton(row, item: item) }
+                    }
+                }
+                if row.actions.contains("APPROVE") {
+                    actionButton(row, item: "APPROVE")
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private func actionButton(_ row: AdminDeliveryAccessRow, item: String) -> some View {
+        let intent = AdminDeliveryReviewDecision(row: row, action: item)
+        return AdminAccessReviewActionButton(title: l(intent.titleKey), symbol: intent.symbol,
+                                             tone: intent.tone,
+                                             prominent: item == "START_REVIEW" || item == "APPROVE") {
+            guard !busy, isCurrentReviewer else { return }
+            decision = intent
+        }
+        .disabled(busy)
+        .accessibilityIdentifier("admin.accessReview.\(item)")
+    }
+
+    private func invalidate() {
+        loadEpoch = UUID()
+        rows = []; cursor = nil; verified = false; busy = false; decision = nil
+    }
+
+    private func recordFailure(_ error: Error, decision: Bool = false) {
+        let nsError = error as NSError
+        failureKey = AccessReviewFailure.key(for: nsError, decision: decision)
+        // Log only the classification; never log request payloads or credentials.
+        NSLog("[AccessReview] %@ failed: domain=%@ code=%ld category=%@",
+              decision ? "decision" : "list", nsError.domain, nsError.code, failureKey)
+        rows = []; cursor = nil; verified = false; failed = true; busy = false
+        self.decision = nil
+    }
+
+    private func checkReadEpoch(_ epoch: UUID) throws {
+        guard visible, loadEpoch == epoch, !Task.isCancelled else { throw CancellationError() }
+        guard Auth.auth().currentUser?.uid == uid else { throw AccessReviewFailure.session }
+    }
+
+    // A temporarily empty cache is not a denial. Reuse the canonical staff
+    // refresh (App Check + fresh Auth token + server-sourced staff document).
+    // Authorization is never inferred from an old UID or from an empty cache.
+    private func verifyReviewerForRead(force: Bool = false, epoch: UUID) async throws {
+        try checkReadEpoch(epoch)
+        if !force, isCurrentReviewer { return }
+        if !force, let staff = PPStaffAuth.shared().cachedCurrentStaff,
+           staff.uid == uid, (!staff.isActive() || staff.roleIdentifier != "super_admin") {
+            throw AccessReviewFailure.permission
+        }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            PPStaffAuth.shared().refreshCurrentStaff { _, error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume() }
+            }
+        }
+        try checkReadEpoch(epoch)
+        guard isCurrentReviewer else { throw AccessReviewFailure.permission }
+    }
+
+    private func listRequestsWithSessionRecovery(_ boxed: AccessReviewSendablePayload,
+                                                 epoch: UUID) async throws -> HTTPSCallableResult {
+        try await verifyReviewerForRead(epoch: epoch)
+        let callable = Functions.functions().httpsCallable("listProAccessRequests")
+        callable.timeoutInterval = 30
+        do {
+            return try await callable.call(boxed.dict)
+        } catch {
+            guard AccessReviewFailure.isUnauthenticated(error as NSError) else { throw error }
+            // One authenticated read retry only. Canonical refresh forces the
+            // token refresh; never automatically replay an approval or rejection.
+            try await verifyReviewerForRead(force: true, epoch: epoch)
+            try checkReadEpoch(epoch)
+            return try await callable.call(boxed.dict)
+        }
+    }
+
+    private func load(append: Bool = false) async {
+        guard !busy, visible else { return }
+        let epoch = UUID()
+        loadEpoch = epoch
+        busy = true; failed = false
+        defer { if loadEpoch == epoch { busy = false } }
+        do {
+            let boxed = AccessReviewSendablePayload(dict: append ? ["afterUid": cursor ?? ""] : [:])
+            let result = try await listRequestsWithSessionRecovery(boxed, epoch: epoch)
+            try checkReadEpoch(epoch)
+            // A parallel staff refresh may temporarily clear the cache again.
+            try await verifyReviewerForRead(epoch: epoch)
+            try checkReadEpoch(epoch)
+            guard let reply = result.data as? [String: Any], let values = reply["requests"] as? [[String: Any]] else { throw NSError(domain: "AccessReview", code: 3) }
+            let fresh = try values.map(AdminDeliveryAccessRow.init)
+            var seen = Set<String>()
+            rows = ((append ? rows : []) + fresh).filter { seen.insert($0.id).inserted }
+            cursor = reply["nextCursor"] as? String; verified = true
+        } catch {
+            guard loadEpoch == epoch, visible, !Task.isCancelled, !(error is CancellationError) else { return }
+            recordFailure(error)
+        }
+    }
+
+    private func submit(_ decision: AdminDeliveryReviewDecision, reason: String) {
+        guard !busy, isCurrentReviewer, visible, verified,
+              let current = rows.first(where: { $0.id == decision.row.id }),
+              current.id != uid, current.revision == decision.row.revision,
+              current.actions.contains(decision.action) else {
+            self.decision = nil
+            if !busy { recordFailure(NSError(domain: "AccessReview", code: 5)) }
+            return
+        }
+        let row = decision.row
+        guard let payload = try? row.command(decision.action, reason: reason) else {
+            recordFailure(NSError(domain: "AccessReview", code: 5), decision: true)
+            return
+        }
+        let boxed = AccessReviewSendablePayload(dict: payload)
+        busy = true; failed = false
+        self.decision = nil
+        let epoch = UUID()
+        loadEpoch = epoch
+        Task { await apply(row: row, payload: boxed, epoch: epoch) }
+    }
+
+    private func apply(row: AdminDeliveryAccessRow, payload: AccessReviewSendablePayload, epoch: UUID) async {
+        guard loadEpoch == epoch, visible else { return }
+        guard isCurrentReviewer else { recordFailure(AccessReviewFailure.permission, decision: true); return }
+        do {
+            let result = try await Functions.functions().httpsCallable("reviewDeliveryAccessRequest").call(payload.dict)
+            guard loadEpoch == epoch, visible, !Task.isCancelled else { return }
+            guard isCurrentReviewer, let reply = result.data as? [String: Any],
+                  let current = reply["request"] as? [String: Any], current["uid"] as? String == row.id else {
+                throw NSError(domain: "AccessReview", code: 4)
+            }
+            busy = false; await load()
+        } catch {
+            guard loadEpoch == epoch, visible else { return }
+            recordFailure(error, decision: true)
+        }
+    }
+}
+
+@MainActor
+private struct AdminDeliveryDecisionSheet: View {
+    let decision: AdminDeliveryReviewDecision
+    let onConfirm: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var reason = ""
+    @State private var submitting = false
+    @FocusState private var reasonFocused: Bool
+    private var cleanReason: String { reason.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var canSubmit: Bool {
+        !submitting && (!decision.requiresReason || !cleanReason.isEmpty) && cleanReason.utf16.count <= 500
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            AdminAccessReviewHeader(title: accessReviewText("decisionContext"), close: { dismiss() })
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(alignment: .top, spacing: 13) {
+                        Image(systemName: decision.symbol)
+                            .font(.system(size: 28, weight: .medium))
+                            .foregroundStyle(decision.tone)
+                            .frame(width: 58, height: 58)
+                            .background(decision.tone.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(accessReviewText(decision.titleKey))
+                                .font(PPBrandFont.bold(size: 27, relativeTo: .title))
+                                .foregroundStyle(AdminSurface.primaryText)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(accessReviewText(decision.noticeKey))
+                                .font(PPBrandFont.regular(size: 16, relativeTo: .body))
+                                .foregroundStyle(AdminSurface.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    AdminAccessReviewIdentity(row: decision.row)
+                        .padding(16)
+                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
+                    if decision.requiresReason {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(accessReviewText("reason")).font(PPBrandFont.bold(size: 19, relativeTo: .headline))
+                                .foregroundStyle(AdminSurface.primaryText)
+                            Text(accessReviewText("reasonHint")).font(PPBrandFont.regular(size: 14, relativeTo: .caption))
+                                .foregroundStyle(AdminSurface.secondaryText)
+                            TextField(accessReviewText("reason"), text: $reason, axis: .vertical)
+                                .font(PPBrandFont.regular(size: 17, relativeTo: .body))
+                                .foregroundStyle(AdminSurface.primaryText)
+                                .lineLimit(4...8)
+                                .focused($reasonFocused)
+                                .padding(14)
+                                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
+                                .onChange(of: reason) { _, value in
+                                    if value.utf16.count > 500 {
+                                        var result = ""
+                                        var remaining = 500
+                                        for character in value {
+                                            let length = String(character).utf16.count
+                                            guard remaining >= length else { break }
+                                            result.append(character); remaining -= length
+                                        }
+                                        reason = result
+                                    }
+                                }
+                            Text("\(reason.utf16.count)/500")
+                                .font(PPBrandFont.medium(size: 13, relativeTo: .caption))
+                                .foregroundStyle(AdminSurface.secondaryText)
+                                .environment(\.layoutDirection, .leftToRight)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        .padding(16)
+                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                AdminAccessReviewActionButton(title: accessReviewText(submitting ? "submitting" : "confirm"),
+                                               symbol: decision.symbol, tone: decision.tone, prominent: true) {
+                    guard canSubmit else { return }
+                    submitting = true
+                    reasonFocused = false
+                    onConfirm(cleanReason)
+                }
+                .disabled(!canSubmit)
+                .opacity(canSubmit ? 1 : 0.55)
+                .accessibilityIdentifier("admin.accessReview.confirm")
+                .padding(20)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+                .background(AdminSurface.background)
+            }
+        }
+        .background(AdminSurface.background)
+        .interactiveDismissDisabled(submitting)
     }
 }

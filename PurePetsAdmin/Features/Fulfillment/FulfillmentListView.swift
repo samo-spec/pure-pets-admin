@@ -1654,19 +1654,20 @@ struct AdminFulfillmentListView: View {
                                     in: Capsule()
                                 )
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
                         .background(
-                            isSelected ? stage.tone : FulfillmentTokens.surface,
+                            isSelected ? stage.tone.opacity(0.13) : FulfillmentTokens.surface,
                             in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerMedium, style: .continuous)
                         )
-                        .foregroundStyle(isSelected ? .white : FulfillmentTokens.inkSecondary)
+                        .foregroundStyle(isSelected ? stage.tone : FulfillmentTokens.inkSecondary)
                         .overlay(
                             RoundedRectangle(cornerRadius: FulfillmentTokens.cornerMedium, style: .continuous)
-                                .stroke(isSelected ? Color.clear : FulfillmentTokens.hairline, lineWidth: 1)
+                                .stroke(isSelected ? stage.tone.opacity(0.55) : Color.clear, lineWidth: 1)
                         )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .padding(.vertical, 2)
@@ -1884,23 +1885,28 @@ private struct FulfillmentHeroCard: View {
     var actionsDisabled = false
 
     @State private var copied: Bool = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 10) {
             // Top Ribbon
-            HStack(spacing: 10) {
+            let headerLayout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+            headerLayout {
                 // Order Number with Copy Trigger
                 Button {
                     UIPasteboard.general.string = record.parentOrderNumber
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation { copied = true }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { copied = true }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-                        withAnimation { copied = false }
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { copied = false }
                     }
                 } label: {
                     HStack(spacing: 5) {
                         Text(record.parentOrderNumber)
-                            .font(.system(size: 15, weight: .bold, design: .monospaced))
+                            .font(AdminType.subheadlineBold)
+                            .monospacedDigit()
+                            .environment(\.layoutDirection, .leftToRight)
                             .foregroundStyle(FulfillmentTokens.inkPrimary)
 
                         Image(systemName: copied ? "checkmark.circle.fill" : "doc.on.doc")
@@ -1939,28 +1945,25 @@ private struct FulfillmentHeroCard: View {
                 .background(record.statusTone.opacity(0.12), in: Capsule())
                 .overlay(Capsule().stroke(record.statusTone.opacity(0.25), lineWidth: 0.8))
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, 12)
 
-            Divider().background(FulfillmentTokens.hairline)
 
             // Middle Section: Customer & Provider Intelligence
-            VStack(spacing: 12) {
-                HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                let identityLayout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+                identityLayout {
                     // Customer Profile Pill
                     HStack(spacing: 8) {
                         Image(systemName: "person.fill")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(FulfillmentTokens.primary)
                             .frame(width: 26, height: 26)
-                            .background(FulfillmentTokens.primarySoft, in: Circle())
+                            .background(FulfillmentTokens.primarySoft, in: RoundedRectangle(cornerRadius: 12))
 
                         VStack(alignment: .leading, spacing: 1) {
                             Text(record.customerName)
                                 .font(AdminType.subheadlineBold)
                                 .foregroundStyle(FulfillmentTokens.inkPrimary)
-                                .lineLimit(1)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
 
                             Text(record.elapsedFormatted)
                                 .font(AdminType.caption2)
@@ -1979,7 +1982,7 @@ private struct FulfillmentHeroCard: View {
                         Text(record.storeName)
                             .font(AdminType.caption2Bold)
                             .foregroundStyle(FulfillmentTokens.inkSecondary)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -2012,7 +2015,7 @@ private struct FulfillmentHeroCard: View {
                                         Text(item.title)
                                             .font(AdminType.caption2Bold)
                                             .foregroundStyle(FulfillmentTokens.inkPrimary)
-                                            .lineLimit(1)
+                                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
 
                                         Text("×\(item.quantity)")
                                             .font(AdminType.caption2)
@@ -2036,17 +2039,15 @@ private struct FulfillmentHeroCard: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-
-            Divider().background(FulfillmentTokens.hairline)
+            Divider()
 
             // Bottom Action Bar & Financial Summary
-            HStack(spacing: 12) {
+            let actionLayout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 6))
+            actionLayout {
                 // Price & Items Count
                 VStack(alignment: .leading, spacing: 1) {
                     Text(String(format: "%.2f %@", record.providerNet, record.currency == "QAR" ? Language.get("Currency_QAR", alter: "ر.ق") : record.currency))
-                        .font(.system(size: 16, weight: .heavy, design: .rounded))
+                        .font(AdminType.title3Bold)
                         .foregroundStyle(FulfillmentTokens.inkPrimary)
                         .monospacedDigit()
 
@@ -2068,11 +2069,11 @@ private struct FulfillmentHeroCard: View {
                             Text(action.title)
                                 .font(AdminType.captionBold)
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(record.statusTone, in: Capsule())
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(FulfillmentTokens.primary, in: RoundedRectangle(cornerRadius: 12))
                         .foregroundStyle(.white)
-                        .shadow(color: record.statusTone.opacity(0.3), radius: 4, y: 2)
+
                     }
                     .buttonStyle(.plain)
                     .disabled(actionsDisabled)
@@ -2084,9 +2085,9 @@ private struct FulfillmentHeroCard: View {
                         Image(systemName: "slider.horizontal.3")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(FulfillmentTokens.crimson)
-                            .frame(width: 32, height: 32)
-                            .background(FulfillmentTokens.crimsonSoft, in: Circle())
-                            .overlay(Circle().stroke(FulfillmentTokens.crimson.opacity(0.3), lineWidth: 0.8))
+                            .frame(width: 44, height: 44)
+                            .background(FulfillmentTokens.crimsonSoft, in: RoundedRectangle(cornerRadius: 12))
+                            
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Language.get("Fulfillment_Admin_Override_Title", alter: "تعديل إداري"))
@@ -2097,20 +2098,20 @@ private struct FulfillmentHeroCard: View {
                     Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(FulfillmentTokens.inkSecondary)
-                        .frame(width: 32, height: 32)
-                        .background(FulfillmentTokens.surfaceSecondary, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .background(FulfillmentTokens.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(Language.get("Details", alter: "Details"))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
         }
-        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous))
+        .padding(14)
+        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous)
-                .stroke(record.isSLAUrgent ? FulfillmentTokens.crimson.opacity(0.7) : FulfillmentTokens.hairline, lineWidth: record.isSLAUrgent ? 1.5 : 1)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(record.isSLAUrgent ? FulfillmentTokens.crimson.opacity(0.7) : Color.clear, lineWidth: 1.5)
         )
-        .shadow(color: Color.black.opacity(0.03), radius: 8, y: 3)
+
         .contentShape(Rectangle())
         .onTapGesture(perform: onTapCard)
     }
@@ -4134,119 +4135,91 @@ private struct FulfillmentFilterSheet: View {
     @Binding var selectedMode: String
     @Binding var onlyUrgent: Bool
     @Binding var sortOption: FulfillmentSortOption
-
     @Environment(\.dismiss) private var dismiss
-
-    private var hasActiveFilters: Bool {
-        selectedMode != "all" || onlyUrgent || sortOption != .newest
-    }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var activeFilterCount: Int {
-        var count = 0
-        if selectedMode != "all" { count += 1 }
-        if onlyUrgent { count += 1 }
-        if sortOption != .newest { count += 1 }
-        return count
+        (selectedMode == "all" ? 0 : 1) + (onlyUrgent ? 1 : 0) + (sortOption == .newest ? 0 : 1)
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            // Reinvented Sovereign Pinned Filter Header
-            FulfillmentFilterSovereignHeaderView(
-                selectedMode: $selectedMode,
-                onlyUrgent: $onlyUrgent,
-                sortOption: $sortOption,
-                hasActiveFilters: hasActiveFilters,
-                activeFilterCount: activeFilterCount,
-                onResetAll: {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        selectedMode = "all"
-                        onlyUrgent = false
-                        sortOption = .newest
-                    }
-                },
-                onDismiss: {
-                    dismiss()
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Language.get("Fulfillment_Filter_Options_Title", alter: "Filter and sort"))
+                        .font(AdminType.title3Bold)
+                    Text(activeFilterCount == 0 ? Language.get("Fulfillment_Filter_Default_Desc", alter: "All orders") : "\(activeFilterCount) " + Language.get("Fulfillment_Filter_Active_Plural", alter: "Active filters"))
+                        .font(AdminType.caption).foregroundStyle(FulfillmentTokens.inkSecondary)
                 }
-            )
-
-            // Filter Options Form
-            Form {
-                Section(header:
-                    HStack(spacing: 6) {
-                        Image(systemName: "building.2")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(FulfillmentTokens.indigo)
-                        Text(Language.get("Fulfillment_Filter_Scope", alter: "نطاق العمل"))
-                            .font(AdminType.captionBold)
-                            .foregroundStyle(FulfillmentTokens.inkSecondary)
-                    }
-                ) {
-                    Picker(Language.get("Fulfillment_DetailOwner", alter: "الجهة المنفذة"), selection: $selectedMode) {
-                        Text(Language.get("All", alter: "الكل")).tag("all")
-                        Text(Language.get("Fulfillment_Mode_Platform", alter: "مستودع المنصة الرسمي")).tag("platform")
-                        Text(Language.get("Fulfillment_Mode_Partner", alter: "المتاجر والشركاء")).tag("partner")
-                    }
-                    .pickerStyle(.segmented)
-                }
-
-                Section(header:
-                    HStack(spacing: 6) {
-                        Image(systemName: "clock.badge.exclamationmark")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(FulfillmentTokens.crimson)
-                        Text(Language.get("Fulfillment_Filter_Urgency", alter: "مستوى الإلحاح"))
-                            .font(AdminType.captionBold)
-                            .foregroundStyle(FulfillmentTokens.inkSecondary)
-                    }
-                ) {
-                    Toggle(Language.get("Fulfillment_SLA_Urgent", alter: "الطلبات المتأخرة عن SLA فقط (> 30 دقيقة)"), isOn: $onlyUrgent)
-                        .tint(FulfillmentTokens.crimson)
-                }
-
-                Section(header:
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(FulfillmentTokens.amber)
-                        Text(Language.get("Fulfillment_Sort_Title", alter: "ترتيب القائمة"))
-                            .font(AdminType.captionBold)
-                            .foregroundStyle(FulfillmentTokens.inkSecondary)
-                    }
-                ) {
-                    Picker(Language.get("Fulfillment_Sort_Option", alter: "الترتيب حسب"), selection: $sortOption) {
-                        ForEach(FulfillmentSortOption.allCases) { opt in
-                            Text(opt.title).tag(opt)
+                Spacer(minLength: 4)
+                Button { dismiss() } label: {
+                    Text(Language.get("Done", alter: "Done")).font(AdminType.subheadlineBold)
+                        .foregroundStyle(.white).padding(.horizontal, 16).frame(minHeight: 44)
+                        .background(FulfillmentTokens.primary, in: RoundedRectangle(cornerRadius: 12))
+                }.buttonStyle(.plain)
+            }
+            .padding(16).background(FulfillmentTokens.surface)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    filterTitle("Fulfillment_Filter_Scope", "Work scope", "building.2")
+                    VStack(spacing: 0) {
+                        optionRow(Language.get("All", alter: "All"), symbol: "square.grid.2x2", selected: selectedMode == "all") { selectedMode = "all" }
+                        Divider().padding(.horizontal, 14)
+                        optionRow(Language.get("Fulfillment_Mode_Platform", alter: "Platform"), symbol: "building.2", selected: selectedMode == "platform") { selectedMode = "platform" }
+                        Divider().padding(.horizontal, 14)
+                        optionRow(Language.get("Fulfillment_Mode_Partner", alter: "Partner"), symbol: "storefront", selected: selectedMode == "partner") { selectedMode = "partner" }
+                    }.background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: 16))
+                    filterTitle("Fulfillment_Filter_Urgency", "Urgency", "clock.badge.exclamationmark")
+                    Toggle(isOn: $onlyUrgent) {
+                        Label(Language.get("Fulfillment_SLA_Urgent", alter: "Overdue SLA"), systemImage: "exclamationmark.circle")
+                            .font(AdminType.bodyBold)
+                    }.tint(FulfillmentTokens.crimson).padding(14)
+                        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: 16))
+                    filterTitle("Fulfillment_Sort_Title", "Sort order", "arrow.up.arrow.down")
+                    VStack(spacing: 0) {
+                        ForEach(FulfillmentSortOption.allCases) { option in
+                            optionRow(option.title, symbol: "arrow.up.arrow.down", selected: sortOption == option) { sortOption = option }
+                            if option != FulfillmentSortOption.allCases.last { Divider().padding(.horizontal, 14) }
                         }
-                    }
-                    .pickerStyle(.inline)
-                }
-
-                if hasActiveFilters {
-                    Section {
+                    }.background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: 16))
+                    if activeFilterCount > 0 {
                         Button {
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                                selectedMode = "all"
-                                onlyUrgent = false
-                                sortOption = .newest
-                            }
+                            selectedMode = "all"
+                            onlyUrgent = false
+                            sortOption = .newest
                         } label: {
-                            HStack(spacing: 8) {
-                                Spacer()
-                                Image(systemName: "arrow.counterclockwise")
-                                    .font(.system(size: 13, weight: .bold))
-                                Text(Language.get("Fulfillment_Filter_Reset_All", alter: "إعادة ضبط الفلاتر"))
-                                    .font(AdminType.subheadlineBold)
-                                Spacer()
-                            }
-                            .foregroundStyle(FulfillmentTokens.crimson)
-                        }
+                            Label(Language.get("Fulfillment_Filter_Reset_All", alter: "Reset filters"), systemImage: "arrow.counterclockwise")
+                                .font(AdminType.bodyBold).foregroundStyle(FulfillmentTokens.crimson)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .background(FulfillmentTokens.crimsonSoft, in: RoundedRectangle(cornerRadius: 14))
+                        }.buttonStyle(.plain)
                     }
-                }
+                }.padding(16)
             }
         }
         .background(FulfillmentTokens.canvas.ignoresSafeArea())
+    }
+
+    private func filterTitle(_ key: String, _ fallback: String, _ symbol: String) -> some View {
+        Label(Language.get(key, alter: fallback), systemImage: symbol)
+            .font(AdminType.captionBold).foregroundStyle(FulfillmentTokens.inkSecondary)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func optionRow(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).font(.system(size: 16)).foregroundStyle(FulfillmentTokens.inkSecondary)
+                    .frame(width: 24).accessibilityHidden(true)
+                Text(title).font(AdminType.body).foregroundStyle(FulfillmentTokens.inkPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20)).foregroundStyle(selected ? FulfillmentTokens.primary : FulfillmentTokens.inkTertiary)
+                    .accessibilityHidden(true)
+            }.padding(.horizontal, 14).frame(minHeight: 52)
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

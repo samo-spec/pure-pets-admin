@@ -14088,3 +14088,56 @@
 "HomeControl_PublishUnconfirmed" = "لم يؤكد الخادم قائمة الأقسام المنشورة بدقة. تعديلاتك محفوظة محلياً. أعد المحاولة أو حدّث للتحقق.";
 "HomeControl_CheckingSync" = "جارٍ التحقق";
 "HomeControl_SyncUnconfirmed" = "المزامنة غير مؤكدة";
+
+"AccessReview_title" = "طلبات صلاحية التوصيل";
+"AccessReview_subtitle" = "راجع الهويات الموثقة قبل منح صلاحيات الأسطول الرسمي.";
+"AccessReview_error" = "تعذر التحقق من الطلبات. حدث القائمة للمحاولة مجدداً.";
+"AccessReview_empty" = "لا توجد طلبات.";
+"AccessReview_applicant" = "مقدم الطلب";
+"AccessReview_car" = "سيارة";
+"AccessReview_motorcycle" = "دراجة نارية";
+"AccessReview_bicycle" = "دراجة هوائية";
+"AccessReview_other" = "أخرى";
+"AccessReview_more" = "تحميل المزيد";
+"AccessReview_refresh" = "تحديث";
+"AccessReview_close" = "إغلاق";
+"AccessReview_confirm" = "تأكيد القرار";
+"AccessReview_reason" = "السبب";
+"AccessReview_approvalNotice" = "منح صلاحية سائق الأسطول الرسمي فقط. يظل قبول الطلبات تلقائياً معطلاً.";
+"AccessReview_resume" = "استئناف الموافقة";
+"AccessReview_START_REVIEW" = "بدء المراجعة";
+"AccessReview_REQUEST_INFO" = "طلب معلومات إضافية";
+"AccessReview_REJECT" = "رفض";
+"AccessReview_APPROVE" = "الموافقة للأسطول الرسمي";
+"AccessReview_SUBMITTED" = "تم الإرسال";
+"AccessReview_UNDER_REVIEW" = "قيد المراجعة";
+"AccessReview_INFORMATION_REQUIRED" = "معلومات إضافية مطلوبة";
+"AccessReview_PROVISIONING" = "جارٍ التفعيل";
+"AccessReview_ACTIVE" = "نشط";
+"AccessReview_REJECTED" = "مرفوض";
+
+/* AION — delivery access decision desk */
+"AccessReview_loadedRequests" = "الطلبات المحمّلة";
+"AccessReview_decisionContext" = "قرار المراجعة";
+"AccessReview_reviewNotice" = "انقل الطلب إلى قيد المراجعة دون منح صلاحية التوصيل.";
+"AccessReview_infoNotice" = "أرسل طلب معلومات إضافية إلى مقدم الطلب.";
+"AccessReview_rejectNotice" = "ارفض هذا الطلب دون منح صلاحية الأسطول.";
+"AccessReview_reasonHint" = "وضّح سبب القرار. ستتم مشاركة السبب مع مقدم الطلب.";
+"AccessReview_submitting" = "جارٍ إرسال القرار…";
+"AccessReview_location" = "الموقع";
+"AccessReview_transport" = "وسيلة النقل";
+"AccessReview_actions" = "القرارات المتاحة";
+"AccessReview_revision" = "الإصدار";
+"AccessReview_loading" = "جارٍ التحقق من الطلبات…";
+"AccessReview_ownRequest" = "لا يمكنك مراجعة طلبك الخاص.";
+"AccessReview_unsupportedTransport" = "وسيلة نقل غير معروفة";
+
+/* Delivery access review recovery */
+"AccessReview_sessionError" = "تعذر التحقق من جلسة حسابك. أعد تسجيل الدخول إذا لم ينجح التحديث.";
+"AccessReview_permissionError" = "حسابك الحالي لا يملك صلاحية مراجعة طلبات التوصيل.";
+"AccessReview_connectionError" = "تعذر الاتصال بخدمة المراجعة. تحقق من الاتصال بالإنترنت وحدّث القائمة.";
+"AccessReview_serviceError" = "خدمة مراجعة التوصيل غير متاحة أو غير جاهزة. حدّث القائمة أو تواصل مع المسؤول.";
+"AccessReview_responseError" = "أعادت خدمة المراجعة استجابة غير متوقعة. حدّث القائمة أو تواصل مع المسؤول.";
+"AccessReview_decisionError" = "تعذر تأكيد نتيجة القرار. حدّث الطلبات قبل اتخاذ قرار آخر.";
+"AccessReview_appCheckError" = "تعذر التحقق من هذا الجهاز. أعد فتح التطبيق وحدّث القائمة.";
+"AccessReview_staleError" = "تغيرت حالة الطلب أو جلستك. حدّث القائمة قبل اتخاذ قرار آخر.";
