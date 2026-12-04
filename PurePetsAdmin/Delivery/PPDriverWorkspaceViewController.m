@@ -249,6 +249,10 @@ static NSString *DAction(NSString *action) {
 @property(nonatomic, strong) NSMutableArray<UIButton *> *laneButtons;
 @property(nonatomic, strong) UIStackView *detailActions;
 @property(nonatomic, strong) UIStackView *feedback;
+@property(nonatomic, strong) UILabel *queueTitle;
+@property(nonatomic, strong) UILabel *queueSummary;
+@property(nonatomic, strong) UIButton *queueRefresh;
+@property(nonatomic, assign) BOOL queueVerified;
 @property(nonatomic, strong) UIControl *availabilityCard;
 @property(nonatomic, strong) PPDriverPulseBeaconView *availabilityBeacon;
 @property(nonatomic, strong) UILabel *availabilityTitleLabel;
@@ -394,6 +398,14 @@ static NSString *DAction(NSString *action) {
     utility.hidden = !self.onNotifications;
     [topBar addSubview:utility];
 
+    // A preferred height prevents the navigation container from consuming the
+    // entire viewport; the required caption constraints still allow large text.
+    NSLayoutConstraint *navigationHeight = [topBar.heightAnchor constraintEqualToConstant:48];
+    navigationHeight.priority = UILayoutPriorityDefaultHigh;
+    navigationHeight.active = YES;
+    [caption setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
+    caption.accessibilityTraits |= UIAccessibilityTraitHeader;
+
     [NSLayoutConstraint activateConstraints:@[
         [blurView.leadingAnchor constraintEqualToAnchor:navBarContainer.leadingAnchor],
         [blurView.trailingAnchor constraintEqualToAnchor:navBarContainer.trailingAnchor],
@@ -436,7 +448,7 @@ static NSString *DAction(NSString *action) {
     // --- Hero Header Architecture ---
     UIStackView *header = DStack(@[], 14);
     self.header = header;
-    header.layoutMargins = UIEdgeInsetsMake(10, 16, 8, 16);
+    header.layoutMargins = UIEdgeInsetsMake(12, 16, 10, 16);
     header.layoutMarginsRelativeArrangement = YES;
 
     // One compact title in navigation; the body starts with actionable context.
@@ -444,12 +456,39 @@ static NSString *DAction(NSString *action) {
     context.accessibilityTraits |= UIAccessibilityTraitHeader;
     [header addArrangedSubview:context];
 
-    // Main Run Sheet Controls (Lanes & Cockpit Availability Card)
+    // Mission desk: a lane-scoped, server-confirmed queue summary.
     if (!self.taskID.length) {
+        self.queueTitle = DLabel(DL(@"Driver_Assigned_Queue_Title"), 27, YES, UIColor.ppTextPrimary);
+        self.queueTitle.accessibilityTraits |= UIAccessibilityTraitHeader;
+        self.queueSummary = DLabel(DL(@"Driver_Loading"), 14, NO, UIColor.ppTextSecondary);
+        self.queueSummary.accessibilityIdentifier = @"driver.queue.summary";
+        UIStackView *queueText = DStack(@[self.queueTitle, self.queueSummary], 4);
+        UIButton *refresh = DActionButton(@"", @"arrow.clockwise", NO);
+        refresh.accessibilityLabel = DL(@"Driver_Refresh_Run");
+        refresh.accessibilityIdentifier = @"driver.queue.refresh";
+        [refresh.widthAnchor constraintEqualToConstant:48].active = YES;
+        [refresh addTarget:self action:@selector(retryTapped) forControlEvents:UIControlEventTouchUpInside];
+        self.queueRefresh = refresh;
+        UIStackView *summary = [[UIStackView alloc] initWithArrangedSubviews:@[queueText, refresh]];
+        summary.axis = UILayoutConstraintAxisHorizontal;
+        summary.alignment = UIStackViewAlignmentCenter;
+        summary.spacing = 10;
+        summary.layoutMargins = UIEdgeInsetsMake(16, 16, 16, 16);
+        summary.layoutMarginsRelativeArrangement = YES;
+        summary.backgroundColor = UIColor.ppElevatedSurface;
+        summary.layer.cornerRadius = 20;
+        summary.layer.cornerCurve = kCACornerCurveContinuous;
+        [header addArrangedSubview:summary];
+
         UIStackView *lanesStack = [[UIStackView alloc] init];
         lanesStack.axis = UILayoutConstraintAxisHorizontal;
         lanesStack.distribution = UIStackViewDistributionFillEqually;
-        lanesStack.spacing = 6;
+        lanesStack.spacing = 5;
+        lanesStack.layoutMargins = UIEdgeInsetsMake(4, 4, 4, 4);
+        lanesStack.layoutMarginsRelativeArrangement = YES;
+        lanesStack.backgroundColor = UIColor.ppSecondarySurface;
+        lanesStack.layer.cornerRadius = 17;
+        lanesStack.layer.cornerCurve = kCACornerCurveContinuous;
         lanesStack.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
         self.lanesContainer = lanesStack;
         NSArray *laneTitles = @[@"Driver_Lane_Active", @"Driver_Lane_New", @"Driver_Lane_History"];
@@ -459,8 +498,9 @@ static NSString *DAction(NSString *action) {
             UIButtonConfiguration *config = laneBtn.configuration;
             config.imagePlacement = NSDirectionalRectEdgeTop;
             config.imagePadding = 5;
-            config.contentInsets = NSDirectionalEdgeInsetsMake(9, 4, 9, 4);
+            config.contentInsets = NSDirectionalEdgeInsetsMake(8, 4, 8, 4);
             laneBtn.configuration = config;
+            laneBtn.layer.cornerRadius = 13;
             laneBtn.tag = i;
             laneBtn.accessibilityIdentifier = [NSString stringWithFormat:@"driver.lane.%ld", (long)i];
             [laneBtn addTarget:self action:@selector(laneTapped:) forControlEvents:UIControlEventTouchUpInside];
@@ -474,7 +514,7 @@ static NSString *DAction(NSString *action) {
         UIControl *availCard = [UIControl new];
         availCard.translatesAutoresizingMaskIntoConstraints = NO;
         availCard.backgroundColor = UIColor.ppElevatedSurface;
-        availCard.layer.cornerRadius = 22;
+        availCard.layer.cornerRadius = 19;
         availCard.layer.cornerCurve = kCACornerCurveContinuous;
         availCard.layer.borderWidth = 0;
         availCard.layer.borderColor = UIColor.ppSurfaceBorder.CGColor;
@@ -486,7 +526,7 @@ static NSString *DAction(NSString *action) {
         self.availabilityCard = availCard;
 
         // Internal Master Stack
-        UIStackView *cardInnerStack = DStack(@[], 12);
+        UIStackView *cardInnerStack = DStack(@[], 9);
         cardInnerStack.translatesAutoresizingMaskIntoConstraints = NO;
         [availCard addSubview:cardInnerStack];
 
@@ -516,7 +556,7 @@ static NSString *DAction(NSString *action) {
         titleLbl.translatesAutoresizingMaskIntoConstraints = NO;
         self.availabilityTitleLabel = titleLbl;
 
-        UILabel *subLbl = DLabel(DL(@"Driver_Fleet_Pending_Subtitle"), 13.5, NO, UIColor.ppTextSecondary);
+        UILabel *subLbl = DLabel(DL(@"Driver_V10_Readiness_Recovery"), 13.5, NO, UIColor.ppTextSecondary);
         subLbl.translatesAutoresizingMaskIntoConstraints = NO;
         self.availabilitySubtitleLabel = subLbl;
 
@@ -558,9 +598,9 @@ static NSString *DAction(NSString *action) {
         // Operational states are read-only: a driver's presence switch cannot
         // undo a dispatcher pause, reactivate membership, or end a shift.
         UIStackView *operationalStates = DStack(@[], 8);
-        operationalStates.layoutMargins = UIEdgeInsetsMake(8, 0, 0, 0);
+        operationalStates.layoutMargins = UIEdgeInsetsMake(10, 10, 10, 10);
         operationalStates.layoutMarginsRelativeArrangement = YES;
-        operationalStates.backgroundColor = UIColor.clearColor;
+        operationalStates.backgroundColor = UIColor.ppSecondarySurface;
         operationalStates.layer.cornerRadius = 16;
         operationalStates.layer.cornerCurve = kCACornerCurveContinuous;
         operationalStates.layer.borderWidth = 0;
@@ -613,6 +653,8 @@ static NSString *DAction(NSString *action) {
     self.table = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     self.table.translatesAutoresizingMaskIntoConstraints = NO;
     self.table.backgroundColor = UIColor.clearColor;
+    self.table.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    self.table.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     self.table.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.table.rowHeight = UITableViewAutomaticDimension;
     self.table.estimatedRowHeight = 190;
@@ -650,6 +692,8 @@ static NSString *DAction(NSString *action) {
         [self.dock.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-4]
     ]];
 
+    [self message:@"Driver_Loading" retry:NO];
+    [self renderQueueSummary];
     [self adaptType];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(passiveRefresh) name:PPDriverTasksDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(passiveRefresh) name:UIApplicationDidBecomeActiveNotification object:nil];
@@ -663,7 +707,8 @@ static NSString *DAction(NSString *action) {
     if (width <= 0) {
         width = self.view.bounds.size.width > 0 ? self.view.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
     }
-    for (UIStackView *stack in @[self.header, self.detailActions ?: self.header]) {
+    NSArray<UIStackView *> *stacks = self.detailActions ? @[self.header, self.detailActions] : @[self.header];
+    for (UIStackView *stack in stacks) {
         CGSize size = [stack systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
                            withHorizontalFittingPriority:UILayoutPriorityRequired
                              verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
@@ -691,6 +736,7 @@ static NSString *DAction(NSString *action) {
 
 - (void)adaptType {
     [self.table reloadData];
+    [self.view setNeedsLayout];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -765,15 +811,17 @@ static NSString *DAction(NSString *action) {
         UIButtonConfiguration *config = btn.configuration;
         config.baseForegroundColor = selected ? UIColor.whiteColor : UIColor.ppTextPrimary;
         btn.configuration = config;
-        btn.backgroundColor = selected ? UIColor.ppPrimary : UIColor.ppSecondarySurface;
+        btn.backgroundColor = selected ? UIColor.ppPrimary : UIColor.clearColor;
         btn.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
     }
 }
 
 - (void)laneTapped:(UIButton *)button {
     if (self.submitting || self.pendingCommand) return;
+    if (button.tag < 0 || button.tag >= 3) return;
     self.generation++;
     self.loading = NO;
+    self.queueVerified = NO;
     self.lane = @[@"active", @"available", @"history"][button.tag];
     self.tasks = @[];
     self.cursor = nil;
@@ -785,6 +833,8 @@ static NSString *DAction(NSString *action) {
     }
     [self updateLaneButtonAppearancesAnimated:YES];
 
+    [self updateFooter];
+    [self renderQueueSummary];
     [self.table reloadData];
     [self refresh];
 }
@@ -913,8 +963,23 @@ static NSString *DAction(NSString *action) {
     }
 }
 
+- (void)renderQueueSummary {
+    if (!self.queueTitle) return;
+    NSString *titleKey = [self.lane isEqualToString:@"available"] ? @"Driver_Lane_New" :
+        [self.lane isEqualToString:@"history"] ? @"Driver_Lane_History" : @"Driver_Assigned_Queue_Title";
+    self.queueTitle.text = DL(titleKey);
+    if (!self.queueVerified) {
+        self.queueSummary.text = DL(self.loading ? @"Driver_Loading" : @"Driver_Assigned_Queue_Unverified");
+    } else {
+        self.queueSummary.text = [NSString stringWithFormat:DL(@"Driver_Assigned_Queue_Count"), @(self.tasks.count)];
+    }
+    self.queueRefresh.enabled = !self.loading && !self.submitting;
+    [self.view setNeedsLayout];
+}
+
 - (void)loadMore:(BOOL)more {
     if (![self sessionMatches]) {
+        self.queueVerified = NO;
         self.availabilityVerified = NO;
         self.availability = @{};
         [self renderAvailability];
@@ -922,9 +987,12 @@ static NSString *DAction(NSString *action) {
         [self.table reloadData];
         [self renderDock];
         [self message:@"Driver_Access_Denied" retry:NO];
+        [self renderQueueSummary];
         return;
     }
     self.loading = YES;
+    self.queueVerified = NO;
+    [self renderQueueSummary];
     NSUInteger epoch = ++self.generation;
     [self renderDock];
     [self renderAvailability];
@@ -945,6 +1013,8 @@ static NSString *DAction(NSString *action) {
         self.loading = NO;
         [self.table.refreshControl endRefreshing];
         if (error) {
+            self.queueVerified = NO;
+            [self renderQueueSummary];
             self.availabilityVerified = NO;
             [self renderAvailability];
             BOOL denied = [error.domain isEqualToString:FIRFunctionsErrorDomain] && (error.code == FIRFunctionsErrorCodePermissionDenied || error.code == FIRFunctionsErrorCodeUnauthenticated || error.code == FIRFunctionsErrorCodeNotFound);
@@ -973,6 +1043,8 @@ static NSString *DAction(NSString *action) {
             [items addObject:task];
         }
         self.tasks = items;
+        self.queueVerified = YES;
+        [self renderQueueSummary];
         self.cursor = DDict(data[@"nextCursor"]);
         self.hasMore = DFlag(data[@"hasMore"]);
         self.showingAdditionalPages = more;
@@ -1010,7 +1082,7 @@ static NSString *DAction(NSString *action) {
     // The beacon describes presence only; dispatch readiness is an independent line.
     UIColor *presenceColor = !hasFleet ? UIColor.ppWarning : (online ? UIColor.ppSuccess : UIColor.ppTextSecondary);
     [self.availabilityBeacon setBeaconColor:presenceColor pulsing:NO];
-    [self.topBeaconDot setBeaconColor:presenceColor pulsing:NO];
+    [self.topBeaconDot setBeaconColor:self.loading ? UIColor.ppTextSecondary : presenceColor pulsing:NO];
     NSString *titleKey = !self.availabilityVerified ? (self.loading ? @"Driver_Availability_Loading" : @"Driver_V10_Readiness_Unverified") : !hasFleet ? @"Driver_Fleet_Pending_Title" : (online ? @"Driver_Presence_Online" : @"Driver_Presence_Offline");
     NSString *subtitleKey = !self.availabilityVerified ? @"Driver_V10_Readiness_Recovery" : !hasFleet ? @"Driver_Fleet_Pending_Subtitle" : (online ? @"Driver_Presence_Go_Offline" : @"Driver_Presence_Go_Online");
     self.availabilityTitleLabel.text = DL(titleKey);

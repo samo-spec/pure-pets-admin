@@ -1687,7 +1687,7 @@ struct AdminFulfillmentListView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else if !viewModel.recoveryOrders.isEmpty || viewModel.recoveryError != nil || viewModel.recoveryCheckLimited {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
                 Label(Language.get("Fulfillment_Recovery_Title", alter: nil), systemImage: "exclamationmark.folder")
                     .font(AdminType.headline)
                     .foregroundStyle(FulfillmentTokens.inkPrimary)
@@ -1740,9 +1740,13 @@ struct AdminFulfillmentListView: View {
                 .font(AdminType.subheadlineBold)
                 .frame(minHeight: 44)
             }
-            .padding(18)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(FulfillmentTokens.amberSoft, in: RoundedRectangle(cornerRadius: 20))
+            .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 3).fill(FulfillmentTokens.amber)
+                    .frame(width: 3).padding(.vertical, 12).allowsHitTesting(false)
+            }
             .multilineTextAlignment(.leading)
         }
     }
@@ -1943,7 +1947,7 @@ private struct FulfillmentHeroCard: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(record.statusTone.opacity(0.12), in: Capsule())
-                .overlay(Capsule().stroke(record.statusTone.opacity(0.25), lineWidth: 0.8))
+
             }
 
 
@@ -2058,27 +2062,6 @@ private struct FulfillmentHeroCard: View {
 
                 Spacer()
 
-                // Context Quick Action
-                if let action = record.nextQuickAction {
-                    Button {
-                        onQuickAdvance(action.targetStatus)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: action.symbol)
-                                .font(.system(size: 12, weight: .bold))
-                            Text(action.title)
-                                .font(AdminType.captionBold)
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .background(FulfillmentTokens.primary, in: RoundedRectangle(cornerRadius: 12))
-                        .foregroundStyle(.white)
-
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(actionsDisabled)
-                }
-
                 // Privileged Admin Override Push Trigger
                 if let onOverride {
                     Button(action: onOverride) {
@@ -2087,7 +2070,7 @@ private struct FulfillmentHeroCard: View {
                             .foregroundStyle(FulfillmentTokens.crimson)
                             .frame(width: 44, height: 44)
                             .background(FulfillmentTokens.crimsonSoft, in: RoundedRectangle(cornerRadius: 12))
-                            
+
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Language.get("Fulfillment_Admin_Override_Title", alter: "تعديل إداري"))
@@ -2104,6 +2087,27 @@ private struct FulfillmentHeroCard: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Language.get("Details", alter: "Details"))
             }
+                // Context Quick Action
+                if let action = record.nextQuickAction {
+                    Button {
+                        onQuickAdvance(action.targetStatus)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: action.symbol)
+                                .font(.system(size: 12, weight: .bold))
+                            Text(action.title)
+                                .font(AdminType.captionBold)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(FulfillmentTokens.primary, in: RoundedRectangle(cornerRadius: 12))
+                        .foregroundStyle(.white)
+
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(actionsDisabled)
+                }
+
         }
         .padding(14)
         .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -2130,6 +2134,7 @@ struct FulfillmentDossierView: View {
     @ObservedObject var actionModel: FulfillmentListViewModel
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var events: [FulfillmentEventSnapshot] = []
     @State private var isLoadingEvents: Bool = true
     @State private var eventsListener: (any ListenerRegistration)?
@@ -2184,7 +2189,7 @@ struct FulfillmentDossierView: View {
                 }
 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 20) {
+                    VStack(spacing: 12) {
                         if let error = recordReadError {
                             AdminErrorBanner(message: error, retry: restartRecordListener)
                         } else {
@@ -2203,15 +2208,13 @@ struct FulfillmentDossierView: View {
                     }
                     .padding(.horizontal, AdminSpacing.screenMargin)
                     .padding(.top, 14)
-                    .padding(.bottom, 120)
+                    .padding(.bottom, 16)
                 }
             }
 
-            // Sticky Action Dock at bottom
-            VStack {
-                Spacer()
-                stickyCommandDock
-            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            stickyCommandDock
         }
         .background(overridePushLink)
         .background(parentPaymentOrderPushLink)
@@ -2379,99 +2382,100 @@ struct FulfillmentDossierView: View {
 
     // 1. Spatial Stage Journey Stepper
     private var dossierJourneyStepper: some View {
-        let stages: [(title: String, symbol: String, isDone: Bool, isCurrent: Bool)] = [
-            (Language.get("Fulfillment_Status_NewRequest", alter: "جديد"), "bell.fill", currentRecord.stage != .newRequests, currentRecord.stage == .newRequests),
-            (Language.get("Fulfillment_Status_Accepted", alter: "مقبول"), "hand.thumbsup.fill", currentRecord.stage != .newRequests && currentRecord.stage != .preparing, currentRecord.stage == .preparing),
-            (Language.get("Fulfillment_Status_Preparing", alter: "تجهيز"), "gearshape.2.fill", currentRecord.stage == .ready || currentRecord.stage == .inTransit || currentRecord.stage == .delivered || currentRecord.stage == .completed, currentRecord.stage == .ready),
-            (Language.get("Fulfillment_Status_InTransit", alter: "توصيل"), "box.truck.fill", currentRecord.stage == .delivered || currentRecord.stage == .completed, currentRecord.stage == .inTransit),
-            (Language.get("Fulfillment_Status_Completed", alter: "مكتمل"), "checkmark.seal.fill", currentRecord.stage == .completed, currentRecord.stage == .completed)
+        let stages: [(title: String, symbol: String)] = [
+            (Language.get("Fulfillment_Status_NewRequest", alter: "جديد"), "bell"),
+            (Language.get("Fulfillment_Status_Accepted", alter: "مقبول"), "hand.thumbsup"),
+            (Language.get("Fulfillment_Status_Preparing", alter: "تجهيز"), "shippingbox"),
+            (Language.get("Fulfillment_Status_InTransit", alter: "توصيل"), "box.truck"),
+            (Language.get("Fulfillment_Status_Completed", alter: "مكتمل"), "checkmark.seal")
         ]
-
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(Language.get("Fulfillment_Workflow_Title", alter: "مسار حركة الطلب"))
-                    .font(AdminType.captionBold)
-                    .foregroundStyle(FulfillmentTokens.inkSecondary)
-
-                Spacer()
-
-                HStack(spacing: 5) {
-                    Image(systemName: currentRecord.statusSymbol)
-                    Text(currentRecord.displayStatus)
-                }
-                .font(AdminType.caption2Bold)
-                .foregroundStyle(currentRecord.statusTone)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(currentRecord.statusTone.opacity(0.12), in: Capsule())
+        let current: Int? = {
+            switch currentRecord.status {
+            case "new_request", "pending": return 0
+            case "accepted": return 1
+            case "preparing", "processing", "in_progress", "ready_for_pickup", "delivery_requested": return 2
+            case "delivery_assigned", "awaiting_handover", "handed_over", "picked_up", "in_transit", "delivered", "payment_pending", "payment_confirmed": return 3
+            case "completed": return 4
+            default: return nil
             }
-
-            HStack(spacing: 0) {
-                ForEach(0..<stages.count, id: \.self) { i in
-                    let item = stages[i]
-                    VStack(spacing: 6) {
-                        ZStack {
-                            Circle()
-                                .fill(item.isCurrent ? currentRecord.statusTone : (item.isDone ? FulfillmentTokens.emerald : FulfillmentTokens.surfaceSecondary))
-                                .frame(width: 32, height: 32)
-
-                            Image(systemName: item.isDone ? "checkmark" : item.symbol)
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(item.isCurrent || item.isDone ? .white : FulfillmentTokens.inkTertiary)
+        }()
+        return VStack(alignment: .leading, spacing: 14) {
+            Text(Language.get("Fulfillment_Workflow_Title", alter: "مسار حركة الطلب"))
+                .font(AdminType.subheadlineBold)
+                .foregroundStyle(FulfillmentTokens.inkSecondary)
+            HStack(spacing: 12) {
+                Image(systemName: currentRecord.statusSymbol)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(currentRecord.statusTone)
+                    .frame(width: 48, height: 48)
+                    .background(currentRecord.statusTone.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityHidden(true)
+                Text(currentRecord.displayStatus)
+                    .font(AdminType.headline)
+                    .foregroundStyle(FulfillmentTokens.inkPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            if let current {
+                let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 5))
+                layout {
+                    ForEach(stages.indices, id: \.self) { index in
+                        let item = stages[index]
+                        let done = index < current || (index == 4 && current == 4)
+                        VStack(spacing: 6) {
+                            Capsule().fill(done ? FulfillmentTokens.emerald : (index == current ? currentRecord.statusTone : FulfillmentTokens.hairline))
+                                .frame(height: 3)
+                            Image(systemName: done ? "checkmark" : item.symbol)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(index == current ? currentRecord.statusTone : (done ? FulfillmentTokens.emerald : FulfillmentTokens.inkSecondary))
+                                .frame(height: 24)
+                                .accessibilityHidden(true)
+                            Text(item.title)
+                                .font(AdminType.caption2Bold)
+                                .foregroundStyle(FulfillmentTokens.inkPrimary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .overlay(
-                            item.isCurrent ? Circle().stroke(currentRecord.statusTone.opacity(0.3), lineWidth: 5) : nil
-                        )
-
-                        Text(item.title)
-                            .font(AdminType.caption2Bold)
-                            .foregroundStyle(item.isCurrent ? FulfillmentTokens.inkPrimary : FulfillmentTokens.inkSecondary)
-                    }
-
-                    if i < stages.count - 1 {
-                        Rectangle()
-                            .fill(item.isDone ? FulfillmentTokens.emerald : FulfillmentTokens.hairline)
-                            .frame(height: 2)
-                            .padding(.bottom, 22)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityAddTraits(index == current ? .isSelected : [])
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
         }
-        .padding(18)
-        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous).stroke(FulfillmentTokens.hairline))
+        .padding(16)
+        .modifier(AIONExecutionSurface())
     }
 
     // 2. Financial Ledger Matrix
     private var financialSettlementMatrix: some View {
-        VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label(Language.get("Fulfillment_DetailSettlement", alter: "التسوية المالية"), systemImage: "banknote.fill")
+                Label(Language.get("Fulfillment_DetailSettlement", alter: "التسوية المالية"), systemImage: "banknote")
                     .font(AdminType.subheadlineBold)
                     .foregroundStyle(FulfillmentTokens.inkPrimary)
                 Spacer()
-                Text(currentRecord.currency)
-                    .font(AdminType.caption2Bold)
-                    .foregroundStyle(FulfillmentTokens.inkTertiary)
+                Text(currentRecord.currency).font(AdminType.captionBold).foregroundStyle(FulfillmentTokens.inkSecondary)
             }
-
-            Divider().background(FulfillmentTokens.hairline)
-
-            HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Language.get("Fulfillment_Ledger_ProviderNet", alter: "صافي المتجر"))
+                    .font(AdminType.captionBold).foregroundStyle(FulfillmentTokens.inkSecondary)
+                Text(String(format: "%.2f", currentRecord.providerNet))
+                    .font(.custom("Beiruti-Bold", size: 32, relativeTo: .largeTitle))
+                    .foregroundStyle(FulfillmentTokens.inkPrimary)
+                    .monospacedDigit()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(FulfillmentTokens.surfaceSecondary, in: RoundedRectangle(cornerRadius: 14))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 260 : 132), alignment: .leading)], alignment: .leading, spacing: 12) {
                 DossierLedgerRow(title: Language.get("Fulfillment_Ledger_Subtotal", alter: "الإجمالي الفرعي"), value: String(format: "%.2f", currentRecord.subtotal))
-                Spacer()
                 DossierLedgerRow(title: Language.get("Fulfillment_Ledger_Commission", alter: "عمولة المنصة"), value: String(format: "%.2f", currentRecord.platformCommission))
-            }
-
-            HStack {
                 DossierLedgerRow(title: Language.get("Fulfillment_Ledger_RecordedOrderDeliveryFee", alter: "رسوم توصيل الطلب بالكامل"), value: currentRecord.deliveryFee.map { String(format: "%.2f", $0) } ?? Language.get("Fulfillment_Ledger_UnknownFee", alter: "غير محددة"))
-                Spacer()
-                DossierLedgerRow(title: Language.get("Fulfillment_Ledger_ProviderNet", alter: "صافي المتجر"), value: String(format: "%.2f", currentRecord.providerNet), isBold: true)
             }
         }
         .padding(16)
-        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous).stroke(FulfillmentTokens.hairline))
+        .modifier(AIONExecutionSurface())
     }
 
     // 3. Customer Blueprint Card
@@ -2501,6 +2505,7 @@ struct FulfillmentDossierView: View {
 
                     if let phone = currentRecord.customerPhone, !phone.isEmpty {
                         Text(phone)
+                            .environment(\.layoutDirection, .leftToRight)
                             .font(AdminType.caption1)
                             .foregroundStyle(FulfillmentTokens.inkSecondary)
                     }
@@ -2513,16 +2518,16 @@ struct FulfillmentDossierView: View {
                         UIApplication.shared.open(url)
                     } label: {
                         Image(systemName: "phone.circle.fill")
-                            .font(.system(size: 34))
+                            .font(.system(size: 29))
                             .foregroundStyle(FulfillmentTokens.emerald)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
         .padding(16)
-        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous).stroke(FulfillmentTokens.hairline))
+        .modifier(AIONExecutionSurface())
     }
 
     // 4. Product Manifest Card
@@ -2591,8 +2596,7 @@ struct FulfillmentDossierView: View {
             }
         }
         .padding(16)
-        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous).stroke(FulfillmentTokens.hairline))
+        .modifier(AIONExecutionSurface())
     }
 
     // 5. Delivery & Logistics Card
@@ -2695,8 +2699,7 @@ struct FulfillmentDossierView: View {
             }
         }
         .padding(16)
-        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous).stroke(FulfillmentTokens.hairline))
+        .modifier(AIONExecutionSurface())
     }
 
     // 6. Real-time Audit Timeline Stream
@@ -2774,8 +2777,7 @@ struct FulfillmentDossierView: View {
             }
         }
         .padding(16)
-        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous).stroke(FulfillmentTokens.hairline))
+        .modifier(AIONExecutionSurface())
     }
 
     // 7. Sticky Command Dock — NextGen V7 Studio Reinvention
@@ -2833,20 +2835,13 @@ struct FulfillmentDossierView: View {
                         }
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background(
-                            LinearGradient(
-                                colors: [currentRecord.statusTone, currentRecord.statusTone.opacity(0.88)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        )
+                        .padding(.vertical, 12)
+                        .frame(minHeight: 52)
+                        .background(canAct ? currentRecord.statusTone : FulfillmentTokens.neutral, in: RoundedRectangle(cornerRadius: 15))
                         .overlay(
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
                                 .stroke(Color.white.opacity(0.24), lineWidth: 1)
                         )
-                        .shadow(color: currentRecord.statusTone.opacity(0.32), radius: 10, x: 0, y: 5)
                     }
                     .buttonStyle(.plain)
                     .disabled(!canAct)
@@ -2925,43 +2920,15 @@ struct FulfillmentDossierView: View {
                         }
                     }
                     .padding(.horizontal, 8)
-                    .frame(height: 52)
+                    .frame(minHeight: 52)
                 }
             }
             .padding(8)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Color(uiColor: .ppElevatedSurface).opacity(0.92))
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.45), Color.white.opacity(0.12)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
-            )
-            .shadow(color: Color.black.opacity(0.08), radius: 18, x: 0, y: 8)
-            .shadow(color: currentRecord.statusTone.opacity(0.16), radius: 12, x: 0, y: 4)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
-        .background(
-            LinearGradient(
-                colors: [
-                    FulfillmentTokens.canvas.opacity(0.0),
-                    FulfillmentTokens.canvas.opacity(0.7),
-                    FulfillmentTokens.canvas.opacity(0.95)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea(edges: .bottom)
-        )
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(FulfillmentTokens.surface)
+        .overlay(alignment: .top) { Rectangle().fill(FulfillmentTokens.hairline.opacity(0.5)).frame(height: 1) }
     }
 
     // Event listener logic
@@ -3047,6 +3014,15 @@ struct FulfillmentDossierView: View {
     }
 }
 
+private struct AIONExecutionSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(FulfillmentTokens.hairline.opacity(0.30), lineWidth: 1))
+    }
+}
+
 private struct DossierLedgerRow: View {
     let title: String
     let value: String
@@ -3107,8 +3083,8 @@ struct FulfillmentOverrideView: View {
 
     private var isCommitValid: Bool {
         !targetStatus.isEmpty &&
-        !allowedTargets.isEmpty &&
-        reason.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 &&
+        allowedTargets.contains(targetStatus) &&
+        reason.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 && reason.count <= 256 &&
         !isSubmitting &&
         !isRefreshingLiveRecord &&
         !requiresLiveRecordRefresh
@@ -3137,7 +3113,7 @@ struct FulfillmentOverrideView: View {
                 }
 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 18) {
+                    VStack(spacing: 12) {
                         // 1. Operator Authority & Sovereign Security Filament
                         operatorSecurityFilamentCard
 
@@ -3146,9 +3122,11 @@ struct FulfillmentOverrideView: View {
 
                         // 3. Standardized Operational Rationale Studio
                         operationalRationaleStudioCard
+                            .disabled(isSubmitting)
 
                         // 4. Customer Notification Broadcast & Live Blueprint
                         customerNotificationBlueprintCard
+                            .disabled(isSubmitting)
 
                         // 5. Operational Impact Breakdown
                         operationalImpactBreakdownCard
@@ -3160,11 +3138,12 @@ struct FulfillmentOverrideView: View {
                     }
                     .padding(.horizontal, AdminSpacing.screenMargin)
                     .padding(.top, 14)
-                    .padding(.bottom, 150)
+                    .padding(.bottom, 16)
                 }
             }
 
-            // Floating Glass Safe-Action Pedestal
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             safeActionPedestalDock
         }
         .navigationBarHidden(true)
@@ -3266,7 +3245,7 @@ struct FulfillmentOverrideView: View {
                     Circle()
                         .fill(FulfillmentTokens.emerald)
                         .frame(width: 6, height: 6)
-                    Text(Language.get("Fulfillment_Override_Security_Banner", alter: "تدخل سيادي موثق • تدقيق أمني 256-bit"))
+                    Text(Language.isRTL() ? "يوثّق عند الاعتماد" : "Audited on approval")
                         .font(AdminType.caption2Bold)
                         .foregroundStyle(FulfillmentTokens.inkSecondary)
                 }
@@ -3274,8 +3253,6 @@ struct FulfillmentOverrideView: View {
                 .padding(.vertical, 5)
                 .background(FulfillmentTokens.surfaceSecondary, in: Capsule())
             }
-
-            Divider().background(FulfillmentTokens.hairline)
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -3329,12 +3306,7 @@ struct FulfillmentOverrideView: View {
             }
         }
         .padding(16)
-        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous)
-                .stroke(FulfillmentTokens.hairline, lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
+        .modifier(AIONExecutionSurface())
     }
 
     // MARK: - 2. State Machine Circuit (Dynamic Before -> Target Hologram)
@@ -3355,71 +3327,26 @@ struct FulfillmentOverrideView: View {
                 }
             }
 
-            // Holographic Bridge Row
-            HStack(spacing: 12) {
-                // Current State
-                VStack(spacing: 6) {
-                    Text(Language.get("Fulfillment_Override_Current_State", alter: "الحالة الراهنة"))
-                        .font(AdminType.caption2)
-                        .foregroundStyle(FulfillmentTokens.inkTertiary)
-
-                    HStack(spacing: 6) {
-                        Image(systemName: currentStatusMeta.symbol)
-                            .font(.system(size: 12, weight: .bold))
-                        Text(currentStatusMeta.title)
-                            .font(AdminType.captionBold)
-                    }
-                    .foregroundStyle(currentStatusMeta.tone)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(currentStatusMeta.tone.opacity(0.12), in: Capsule())
-                    .overlay(Capsule().stroke(currentStatusMeta.tone.opacity(0.3), lineWidth: 0.8))
-                }
-                .frame(maxWidth: .infinity)
-
-                // Pulse Transition Beam
-                VStack(spacing: 3) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    transitionNode(isTarget: false)
                     Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                        .font(.system(size: 16, weight: .black))
-                        .foregroundStyle(selectedTargetMeta.tone)
-
-                    Text("OVERRIDE")
-                        .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(FulfillmentTokens.inkTertiary)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(FulfillmentTokens.inkSecondary)
+                        .accessibilityHidden(true)
+                    transitionNode(isTarget: true)
                 }
-                .padding(.horizontal, 4)
-
-                // Target State
-                VStack(spacing: 6) {
-                    Text(Language.get("Fulfillment_Override_Target_State", alter: "الحالة المستهدفة"))
-                        .font(AdminType.caption2)
-                        .foregroundStyle(FulfillmentTokens.inkTertiary)
-
-                    if targetStatus.isEmpty {
-                        Text(Language.get("Fulfillment_Override_Select_Target_Prompt", alter: "اختر الحالة"))
-                            .font(AdminType.captionBold)
-                            .foregroundStyle(FulfillmentTokens.inkTertiary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(FulfillmentTokens.surfaceSecondary, in: Capsule())
-                    } else {
-                        HStack(spacing: 6) {
-                            Image(systemName: selectedTargetMeta.symbol)
-                                .font(.system(size: 12, weight: .bold))
-                            Text(selectedTargetMeta.title)
-                                .font(AdminType.captionBold)
-                        }
-                        .foregroundStyle(selectedTargetMeta.tone)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(selectedTargetMeta.tone.opacity(0.14), in: Capsule())
-                        .overlay(Capsule().stroke(selectedTargetMeta.tone.opacity(0.4), lineWidth: 1))
-                    }
+                VStack(spacing: 8) {
+                    transitionNode(isTarget: false)
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(FulfillmentTokens.inkSecondary)
+                        .accessibilityHidden(true)
+                    transitionNode(isTarget: true)
                 }
-                .frame(maxWidth: .infinity)
             }
-            .padding(12)
-            .background(FulfillmentTokens.surfaceSecondary.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(8)
+            .background(FulfillmentTokens.surfaceSecondary, in: RoundedRectangle(cornerRadius: 16))
 
             // Target Options Grid
             if allowedTargets.isEmpty {
@@ -3482,7 +3409,7 @@ struct FulfillmentOverrideView: View {
                                     Text(meta.desc)
                                         .font(AdminType.caption2)
                                         .foregroundStyle(FulfillmentTokens.inkSecondary)
-                                        .lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
                                         .multilineTextAlignment(.leading)
                                 }
 
@@ -3512,17 +3439,35 @@ struct FulfillmentOverrideView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .disabled(isSubmitting || isRefreshingLiveRecord)
                     }
                 }
             }
         }
         .padding(16)
-        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous)
-                .stroke(FulfillmentTokens.hairline, lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
+        .modifier(AIONExecutionSurface())
+    }
+
+    private func transitionNode(isTarget: Bool) -> some View {
+        let meta = isTarget ? selectedTargetMeta : currentStatusMeta
+        let empty = isTarget && targetStatus.isEmpty
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(isTarget
+                 ? Language.get("Fulfillment_Override_Target_State", alter: "الحالة المستهدفة")
+                 : Language.get("Fulfillment_Override_Current_State", alter: "الحالة الراهنة"))
+                .font(AdminType.captionBold)
+                .foregroundStyle(FulfillmentTokens.inkSecondary)
+            Label(empty ? Language.get("Fulfillment_Override_Select_Target_Prompt", alter: "اختر الحالة") : meta.title,
+                  systemImage: empty ? "circle.dashed" : meta.symbol)
+                .font(AdminType.subheadlineBold)
+                .foregroundStyle(empty ? FulfillmentTokens.inkSecondary : meta.tone)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - 3. Standardized Operational Rationale Studio
@@ -3551,8 +3496,7 @@ struct FulfillmentOverrideView: View {
             }
 
             // Quick Preset Chips
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), spacing: 6)], alignment: .leading, spacing: 6) {
                     let presets = [
                         Language.get("Fulfillment_Override_Preset_Driver", alter: "تعذر التواصل مع السائق"),
                         Language.get("Fulfillment_Override_Preset_Stock", alter: "نفاد المخزون لدى المزود"),
@@ -3565,29 +3509,24 @@ struct FulfillmentOverrideView: View {
                     ForEach(presets, id: \.self) { preset in
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            if reason.isEmpty {
-                                reason = preset
-                            } else if !reason.contains(preset) {
-                                reason = "\(reason) - \(preset)"
-                            }
+                            let next = reason.isEmpty ? preset : "\(reason) - \(preset)"
+                            if !reason.contains(preset) && next.count <= 256 { reason = next }
                         } label: {
                             HStack(spacing: 5) {
-                                Image(systemName: "plus.circle.fill")
+                                Image(systemName: reason.contains(preset) ? "checkmark.circle.fill" : "plus.circle")
                                     .font(.system(size: 10))
                                 Text(preset)
                                     .font(AdminType.caption2Bold)
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(FulfillmentTokens.primarySoft, in: Capsule())
-                            .foregroundStyle(FulfillmentTokens.primary)
-                            .overlay(Capsule().stroke(FulfillmentTokens.primary.opacity(0.3), lineWidth: 0.8))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 7)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .background(reason.contains(preset) ? FulfillmentTokens.primarySoft : FulfillmentTokens.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12))
+                            .foregroundStyle(FulfillmentTokens.inkPrimary)
                         }
                         .buttonStyle(.plain)
+                        .disabled(isSubmitting || reason.contains(preset) || (!reason.isEmpty && reason.count + preset.count + 3 > 256))
                     }
-                }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 2)
             }
 
             // Multiline Editor Container
@@ -3596,13 +3535,15 @@ struct FulfillmentOverrideView: View {
                     if reason.isEmpty {
                         Text(Language.get("Fulfillment_Override_Reason_Placeholder", alter: "اكتب سبب التعديل بالتفصيل للتدقيق الأمني والعمليات..."))
                             .font(AdminType.subheadline)
-                            .foregroundStyle(FulfillmentTokens.inkTertiary)
-                            .padding(.horizontal, 12)
+                            .foregroundStyle(FulfillmentTokens.inkSecondary)
+                            .padding(.horizontal, 13)
                             .padding(.vertical, 12)
                             .allowsHitTesting(false)
                     }
 
                     TextEditor(text: $reason)
+                        .scrollContentBackground(.hidden)
+                        .accessibilityLabel(Language.get("Fulfillment_Override_Reason_Section", alter: "سبب التدخل"))
                         .font(AdminType.subheadline)
                         .focused($isReasonFocused)
                         .frame(minHeight: 80)
@@ -3662,12 +3603,7 @@ struct FulfillmentOverrideView: View {
             }
         }
         .padding(16)
-        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous)
-                .stroke(FulfillmentTokens.hairline, lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
+        .modifier(AIONExecutionSurface())
     }
 
     // MARK: - 4. Customer Notification Broadcast & Live Blueprint
@@ -3690,7 +3626,7 @@ struct FulfillmentOverrideView: View {
 
                 Spacer()
 
-                Toggle("", isOn: $notifyCustomer)
+                Toggle(Language.get("Fulfillment_Override_Notify_Title", alter: "إشعار العميل بالتعديل"), isOn: $notifyCustomer)
                     .labelsHidden()
                     .tint(FulfillmentTokens.primary)
             }
@@ -3733,7 +3669,7 @@ struct FulfillmentOverrideView: View {
                             ))
                             .font(.system(size: 12))
                             .foregroundStyle(FulfillmentTokens.inkSecondary)
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
                         }
                     }
@@ -3763,12 +3699,7 @@ struct FulfillmentOverrideView: View {
             }
         }
         .padding(16)
-        .background(FulfillmentTokens.surface, in: RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: FulfillmentTokens.cornerCard, style: .continuous)
-                .stroke(FulfillmentTokens.hairline, lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
+        .modifier(AIONExecutionSurface())
     }
 
     // MARK: - 5. Operational Impact Breakdown
@@ -3863,10 +3794,8 @@ struct FulfillmentOverrideView: View {
 
     private var safeActionPedestalDock: some View {
         VStack(spacing: 0) {
-            Spacer()
-
-            VStack(spacing: 10) {
-                if !isCommitValid {
+            VStack(spacing: 8) {
+                if !isCommitValid && (targetStatus.isEmpty || reason.trimmingCharacters(in: .whitespacesAndNewlines).count < 3) {
                     HStack(spacing: 6) {
                         Image(systemName: targetStatus.isEmpty ? "arrow.triangle.branch" : "pencil.line")
                             .font(.system(size: 11, weight: .semibold))
@@ -3910,34 +3839,17 @@ struct FulfillmentOverrideView: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(
-                        isCommitValid
-                            ? (selectedTargetMeta.isDestructive
-                               ? LinearGradient(colors: [FulfillmentTokens.crimson, Color(red: 0.8, green: 0.15, blue: 0.15)], startPoint: .leading, endPoint: .trailing)
-                               : LinearGradient(colors: [FulfillmentTokens.primary, Color(red: 1.0, green: 0.3, blue: 0.43)], startPoint: .leading, endPoint: .trailing))
-                            : LinearGradient(colors: [AdminSurface.control, AdminSurface.control], startPoint: .leading, endPoint: .trailing),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
-                    .foregroundStyle(isCommitValid ? Color.white : AdminSurface.secondaryText)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(isCommitValid ? Color.clear : Color(uiColor: .ppSurfaceBorder).opacity(0.6), lineWidth: 0.75)
-                    )
-                    .shadow(
-                        color: isCommitValid
-                            ? (selectedTargetMeta.isDestructive ? FulfillmentTokens.crimson.opacity(0.35) : FulfillmentTokens.primary.opacity(0.35))
-                            : Color.clear,
-                        radius: 8,
-                        y: 3
-                    )
+                    .padding(.vertical, 12)
+                    .frame(minHeight: 52)
+                    .background(isCommitValid ? (selectedTargetMeta.isDestructive ? FulfillmentTokens.crimson : FulfillmentTokens.indigo) : FulfillmentTokens.surfaceSecondary, in: RoundedRectangle(cornerRadius: 15))
+                    .foregroundStyle(isCommitValid ? Color.white : FulfillmentTokens.inkSecondary)
                 }
                 .disabled(!isCommitValid)
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, AdminSpacing.screenMargin)
-            .padding(.top, 14)
-            .padding(.bottom, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
             .background(
                 AdminSurface.surface
                     .shadow(color: Color.black.opacity(0.06), radius: 12, y: -4)
@@ -3954,7 +3866,7 @@ struct FulfillmentOverrideView: View {
 
     private func executeCommit() {
         let cleanReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanReason.isEmpty, !targetStatus.isEmpty, !requiresLiveRecordRefresh, !isRefreshingLiveRecord else { return }
+        guard isCommitValid, PPFulfillmentService.shared().canAdminOverride() else { return }
 
         isSubmitting = true
         errorMessage = nil
@@ -4136,7 +4048,6 @@ private struct FulfillmentFilterSheet: View {
     @Binding var onlyUrgent: Bool
     @Binding var sortOption: FulfillmentSortOption
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var activeFilterCount: Int {
         (selectedMode == "all" ? 0 : 1) + (onlyUrgent ? 1 : 0) + (sortOption == .newest ? 0 : 1)
@@ -4148,7 +4059,7 @@ private struct FulfillmentFilterSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(Language.get("Fulfillment_Filter_Options_Title", alter: "Filter and sort"))
                         .font(AdminType.title3Bold)
-                    Text(activeFilterCount == 0 ? Language.get("Fulfillment_Filter_Default_Desc", alter: "All orders") : "\(activeFilterCount) " + Language.get("Fulfillment_Filter_Active_Plural", alter: "Active filters"))
+                    Text(activeFilterCount == 0 ? Language.get("Fulfillment_Filter_Default_Desc", alter: "All orders") : activeFilterCount == 1 ? Language.get("Fulfillment_Filter_Active_Single", alter: "One active filter") : "\(activeFilterCount) " + Language.get("Fulfillment_Filter_Active_Plural", alter: "Active filters"))
                         .font(AdminType.caption).foregroundStyle(FulfillmentTokens.inkSecondary)
                 }
                 Spacer(minLength: 4)
@@ -4159,6 +4070,21 @@ private struct FulfillmentFilterSheet: View {
                 }.buttonStyle(.plain)
             }
             .padding(16).background(FulfillmentTokens.surface)
+            if activeFilterCount > 0 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        if selectedMode != "all" {
+                            FilterActiveTagChip(icon: "building.2", title: selectedMode == "platform" ? Language.get("Fulfillment_Mode_Platform_Short", alter: "Platform") : Language.get("Fulfillment_Mode_Partner_Short", alter: "Partner"), tint: FulfillmentTokens.indigo) { selectedMode = "all" }
+                        }
+                        if onlyUrgent {
+                            FilterActiveTagChip(icon: "clock.badge.exclamationmark", title: Language.get("Fulfillment_SLA_Urgent_Short", alter: "Overdue SLA"), tint: FulfillmentTokens.crimson) { onlyUrgent = false }
+                        }
+                        if sortOption != .newest {
+                            FilterActiveTagChip(icon: "arrow.up.arrow.down", title: sortOption.title, tint: FulfillmentTokens.inkSecondary) { sortOption = .newest }
+                        }
+                    }.padding(.horizontal, 16)
+                }.padding(.bottom, 8).background(FulfillmentTokens.surface)
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     filterTitle("Fulfillment_Filter_Scope", "Work scope", "building.2")
@@ -4223,220 +4149,6 @@ private struct FulfillmentFilterSheet: View {
     }
 }
 
-// MARK: - Sovereign Filter Header View
-
-private struct FulfillmentFilterSovereignHeaderView: View {
-    @Binding var selectedMode: String
-    @Binding var onlyUrgent: Bool
-    @Binding var sortOption: FulfillmentSortOption
-    let hasActiveFilters: Bool
-    let activeFilterCount: Int
-    let onResetAll: () -> Void
-    let onDismiss: () -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            // Tactile Modal Grabber Handle
-            Capsule()
-                .fill(Color(uiColor: .tertiaryLabel).opacity(0.35))
-                .frame(width: 36, height: 5)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
-
-            // Executive Command Bar
-            HStack(spacing: 12) {
-                // Leading: Tactile Squircle Filter Orb + Indicator
-                ZStack(alignment: .topTrailing) {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    FulfillmentTokens.primary,
-                                    AdminSurface.primaryPressed
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 42, height: 42)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.2), lineWidth: 0.8)
-                        )
-                        .shadow(color: FulfillmentTokens.primary.opacity(0.22), radius: 6, x: 0, y: 2)
-
-                    Image(systemName: "slider.horizontal.2.square.on.square")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 42, height: 42)
-
-                    // Dynamic Active State Dot
-                    if hasActiveFilters {
-                        Circle()
-                            .fill(FulfillmentTokens.emerald)
-                            .frame(width: 9, height: 9)
-                            .overlay(Circle().stroke(AdminSurface.surface, lineWidth: 2))
-                            .offset(x: 2, y: -2)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-
-                // Title & Intelligent Status Subtitle
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("Fulfillment_Filter_Options_Title", alter: "خيارات التصفية والفرز"))
-                        .font(AdminType.headlineBold)
-                        .foregroundStyle(FulfillmentTokens.inkPrimary)
-                        .lineLimit(1)
-                        .multilineTextAlignment(.leading)
-
-                    if hasActiveFilters {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(FulfillmentTokens.emerald)
-                                .frame(width: 6, height: 6)
-
-                            let countLabel = activeFilterCount == 1
-                                ? Language.get("Fulfillment_Filter_Active_Single", alter: "فلتر واحد نشط")
-                                : "\(activeFilterCount) " + Language.get("Fulfillment_Filter_Active_Plural", alter: "فلاتر نشطة")
-
-                            Text(countLabel)
-                                .font(AdminType.caption2Bold)
-                                .foregroundStyle(FulfillmentTokens.emerald)
-                        }
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(FulfillmentTokens.emeraldSoft, in: Capsule())
-                        .overlay(Capsule().strokeBorder(FulfillmentTokens.emerald.opacity(0.3), lineWidth: 0.75))
-                        .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                    } else {
-                        Text(Language.get("Fulfillment_Filter_Default_Desc", alter: "عرض جميع الطلبات (الافتراضي)"))
-                            .font(AdminType.caption2)
-                            .foregroundStyle(FulfillmentTokens.inkSecondary)
-                            .lineLimit(1)
-                            .multilineTextAlignment(.leading)
-                            .transition(.opacity)
-                    }
-                }
-
-                Spacer(minLength: 8)
-
-                // Trailing Action Cluster: Quick Reset + Done Button
-                HStack(spacing: 8) {
-                    if hasActiveFilters {
-                        Button {
-                            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                            onResetAll()
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "arrow.counterclockwise")
-                                    .font(.system(size: 11, weight: .bold))
-                                Text(Language.get("Reset", alter: "إعادة ضبط"))
-                                    .font(AdminType.captionBold)
-                            }
-                            .foregroundStyle(FulfillmentTokens.crimson)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6.5)
-                            .background(FulfillmentTokens.crimsonSoft, in: Capsule())
-                            .overlay(Capsule().strokeBorder(FulfillmentTokens.crimson.opacity(0.25), lineWidth: 0.75))
-                        }
-                        .buttonStyle(.plain)
-                        .transition(.asymmetric(
-                            insertion: .scale(scale: 0.85).combined(with: .opacity),
-                            removal: .scale(scale: 0.85).combined(with: .opacity)
-                        ))
-                    }
-
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        onDismiss()
-                    } label: {
-                        Text(Language.get("Done", alter: "تم"))
-                            .font(AdminType.subheadlineBold)
-                            .foregroundStyle(Color.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 7)
-                            .background(
-                                LinearGradient(
-                                    colors: [
-                                        FulfillmentTokens.primary,
-                                        AdminSurface.primaryPressed
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                in: Capsule()
-                            )
-                            .shadow(color: FulfillmentTokens.primary.opacity(0.25), radius: 5, x: 0, y: 2)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, AdminSpacing.screenMargin)
-            .padding(.top, 4)
-            .padding(.bottom, hasActiveFilters ? 6 : 10)
-
-            // Dynamic Active-Chips Shelf
-            if hasActiveFilters {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
-                        if selectedMode != "all" {
-                            FilterActiveTagChip(
-                                icon: selectedMode == "platform" ? "shippingbox.fill" : "building.2.crop.circle",
-                                title: selectedMode == "platform"
-                                    ? Language.get("Fulfillment_Mode_Platform_Short", alter: "مستودع المنصة")
-                                    : Language.get("Fulfillment_Mode_Partner_Short", alter: "المتاجر والشركاء"),
-                                tint: FulfillmentTokens.indigo
-                            ) {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                    selectedMode = "all"
-                                }
-                            }
-                        }
-
-                        if onlyUrgent {
-                            FilterActiveTagChip(
-                                icon: "exclamationmark.triangle.fill",
-                                title: Language.get("Fulfillment_SLA_Urgent_Short", alter: "متأخر عن SLA"),
-                                tint: FulfillmentTokens.crimson
-                            ) {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                    onlyUrgent = false
-                                }
-                            }
-                        }
-
-                        if sortOption != .newest {
-                            FilterActiveTagChip(
-                                icon: "arrow.up.arrow.down",
-                                title: sortOption.title,
-                                tint: FulfillmentTokens.amber
-                            ) {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                    sortOption = .newest
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.vertical, 2)
-                }
-                .padding(.bottom, 8)
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-        .background(
-            AdminSurface.surface.opacity(0.96)
-                .background(.ultraThinMaterial)
-        )
-        .overlay(
-            Divider()
-                .background(FulfillmentTokens.hairline),
-            alignment: .bottom
-        )
-        .shadow(color: Color.black.opacity(0.03), radius: 6, x: 0, y: 3)
-    }
-}
-
 // MARK: - Active Filter Tag Chip
 
 private struct FilterActiveTagChip: View {
@@ -4462,7 +4174,7 @@ private struct FilterActiveTagChip: View {
             }
             .foregroundStyle(tint)
             .padding(.horizontal, 9)
-            .padding(.vertical, 4.5)
+            .frame(minHeight: 44)
             .background(tint.opacity(0.1), in: Capsule())
             .overlay(Capsule().strokeBorder(tint.opacity(0.25), lineWidth: 0.75))
         }

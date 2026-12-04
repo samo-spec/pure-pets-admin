@@ -350,15 +350,7 @@ struct POSReservedLivePetsView: View {
     var body: some View {
         NavigationView {
             ZStack(alignment: .top) {
-                // Deep background gradient — spatial depth
-                LinearGradient(
-                    colors: [
-                        Color(uiColor: .systemBackground),
-                        Color(uiColor: .secondarySystemBackground).opacity(0.6),
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
-                .ignoresSafeArea()
+                AdminSurface.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
                     morphicHeader

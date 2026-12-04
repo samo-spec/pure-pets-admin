@@ -325,70 +325,34 @@ public struct PPDeliveryPickupStoreSheet: View {
     // MARK: - Top Navigation Header
 
     private var topBarHeader: some View {
-        VStack(spacing: 8) {
-            // Tactile Grabber Pill
-            Capsule()
-                .fill(Color.secondary.opacity(0.28))
-                .frame(width: 42, height: 5)
+        VStack(alignment: .leading, spacing: 8) {
+            Capsule().fill(Color.secondary.opacity(0.28))
+                .frame(width: 36, height: 5)
+                .frame(maxWidth: .infinity)
                 .padding(.top, 8)
-
-            HStack(spacing: 12) {
-                // Leading: Dismiss Button
+                .accessibilityHidden(true)
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Language.get("PickupStore_Title", alter: "Pickup store"))
+                        .font(AdminType.title2Bold).foregroundStyle(AdminSurface.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Label(Language.get("Fulfillment_Ready", alter: "Ready for pickup"), systemImage: "checkmark.circle.fill")
+                        .font(AdminType.captionBold).foregroundStyle(AdminSurface.emerald)
+                }
+                Spacer(minLength: 4)
                 Button(action: onCancel) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 13, weight: .bold))
-                        Text(Language.get("Cancel", alter: "إلغاء"))
-                            .font(AdminType.subheadline)
-                    }
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(
-                        Capsule()
-                            .fill(AdminSurface.control.opacity(0.8))
-                    )
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .frame(width: 44, height: 44)
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
                 }
-
-                Spacer()
-
-                // Center Title with Icon
-                HStack(spacing: 6) {
-                    Image(systemName: "building.2.crop.circle.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(AdminSurface.primary)
-
-                    Text(Language.get("PickupStore_Title", alter: "متجر الاستلام"))
-                        .font(AdminType.headlineBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                }
-
-                Spacer()
-
-                // Trailing: Fulfillment Context Badge
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(AdminSurface.emerald)
-                        .frame(width: 7, height: 7)
-
-                    Text(Language.get("Fulfillment_Ready", alter: "جاهز للاستلام"))
-                        .font(AdminType.caption2Bold)
-                        .foregroundColor(AdminSurface.emerald)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule()
-                        .fill(AdminSurface.emerald.opacity(0.12))
-                )
+                .buttonStyle(.plain)
+                .accessibilityLabel(Language.get("Cancel", alter: "Cancel"))
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
-            .padding(.bottom, 6)
-
-            Divider()
-                .background(AdminSurface.hairline.opacity(0.5))
+            .padding(.horizontal, 16).padding(.bottom, 10)
         }
+        .background(AdminSurface.surface)
     }
 
     // MARK: - Operational Briefing Hero Card
@@ -786,11 +750,10 @@ public struct PPDeliveryPickupStoreSheet: View {
                         Text(Language.get("PickupStore_Confirm", alter: "تأكيد واستدعاء المندوب"))
                             .font(AdminType.headlineBold)
                     }
-                    .foregroundColor(Color.white)
+                    .foregroundColor(canConfirm ? Color.white : AdminSurface.secondaryText)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 52)
                     .background(canConfirm ? AdminSurface.primary : AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
-                    .opacity(canConfirm ? 1.0 : 0.45)
                 }
                 .disabled(!canConfirm)
             }

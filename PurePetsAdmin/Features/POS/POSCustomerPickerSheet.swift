@@ -1545,7 +1545,8 @@ private struct POSCustomerIdentityCell: View {
                 .padding(.bottom, AdminSpacing.xs)
             }
         }
-        .background(isSelected ? AdminSurface.primary.opacity(0.045) : Color.clear)
+        .background(isSelected ? AdminSurface.primarySoft : AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(isSelected ? AdminSurface.primary.opacity(0.6) : AdminSurface.hairline.opacity(0.30), lineWidth: 1))
         .task(id: "\(effectiveBranchID):\(creditStore.revision)") {
             if !effectiveBranchID.isEmpty {
                 creditStore.loadCreditSummary(for: customer.id, branchID: effectiveBranchID)
@@ -1562,7 +1563,7 @@ private struct POSCustomerIdentityCell: View {
                         .font(PPBrandFont.bold(19, relativeTo: .headline))
                         .foregroundStyle(AdminSurface.primary)
                         .frame(width: 44, height: 44)
-                        .background(AdminSurface.primary.opacity(0.07), in: Circle())
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 13))
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: AdminSpacing.xs) {
@@ -1573,7 +1574,7 @@ private struct POSCustomerIdentityCell: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: isSelected ? "checkmark" : "chevron.forward")
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: isSelected ? 16 : 11, weight: isSelected ? .bold : .semibold))
                             .foregroundStyle(isSelected ? AdminSurface.primary : AdminSurface.secondaryText)
                             .accessibilityHidden(true)
@@ -2251,21 +2252,11 @@ private struct iPhoneCustomerSensoryDeck: View {
                             iPhoneEmptySearchState
                         }
                     } else {
-                        LazyVStack(spacing: 0) {
+                        LazyVStack(spacing: 8) {
                             ForEach(viewModel.searchResults) { customer in
                                 iPhoneCustomerResultCard(customer: customer)
-                                if customer.id != viewModel.searchResults.last?.id && customer.id != currentSelected?.id {
-                                    Rectangle()
-                                        .fill(contrast == .increased ? AdminSurface.secondaryText : AdminSurface.hairline)
-                                        .frame(height: AdminStroke.hairline)
-                                        .padding(.leading, typeSize.isAccessibilitySize ? AdminSpacing.base : 72)
-                                        .padding(.trailing, AdminSpacing.base)
-                                        .accessibilityHidden(true)
-                                }
                             }
                         }
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.large, style: .continuous))
-                        .clipShape(RoundedRectangle(cornerRadius: AdminRadius.large, style: .continuous))
                     }
                 }
             }
@@ -2336,6 +2327,9 @@ private struct iPhoneCustomerSensoryDeck: View {
                         .contentShape(Rectangle())
                 }
                 .foregroundStyle(AdminSurface.primary)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AdminSurface.primarySoft, in: RoundedRectangle(cornerRadius: 13))
                 .buttonStyle(POSCustomerContactPressStyle())
             }
             if canAttachAppUser {
@@ -2630,56 +2624,26 @@ private struct iPhoneCustomerSensoryDeck: View {
 
                 // 1. Live Persona Aura & Monogram Deck
                 VStack(spacing: 8) {
-                    ZStack {
-                        // Ambient Breathing Aura
-                        Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        AdminSurface.primary.opacity(viewModel.newName.isEmpty ? 0.08 : 0.22),
-                                        Color(red: 0.85, green: 0.20, blue: 0.40).opacity(viewModel.newName.isEmpty ? 0.04 : 0.15)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .frame(width: 88, height: 88)
-                            .blur(radius: viewModel.newName.isEmpty ? 2 : 6)
-
-                        // Outer Concentric Hairline Ring
-                        Circle()
-                            .strokeBorder(
-                                viewModel.newName.isEmpty ? AdminSurface.hairline : AdminSurface.primary.opacity(0.4),
-                                lineWidth: 1.5
-                            )
-                            .frame(width: 80, height: 80)
-
-                        // Core Avatar Circle
-                        Circle()
-                            .fill(
-                                viewModel.newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                    ? AnyShapeStyle(AdminSurface.surface)
-                                    : AnyShapeStyle(
-                                        LinearGradient(
-                                            colors: [AdminSurface.primary, Color(red: 0.85, green: 0.20, blue: 0.40)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                            )
-                            .frame(width: 72, height: 72)
-                            .shadow(color: viewModel.newName.isEmpty ? Color.clear : AdminSurface.primary.opacity(0.3), radius: 8, y: 3)
-
-                        if viewModel.newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Image(systemName: "person.crop.circle.badge.plus")
-                                .font(.system(size: 28, weight: .medium))
-                                .foregroundColor(AdminSurface.primary)
-                        } else {
-                            Text(String(viewModel.newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2)).uppercased())
-                                .font(PPBrandFont.bold(size: 26))
-                                .foregroundColor(.white)
+                    HStack(spacing: 12) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 16).fill(AdminSurface.primarySoft).frame(width: 54, height: 54)
+                            if viewModel.newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Image(systemName: "person.badge.plus").font(.system(size: 24, weight: .medium))
+                            } else {
+                                Text(String(viewModel.newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2)).uppercased())
+                                    .font(PPBrandFont.bold(size: 23))
+                            }
                         }
+                        .foregroundStyle(AdminSurface.primary)
+                        .accessibilityHidden(true)
+                        Text(viewModel.newName.isEmpty ? text("POS_Customer_Directory_New") : viewModel.newName)
+                            .font(AdminType.title3Bold)
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
                     }
+                    .padding(12)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
 
                     // Persona Status Pill
                     HStack(spacing: 5) {

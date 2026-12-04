@@ -5956,6 +5956,7 @@ private enum AccessReviewFailure {
             case 11: return "permissionError"
             case 1, 3, 4: return decision ? "decisionError" : "responseError"
             case 5: return "staleError"
+            case 12: return "approvalFleetError"
             default: return "responseError"
             }
         }
@@ -5971,8 +5972,25 @@ private enum AccessReviewFailure {
             case FunctionsErrorCode.unauthenticated.rawValue: return "sessionError"
             case FunctionsErrorCode.permissionDenied.rawValue: return "permissionError"
             case FunctionsErrorCode.notFound.rawValue: return decision ? "staleError" : "serviceError"
-            case FunctionsErrorCode.aborted.rawValue, FunctionsErrorCode.failedPrecondition.rawValue:
-                return decision ? "staleError" : "serviceError"
+            case FunctionsErrorCode.aborted.rawValue:
+                return decision ? "decisionConflictError" : "serviceError"
+            case FunctionsErrorCode.failedPrecondition.rawValue:
+                guard decision else { return "serviceError" }
+                let details = error.userInfo[FunctionsErrorDetailsKey] as? [String: Any]
+                switch details?["domainCode"] as? String {
+                case "DELIVERY_DRIVER_TARGET_REGISTRATION_REQUIRED": return "approvalRegistrationError"
+                case "DELIVERY_DRIVER_TARGET_ACCOUNT_INACTIVE": return "approvalEligibilityError"
+                case "PRO_ACCESS_APPLICANT_INACTIVE": return "approvalApplicantError"
+                case "PRO_ACCESS_OFFICIAL_FLEET_UNAVAILABLE": return "approvalFleetError"
+                case "DELIVERY_WORKFORCE_GRANT_REQUIRED": return "approvalStaffGrantError"
+                default: break
+                }
+                // Match only known contract messages; never display arbitrary server text.
+                switch error.localizedDescription {
+                case "Active applicant and fleet required.": return "approvalEligibilityError"
+                case "Delivery company is not active.", "Delivery company is deleted.", "Delivery company is not available.", "Use the canonical official fleet for workforce drivers.": return "approvalFleetError"
+                default: return "decisionPreconditionError"
+                }
             case FunctionsErrorCode.unavailable.rawValue, FunctionsErrorCode.deadlineExceeded.rawValue,
                  FunctionsErrorCode.resourceExhausted.rawValue:
                 return decision ? "decisionError" : "connectionError"
@@ -6007,7 +6025,8 @@ private struct AdminDeliveryAccessRow: Identifiable {
         guard actions.contains(action), reason.count <= 500, !["REQUEST_INFO","REJECT"].contains(action) || !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NSError(domain: "AccessReview", code: 2) }
         var payload: [String: Any] = ["uid": id, "action": action, "expectedRevision": status == "PROVISIONING" ? (approvalRevision ?? 0) : revision]
         if !reason.isEmpty { payload["reason"] = reason }
-        if action == "APPROVE" { payload["companyId"] = status == "PROVISIONING" ? (companyId ?? "") : "PUIDPOFFICILAL20262214" }
+        // New approvals obtain the existing fleet ID from the server before the decision write.
+        if action == "APPROVE", status == "PROVISIONING" { payload["companyId"] = companyId }
         return payload
     }
 }
@@ -6232,6 +6251,7 @@ private struct AdminDeliveryAccessReviewSheet: View {
     @State private var busy = false
     @State private var failed = false
     @State private var failureKey = "error"
+    @State private var decisionFailureKey: String? = nil
     @State private var decision: AdminDeliveryReviewDecision? = nil
     @State private var authListener: AuthStateDidChangeListenerHandle? = nil
     @State private var visible = false
@@ -6250,6 +6270,9 @@ private struct AdminDeliveryAccessReviewSheet: View {
                         statePanel(failureKey, symbol: "exclamationmark.triangle", tone: AdminSurface.crimson)
                         AdminAccessReviewActionButton(title: l("refresh"), symbol: "arrow.clockwise") { Task { await load() } }
                             .disabled(busy)
+                    }
+                    if let decisionFailureKey, verified {
+                        statePanel(decisionFailureKey, symbol: "exclamationmark.triangle", tone: AdminSurface.amber)
                     }
                     if verified && rows.isEmpty && !busy {
                         statePanel("empty", symbol: "tray", tone: AdminSurface.secondaryText)
@@ -6386,6 +6409,7 @@ private struct AdminDeliveryAccessReviewSheet: View {
     private func invalidate() {
         loadEpoch = UUID()
         rows = []; cursor = nil; verified = false; busy = false; decision = nil
+        decisionFailureKey = nil
     }
 
     private func recordFailure(_ error: Error, decision: Bool = false) {
@@ -6395,7 +6419,20 @@ private struct AdminDeliveryAccessReviewSheet: View {
         NSLog("[AccessReview] %@ failed: domain=%@ code=%ld category=%@",
               decision ? "decision" : "list", nsError.domain, nsError.code, failureKey)
         rows = []; cursor = nil; verified = false; failed = true; busy = false
+        decisionFailureKey = nil
         self.decision = nil
+    }
+
+    private func recoverDecisionFailure(_ error: Error, epoch: UUID) async {
+        guard loadEpoch == epoch, visible else { return }
+        let nsError = error as NSError
+        let key = AccessReviewFailure.key(for: nsError, decision: true)
+        NSLog("[AccessReview] decision failed: domain=%@ code=%ld category=%@", nsError.domain, nsError.code, key)
+        // Hide the old revision until a fresh authorized read succeeds.
+        rows = []; cursor = nil; verified = false; busy = false; self.decision = nil
+        await load()
+        guard visible, verified, isCurrentReviewer else { return }
+        decisionFailureKey = key
     }
 
     private func checkReadEpoch(_ epoch: UUID) throws {
@@ -6444,7 +6481,7 @@ private struct AdminDeliveryAccessReviewSheet: View {
         guard !busy, visible else { return }
         let epoch = UUID()
         loadEpoch = epoch
-        busy = true; failed = false
+        busy = true; failed = false; decisionFailureKey = nil
         defer { if loadEpoch == epoch { busy = false } }
         do {
             let boxed = AccessReviewSendablePayload(dict: append ? ["afterUid": cursor ?? ""] : [:])
@@ -6465,12 +6502,15 @@ private struct AdminDeliveryAccessReviewSheet: View {
     }
 
     private func submit(_ decision: AdminDeliveryReviewDecision, reason: String) {
-        guard !busy, isCurrentReviewer, visible, verified,
+        guard !busy, visible, verified, Auth.auth().currentUser?.uid == uid,
               let current = rows.first(where: { $0.id == decision.row.id }),
               current.id != uid, current.revision == decision.row.revision,
               current.actions.contains(decision.action) else {
             self.decision = nil
-            if !busy { recordFailure(NSError(domain: "AccessReview", code: 5)) }
+            if !busy, visible {
+                let epoch = loadEpoch
+                Task { await recoverDecisionFailure(NSError(domain: "AccessReview", code: 5), epoch: epoch) }
+            }
             return
         }
         let row = decision.row
@@ -6479,27 +6519,60 @@ private struct AdminDeliveryAccessReviewSheet: View {
             return
         }
         let boxed = AccessReviewSendablePayload(dict: payload)
-        busy = true; failed = false
+        busy = true; failed = false; decisionFailureKey = nil
         self.decision = nil
         let epoch = UUID()
         loadEpoch = epoch
         Task { await apply(row: row, payload: boxed, epoch: epoch) }
     }
 
+    // Resolve the official alias through the existing authorized server read. Never replay a reserved approval against a different fleet.
+    private func resolveApprovalFleet(epoch: UUID) async throws -> String {
+        try checkReadEpoch(epoch)
+        let result: HTTPSCallableResult
+        do {
+            result = try await Functions.functions().httpsCallable("getDeliveryCompanyProfile").call(["companyId": "PUIDPOFFICILAL20262214"])
+        } catch {
+            let failure = error as NSError
+            if failure.domain == FunctionsErrorDomain || failure.domain == "com.firebase.functions" {
+                if failure.code == FunctionsErrorCode.notFound.rawValue || failure.code == FunctionsErrorCode.failedPrecondition.rawValue {
+                    throw NSError(domain: "AccessReview", code: 12)
+                }
+            }
+            throw error
+        }
+        try checkReadEpoch(epoch)
+        guard let reply = result.data as? [String: Any], let fleet = reply["company"] as? [String: Any],
+              let id = fleet["id"] as? String, ["PUIDPOFFICILAL20262214", "purepets_deliveries"].contains(id),
+              fleet["status"] as? String == "active", fleet["isAvailable"] as? Bool != false else {
+            throw NSError(domain: "AccessReview", code: 12)
+        }
+        return id
+    }
+
     private func apply(row: AdminDeliveryAccessRow, payload: AccessReviewSendablePayload, epoch: UUID) async {
         guard loadEpoch == epoch, visible else { return }
-        guard isCurrentReviewer else { recordFailure(AccessReviewFailure.permission, decision: true); return }
         do {
-            let result = try await Functions.functions().httpsCallable("reviewDeliveryAccessRequest").call(payload.dict)
-            guard loadEpoch == epoch, visible, !Task.isCancelled else { return }
-            guard isCurrentReviewer, let reply = result.data as? [String: Any],
+            try await verifyReviewerForRead(epoch: epoch)
+            try checkReadEpoch(epoch)
+            var command = payload.dict
+            if command["action"] as? String == "APPROVE", row.status != "PROVISIONING" {
+                command["companyId"] = try await resolveApprovalFleet(epoch: epoch)
+                try await verifyReviewerForRead(epoch: epoch)
+                try checkReadEpoch(epoch)
+            }
+            let result = try await Functions.functions().httpsCallable("reviewDeliveryAccessRequest").call(command)
+            try checkReadEpoch(epoch)
+            try await verifyReviewerForRead(epoch: epoch)
+            try checkReadEpoch(epoch)
+            guard let reply = result.data as? [String: Any],
                   let current = reply["request"] as? [String: Any], current["uid"] as? String == row.id else {
                 throw NSError(domain: "AccessReview", code: 4)
             }
             busy = false; await load()
         } catch {
-            guard loadEpoch == epoch, visible else { return }
-            recordFailure(error, decision: true)
+            guard loadEpoch == epoch, visible, !Task.isCancelled else { return }
+            await recoverDecisionFailure(error, epoch: epoch)
         }
     }
 }

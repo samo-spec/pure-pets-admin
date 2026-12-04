@@ -298,7 +298,7 @@ struct POSCreditCheckoutSheet: View {
 
     private var scrollContent: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: 14) {
                 if !isRecovery {
                     creditOverview
                 }
@@ -329,7 +329,7 @@ struct POSCreditCheckoutSheet: View {
             .frame(maxWidth: 640)
             .padding(.horizontal, 20)
             .padding(.top, 16)
-            .padding(.bottom, 110)
+            .padding(.bottom, 16)
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -460,20 +460,8 @@ struct POSCreditCheckoutSheet: View {
             journeyTracker
                 .padding(AdminSpacing.base)
         }
-        .background {
-            RoundedRectangle(cornerRadius: AdminRadius.hero, style: .continuous)
-                .fill(AdminSurface.surface)
-                .overlay {
-                    RoundedRectangle(cornerRadius: AdminRadius.hero, style: .continuous)
-                        .fill(LinearGradient(
-                            colors: [AdminSurface.primary.opacity(0.055), .clear],
-                            startPoint: .top,
-                            endPoint: .center
-                        ))
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline.opacity(0.30), lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pos.credit.overview")
     }
@@ -1579,7 +1567,8 @@ struct POSCreditCheckoutSheet: View {
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, 8)
-        .background(.regularMaterial)
+        .background(AdminSurface.surface)
+        .overlay(alignment: .top) { Rectangle().fill(AdminSurface.hairline.opacity(0.35)).frame(height: 1) }
     }
 
     // MARK: - Recovery Section
@@ -1710,7 +1699,7 @@ struct POSCreditCheckoutSheet: View {
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(AdminSurface.hairline.opacity(0.7), lineWidth: 1)
+                    .strokeBorder(AdminSurface.hairline.opacity(0.30), lineWidth: 1)
             )
             .shadow(color: .black.opacity(0.03), radius: 10, y: 3)
     }

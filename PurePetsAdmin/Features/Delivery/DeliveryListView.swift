@@ -3626,10 +3626,10 @@ public struct PPDriverTaskSwiftUICardView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: model.isDetail ? 16 : 12) {
+        VStack(alignment: .leading, spacing: model.isDetail ? 16 : 10) {
             VStack(alignment: .leading, spacing: 7) {
                 Text(model.orderNumberIsolated)
-                    .font(AdminType.headline)
+                    .font(AdminType.title3Bold)
                     .foregroundStyle(AdminSurface.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
@@ -3645,7 +3645,7 @@ public struct PPDriverTaskSwiftUICardView: View {
                 .padding(.horizontal, 9)
                 .background(model.statusColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
             }
-            Divider()
+            Rectangle().fill(AdminSurface.hairline.opacity(0.4)).frame(height: 1)
             routeStop(number: "01", title: model.pickupTitle, address: model.pickupAddress, symbol: "shippingbox", tint: AdminSurface.primary)
             Rectangle()
                 .fill(AdminSurface.hairline)
@@ -3673,6 +3673,7 @@ public struct PPDriverTaskSwiftUICardView: View {
         .padding(model.isDetail ? 18 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(AdminSurface.hairline.opacity(0.28), lineWidth: 1))
         .overlay(alignment: .leading) {
             if model.isFocused {
                 RoundedRectangle(cornerRadius: 2).fill(AdminSurface.primary).frame(width: 3).padding(.vertical, 12)
@@ -3720,7 +3721,8 @@ public struct PPDriverTaskSwiftUICardView: View {
                     .foregroundStyle(AdminSurface.secondaryText)
 
                 Text(cashText)
-                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .font(AdminType.title3Bold)
+                    .monospacedDigit()
                     .foregroundStyle(AdminSurface.primaryText)
             }
 
@@ -3732,14 +3734,7 @@ public struct PPDriverTaskSwiftUICardView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(AdminSurface.amber.opacity(0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(AdminSurface.amber.opacity(0.26), lineWidth: 1)
-        )
+        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var actionDockRow: some View {
@@ -3761,7 +3756,9 @@ public struct PPDriverTaskSwiftUICardView: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(AdminSurface.primary)
         }
+        .padding(.horizontal, 12)
         .frame(minHeight: 44)
+        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var accessibilitySummary: String {

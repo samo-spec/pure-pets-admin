@@ -329,7 +329,7 @@ public final class PPServiceEditorViewModel: ObservableObject {
         if serviceDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             errors.append(Language.get("Service_Error_DescriptionRequired", alter: "وصف الخدمة مطلوب"))
         }
-        if parsedPrice <= 0 {
+        if !parsedPrice.isFinite || parsedPrice <= 0 {
             errors.append(Language.get("Service_Error_InvalidPrice", alter: "السعر يجب أن يكون أكبر من صفر"))
         }
         if ownerID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -802,7 +802,7 @@ public struct PPServiceEditorIPhoneView: View {
 
     public var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 20) {
+            VStack(spacing: 14) {
                 // 1. Fluid Media Hero Stage
                 PPServiceHeroMediaCard(viewModel: viewModel)
 
@@ -821,21 +821,15 @@ public struct PPServiceEditorIPhoneView: View {
                 // 6. Enterprise Governance & Advanced Parameters
                 PPServiceGovernanceCard(viewModel: viewModel)
 
-                // Spacing for Bottom Dock (Generous clearance for floating command console)
-                Spacer()
-                    .frame(height: 125)
+                Spacer(minLength: 12)
             }
             .padding(.horizontal, 16)
             .padding(.top, 16)
         }
-        .overlay(
-            // Sticky Floating Action Dock
-            VStack {
-                Spacer()
-                PPServiceFloatingActionDock(viewModel: viewModel)
-            },
-            alignment: .bottom
-        )
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PPServiceFloatingActionDock(viewModel: viewModel)
+        }
+        .scrollDismissesKeyboard(.interactively)
     }
 }
 
@@ -1064,7 +1058,7 @@ public struct PPServiceHeroMediaCard: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 38)
                         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AdminSurface.hairline))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
                     }
                 }
             }
@@ -1220,7 +1214,7 @@ public struct PPServiceCorePropositionCard: View {
                 .padding(.horizontal, 14)
                 .frame(height: 48)
                 .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AdminSurface.hairline))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
             }
 
             // 2. Service Description Input with Embedded Pury Writer
@@ -1249,6 +1243,7 @@ public struct PPServiceCorePropositionCard: View {
                         }
 
                         TextEditor(text: $viewModel.serviceDescription)
+                            .scrollContentBackground(.hidden)
                             .font(AdminType.callout)
                             .foregroundColor(AdminSurface.primaryText)
                             .frame(minHeight: 90)
@@ -1263,7 +1258,7 @@ public struct PPServiceCorePropositionCard: View {
                         .padding(.bottom, 8)
                 }
                 .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AdminSurface.hairline))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
             }
 
             // 3. Tactile Currency Price Matrix
@@ -1272,49 +1267,56 @@ public struct PPServiceCorePropositionCard: View {
                     .font(AdminType.captionBold)
                     .foregroundColor(AdminSurface.secondaryText)
 
-                HStack(spacing: 12) {
-                    // Large Price Input Field
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(Language.isRTL() ? "ر.ق" : "QAR")
-                            .font(Font.custom("Beiruti-Bold", size: 16, relativeTo: .headline))
-                            .foregroundColor(AdminSurface.primary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(AdminSurface.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
+                            .font(AdminType.captionBold)
+                            .foregroundColor(AdminSurface.secondaryText)
                         TextField("0.00", text: $viewModel.priceText)
-                            .font(Font.custom("Beiruti-Bold", size: 24, relativeTo: .title2))
+                            .font(Font.custom("Beiruti-Bold", size: 30, relativeTo: .title2))
+                            .monospacedDigit()
                             .foregroundColor(AdminSurface.primaryText)
                             .keyboardType(.decimalPad)
-
+                            .accessibilityLabel(Language.get("Service_Field_Price", alter: "السعر ورسوم الخدمة"))
+                            .accessibilityIdentifier("service.price")
                         if !viewModel.priceText.isEmpty {
-                            Button(action: { viewModel.priceText = "" }) {
+                            Button { viewModel.priceText = "" } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .foregroundColor(AdminSurface.secondaryText)
-                                    .font(.system(size: 14))
-                            }
+                                    .frame(width: 44, height: 44)
+                            }.buttonStyle(.plain)
+                                .accessibilityLabel(Language.isRTL() ? "مسح السعر" : "Clear price")
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .frame(height: 52)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AdminSurface.hairline))
-
-                    // Quick Increment Chips
-                    HStack(spacing: 6) {
-                        Button("+50") { viewModel.adjustPrice(by: 50) }
-                            .buttonStyle(PPServiceStepperButtonStyle())
-                        Button("+100") { viewModel.adjustPrice(by: 100) }
-                            .buttonStyle(PPServiceStepperButtonStyle())
-                        Button("+250") { viewModel.adjustPrice(by: 250) }
-                            .buttonStyle(PPServiceStepperButtonStyle())
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 58)
+                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 6)], spacing: 6) {
+                        ForEach([80.0, 120, 150, 200, 250], id: \.self) { value in
+                            let selected = viewModel.parsedPrice == value
+                            Button { viewModel.setPrice(value) } label: {
+                                Text(String(format: "%.0f", value))
+                                    .font(AdminType.subheadlineBold)
+                                    .monospacedDigit()
+                                    .foregroundStyle(selected ? AdminSurface.primary : AdminSurface.primaryText)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(selected ? AdminSurface.primarySoft : AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+                            }.buttonStyle(.plain)
+                                .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        ForEach([50.0, 100, 250], id: \.self) { value in
+                            Button(String(format: "+%.0f", value)) { viewModel.adjustPrice(by: value) }
+                                .buttonStyle(PPServiceStepperButtonStyle())
+                        }
                     }
                 }
             }
         }
         .padding(18)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AdminSurface.hairline))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
     }
 
     private var puryServiceDescWriterSubview: some View {
@@ -1416,7 +1418,7 @@ public struct PPServiceStepperButtonStyle: ButtonStyle {
             .padding(.horizontal, 10)
             .frame(height: 38)
             .background(configuration.isPressed ? AdminSurface.hairline : AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AdminSurface.hairline))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
     }
 }
@@ -1746,7 +1748,7 @@ public struct PPServiceSpeciesCard: View {
                     .padding(.horizontal, 14)
                     .frame(height: 42)
                     .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AdminSurface.hairline))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
                     .submitLabel(.done)
                     .onSubmit {
                         viewModel.addCustomCategory()
@@ -1831,7 +1833,7 @@ public struct PPServiceSpeciesCard: View {
         }
         .padding(18)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AdminSurface.hairline))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
     }
 }
 
@@ -1873,7 +1875,7 @@ public struct PPServiceAvailabilityCard: View {
         }
         .padding(18)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AdminSurface.hairline))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
     }
 }
 
@@ -1920,7 +1922,7 @@ public struct PPServiceGovernanceCard: View {
                             .padding(.horizontal, 12)
                             .frame(height: 42)
                             .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AdminSurface.hairline))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
                     }
 
                     // Audit Trail Note
@@ -1938,7 +1940,7 @@ public struct PPServiceGovernanceCard: View {
                         .padding(.horizontal, 12)
                         .frame(height: 42)
                         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AdminSurface.hairline))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
                     }
 
                     // Extra JSON
@@ -1959,7 +1961,7 @@ public struct PPServiceGovernanceCard: View {
                             .frame(height: 80)
                             .padding(8)
                             .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AdminSurface.hairline))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -1967,7 +1969,7 @@ public struct PPServiceGovernanceCard: View {
         }
         .padding(18)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AdminSurface.hairline))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
     }
 }
 
@@ -2105,7 +2107,7 @@ public struct PPServiceLiveConsumerCard: View {
             .padding(16)
         }
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AdminSurface.hairline))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.08), radius: 14, y: 6)
     }
 }
@@ -2118,7 +2120,7 @@ public struct PPServiceFloatingActionDock: View {
     @State private var showRequirementsAlert: Bool = false
 
     public var body: some View {
-        HStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 9) {
             // Financial & Live Status Module
             VStack(alignment: .leading, spacing: 3) {
                 // Readiness / Requirement Pill
@@ -2132,7 +2134,7 @@ public struct PPServiceFloatingActionDock: View {
                          : (viewModel.validationErrors.first ?? Language.get("Service_Needs_Completion", alter: "يرجى إكمال الحقول")))
                         .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption))
                         .foregroundColor(viewModel.isValid ? AdminSurface.emerald : AdminSurface.amber)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 // Price Master Display
@@ -2150,12 +2152,6 @@ public struct PPServiceFloatingActionDock: View {
                 }
             }
 
-            Spacer(minLength: 4)
-
-            // Frosted Hairline Divider
-            RoundedRectangle(cornerRadius: 1)
-                .fill(AdminSurface.hairline.opacity(0.8))
-                .frame(width: 1, height: 36)
 
             // Primary Action Button (Sovereign Tactile Engine)
             Button(action: {
@@ -2191,71 +2187,17 @@ public struct PPServiceFloatingActionDock: View {
                         .font(Font.custom("Beiruti-Bold", size: 16, relativeTo: .headline))
                 }
                 .foregroundColor(viewModel.isValid ? .white : AdminSurface.secondaryText)
-                .padding(.horizontal, 22)
-                .frame(height: 50)
-                .background {
-                    if viewModel.isValid {
-                        LinearGradient(
-                            colors: [AdminSurface.primary, Color(red: 0.96, green: 0.26, blue: 0.46)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    } else {
-                        AdminSurface.control
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(
-                            viewModel.isValid
-                                ? Color.white.opacity(0.25)
-                                : AdminSurface.hairline,
-                            lineWidth: 0.8
-                        )
-                )
-                .shadow(
-                    color: viewModel.isValid ? AdminSurface.primary.opacity(0.38) : Color.clear,
-                    radius: 10,
-                    y: 4
-                )
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(viewModel.isValid ? AdminSurface.primary : AdminSurface.control, in: RoundedRectangle(cornerRadius: 15))
             }
             .disabled(viewModel.isSubmitting)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .background(
-            .ultraThinMaterial,
-            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(colorScheme == .dark ? 0.22 : 0.55),
-                            AdminSurface.hairline.opacity(0.3)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
-        )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.08),
-            radius: 20,
-            x: 0,
-            y: 8
-        )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.20 : 0.04),
-            radius: 6,
-            x: 0,
-            y: 2
-        )
         .padding(.horizontal, 16)
-        .padding(.bottom, 12)
+        .padding(.vertical, 10)
+        .background(AdminSurface.surface)
+        .overlay(alignment: .top) { Rectangle().fill(AdminSurface.hairline.opacity(0.5)).frame(height: 1) }
         .alert(isPresented: $showRequirementsAlert) {
             Alert(
                 title: Text(Language.get("Service_Requirements_Title", alter: "الحقول المطلوبة للاعتماد")),

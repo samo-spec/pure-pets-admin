@@ -1,0 +1,12 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const s=fs.readFileSync('PurePetsAdmin/Features/Providers/ProvidersView.swift','utf8').split('// MARK: - Official delivery access review (server-authoritative)')[1];
+assert.match(s,/httpsCallable\("getDeliveryCompanyProfile"\)/);
+assert.match(s,/PRO_ACCESS_OFFICIAL_FLEET_UNAVAILABLE/);
+assert.match(s,/PRO_ACCESS_APPLICANT_INACTIVE/);
+assert.match(s,/try await resolveApprovalFleet/);
+assert.match(s,/checkReadEpoch\(epoch\)/);
+assert.equal((s.match(/httpsCallable\("reviewDeliveryAccessRequest"\)/g)||[]).length,1);
+assert.doesNotMatch(s,/payload\["companyId"\].*PUIDPOFFICILAL20262214/);
+assert.match(s,/row.status != "PROVISIONING"/);
+assert.match(s,/FunctionsErrorCode\.notFound\.rawValue/);
+console.log('PASS approval resolves fleet before exactly one decision write');

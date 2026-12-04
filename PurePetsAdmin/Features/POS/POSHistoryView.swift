@@ -765,12 +765,12 @@ struct AdminPOSHistoryView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AdminSurface.surface.ignoresSafeArea()
+                AdminSurface.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
                     navigationHeaderView
                     ScrollView(.vertical, showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 24) {
+                        VStack(alignment: .leading, spacing: 16) {
                             PPAdminBranchSwitcherBar(style: .journal, horizontalPadding: 0)
                             periodStatement
                             receiptLocator

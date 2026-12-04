@@ -14112,3 +14112,17 @@
 "AccessReview_decisionError" = "The decision result could not be confirmed. Refresh the requests before attempting another decision.";
 "AccessReview_appCheckError" = "This device could not be verified. Reopen the app and refresh.";
 "AccessReview_staleError" = "This request or your session has changed. Refresh before making another decision.";
+
+/* Access decision recovery */
+"AccessReview_approvalEligibilityError" = "Approval requires an active applicant account and an active official fleet. Check both before trying again.";
+"AccessReview_approvalApplicantError" = "The applicant account is inactive or requires identity reconciliation. Check the account before approving.";
+"AccessReview_approvalRegistrationError" = "The applicant must complete account registration before fleet access can be granted.";
+"AccessReview_approvalStaffGrantError" = "This existing staff account requires a workforce driver grant before joining the fleet.";
+"AccessReview_approvalFleetError" = "The official fleet is unavailable or inactive. Review its configuration before approving.";
+"AccessReview_decisionPreconditionError" = "The service rejected a required condition for this decision. Review the current request and account or fleet eligibility.";
+"AccessReview_decisionConflictError" = "Another change conflicted with this decision. Review the refreshed request before deciding again.";
+"AccessReview_decisionRefreshed" = "Request list refreshed. Review the latest status before making another decision.";
+
+"Driver_Assigned_Queue_Title" = "Assigned deliveries";
+"Driver_Assigned_Queue_Unverified" = "Delivery list not verified. Refresh to check.";
+"Driver_Assigned_Queue_Count" = "%@ deliveries loaded";

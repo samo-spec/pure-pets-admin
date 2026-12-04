@@ -14141,3 +14141,17 @@
 "AccessReview_decisionError" = "تعذر تأكيد نتيجة القرار. حدّث الطلبات قبل اتخاذ قرار آخر.";
 "AccessReview_appCheckError" = "تعذر التحقق من هذا الجهاز. أعد فتح التطبيق وحدّث القائمة.";
 "AccessReview_staleError" = "تغيرت حالة الطلب أو جلستك. حدّث القائمة قبل اتخاذ قرار آخر.";
+
+/* Access decision recovery */
+"AccessReview_approvalEligibilityError" = "تتطلب الموافقة حساب مقدم طلب نشطاً وأسطولاً رسمياً نشطاً. تحقق منهما قبل المحاولة مجدداً.";
+"AccessReview_approvalApplicantError" = "حساب مقدم الطلب غير نشط أو يحتاج إلى تسوية بيانات الهوية. تحقق من الحساب قبل الموافقة.";
+"AccessReview_approvalRegistrationError" = "يجب على مقدم الطلب إكمال تسجيل الحساب قبل منحه صلاحية الأسطول.";
+"AccessReview_approvalStaffGrantError" = "يتطلب حساب الموظف الحالي منحه صلاحية سائق معتمدة قبل الانضمام للأسطول.";
+"AccessReview_approvalFleetError" = "الأسطول الرسمي غير متاح أو غير نشط. راجع إعداداته قبل الموافقة.";
+"AccessReview_decisionPreconditionError" = "رفضت الخدمة شرطاً مطلوباً لهذا القرار. راجع الطلب الحالي وأهلية الحساب أو الأسطول.";
+"AccessReview_decisionConflictError" = "تعارض تغيير آخر مع هذا القرار. راجع الطلب المحدّث قبل اتخاذ قرار جديد.";
+"AccessReview_decisionRefreshed" = "تم تحديث قائمة الطلبات. راجع الحالة الأحدث قبل اتخاذ قرار آخر.";
+
+"Driver_Assigned_Queue_Title" = "التوصيلات المسندة إليّ";
+"Driver_Assigned_Queue_Unverified" = "لم يتم التحقق من قائمة التوصيلات. حدّث للتحقق.";
+"Driver_Assigned_Queue_Count" = "تم تحميل %@ من التوصيلات";

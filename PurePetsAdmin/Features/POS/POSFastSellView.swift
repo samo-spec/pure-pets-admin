@@ -4248,7 +4248,6 @@ struct AdminPOSFastSellView: View {
     @State private var flyProgress: CGFloat = 0
     @State private var cartAnchor: CGRect = .zero
     @State private var cartPulse: CGFloat = 1
-    @State private var checkoutReservedHeight: CGFloat = 190
 
     init(session: AdminSession, onDismiss: (() -> Void)? = nil) {
         self.session = session
@@ -4305,8 +4304,13 @@ struct AdminPOSFastSellView: View {
                 // The UIKit POS host intentionally extends its SwiftUI root
                 // under the status bar. Add only the clearance missing here.
                 let topClearance = max(0, PPStatusBarHelper.statusBarHeight - geometry.frame(in: .global).minY)
+                let wideCounter = geometry.size.width >= 900 && !dynamicTypeSize.isAccessibilitySize
+                let counterWidth = min(420, geometry.size.width * 0.36)
+                let catalogWidth = wideCounter ? geometry.size.width - counterWidth - 12 : geometry.size.width
+                let layout = wideCounter ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 0))
+                layout {
                 VStack(spacing: 0) {
-                    commandDeck(availableWidth: geometry.size.width, availableHeight: geometry.size.height - topClearance)
+                    commandDeck(availableWidth: catalogWidth, availableHeight: max(160, geometry.size.height - topClearance))
 
                     if (viewModel.selectedPaymentMethod == "credit" && (viewModel.creditRecovery != nil || viewModel.creditRecoveryError != nil))
                         || (viewModel.creditRecovery != nil && viewModel.creditRecovery?.approvalRequestJSON == nil) {
@@ -4330,22 +4334,16 @@ struct AdminPOSFastSellView: View {
                     // catalog has exactly one empty-state source of truth here.
                     catalogGrid
 
-                    Spacer(minLength: 0)
                 }
-                .padding(.top, topClearance)
-                .background(alignment: .top) {
-                    commandSearchBackground.frame(height: topClearance)
-                }
-            }
 
-            GeometryReader { geometry in
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .layoutPriority(1)
                     POSApexFlightDeck(
                         viewModel: viewModel,
                         currency: { formatCurrency($0) },
                         cartPulse: cartPulse,
-                        availableHeight: geometry.size.height,
+                        availableHeight: max(160, geometry.size.height - topClearance),
+                        isSidePanel: wideCounter,
                         onOpenUnitPicker: { openUnitPicker(for: $0) },
                         onOpenDiscount: {
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -4368,8 +4366,16 @@ struct AdminPOSFastSellView: View {
                             openSellUnitPicker(for: item.accessory, cartItem: item)
                         }
                     )
+
+                    .frame(width: wideCounter ? counterWidth : nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(2)
+                    .padding(.top, wideCounter ? 8 : 0)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.top, topClearance)
+                .background(alignment: .top) {
+                    commandPaper.frame(height: topClearance)
+                }
             }
 
             if let payload = flyPayload {
@@ -4393,11 +4399,7 @@ struct AdminPOSFastSellView: View {
         }
         .coordinateSpace(name: POSFastSellSpace.root)
         .onPreferenceChange(POSCartAnchorKey.self) { frame in
-            if frame.height > 0, abs(checkoutReservedHeight - frame.height) > 0.5 {
-                DispatchQueue.main.async {
-                    checkoutReservedHeight = frame.height
-                }
-            }
+            if frame != .zero && frame != cartAnchor { cartAnchor = frame }
         }
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .sheet(item: $quantityEditingItem) { item in
@@ -4795,26 +4797,13 @@ struct AdminPOSFastSellView: View {
         reduceMotion ? nil : .interactiveSpring(response: 0.38, dampingFraction: 1)
     }
 
-    /// A feathered paper edge: one fine rule dissolves toward both ends.
+    /// Separate the transaction controls from the product workspace.
     private var commandCatalogSeparator: some View {
-        ZStack {
-            LinearGradient(
-                colors: [commandPaper, AdminSurface.background],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            Rectangle()
-                .fill(LinearGradient(
-                    colors: [.clear, commandSeparator, commandMuted.opacity(0.35), commandSeparator, .clear],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                ))
-                .frame(height: AdminStroke.thin)
-                .padding(.horizontal, 24)
-        }
-        .frame(height: 12)
+        Rectangle()
+            .fill(commandSeparator)
+            .frame(height: 1)
         .opacity(isTransactionContextCollapsed ? 0 : 1)
-        .frame(height: isTransactionContextCollapsed ? 0 : 12, alignment: .top)
+        .frame(height: isTransactionContextCollapsed ? 0 : 1, alignment: .top)
         .clipped()
         .animation(contextDisclosureAnimation, value: isTransactionContextCollapsed)
         .allowsHitTesting(false)
@@ -4862,8 +4851,9 @@ struct AdminPOSFastSellView: View {
                             )
                         }
                     }
-                    .overlay(commandRule, alignment: .top)
-                    .overlay(commandRule, alignment: .bottom)
+                     .padding(.horizontal, 10)
+                    .background(commandSearchBackground, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(commandSeparator.opacity(0.8), lineWidth: 1))
                     .opacity(isTransactionContextCollapsed ? 0 : 1)
                     // Explicit measured endpoints interpolate continuously; an
                     // intrinsic (nil) endpoint can snap during scroll relayout.
@@ -4871,7 +4861,7 @@ struct AdminPOSFastSellView: View {
                     .clipped()
                     .allowsHitTesting(!isTransactionContextCollapsed)
                     .accessibilityHidden(isTransactionContextCollapsed)
-                    .padding(.bottom, isTransactionContextCollapsed ? 0 : 16)
+                    .padding(.bottom, isTransactionContextCollapsed ? 0 : 10)
                     .onPreferenceChange(POSTransactionContextHeightKey.self) { height in
                         guard height > 0, abs(height - (transactionContextHeight ?? 0)) > 0.5 else { return }
                         DispatchQueue.main.async {
@@ -4882,7 +4872,7 @@ struct AdminPOSFastSellView: View {
                     }
                     .zIndex(1)
                 omniSearchAndFilterBar
-                    .padding(.bottom, 14)
+                    .padding(.bottom, 10)
                     .zIndex(1)
                 commandStatusView
             }
@@ -4906,7 +4896,7 @@ struct AdminPOSFastSellView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.bottom, 13)
+        .padding(.bottom, 10)
         .padding(.horizontal, 16)
     }
 
@@ -5006,7 +4996,9 @@ struct AdminPOSFastSellView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(commandAccent)
-            .frame(minWidth: 54, minHeight: AdminTouchTarget.minimum)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 60, minHeight: AdminTouchTarget.minimum)
+            .background(commandSearchBackground, in: RoundedRectangle(cornerRadius: 13))
             .contentShape(Rectangle())
         }
         .buttonStyle(POSVariantPressStyle())
@@ -5919,7 +5911,7 @@ struct AdminPOSFastSellView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 12)
-                .padding(.bottom, checkoutReservedHeight + 12)
+                .padding(.bottom, 12)
                 .background {
                     POSCatalogPanObserver { state, translation in
                         switch state {
@@ -5945,15 +5937,7 @@ struct AdminPOSFastSellView: View {
     }
 
     private var catalogGridColumns: [GridItem] {
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            return Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
-        } else {
-            return [
-                GridItem(.flexible(), spacing: 8),
-                GridItem(.flexible(), spacing: 8),
-                GridItem(.flexible(), spacing: 8)
-            ]
-        }
+        [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 235 : 150), spacing: 8)]
     }
 
     // MARK: - Scroll Header Pinning & Apex Choreography
@@ -6236,6 +6220,7 @@ private struct POSApexFlightDeck: View {
     let currency: (Double) -> String
     let cartPulse: CGFloat
     let availableHeight: CGFloat
+    var isSidePanel: Bool = false
     let onOpenUnitPicker: (PetAccessory) -> Void
     let onOpenDiscount: () -> Void
     let onOpenDeliveryFee: () -> Void
@@ -6263,7 +6248,7 @@ private struct POSApexFlightDeck: View {
     private var hasItems: Bool { !viewModel.cartItems.isEmpty }
     private var scrollsCompletion: Bool { dynamicTypeSize.isAccessibilitySize || availableHeight < 420 }
     private var maximumDetailsHeight: CGFloat {
-        max(80, availableHeight * (scrollsCompletion ? 0.88 : (isTrayExpanded ? 0.60 : 0.44)) - (hasItems && !scrollsCompletion ? footerHeight : 0))
+        max(72, availableHeight * (isSidePanel ? 0.88 : (scrollsCompletion ? 0.60 : (isTrayExpanded ? 0.55 : 0.40))) - (hasItems && !scrollsCompletion ? footerHeight : 0))
     }
     private var motion: Animation? { reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.9) }
     private var isCash: Bool { viewModel.selectedPaymentMethod == "cash" }
@@ -6348,24 +6333,15 @@ private struct POSApexFlightDeck: View {
                     }
             }
         }
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-            if reduceTransparency {
-                shape.fill(AdminSurface.surface)
-            } else {
-                shape.fill(.regularMaterial)
-                    .overlay(shape.fill(AdminSurface.surface.opacity(colorScheme == .dark ? 0.88 : 0.92)))
-            }
-        }
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(AdminSurface.primary.opacity(colorScheme == .dark ? 0.42 : 0.24), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1)
                 .allowsHitTesting(false)
         }
-        .shadow(color: .black.opacity(colorScheme == .dark ? 0.20 : 0.07), radius: 10, x: 0, y: -2)
         .frame(maxWidth: 680)
         .padding(.horizontal, 10)
-        .padding(.bottom, 12)
+        .padding(.bottom, 8)
         .disabled(viewModel.isCheckoutBusy)
         .background {
             GeometryReader { geometry in
@@ -6384,12 +6360,18 @@ private struct POSApexFlightDeck: View {
             )
             .environment(\.layoutDirection, layoutDirection)
         }
+        .onAppear { if isSidePanel { isTrayExpanded = true } }
+        .onChange(of: isSidePanel) { wide in
+            if wide { isTrayExpanded = true }
+        }
         .onChange(of: hasItems) { populated in
             if !populated {
                 tenderedAmount = nil
                 isCustomTender = false
                 isCartExpanded = false
-                isTrayExpanded = false
+                isTrayExpanded = isSidePanel
+            } else if isSidePanel {
+                isTrayExpanded = true
             }
         }
         .onChange(of: viewModel.cartItems.count) { newCount in
@@ -6433,12 +6415,15 @@ private struct POSApexFlightDeck: View {
                 }
             }
             Text(currency(viewModel.cartTotal))
-                .font(PPBrandFont.bold(26, relativeTo: .title2))
+                .font(PPBrandFont.bold(32, relativeTo: .title2))
                 .monospacedDigit()
                 .foregroundColor(AdminSurface.primaryText)
                 .environment(\.layoutDirection, .leftToRight)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -6591,7 +6576,8 @@ private struct POSApexFlightDeck: View {
                     Spacer()
                 }
             }
-            HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
                 Button(action: onOpenDiscount) {
                     Label {
                         Text(viewModel.discountAmount > 0
@@ -6608,11 +6594,14 @@ private struct POSApexFlightDeck: View {
                     Button { viewModel.clearDiscount() } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundColor(AdminSurface.secondaryText)
-                            .frame(width: 32, height: 44)
+                            .frame(width: 44, height: 44)
                     }
                     .accessibilityLabel(Language.get("POS_RemoveDiscount", alter: "Remove discount"))
                 }
 
+                Spacer(minLength: 0)
+                }
+                HStack(spacing: 6) {
                 Button(action: onOpenDeliveryFee) {
                     Label {
                         Text(viewModel.deliveryFee > 0
@@ -6629,11 +6618,14 @@ private struct POSApexFlightDeck: View {
                     Button { viewModel.clearDeliveryFee() } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundColor(AdminSurface.secondaryText)
-                            .frame(width: 32, height: 44)
+                            .frame(width: 44, height: 44)
                     }
                     .accessibilityLabel(Language.get("POS_RemoveDeliveryFee", alter: "Remove delivery fee"))
                 }
 
+                Spacer(minLength: 0)
+                }
+                HStack(spacing: 6) {
                 Spacer(minLength: 0)
                 if viewModel.cartItems.count > 1 {
                     Button {
@@ -6653,7 +6645,10 @@ private struct POSApexFlightDeck: View {
                         .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(Language.get("POS_ClearCart", alter: "Clear cart"))
+                }
             }
+            .padding(.horizontal, 8)
+            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
         }
     }
 
@@ -7296,6 +7291,30 @@ private struct POSCustomCashSheet: View {
         parsedAmount <= 0 || coversTotal
     }
 
+    private var cashConfirmation: some View {
+                    // Confirm Button
+                    Button {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        let finalAmount = parsedAmount > 0 ? POSMoney.round(parsedAmount) : cartTotal
+                        onConfirm(finalAmount)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 16, weight: .bold))
+                            Text(Language.get("Confirm", alter: "تأكيد"))
+                                .font(AdminType.calloutBold)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .foregroundColor(.white)
+                        .background(
+                            isTenderValid ? emeraldColor : Color.gray.opacity(0.6),
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        )
+                    }
+                    .disabled(!isTenderValid)
+    }
+
     var body: some View {
         NavigationView {
             ScrollView {
@@ -7325,7 +7344,7 @@ private struct POSCustomCashSheet: View {
                     }
                     .padding(14)
                     .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AdminSurface.hairline))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
 
                     // Custom Amount Input Card
                     VStack(alignment: .leading, spacing: 8) {
@@ -7381,7 +7400,7 @@ private struct POSCustomCashSheet: View {
                                 Text("+\(increment)")
                                     .font(AdminType.captionBold)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
+                                    .frame(minHeight: 44)
                                     .foregroundColor(AdminSurface.primaryText)
                                     .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                     .overlay(
@@ -7439,29 +7458,14 @@ private struct POSCustomCashSheet: View {
                         }
                     }
 
-                    // Confirm Button
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        let finalAmount = parsedAmount > 0 ? POSMoney.round(parsedAmount) : cartTotal
-                        onConfirm(finalAmount)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 16, weight: .bold))
-                            Text(Language.get("Confirm", alter: "تأكيد"))
-                                .font(AdminType.calloutBold)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .foregroundColor(.white)
-                        .background(
-                            isTenderValid ? emeraldColor : Color.gray.opacity(0.6),
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        )
-                    }
-                    .disabled(!isTenderValid)
                 }
                 .padding(AdminSpacing.screenMargin)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                cashConfirmation
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(AdminSurface.surface)
             }
             .background(AdminSurface.background.ignoresSafeArea())
             .navigationTitle(Language.get("POS_CustomCashTitle", alter: "مبلغ نقدي مخصص"))
@@ -9610,6 +9614,7 @@ private struct POSCatalogThumbnail: View {
 
 /// Reports its own live frame so the fly-to-cart ghost can start exactly here.
 private struct POSCatalogTile: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let item: POSCatalogDisplayItem
     let inCart: Int
     var salesChannel: POSSalesChannel = .retail
@@ -9676,7 +9681,7 @@ private struct POSCatalogTile: View {
     }
 
     private var tileHeight: CGFloat {
-        UIDevice.current.userInterfaceIdiom == .pad ? 160 : 134
+        dynamicTypeSize.isAccessibilitySize ? 250 : 170
     }
 
     @MainActor
@@ -9812,10 +9817,9 @@ private struct POSCatalogTile: View {
                     VStack(alignment: .leading, spacing: 1.5) {
                         HStack(spacing: 2) {
                             Text(accessory.name)
-                                .font(AdminType.caption2Bold)
+                                .font(AdminType.subheadlineBold)
                                 .foregroundColor(AdminSurface.primaryText)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
                                 .multilineTextAlignment(.leading)
 
                             Spacer(minLength: 0)
@@ -9835,10 +9839,10 @@ private struct POSCatalogTile: View {
                                     .lineLimit(1)
                             } else {
                                 Text(priceDisplayString)
-                                    .font(AdminType.caption2Bold)
-                                    .foregroundColor(isWholesaleMode ? Color(uiColor: .systemTeal) : AdminSurface.primary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.72)
+                                    .font(AdminType.calloutBold)
+                                    .foregroundColor(isWholesaleMode ? Color(uiColor: .systemTeal) : AdminSurface.primaryText)
+                                    .lineLimit(2)
+                                    .monospacedDigit()
                             }
 
                             Spacer(minLength: 0)
@@ -9868,13 +9872,13 @@ private struct POSCatalogTile: View {
                     .layoutPriority(1)
                 }
                 .allowsHitTesting(false)
-                .padding(6)
+                .padding(8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .opacity(isWholesaleMode && !accessory.pos_supportsWholesale && !item.isFamily ? 0.45 : 1.0)
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(inCart > 0 ? AdminSurface.primary.opacity(0.5) : AdminSurface.hairline, lineWidth: inCart > 0 ? 1.5 : 0.75)
+                        .stroke(inCart > 0 ? AdminSurface.primary.opacity(0.5) : AdminSurface.hairline.opacity(0.35), lineWidth: inCart > 0 ? 1.5 : 1)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
@@ -10684,7 +10688,7 @@ struct POSDiscountSheet: View {
                 AdminSurface.background.ignoresSafeArea()
 
                 ScrollView {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 12) {
                         // 1. Original Order Subtotal Card
                         originalSubtotalCard
 
@@ -10700,11 +10704,17 @@ struct POSDiscountSheet: View {
                         // 5. Live Telemetry & Calculations Card
                         liveCalculationCard
 
-                        // 6. Action Buttons
-                        actionButtonsSection
+
                     }
                     .padding(AdminSpacing.screenMargin)
                 }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                actionButtonsSection
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(AdminSurface.surface)
+                    .overlay(alignment: .top) { Rectangle().fill(AdminSurface.hairline.opacity(0.35)).frame(height: 1) }
             }
             .navigationTitle(Language.get("POS_Discount_Title", alter: "تطبيق الخصم"))
             .navigationBarTitleDisplayMode(.inline)
@@ -10803,7 +10813,7 @@ struct POSDiscountSheet: View {
         }
         .padding(14)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AdminSurface.hairline))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
     }
 
     private var discountModeSelector: some View {
@@ -10967,7 +10977,7 @@ struct POSDiscountSheet: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AdminSurface.hairline))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
             } else {
                 HStack(spacing: 10) {
                     Image(systemName: "banknote")
@@ -11010,7 +11020,7 @@ struct POSDiscountSheet: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AdminSurface.hairline))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
             }
         }
     }
@@ -11107,7 +11117,7 @@ struct POSDiscountSheet: View {
                     }
                     .foregroundColor(.red)
                     .frame(maxWidth: .infinity)
-                    .frame(minHeight: 38)
+                    .frame(minHeight: 44)
                     .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
@@ -11174,7 +11184,7 @@ struct POSDeliveryFeeSheet: View {
                 AdminSurface.background.ignoresSafeArea()
 
                 ScrollView {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 12) {
                         // 1. Live Telemetry Summary Card
                         telemetrySummaryCard
 
@@ -11184,12 +11194,18 @@ struct POSDeliveryFeeSheet: View {
                         // 3. Custom Fee Input & Steppers
                         customValueSection
 
-                        // 4. Action Buttons
-                        actionSection
+
                     }
                     .padding(16)
                 }
                 .posScrollDismissesKeyboardCompat()
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                actionSection
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(AdminSurface.surface)
+                    .overlay(alignment: .top) { Rectangle().fill(AdminSurface.hairline.opacity(0.35)).frame(height: 1) }
             }
             .navigationTitle(Language.get("POS_DeliveryFee_Title", alter: "رسوم التوصيل"))
             .navigationBarTitleDisplayMode(.inline)
@@ -11421,7 +11437,7 @@ struct POSDeliveryFeeSheet: View {
                 .font(AdminType.bodyBold)
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: 52)
+                .frame(minHeight: 52)
                 .background(blueAccent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(.plain)

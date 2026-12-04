@@ -14,6 +14,7 @@
 @property (nonatomic, strong) PPServiceModel *serviceToEdit;
 @property (nonatomic, strong) UIViewController *hostingController;
 @property (nonatomic, strong, nullable) NSNumber *previousNavigationBarHidden;
+@property (nonatomic, strong, nullable) NSNumber *previousTabBarHidden;
 @end
 
 @implementation PPAddEditServiceViewController
@@ -75,10 +76,18 @@
     if (self.navigationController) {
         [self.navigationController setNavigationBarHidden:YES animated:animated];
     }
+    if (self.tabBarController && !self.previousTabBarHidden) {
+        self.previousTabBarHidden = @(self.tabBarController.tabBar.hidden);
+    }
+    self.tabBarController.tabBar.hidden = YES;
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
+    if (self.previousTabBarHidden && self.tabBarController) {
+        self.tabBarController.tabBar.hidden = self.previousTabBarHidden.boolValue;
+        self.previousTabBarHidden = nil;
+    }
     if (self.previousNavigationBarHidden && self.navigationController) {
         [self.navigationController setNavigationBarHidden:self.previousNavigationBarHidden.boolValue animated:animated];
         self.previousNavigationBarHidden = nil;

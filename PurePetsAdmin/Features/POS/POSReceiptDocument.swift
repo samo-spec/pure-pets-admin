@@ -273,8 +273,10 @@ struct POSCompletedReceiptSheet: View {
                     .padding(.bottom, 20)
                 }
 
-                actionBar
             }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            actionBar
         }
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .sheet(isPresented: $isSharing, onDismiss: removeTemporaryReceipt) {

@@ -611,8 +611,6 @@ struct AdminAccountingView: View {
                         periodSelectorMatrix
                         heroBalancePrism
 
-                        // Interactive KPI Quadrant Pods
-
                         // Category Cost Centers Waterfall (if expenses exist)
                         if !viewModel.categoryBreakdown.isEmpty {
                             categoryWaterfallCard
@@ -740,7 +738,7 @@ struct AdminAccountingView: View {
             }
             summaryLayout {
                 balanceMetric(Language.get("Accounting_SettledOrders", alter: "Settled orders"), value: String(viewModel.paidOrderCount), tint: AdminSurface.primaryText)
-                balanceMetric(Language.get("Accounting_TotalExpenses", alter: "Expenses") + " · " + Language.get("Accounting_Transaction", alter: "Entries"), value: String(viewModel.expenses.count), tint: AdminSurface.primaryText)
+                balanceMetric(Language.get("Accounting_Expenses", alter: "Expenses"), value: String(format: Language.get("Accounting_ExpensesCount_Format", alter: "%@ expense entries"), String(viewModel.expenses.count)), tint: AdminSurface.primaryText)
             }
             balanceMetric(Language.get("Accounting_ExpenseRatio", alter: "Expense ratio"), value: String(format: "%.1f%%", viewModel.expenseToRevenueRatio), tint: AdminSurface.secondaryText)
         }
@@ -828,76 +826,6 @@ struct AdminAccountingView: View {
             }
             .padding(.horizontal, 2)
         }
-    }
-
-    // MARK: - 4. Metric Quadrant Grid
-
-    private var metricQuadrantGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
-            // Pod 1: Inflow / Gross Revenue
-            metricPod(
-                title: Language.get("Accounting_GrossRevenue", alter: "إجمالي الإيرادات"),
-                value: PPFormatMoneyString(viewModel.grossRevenue),
-                subtitle: String(format: Language.get("Accounting_OrdersCount_Format", alter: Language.isRTL() ? "%@ عملية دخل" : "%@ income entries"), "\(viewModel.paidOrderCount)"),
-                symbol: "arrow.up.circle.fill",
-                tint: Color(uiColor: .ppSuccess)
-            )
-
-            // Pod 2: Outflow / OPEX
-            metricPod(
-                title: Language.get("Accounting_TotalExpenses", alter: "نفقات التشغيل"),
-                value: PPFormatMoneyString(viewModel.totalExpenses),
-                subtitle: String(format: Language.get("Accounting_ExpensesCount_Format", alter: "%@ قيد مصروف"), "\(viewModel.expenses.count)"),
-                symbol: "arrow.down.circle.fill",
-                tint: Color(uiColor: .ppError)
-            )
-
-            // Pod 3: Profit Margin %
-            metricPod(
-                title: Language.get("Accounting_ProfitMargin", alter: "هامش الربح"),
-                value: String(format: "%.1f%%", viewModel.profitMarginPercent),
-                subtitle: viewModel.isProfitable ? Language.get("Accounting_HealthyMargin", alter: "هامش صحي") : Language.get("Accounting_DeficitAlert", alter: "عجز في التشغيل"),
-                symbol: "percent",
-                tint: viewModel.isProfitable ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppWarning)
-            )
-
-            // Pod 4: Average Order Ticket
-            metricPod(
-                title: Language.get("Accounting_AverageOrder", alter: "متوسط الطلب"),
-                value: PPFormatMoneyString(viewModel.averageOrderValue),
-                subtitle: String(format: "%.1f%% %@", viewModel.expenseToRevenueRatio, Language.get("Accounting_ExpenseRatio", alter: "نسبة النفقات")),
-                symbol: "cart.circle.fill",
-                tint: Color(red: 0.95, green: 0.60, blue: 0.18)
-            )
-        }
-    }
-
-    private func metricPod(title: String, value: String, subtitle: String, symbol: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 29, height: 29)
-                    .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .accessibilityHidden(true)
-                Text(title).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            Text(financeEvidenceAvailable ? value : "—")
-                .font(AdminType.title3Bold).monospacedDigit()
-                .foregroundStyle(AdminSurface.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            if financeEvidenceAvailable {
-                Text(subtitle).font(AdminType.caption2).foregroundStyle(AdminSurface.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: - 5. Category Waterfall Spectrum

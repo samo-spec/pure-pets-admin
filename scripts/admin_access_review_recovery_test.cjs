@@ -9,7 +9,7 @@ assert.match(s,/FunctionsErrorCode\.unauthenticated/);
 assert.match(s,/error\.domain == FunctionsErrorDomain/);
 assert.match(s,/AccessReviewFailure/);
 assert.match(s,/statePanel\(failureKey/);
-assert.match(s,/reviewDeliveryAccessRequest"\)\.call\(payload\.dict\)/,'decision writes must not be retried automatically');
+assert.equal((s.match(/reviewDeliveryAccessRequest"\)\.call\(command\)/g)||[]).length,1,'decision writes must not be retried automatically');
 assert.doesNotMatch(s,/guard visible, isCurrentReviewer else \{ invalidate\(\); failed = true; return \}/,'transient nil cache must not prevent a read');
 for (const lang of ['en','ar']) {
  const strings=fs.readFileSync('PurePetsAdmin/'+lang+'.lproj/Localizable.strings','utf8');
