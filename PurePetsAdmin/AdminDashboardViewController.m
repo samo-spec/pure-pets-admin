@@ -3700,6 +3700,9 @@ void PPAdminRefreshCommandSpineDashboard(UIViewController *controller) {
 }
 
 - (UIViewController *)pp_viewControllerForDashboardTag:(NSString *)tag {
+    if ([tag isEqualToString:@"settings"]) {
+        return [PPSettingsViewController new];
+    }
     if ([tag isEqualToString:@"usersList"] || [tag isEqualToString:@"usersRolePermissions"]) {
         return [PPAdminUsersListHostingController new];
     }

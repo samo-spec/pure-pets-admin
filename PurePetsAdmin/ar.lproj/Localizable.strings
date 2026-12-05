@@ -1482,6 +1482,8 @@
 "PaymentMgmt_Title_Details" = "تفاصيل الدفع";
 "PaymentDetail_Context" = "ملف قرار الدفع";
 "PaymentDetail_NextAction" = "الإجراء التالي";
+"PaymentDetail_ContinueCompanyDeliveries" = "المتابعة في توصيلات الشركة";
+"PaymentDetail_ContinueCompanyDeliveries_Subtitle" = "افتح توصيل هذا الطلب وتابع إجراءات التوصيل.";
 "PaymentDetail_NoAction_Title" = "لا يوجد إجراء مطلوب";
 "PaymentDetail_NoAction_Subtitle" = "لا يتوفر إجراء دفع لهذا الطلب ما دام في حالته الحالية.";
 "PaymentDetail_ReadOnly_Title" = "يلزم إذن إدارة المدفوعات";
@@ -13871,12 +13873,12 @@
 "PartnerSub_Commit_cancel" = "تأكيد الإلغاء";
 
 /* ===================== NextGen V9 Side Panel Navigation ===================== */
-"Admin_SideNav_Title" = "لوحة التحكم السريعة";
-"Admin_SideNav_Subtitle" = "العمليات والخيارات السيادية";
+"Admin_SideNav_Title" = "التنقل السريع";
+"Admin_SideNav_Subtitle" = "مساحة عملك بين يديك";
 "Admin_SideNav_Language" = "لغة التطبيق";
-"Admin_SideNav_RefreshSubtitle" = "مزامنة اللوحة الحية";
-"Admin_SideNav_SystemHealth" = "حالة النظام والجاهزية";
-"Admin_SideNav_QuickRoutes" = "الوصول السريع للأقسام";
+"Admin_SideNav_RefreshSubtitle" = "تحديث بيانات لوحة التحكم";
+"Admin_SideNav_SystemHealth" = "حالة البيانات";
+"Admin_SideNav_QuickRoutes" = "الأقسام";
 "Branch_Switch_Action" = "تبديل";
 "POS_Title" = "نقطة البيع السريعة";
 "POS_Subtitle" = "الفواتير والمبيعات المباشرة";
@@ -14163,3 +14165,25 @@
 
 "HomeControl_LivingCompanion" = "رفيقك الذكي (تطبيق العملاء iOS)";
 "HomeControl_LivingCompanion_Description" = "فعّل واجهة رفيقك الذكي الجديدة، أو أوقفها لاستعادة الواجهة السابقة. انشر الإعدادات لتطبيق التغيير.";
+
+/* ORION Quick Navigation */
+"Admin_SideNav_RoutesCount" = "%@ أقسام";
+"Admin_Diagnostic_Action" = "عرض التفاصيل";
+"StaffUser_DefaultName" = "عضو الفريق";
+"Admin_SideNav_Utilities" = "أدوات التطبيق";
+"Admin_SideNav_LanguageEnglish" = "English";
+"Admin_SideNav_LanguageArabic" = "العربية";
+"Admin_SideNav_Inventory_Title" = "المخزون";
+"Admin_SideNav_Inventory_Detail" = "المنتجات والكميات";
+"Admin_SideNav_POS_Title" = "نقطة البيع";
+"Admin_SideNav_POS_Detail" = "المبيعات والفواتير";
+"Admin_SideNav_Orders_Title" = "الطلبات";
+"Admin_SideNav_Orders_Detail" = "التجهيز والتوصيل";
+"Admin_SideNav_Staff_Title" = "فريق العمل";
+"Admin_SideNav_Staff_Detail" = "الفريق والصلاحيات";
+"Admin_SideNav_Accounting_Title" = "المحاسبة";
+"Admin_SideNav_Accounting_Detail" = "القيود والتقارير";
+"Admin_SideNav_Settings_Title" = "الإعدادات";
+"Admin_SideNav_Settings_Detail" = "الحساب وتفضيلات التطبيق";
+"Admin_SideNav_Footer" = "Pure Pets Admin";
+"Admin_SideNav_Version_Format" = "الإصدار %@ (%@)";

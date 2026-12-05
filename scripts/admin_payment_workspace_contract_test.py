@@ -21,4 +21,22 @@ class Workspace(unittest.TestCase):
    self.assertIn("router.present(."+r+", session: session)",shell)
   for r in ("requestOfficialAction(action)","requestOfficialInitializationAction(action)","requestLegacyAction(action)","canManagePayments"):
    self.assertIn(r,detail)
+ def test_delivery_handoff_uses_authenticated_staff(self):
+  route=(root/"Shared/Routing/AdminRoute.swift").read_text()
+  guard=detail.split("private func companyDeliveryFocus(for record:",1)[1].split("private var canManagePayments",1)[0]
+  self.assertNotIn("PPAdminSessionSnapshot()",guard)
+  self.assertIn("PPStaffAuth.shared().cachedCurrentStaff",guard)
+  self.assertIn("staff.isActive()",guard)
+  self.assertIn("staff.hasAnyPermission(AdminRoute.delivery.requiredPermissions)",guard)
+  self.assertIn("canOpenCompanyDeliveries",guard)
+  self.assertIn('"payments.manage"',route.split('case .delivery: return ["delivery.view"',1)[1].split("]",1)[0])
+ def test_delivery_handoff_preserves_exact_order_and_status(self):
+  delivery=(root/"Features/Delivery/DeliveryListView.swift").read_text()
+  guard=detail.split("private func companyDeliveryFocus(for record:",1)[1].split("private var canOpenCompanyDeliveries",1)[0]
+  for required in ('fulfillment.status.lowercased() == "delivery_requested"','fulfillment.parentOrderID == record.orderId','!fulfillment.fulfillmentID.isEmpty','requestID: fulfillment.fulfillmentID, orderID: record.orderId'):
+   self.assertIn(required,guard)
+  self.assertIn("AdminDeliveryListView(initialOrderFocus: focus)",detail)
+  self.assertIn("viewModel.openFocusedOrder(initialOrderFocus)",delivery)
+  self.assertIn("dossier.record.orderID == focus.orderID",delivery)
+  self.assertIn('dossier.record.authority == "FULFILLMENT_V1"',delivery)
 if __name__=="__main__":unittest.main()

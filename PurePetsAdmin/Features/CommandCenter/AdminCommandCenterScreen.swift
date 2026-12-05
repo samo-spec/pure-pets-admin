@@ -696,7 +696,7 @@ struct AdminCommandCenterScreenView: View {
                 .background(AdminSurface.background.ignoresSafeArea())
                 .accessibilityHidden(isShowingSidePanel)
 
-                // Sovereign NextGen V9 Side Panel Navigation Overlay
+                // ORION Quick Navigation overlay.
                 if isShowingSidePanel {
                     Color.black.opacity(0.42)
                         .ignoresSafeArea()
@@ -716,7 +716,6 @@ struct AdminCommandCenterScreenView: View {
                         canSwitchBranch: canSwitchBranch,
                         readinessText: headerSourceStatus.title,
                         readinessTone: headerSourceStatus.tone,
-                        languageTitle: languageToggleTitle,
                         currentLocaleCode: store.localeCode,
                         isRegular: isRegular,
                         safeAreaInsets: geometry.safeAreaInsets,
@@ -730,7 +729,7 @@ struct AdminCommandCenterScreenView: View {
                         } : nil,
                         onRoute: { tag in route(tag) }
                     )
-                    .frame(width: isRegular ? 380 : min(geometry.size.width * 0.85, 340))
+                    .frame(width: min(max(geometry.size.width - 16, 1), dynamicTypeSize.isAccessibilitySize ? 440 : (isRegular ? 400 : 360)))
                     .frame(maxHeight: .infinity)
                     .transition(reduceMotion ? .identity : .move(edge: .trailing))
                     .accessibilityAddTraits(.isModal)
@@ -1408,29 +1407,22 @@ struct AdminCommandCenterScreenView: View {
 
 }
 
-// MARK: - NextGen V10 Sovereign Side Panel Navigation
+// MARK: - ORION Quick Navigation
 
 /// Tactile spring-feedback press style for NextGen Sovereign navigation elements.
 private struct NextGenSideNavPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.975 : 1.0)
-            .opacity(configuration.isPressed ? 0.85 : 1.0)
-            .animation(.spring(response: 0.22, dampingFraction: 0.75), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1.0)
+            .opacity(configuration.isPressed ? 0.72 : 1.0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
-/// NextGen V10 Sovereign Side Panel Navigation for the Admin Command Center.
-/// Category-defining executive cockpit drawer designed from absolute first principles:
-/// - Living frosted acrylic glass canvas with top-corner specular aurora breathing glow
-/// - Executive Operator Dossier Capsule with concentric golden/brand aura & live verified beacon
-/// - Active Operational Branch Cockpit tile with illuminated storefront iconography
-/// - High-velocity Twin Sovereign Utility Capsules (Interactive Language Matrix + 360° Live Sync Engine)
-/// - Living System Readiness & Integrity Radar tuned to diagnostic telemetry
-/// - Segmented Bento Route Fleet for the 6 core executive operations (Inventory, POS, Orders, Staff, Finance, System)
-/// - High-prestige Secure Sovereign Exit Capsule with crimson glassmorphic protection
-/// - Directional fluid slide with velocity-predicted drag-to-dismiss gesture
-/// - Strict Arabic RTL and English LTR mirroring, Beiruti typography, and design tokens
+/// ORION Quick Navigation: readable destinations, account context, and app controls.
+/// This private view delegates every action to the existing dashboard callbacks.
 private struct AdminNextGenSidePanelNav: View {
     @Binding var isPresented: Bool
 
@@ -1442,7 +1434,6 @@ private struct AdminNextGenSidePanelNav: View {
     let canSwitchBranch: Bool
     let readinessText: String
     fileprivate let readinessTone: AdminCommandTone
-    let languageTitle: String
     let currentLocaleCode: String
     var isRegular: Bool = false
     var safeAreaInsets: EdgeInsets = EdgeInsets()
@@ -1457,35 +1448,70 @@ private struct AdminNextGenSidePanelNav: View {
 
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.colorScheme) private var colorScheme
-    @GestureState private var dragTranslation: CGFloat = 0
-    @State private var spinRefreshIcon: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @GestureState private var dragTranslation: CGFloat = 0
+    @State private var refreshRotation = 0.0
+    @AccessibilityFocusState private var isTitleFocused: Bool
 
-    private var isRTL: Bool {
-        layoutDirection == .rightToLeft
+    private struct QuickRoute: Identifiable, Sendable {
+        let id: String
+        let symbol: String
+        let titleKey: String
+        let detailKey: String
+    }
+
+    // Route identifiers and callbacks remain owned by the dashboard controller.
+    private static let quickRoutes: [QuickRoute] = [
+        .init(id: "accessories", symbol: "shippingbox", titleKey: "Admin_SideNav_Inventory_Title", detailKey: "Admin_SideNav_Inventory_Detail"),
+        .init(id: "pos", symbol: "cart", titleKey: "Admin_SideNav_POS_Title", detailKey: "Admin_SideNav_POS_Detail"),
+        .init(id: "fulfillment", symbol: "truck.box", titleKey: "Admin_SideNav_Orders_Title", detailKey: "Admin_SideNav_Orders_Detail"),
+        .init(id: "staffManagement", symbol: "person.2", titleKey: "Admin_SideNav_Staff_Title", detailKey: "Admin_SideNav_Staff_Detail"),
+        .init(id: "accounting", symbol: "chart.pie", titleKey: "Admin_SideNav_Accounting_Title", detailKey: "Admin_SideNav_Accounting_Detail"),
+        .init(id: "settings", symbol: "gearshape", titleKey: "Admin_SideNav_Settings_Title", detailKey: "Admin_SideNav_Settings_Detail")
+    ]
+
+    private var isRTL: Bool { layoutDirection == .rightToLeft }
+    private var contentInset: CGFloat { isRegular ? 24 : 20 }
+
+    private var operatorName: String {
+        let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? localized("StaffUser_DefaultName") : name
     }
 
     private var monogram: String {
-        let clean = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = clean.split(separator: " ").prefix(2)
-        let letters = parts.compactMap(\.first).map(String.init).joined()
-        return letters.isEmpty ? "PP" : letters.uppercased()
+        let initials = displayName.split(whereSeparator: \.isWhitespace)
+            .prefix(2).compactMap(\.first).map(String.init).joined()
+        return initials.isEmpty ? "PP" : initials.uppercased()
+    }
+
+    private var windowSafeAreaInsets: UIEdgeInsets {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?.safeAreaInsets ?? .zero
     }
 
     private var activeOffset: CGFloat {
-        if isRTL {
-            return min(0, dragTranslation)
-        } else {
-            return max(0, dragTranslation)
-        }
+        isRTL ? min(0, dragTranslation) : max(0, dragTranslation)
     }
 
-    private func dismiss() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86)) {
-            isPresented = false
-        }
+    private var targetLanguage: String {
+        localized(currentLocaleCode == "ar" ? "Admin_SideNav_LanguageEnglish" : "Admin_SideNav_LanguageArabic")
+    }
+
+    private var routeCount: String {
+        let locale = Locale(identifier: currentLocaleCode == "ar" ? "ar_QA" : "en_QA")
+        let count = Self.quickRoutes.count.formatted(.number.locale(locale))
+        return String(format: localized("Admin_SideNav_RoutesCount"), count)
+    }
+
+    private var appVersion: String? {
+        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+              !version.isEmpty, !build.isEmpty else { return nil }
+        return String(format: localized("Admin_SideNav_Version_Format"), version, build)
     }
 
     var body: some View {
@@ -1493,765 +1519,423 @@ private struct AdminNextGenSidePanelNav: View {
             panelHeader
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 12) {
-                    operatorIdentityCard
-                    branchScopeCard
-
-                    systemOperationsDeck
-
+                VStack(alignment: .leading, spacing: 24) {
+                    identityContext
                     quickRoutesDeck
-
+                    controlsDeck
                     logoutButton
-
-                    footnoteView
+                    footer
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, contentInset)
                 .padding(.top, 4)
-                .padding(.bottom, max(safeAreaInsets.bottom + 24, 36))
+                .padding(.bottom, max(safeAreaInsets.bottom, windowSafeAreaInsets.bottom) + 24)
             }
         }
         .frame(maxHeight: .infinity)
-        .background(
-            ZStack {
-                AdminSurface.surface
-
-                // Ambient living aurora glow at top-corner
-                RadialGradient(
-                    colors: [
-                        AdminSurface.primary.opacity(colorScheme == .dark ? 0.12 : 0.08),
-                        Color(red: 0.85, green: 0.20, blue: 0.40).opacity(colorScheme == .dark ? 0.06 : 0.03),
-                        Color.clear
-                    ],
-                    center: isRTL ? .topLeading : .topTrailing,
-                    startRadius: 20,
-                    endRadius: 260
-                )
+        .background(AdminSurface.surface.ignoresSafeArea())
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(AdminSurface.hairline.opacity(0.7))
+                .frame(width: 1)
                 .ignoresSafeArea()
-            }
-            .ignoresSafeArea()
-        )
-        .overlay(
-            HStack(spacing: 0) {
-                if isRTL {
-                    Spacer()
-                    Rectangle()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    AdminSurface.primary.opacity(0.4),
-                                    AdminSurface.hairline,
-                                    AdminSurface.hairline.opacity(0.3)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .frame(width: 1)
-                } else {
-                    Rectangle()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    AdminSurface.primary.opacity(0.4),
-                                    AdminSurface.hairline,
-                                    AdminSurface.hairline.opacity(0.3)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .frame(width: 1)
-                    Spacer()
-                }
-            }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-        )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.20 : 0.08),
-            radius: 18,
-            x: isRTL ? 6 : -6,
-            y: 0
-        )
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.24 : 0.10),
+                radius: 24, x: isRTL ? 8 : -8, y: 0)
         .offset(x: activeOffset)
-        .gesture(
-            DragGesture()
-                .updating($dragTranslation) { value, state, _ in
-                    state = value.translation.width
-                }
-                .onEnded { value in
-                    let translation = value.translation.width
-                    let predicted = value.predictedEndTranslation.width
-                    let shouldDismiss = isRTL
-                        ? (translation < -60 || predicted < -120)
-                        : (translation > 60 || predicted > 120)
-                    if shouldDismiss {
-                        dismiss()
-                    }
-                }
-        )
-
+        .simultaneousGesture(dismissGesture)
+        .onAppear { isTitleFocused = true }
     }
 
-    // MARK: - Subviews
-
-    private var effectiveTopInset: CGFloat {
-        let windowInset = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .filter { $0.activationState == .foregroundActive }
-            .flatMap(\.windows)
-            .first(where: \.isKeyWindow)?.safeAreaInsets.top ?? 0
-        return max(safeAreaInsets.top, windowInset)
+    // Only an outward, predominantly horizontal drag dismisses the drawer.
+    // Simultaneous recognition leaves vertical scrolling available to the content.
+    private var dismissGesture: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .updating($dragTranslation) { value, state, _ in
+                guard abs(value.translation.width) > abs(value.translation.height) * 1.3 else { return }
+                let outward = isRTL ? -value.translation.width : value.translation.width
+                guard outward > 0 else { return }
+                state = value.translation.width
+            }
+            .onEnded { value in
+                guard abs(value.translation.width) > abs(value.translation.height) * 1.3 else { return }
+                let outward = isRTL ? -value.translation.width : value.translation.width
+                let predicted = isRTL ? -value.predictedEndTranslation.width : value.predictedEndTranslation.width
+                if outward > 60 || (outward > 16 && predicted > 120) {
+                    dismiss()
+                }
+            }
     }
 
     private var panelHeader: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(Language.get("Admin_SideNav_Title", alter: "لوحة التحكم السريعة"))
-                        .font(PPBrandFont.bold(size: 16.5, relativeTo: .headline))
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(localized("Admin_SideNav_Title"))
+                    .font(PPBrandFont.bold(size: 22, relativeTo: .title2))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isTitleFocused)
+                    .accessibilityIdentifier("admin.sidepanel.title")
 
-                    Circle()
-                        .fill(readinessTone.accent)
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                }
-
-                HStack(spacing: 5) {
-                    Image(systemName: "shield.lefthalf.filled")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(AdminSurface.primary)
-
-                    Text(Language.get("Admin_SideNav_Subtitle", alter: "العمليات والخيارات السيادية"))
-                        .font(PPBrandFont.medium(size: 11, relativeTo: .caption2))
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .lineLimit(1)
-                }
+                Text(localized("Admin_SideNav_Subtitle"))
+                    .font(PPBrandFont.medium(size: 13, relativeTo: .subheadline))
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
 
             Button(action: dismiss) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(AdminSurface.control)
-
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12.5, weight: .bold))
-                        .foregroundStyle(AdminSurface.primaryText)
-                }
-                .frame(width: 44, height: 44)
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .frame(width: 44, height: 44)
+                    .background(AdminSurface.control, in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(NextGenSideNavPressStyle())
-            .accessibilityLabel(Language.get("Close", alter: "إغلاق"))
+            .accessibilityLabel(localized("Close"))
             .accessibilityIdentifier("admin.sidepanel.close")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, max(effectiveTopInset + 8, 20))
-        .padding(.bottom, 12)
+        .padding(.horizontal, contentInset)
+        .padding(.top, max(safeAreaInsets.top, windowSafeAreaInsets.top) + 12)
+        .padding(.bottom, 20)
     }
 
-    private var operatorIdentityCard: some View {
-        Button {
-            dismiss()
-            onAccount()
-        } label: {
-            HStack(alignment: .center, spacing: 12) {
-                // Dynamic Avatar Deck with Aura & Verified Beacon
-                ZStack(alignment: .bottomTrailing) {
-                    Circle()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [AdminSurface.primary.opacity(0.5), Color(red: 0.85, green: 0.20, blue: 0.40).opacity(0.3)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1.5
-                        )
-                        .frame(width: 50, height: 50)
-
+    private var identityContext: some View {
+        VStack(spacing: 0) {
+            Button {
+                dismiss()
+                onAccount()
+            } label: {
+                HStack(alignment: .center, spacing: 12) {
                     AdminRemoteImage(
                         url: URL(string: avatarURL),
                         contentMode: .fill,
-                        targetSize: CGSize(width: 44, height: 44)
+                        targetSize: CGSize(width: 48, height: 48)
                     ) {
                         ZStack {
-                            LinearGradient(
-                                colors: [
-                                    Color(uiColor: .ppPrimary),
-                                    Color(red: 0.85, green: 0.20, blue: 0.40)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
+                            AdminSurface.primary.opacity(0.10)
                             Text(monogram)
-                                .font(PPBrandFont.bold(size: 17, relativeTo: .subheadline))
-                                .foregroundStyle(.white)
+                                .font(PPBrandFont.bold(size: 18, relativeTo: .headline))
+                                .foregroundStyle(AdminSurface.primary)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .frame(width: 44, height: 44)
+                    .frame(width: 48, height: 48)
                     .clipShape(Circle())
+                    .accessibilityHidden(true)
 
-
-                }
-
-                // Operator Credential Typography
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(displayName.isEmpty ? Language.get("StaffUser_DefaultName", alter: "مشرف النظام") : displayName)
-                            .font(PPBrandFont.bold(size: 15, relativeTo: .subheadline))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(operatorName)
+                            .font(PPBrandFont.bold(size: 17, relativeTo: .headline))
                             .foregroundStyle(AdminSurface.primaryText)
-                            .lineLimit(1)
-
-                        Text("ADMIN")
-                            .font(.system(size: 8.5, weight: .heavy, design: .rounded))
-                            .foregroundStyle(Color(uiColor: .ppAccentText))
-                            .padding(.horizontal, 5.5)
-                            .padding(.vertical, 2)
-                            .background(
-                                LinearGradient(
-                                    colors: [
-                                        Color(uiColor: .ppAccentText).opacity(0.14),
-                                        Color(uiColor: .ppPrimary).opacity(0.08)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                in: Capsule()
-                            )
-                            .overlay(Capsule().stroke(Color(uiColor: .ppAccentText).opacity(0.25), lineWidth: 0.6))
-                    }
-
-                    HStack(spacing: 5) {
-                        Text(roleName)
-                            .font(PPBrandFont.medium(size: 11.5, relativeTo: .caption2))
-                            .foregroundStyle(AdminSurface.secondaryText)
-                            .lineLimit(1)
-
-                        Text("•")
-                            .font(.system(size: 9))
-                            .foregroundStyle(AdminSurface.secondaryText.opacity(0.5))
-
-                        Text(capabilityText)
-                            .font(PPBrandFont.bold(size: 10.5, relativeTo: .caption2))
-                            .foregroundStyle(AdminSurface.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                Spacer()
-
-                HStack(spacing: 3) {
-                    Image(systemName: isRTL ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(AdminSurface.secondaryText.opacity(0.6))
-                }
-                .padding(6)
-                .background(AdminSurface.surface.opacity(0.8), in: Circle())
-            }
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                AdminSurface.control.opacity(0.8),
-                                AdminSurface.card
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                AdminSurface.primary.opacity(0.25),
-                                AdminSurface.hairline
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.8
-                    )
-            )
-        }
-        .buttonStyle(NextGenSideNavPressStyle())
-        .accessibilityLabel(displayName)
-        .accessibilityIdentifier("admin.sidepanel.account")
-    }
-
-    private var branchScopeCard: some View {
-        Button {
-            dismiss()
-            onSelectBranch()
-        } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    LinearGradient(
-                        colors: canSwitchBranch
-                            ? [Color(uiColor: .ppPrimary), Color(red: 0.85, green: 0.20, blue: 0.40)]
-                            : [AdminSurface.control, AdminSurface.hairline],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    Image(systemName: "storefront.fill")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(canSwitchBranch ? Color.white : AdminSurface.secondaryText)
-                }
-                .frame(width: 40, height: 40)
-                .clipShape(RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
-                .shadow(color: canSwitchBranch ? Color(uiColor: .ppPrimary).opacity(0.28) : Color.clear, radius: 4, y: 1.5)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "mappin.and.ellipse")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(AdminSurface.primary)
-                        Text(Language.get("AdminCommandCenter_Header_BranchScope", alter: "فرع العمل المعتمد"))
-                            .font(PPBrandFont.medium(size: 10.5, relativeTo: .caption2))
-                            .foregroundStyle(AdminSurface.secondaryText)
-                            .lineLimit(1)
-                    }
-
-                    Text(branchName)
-                        .font(PPBrandFont.bold(size: 14, relativeTo: .subheadline))
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
-                }
-
-                Spacer()
-
-                if canSwitchBranch {
-                    HStack(spacing: 3) {
-                        Text(Language.get("Branch_Switch_Action", alter: "تبديل"))
-                            .font(PPBrandFont.bold(size: 11, relativeTo: .caption2))
-                        Image(systemName: isRTL ? "chevron.left" : "chevron.right")
-                            .font(.system(size: 9, weight: .bold))
-                    }
-                    .foregroundStyle(Color(uiColor: .ppAccentText))
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4.5)
-                    .background(Color(uiColor: .ppAccentText).opacity(0.12), in: Capsule())
-                    .overlay(Capsule().stroke(Color(uiColor: .ppAccentText).opacity(0.3), lineWidth: 0.6))
-                }
-            }
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous)
-                    .fill(AdminSurface.control)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous)
-                    .strokeBorder(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .buttonStyle(NextGenSideNavPressStyle())
-        .disabled(!canSwitchBranch)
-        .accessibilityIdentifier("admin.sidepanel.branch")
-    }
-
-    private var systemOperationsDeck: some View {
-        VStack(spacing: 8) {
-            // Twin Fast-Action Grid: Language Switcher + Live Telemetry Refresh
-            let utilityLayout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-            utilityLayout {
-                // 1. Language Matrix Pill
-                Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    onLanguage()
-                } label: {
-                    HStack(spacing: 8) {
-                        ZStack {
-                            LinearGradient(
-                                colors: [Color.blue.opacity(0.18), Color.indigo.opacity(0.12)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                            Image(systemName: "globe")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Color.blue)
-                        }
-                        .frame(width: 32, height: 32)
-                        .clipShape(RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(Language.get("Admin_SideNav_Language", alter: "لغة التطبيق"))
-                                .font(PPBrandFont.bold(size: 11.5, relativeTo: .footnote))
-                                .foregroundStyle(AdminSurface.primaryText)
-                                .lineLimit(1)
-
-                            Text(currentLocaleCode == "ar" ? "English" : "العربية")
-                                .font(PPBrandFont.medium(size: 10, relativeTo: .caption2))
+                        if !roleName.isEmpty {
+                            Text(roleName)
+                                .font(PPBrandFont.medium(size: 13, relativeTo: .subheadline))
                                 .foregroundStyle(AdminSurface.secondaryText)
-                                .lineLimit(1)
                         }
-
-                        Spacer(minLength: 2)
-
-                        Text(languageTitle)
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                            .foregroundStyle(Color.blue)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2.5)
-                            .background(Color.blue.opacity(0.12), in: Capsule())
-                            .overlay(Capsule().stroke(Color.blue.opacity(0.25), lineWidth: 0.6))
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 0.75))
-                }
-                .buttonStyle(NextGenSideNavPressStyle())
-                .accessibilityIdentifier("admin.sidepanel.language")
-
-                // 2. Live Telemetry Refresh Pill
-                Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.6)) {
-                        spinRefreshIcon = true
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                        spinRefreshIcon = false
-                    }
-                    onRefresh()
-                } label: {
-                    HStack(spacing: 8) {
-                        ZStack {
-                            LinearGradient(
-                                colors: [Color(uiColor: .systemGreen).opacity(0.18), Color.teal.opacity(0.12)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Color(uiColor: .systemGreen))
-                                .rotationEffect(.degrees(spinRefreshIcon && !reduceMotion ? 360 : 0))
-                        }
-                        .frame(width: 32, height: 32)
-                        .clipShape(RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(Language.get("Refresh", alter: "تحديث"))
-                                .font(PPBrandFont.bold(size: 11.5, relativeTo: .footnote))
-                                .foregroundStyle(AdminSurface.primaryText)
-                                .lineLimit(1)
-
-                            Text(Language.get("Admin_SideNav_RefreshSubtitle", alter: "مزامنة حية"))
-                                .font(PPBrandFont.medium(size: 10, relativeTo: .caption2))
+                        if !capabilityText.isEmpty {
+                            Text(capabilityText)
+                                .font(PPBrandFont.medium(size: 12, relativeTo: .caption))
                                 .foregroundStyle(AdminSurface.secondaryText)
-                                .lineLimit(1)
                         }
-
-                        Spacer(minLength: 2)
-
-
                     }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 0.75))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
+                    chevron
                 }
-                .buttonStyle(NextGenSideNavPressStyle())
-                .accessibilityIdentifier("admin.sidepanel.refresh")
-            }
-
-            // System Readiness Status
-            Button {
-                if let tap = onReadinessTap {
-                    dismiss()
-                    tap()
-                }
-            } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        readinessTone.accent.opacity(0.15)
-                        Circle()
-                            .fill(readinessTone.accent)
-                            .frame(width: 8, height: 8)
-                            .shadow(color: readinessTone.accent.opacity(0.6), radius: 2.5)
-                    }
-                    .frame(width: 34, height: 34)
-                    .clipShape(RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(Language.get("Admin_SideNav_SystemHealth", alter: "حالة النظام والجاهزية"))
-                            .font(PPBrandFont.bold(size: 13, relativeTo: .footnote))
-                            .foregroundStyle(AdminSurface.primaryText)
-                            .lineLimit(1)
-
-                        Text(readinessText)
-                            .font(PPBrandFont.medium(size: 11, relativeTo: .caption2))
-                            .foregroundStyle(readinessTone.accent)
-                            .lineLimit(1)
-                    }
-
-                    Spacer()
-
-                    if onReadinessTap != nil {
-                        HStack(spacing: 3) {
-                            Text(Language.get("Admin_Diagnostic_Action", alter: "فحص"))
-                                .font(PPBrandFont.bold(size: 10.5, relativeTo: .caption2))
-                                .lineLimit(1)
-                            Image(systemName: isRTL ? "chevron.left" : "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                        .foregroundStyle(readinessTone.accent)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
-                        .background(readinessTone.accent.opacity(0.12), in: Capsule())
-                    }
-                }
-                .padding(11)
-                .background(
-                    readinessTone.accent.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                        .strokeBorder(readinessTone.accent.opacity(0.28), lineWidth: 0.8)
-                )
+                .padding(14)
+                .contentShape(Rectangle())
             }
             .buttonStyle(NextGenSideNavPressStyle())
-            .disabled(onReadinessTap == nil)
-            .accessibilityIdentifier("admin.sidepanel.readiness")
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(localized("AdminCommandCenter_AccountHint"))
+            .accessibilityIdentifier("admin.sidepanel.account")
+
+            insetDivider
+
+            Button {
+                guard canSwitchBranch else { return }
+                dismiss()
+                onSelectBranch()
+            } label: {
+                HStack(spacing: 12) {
+                    symbolWell("storefront")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(localized("AdminCommandCenter_Header_BranchScope"))
+                            .font(PPBrandFont.medium(size: 12, relativeTo: .caption))
+                            .foregroundStyle(AdminSurface.secondaryText)
+                        Text(branchName)
+                            .font(PPBrandFont.bold(size: 15, relativeTo: .subheadline))
+                            .foregroundStyle(AdminSurface.primaryText)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
+                    if canSwitchBranch { chevron }
+                }
+                .padding(14)
+                .frame(minHeight: 60)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(NextGenSideNavPressStyle())
+            .disabled(!canSwitchBranch)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("admin.sidepanel.branch")
         }
+        .commandSoftSurface(radius: CommandCorner.tile, fill: AdminSurface.control, borderOpacity: 0.55)
     }
 
     private var quickRoutesDeck: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                HStack(spacing: 5) {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(AdminSurface.primary)
-
-                    Text(Language.get("Admin_SideNav_QuickRoutes", alter: "الوصول السريع للأقسام"))
-                        .font(PPBrandFont.bold(size: 12.5, relativeTo: .caption))
-                        .foregroundStyle(AdminSurface.primaryText)
-                }
-
-                Spacer()
-
-                Text(Language.get("Admin_SideNav_RoutesCount", alter: "6 أقسام رئيسية"))
-                    .font(PPBrandFont.medium(size: 10.5, relativeTo: .caption2))
+        VStack(alignment: .leading, spacing: 10) {
+            let headingLayout = dynamicTypeSize >= .xxxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+            headingLayout {
+                sectionHeading("Admin_SideNav_QuickRoutes")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(routeCount)
+                    .font(PPBrandFont.medium(size: 12, relativeTo: .caption))
                     .foregroundStyle(AdminSurface.secondaryText)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(AdminSurface.control, in: Capsule())
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 4)
-            .padding(.top, 4)
 
-            commandRouteConsole
+            VStack(spacing: 0) {
+                ForEach(Self.quickRoutes.indices, id: \.self) { index in
+                    routeRow(Self.quickRoutes[index])
+                    if index < Self.quickRoutes.count - 1 { insetDivider }
+                }
+            }
+            .commandSoftSurface(radius: CommandCorner.tile, fill: AdminSurface.control, borderOpacity: 0.55)
         }
     }
 
-    private var commandRouteConsole: some View {
-            VStack(spacing: 1) {
-                sideNavItem(
-                    tag: "accessories",
-                    icon: "shippingbox.fill",
-                    gradient: [Color.teal, Color.cyan],
-                    badge: "STOCK",
-                    title: Language.get("Inventory_Title", alter: "المخزون والمنتجات"),
-                    subtitle: Language.get("Inventory_Subtitle", alter: "إدارة المخزون والتسعير والباركود")
-                )
-
-                sideNavItem(
-                    tag: "pos",
-                    icon: "cart.fill",
-                    gradient: [Color(uiColor: .ppPrimary), Color(red: 0.85, green: 0.20, blue: 0.40)],
-                    badge: "POS",
-                    title: Language.get("POS_Title", alter: "نقطة البيع السريعة"),
-                    subtitle: Language.get("POS_Subtitle", alter: "الفواتير والمبيعات المباشرة")
-                )
-
-                sideNavItem(
-                    tag: "fulfillment",
-                    icon: "truck.box.fill",
-                    gradient: [Color.orange, Color(red: 0.95, green: 0.55, blue: 0.15)],
-                    badge: "ORDERS",
-                    title: Language.get("Orders_Title", alter: "الطلبات والتجهيز"),
-                    subtitle: Language.get("Orders_Subtitle", alter: "تتبع الطلبات وحالات التوصيل")
-                )
-
-                sideNavItem(
-                    tag: "staffManagement",
-                    icon: "person.2.badge.gearshape.fill",
-                    gradient: [Color.indigo, Color.purple],
-                    badge: "STAFF",
-                    title: Language.get("Staff_Title", alter: "طاقم العمل والصلاحيات"),
-                    subtitle: Language.get("Staff_Subtitle", alter: "الأدوار والتفويض وسجل الموظفين")
-                )
-
-                sideNavItem(
-                    tag: "accounting",
-                    icon: "chart.pie.fill",
-                    gradient: [Color(red: 0.85, green: 0.15, blue: 0.35), Color.pink],
-                    badge: "FINANCE",
-                    title: Language.get("Accounting_Title", alter: "المالية والمحاسبة"),
-                    subtitle: Language.get("Accounting_Subtitle", alter: "القيود المحاسبية والتقارير المالية")
-                )
-
-                sideNavItem(
-                    tag: "settings",
-                    icon: "gearshape.2.fill",
-                    gradient: [Color.gray, Color.secondary],
-                    badge: "SYSTEM",
-                    title: Language.get("Settings_Title", alter: "إعدادات النظام والتدقيق"),
-                    subtitle: Language.get("Settings_Subtitle", alter: "سجل العمليات والتهيئة العامة")
-                )
-            }
-            .background(AdminSurface.control.opacity(0.55), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private func sideNavItem(
-        tag: String,
-        icon: String,
-        gradient: [Color],
-        badge: String,
-        title: String,
-        subtitle: String
-    ) -> some View {
+    private func routeRow(_ route: QuickRoute) -> some View {
         Button {
             dismiss()
-            onRoute(tag)
+            onRoute(route.id)
         } label: {
             HStack(spacing: 12) {
-                ZStack {
-                    LinearGradient(
-                        colors: [gradient[0].opacity(0.18), gradient.last?.opacity(0.10) ?? gradient[0].opacity(0.10)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    Image(systemName: icon)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(gradient[0])
-                }
-                .frame(width: 36, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
-
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(PPBrandFont.bold(size: 13, relativeTo: .footnote))
+                symbolWell(route.symbol)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(localized(route.titleKey))
+                        .font(PPBrandFont.bold(size: 16, relativeTo: .body))
                         .foregroundStyle(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text(subtitle)
-                        .font(PPBrandFont.medium(size: 10.5, relativeTo: .caption2))
+                    Text(localized(route.detailKey))
+                        .font(PPBrandFont.medium(size: 13, relativeTo: .caption))
                         .foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                Spacer()
-
-                HStack(spacing: 6) {
-                    Image(systemName: isRTL ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(AdminSurface.secondaryText.opacity(0.5))
-                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+                chevron
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .frame(minHeight: 52)
-            .background(AdminSurface.surface.opacity(0.72))
+            .padding(14)
+            .frame(minHeight: 68)
             .contentShape(Rectangle())
         }
         .buttonStyle(NextGenSideNavPressStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("admin.sidepanel.route.\(tag)")
+        .accessibilityIdentifier("admin.sidepanel.route.\(route.id)")
+    }
+
+    private var controlsDeck: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("Admin_SideNav_Utilities")
+
+            VStack(spacing: 0) {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onLanguage()
+                } label: {
+                    controlLabel(symbol: "globe",
+                                 title: localized("Admin_SideNav_Language"),
+                                 detail: targetLanguage)
+                }
+                .buttonStyle(NextGenSideNavPressStyle())
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("admin.sidepanel.language")
+
+                insetDivider
+
+                Button {
+                    if !reduceMotion {
+                        withAnimation(.linear(duration: 0.45)) { refreshRotation += 360 }
+                    }
+                    onRefresh()
+                } label: {
+                    controlLabel(symbol: "arrow.clockwise",
+                                 title: localized("Refresh"),
+                                 detail: localized("Admin_SideNav_RefreshSubtitle"),
+                                 rotation: refreshRotation)
+                }
+                .buttonStyle(NextGenSideNavPressStyle())
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("admin.sidepanel.refresh")
+
+                insetDivider
+
+                if let onReadinessTap {
+                    Button {
+                        dismiss()
+                        onReadinessTap()
+                    } label: {
+                        readinessLabel
+                    }
+                    .buttonStyle(NextGenSideNavPressStyle())
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("admin.sidepanel.readiness")
+                } else {
+                    readinessLabel
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("admin.sidepanel.readiness")
+                }
+            }
+            .commandSoftSurface(radius: CommandCorner.tile, fill: AdminSurface.control, borderOpacity: 0.55)
+        }
+    }
+
+    private func controlLabel(symbol: String, title: String, detail: String, rotation: Double = 0) -> some View {
+        HStack(spacing: 12) {
+            symbolWell(symbol, rotation: rotation)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(PPBrandFont.bold(size: 15, relativeTo: .subheadline))
+                    .foregroundStyle(AdminSurface.primaryText)
+                Text(detail)
+                    .font(PPBrandFont.medium(size: 13, relativeTo: .caption))
+                    .foregroundStyle(AdminSurface.secondaryText)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .frame(minHeight: 64)
+        .contentShape(Rectangle())
+    }
+
+    private var readinessLabel: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Circle()
+                .fill(readinessTone.accent)
+                .frame(width: 8, height: 8)
+                .frame(width: 36, height: 36)
+                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(localized("Admin_SideNav_SystemHealth"))
+                    .font(PPBrandFont.bold(size: 15, relativeTo: .subheadline))
+                    .foregroundStyle(AdminSurface.primaryText)
+                Text(readinessText)
+                    .font(PPBrandFont.medium(size: 13, relativeTo: .caption))
+                    .foregroundStyle(AdminSurface.secondaryText)
+                if onReadinessTap != nil {
+                    Text(localized("Admin_Diagnostic_Action"))
+                        .font(PPBrandFont.bold(size: 13, relativeTo: .caption))
+                        .foregroundStyle(AdminSurface.primary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            if onReadinessTap != nil { chevron }
+        }
+        .padding(14)
+        .frame(minHeight: 64)
+        .contentShape(Rectangle())
     }
 
     private var logoutButton: some View {
-        Button {
+        Button(role: .destructive) {
             dismiss()
             onLogout()
         } label: {
             HStack(spacing: 12) {
-                ZStack {
-                    LinearGradient(
-                        colors: [Color.red.opacity(0.18), Color(red: 0.9, green: 0.2, blue: 0.3).opacity(0.10)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    Image(systemName: "rectangle.portrait.and.arrow.right")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color.red)
-                }
-                .frame(width: 36, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                        .strokeBorder(Color.red.opacity(0.25), lineWidth: 0.6)
-                )
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("Logout", alter: "تسجيل الخروج"))
-                        .font(PPBrandFont.bold(size: 13.5, relativeTo: .footnote))
-                        .foregroundStyle(Color.red)
-
-                    Text(Language.get("Settings_Logout_Subtitle", alter: "إنهاء جلسة الإدارة وتأمين الحساب"))
-                        .font(PPBrandFont.medium(size: 10.5, relativeTo: .caption2))
+                Image(systemName: "rectangle.portrait.and.arrow.right")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color(uiColor: .systemRed))
+                    .frame(width: 36, height: 36)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(localized("Logout"))
+                        .font(PPBrandFont.bold(size: 15, relativeTo: .subheadline))
+                        .foregroundStyle(Color(uiColor: .systemRed))
+                    Text(localized("Settings_Logout_Subtitle"))
+                        .font(PPBrandFont.medium(size: 13, relativeTo: .caption))
                         .foregroundStyle(AdminSurface.secondaryText)
                 }
-
-                Spacer()
-
-                Image(systemName: isRTL ? "arrow.left" : "arrow.right")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.red.opacity(0.75))
-                    .padding(6)
-                    .background(Color.red.opacity(0.1), in: Circle())
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(11)
-            .background(
-                LinearGradient(
-                    colors: [Color.red.opacity(0.06), Color.red.opacity(0.02)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous)
-                    .strokeBorder(Color.red.opacity(0.22), lineWidth: 0.8)
-            )
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
         }
         .buttonStyle(NextGenSideNavPressStyle())
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("admin.sidepanel.logout")
     }
 
-    private var footnoteView: some View {
-        VStack(spacing: 3) {
-            HStack(spacing: 5) {
-                Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 9))
-                    .foregroundStyle(AdminSurface.primary)
-
-                Text("PURE PETS SOVEREIGN COMMAND")
-                    .font(.system(size: 8.5, weight: .heavy, design: .rounded))
-                    .foregroundStyle(AdminSurface.secondaryText.opacity(0.6))
-                    .tracking(0.9)
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(localized("Admin_SideNav_Footer"))
+                .font(PPBrandFont.bold(size: 12, relativeTo: .caption))
+            if let appVersion {
+                Text(appVersion)
+                    .font(PPBrandFont.medium(size: 11, relativeTo: .caption2))
             }
-
-            Text("Enterprise Admin • Sovereign Kernel v1.1.0 (Build 7)")
-                .font(.system(size: 9.5, weight: .regular))
-                .foregroundStyle(AdminSurface.secondaryText.opacity(0.4))
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 4)
+        .foregroundStyle(AdminSurface.secondaryText)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 14)
+    }
+
+    private func sectionHeading(_ key: String) -> some View {
+        Text(localized(key))
+            .font(PPBrandFont.bold(size: 14, relativeTo: .subheadline))
+            .foregroundStyle(AdminSurface.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func symbolWell(_ symbol: String, rotation: Double = 0) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(AdminSurface.primary)
+            .rotationEffect(.degrees(reduceMotion ? 0 : rotation))
+            .frame(width: 36, height: 36)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
+            .accessibilityHidden(true)
+    }
+
+    private var chevron: some View {
+        Image(systemName: isRTL ? "chevron.left" : "chevron.right")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(AdminSurface.secondaryText.opacity(0.7))
+            .accessibilityHidden(true)
+    }
+
+    private var insetDivider: some View {
+        Rectangle()
+            .fill(AdminSurface.hairline.opacity(0.65))
+            .frame(height: 1 / UIScreen.main.scale)
+            .padding(.horizontal, 14)
+            .accessibilityHidden(true)
+    }
+
+    private func localized(_ key: String) -> String {
+        Language.get(key, alter: nil)
+    }
+
+    private func dismiss() {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86)) {
+            isPresented = false
+        }
     }
 }
 

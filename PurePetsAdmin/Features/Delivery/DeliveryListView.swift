@@ -352,6 +352,13 @@ private extension PPDeliveryRequestRecord {
     }
 }
 
+/// Canonical fulfillment child and parent identity for the payment-to-delivery handoff.
+struct AdminDeliveryOrderFocus: Identifiable, Equatable {
+    let requestID: String
+    let orderID: String
+    var id: String { requestID }
+}
+
 @MainActor
 private final class DeliveryCommandCenterViewModel: ObservableObject {
     @Published private(set) var snapshot: PPDeliveryCommandCenterSnapshot?
@@ -372,6 +379,7 @@ private final class DeliveryCommandCenterViewModel: ObservableObject {
     @Published var selectedTab: DeliveryAdminTab = .newRequests
     @Published var selectedRequestID: String?
     private var dossierLoadGeneration = UUID()
+    private var orderFocus: AdminDeliveryOrderFocus?
     private var lastDriverChange: (change: DeliveryDriverChange, commandID: String)?
 
     var canExecuteDossierCommands: Bool {
@@ -491,8 +499,7 @@ private final class DeliveryCommandCenterViewModel: ObservableObject {
                     if self.incident?.domainCode == "DELIVERY_PERMISSION_DENIED" {
                         self.snapshot = nil
                         self.companyMembers = []
-                        self.dossier = nil
-                        self.selectedRequestID = nil
+                        self.closeDossier()
                     }
                     return
                 }
@@ -674,7 +681,19 @@ private final class DeliveryCommandCenterViewModel: ObservableObject {
         }
     }
 
+    func openFocusedOrder(_ focus: AdminDeliveryOrderFocus) {
+        guard !focus.requestID.isEmpty, !focus.orderID.isEmpty else { return }
+        orderFocus = focus
+        searchText = focus.requestID
+        selectedRequestID = focus.requestID
+        dossier = nil
+        dossierIncident = nil
+        commandIncident = nil
+        loadDossier(requestID: focus.requestID)
+    }
+
     func openDossier(_ record: PPDeliveryRequestRecord) {
+        orderFocus = nil
         selectedRequestID = record.requestID
         dossier = nil
         dossierIncident = nil
@@ -683,6 +702,7 @@ private final class DeliveryCommandCenterViewModel: ObservableObject {
     }
 
     func closeDossier() {
+        orderFocus = nil
         dossierLoadGeneration = UUID()
         isLoadingDossier = false
         selectedRequestID = nil
@@ -709,6 +729,28 @@ private final class DeliveryCommandCenterViewModel: ObservableObject {
                 guard let dossier, dossier.record.requestID == requestID else {
                     self.dossierIncident = DeliveryIncident.classify(NSError(domain: PPDeliveryServiceErrorDomain, code: 1))
                     return
+                }
+                if let focus = self.orderFocus {
+                    // Never display a different delivery job even if an ID collides.
+                    guard dossier.record.authority == "FULFILLMENT_V1",
+                          dossier.record.orderID == focus.orderID else {
+                        self.dossier = nil
+                        self.dossierIncident = DeliveryIncident.classify(
+                            NSError(domain: PPDeliveryServiceErrorDomain, code: 1)
+                        )
+                        return
+                    }
+                    let status = dossier.record.status.lowercased()
+                    switch status {
+                    case "pending", "offered": self.selectedTab = .newRequests
+                    case "accepted_by_company", "accepted": self.selectedTab = .accepted
+                    case "assigned_to_driver", "assigned": self.selectedTab = .assigned
+                    case "picked_up", "in_transit": self.selectedTab = .inProgress
+                    case "delivered": self.selectedTab = .delivered
+                    case "completed": self.selectedTab = .completed
+                    case "cancelled", "rejected", "failed", "expired": self.selectedTab = .closed
+                    default: break
+                    }
                 }
                 self.dossier = dossier
                 if !preservingCommandIncident { self.commandIncident = nil }
@@ -799,6 +841,8 @@ private final class DeliveryCommandCenterViewModel: ObservableObject {
 }
 
 struct AdminDeliveryListView: View {
+    let initialOrderFocus: AdminDeliveryOrderFocus?
+    @State private var didOpenInitialOrder = false
     var onDismiss: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -809,7 +853,8 @@ struct AdminDeliveryListView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @FocusState private var searchFocused: Bool
 
-    init(onDismiss: (() -> Void)? = nil) {
+    init(initialOrderFocus: AdminDeliveryOrderFocus? = nil, onDismiss: (() -> Void)? = nil) {
+        self.initialOrderFocus = initialOrderFocus
         self.onDismiss = onDismiss
     }
 
@@ -829,7 +874,13 @@ struct AdminDeliveryListView: View {
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .environment(\.locale, Locale(identifier: Language.currentLanguageCode()))
         .multilineTextAlignment(.leading)
-        .onAppear { viewModel.load() }
+        .onAppear {
+            viewModel.load()
+            if !didOpenInitialOrder, let initialOrderFocus {
+                didOpenInitialOrder = true
+                viewModel.openFocusedOrder(initialOrderFocus)
+            }
+        }
         .onChange(of: viewModel.incident?.domainCode) { _, code in
             if code == "DELIVERY_PERMISSION_DENIED" {
                 selectedDriver = nil

@@ -14,6 +14,7 @@ struct AdminPaymentDetailView: View {
     @State private var copiedToastMessage: String? = nil
     @State private var toastTask: Task<Void, Never>? = nil
     @State private var selectingPickupStore = false
+    @State private var deliveryHandoff: AdminDeliveryOrderFocus?
 
     init(orderID: String, session: AdminSession? = nil, onDismiss: (() -> Void)? = nil) {
         self.orderID = orderID
@@ -67,6 +68,11 @@ struct AdminPaymentDetailView: View {
         .ignoresSafeArea()
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .navigationBarHidden(true)
+        .fullScreenCover(item: $deliveryHandoff, onDismiss: {
+            viewModel.loadData()
+        }) { focus in
+            AdminDeliveryListView(initialOrderFocus: focus)
+        }
         .onAppear {
             if viewModel.record == nil, !viewModel.isLoading {
                 viewModel.loadData()
@@ -279,22 +285,44 @@ struct AdminPaymentDetailView: View {
                         .frame(width: 44, height: 44)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: decision.symbol)
-                    .font(.system(size: 20, weight: .semibold)).foregroundStyle(decision.tint)
-                    .frame(width: 44, height: 44)
-                    .background(decision.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(Language.get("PaymentDetail_NextAction", alter: "الإجراء التشغيلي الموصى به"))
-                        .font(AdminType.captionBold).foregroundStyle(AdminSurface.secondaryText)
-                    Text(decision.title).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
-                    Text(decision.subtitle).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+            if let focus = companyDeliveryFocus(for: record) {
+                VStack(alignment: .leading, spacing: AdminSpacing.xs) {
+                    Text(Language.get("PaymentDetail_NextAction", alter: nil))
+                        .font(AdminType.captionBold)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                    PaymentDetailActionButton(
+                        title: Language.get("PaymentDetail_ContinueCompanyDeliveries", alter: nil),
+                        subtitle: Language.get("PaymentDetail_ContinueCompanyDeliveries_Subtitle", alter: nil),
+                        symbol: "truck.box.fill",
+                        tint: AdminSurface.primary,
+                        isPrimary: true,
+                        isBusy: viewModel.isBusy
+                    ) {
+                        guard !viewModel.isBusy,
+                              companyDeliveryFocus(for: record) == focus else { return }
+                        triggerHaptic()
+                        deliveryHandoff = focus
+                    }
+                    .accessibilityIdentifier("paymentDetail.continueCompanyDeliveries")
                 }
-                Spacer(minLength: 0)
-            }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 15))
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: decision.symbol)
+                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(decision.tint)
+                        .frame(width: 44, height: 44)
+                        .background(decision.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Language.get("PaymentDetail_NextAction", alter: "الإجراء التشغيلي الموصى به"))
+                            .font(AdminType.captionBold).foregroundStyle(AdminSurface.secondaryText)
+                        Text(decision.title).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
+                        Text(decision.subtitle).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 15))
+            }
         }.padding(18).background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22))
     }
 
@@ -684,6 +712,31 @@ struct AdminPaymentDetailView: View {
             actions.append(.cancel)
         }
         return actions
+    }
+
+    // Use the canonical fulfillment child, not the payment badge or display reference.
+    private func companyDeliveryFocus(for record: PPPaymentAdminRecord) -> AdminDeliveryOrderFocus? {
+        guard record.fulfillmentVersion == 1,
+              !viewModel.officialFulfillmentLoading,
+              viewModel.errorMessage == nil,
+              viewModel.officialFulfillmentError == nil,
+              let fulfillment = viewModel.officialFulfillment,
+              fulfillment.status.lowercased() == "delivery_requested",
+              fulfillment.parentOrderID == record.orderId,
+              !fulfillment.fulfillmentID.isEmpty,
+              canOpenCompanyDeliveries
+        else { return nil }
+        return AdminDeliveryOrderFocus(requestID: fulfillment.fulfillmentID, orderID: record.orderId)
+    }
+
+    // A freshly allocated PPAdminSessionSnapshot has no staff permissions.
+    // Use the authenticated staff cache (also used by the payment service),
+    // and the existing delivery route's permission set. Server scope checks
+    // still apply when fetching the delivery dossier.
+    private var canOpenCompanyDeliveries: Bool {
+        guard let staff = PPStaffAuth.shared().cachedCurrentStaff,
+              staff.isActive() else { return false }
+        return staff.hasAnyPermission(AdminRoute.delivery.requiredPermissions)
     }
 
     private var canManagePayments: Bool {

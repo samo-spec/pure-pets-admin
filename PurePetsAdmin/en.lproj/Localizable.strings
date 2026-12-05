@@ -1431,6 +1431,8 @@
 "PaymentMgmt_Title_Details" = "Payment Details";
 "PaymentDetail_Context" = "Payment decision dossier";
 "PaymentDetail_NextAction" = "Next action";
+"PaymentDetail_ContinueCompanyDeliveries" = "Continue in Company Deliveries";
+"PaymentDetail_ContinueCompanyDeliveries_Subtitle" = "Open this order’s delivery and continue dispatch.";
 "PaymentDetail_NoAction_Title" = "No action required";
 "PaymentDetail_NoAction_Subtitle" = "No payment action is available while the order remains in its current state.";
 "PaymentDetail_ReadOnly_Title" = "Management permission required";
@@ -13843,11 +13845,11 @@
 
 /* ===================== NextGen V9 Side Panel Navigation ===================== */
 "Admin_SideNav_Title" = "Quick Navigation";
-"Admin_SideNav_Subtitle" = "Sovereign Operations & Options";
-"Admin_SideNav_Language" = "App Language";
-"Admin_SideNav_RefreshSubtitle" = "Sync live telemetry";
-"Admin_SideNav_SystemHealth" = "System Readiness";
-"Admin_SideNav_QuickRoutes" = "Quick Navigation";
+"Admin_SideNav_Subtitle" = "Your workspace, within reach";
+"Admin_SideNav_Language" = "App language";
+"Admin_SideNav_RefreshSubtitle" = "Update dashboard data";
+"Admin_SideNav_SystemHealth" = "Data status";
+"Admin_SideNav_QuickRoutes" = "Workspaces";
 "Branch_Switch_Action" = "Switch";
 "POS_Title" = "Point of Sale (POS)";
 "POS_Subtitle" = "Invoices & direct sales";
@@ -14134,3 +14136,25 @@
 
 "HomeControl_LivingCompanion" = "Living Companion (iOS Users)";
 "HomeControl_LivingCompanion_Description" = "Enable the new companion command center; turn off to restore the previous hero. Publish to apply.";
+
+/* ORION Quick Navigation */
+"Admin_SideNav_RoutesCount" = "%@ sections";
+"Admin_Diagnostic_Action" = "Review details";
+"StaffUser_DefaultName" = "Staff member";
+"Admin_SideNav_Utilities" = "App controls";
+"Admin_SideNav_LanguageEnglish" = "English";
+"Admin_SideNav_LanguageArabic" = "العربية";
+"Admin_SideNav_Inventory_Title" = "Inventory";
+"Admin_SideNav_Inventory_Detail" = "Products and stock";
+"Admin_SideNav_POS_Title" = "Point of sale";
+"Admin_SideNav_POS_Detail" = "Sales and receipts";
+"Admin_SideNav_Orders_Title" = "Orders";
+"Admin_SideNav_Orders_Detail" = "Preparation and delivery";
+"Admin_SideNav_Staff_Title" = "Staff";
+"Admin_SideNav_Staff_Detail" = "Team and permissions";
+"Admin_SideNav_Accounting_Title" = "Accounting";
+"Admin_SideNav_Accounting_Detail" = "Journal and reports";
+"Admin_SideNav_Settings_Title" = "Settings";
+"Admin_SideNav_Settings_Detail" = "Account and app preferences";
+"Admin_SideNav_Footer" = "Pure Pets Admin";
+"Admin_SideNav_Version_Format" = "Version %@ (%@)";
