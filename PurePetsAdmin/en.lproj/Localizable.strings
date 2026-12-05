@@ -14131,3 +14131,6 @@
 "AccessReview_waitingForApplicant" = "Waiting for the applicant. You can resume review or request more information.";
 
 "AccessReview_applicantResponse" = "Applicant response";
+
+"HomeControl_LivingCompanion" = "Living Companion (iOS Users)";
+"HomeControl_LivingCompanion_Description" = "Enable the new companion command center; turn off to restore the previous hero. Publish to apply.";

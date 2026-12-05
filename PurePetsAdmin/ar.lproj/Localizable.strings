@@ -14160,3 +14160,6 @@
 "AccessReview_waitingForApplicant" = "بانتظار رد مقدم الطلب. يمكنك استئناف المراجعة أو طلب معلومات إضافية.";
 
 "AccessReview_applicantResponse" = "رد مقدم الطلب";
+
+"HomeControl_LivingCompanion" = "رفيقك الذكي (تطبيق العملاء iOS)";
+"HomeControl_LivingCompanion_Description" = "فعّل واجهة رفيقك الذكي الجديدة، أو أوقفها لاستعادة الواجهة السابقة. انشر الإعدادات لتطبيق التغيير.";

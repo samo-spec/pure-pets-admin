@@ -126,6 +126,7 @@ public struct HomeGlobalSettings: Equatable, Sendable {
     public var titleViewMode: String = "location"
     public var novaFloatingVisible: Bool = true
     public var pureLensVisible: Bool = true
+    public var useLivingCompanion: Bool = true
     public var backgroundGlowsFaded: Bool = true
     public var usedAccessoriesAllowed: Bool = false
     public var reusableVideoEnabled: Bool = true
@@ -549,6 +550,7 @@ public final class AdminHomeControlViewModel: ObservableObject {
                 }
                 loadedSettings.novaFloatingVisible = (data["novaFloatingVisible"] as? Bool) ?? true
                 loadedSettings.pureLensVisible = (data["pureLensVisible"] as? Bool) ?? true
+                loadedSettings.useLivingCompanion = (data["useLivingCompanion"] as? Bool) ?? true
                 loadedSettings.backgroundGlowsFaded = (data["backgroundGlowsFaded"] as? Bool) ?? true
                 loadedSettings.usedAccessoriesAllowed = (data["AllwedUsedAccessories"] as? Bool) ?? false
                 loadedSettings.reusableVideoEnabled = (data["PP_REUSABLE_VIDEO_MEDIA_ENABLED"] as? Bool) ?? ((data["PPReusableVideoMediaEnabled"] as? Bool) ?? true)
@@ -599,6 +601,7 @@ public final class AdminHomeControlViewModel: ObservableObject {
             "premiumCareVisible": premiumCareVisible,
             "novaFloatingVisible": globalSettings.novaFloatingVisible,
             "pureLensVisible": globalSettings.pureLensVisible,
+            "useLivingCompanion": publishingSettings.useLivingCompanion,
             "backgroundGlowsFaded": globalSettings.backgroundGlowsFaded,
             "AllwedUsedAccessories": globalSettings.usedAccessoriesAllowed,
             "PP_REUSABLE_VIDEO_MEDIA_ENABLED": globalSettings.reusableVideoEnabled,
@@ -641,6 +644,7 @@ public final class AdminHomeControlViewModel: ObservableObject {
                       response["ok"] as? Bool == true,
                       response["commandId"] as? String == commandId,
                       response["catalogVersion"] as? Int == Self.catalogVersion,
+                      response["useLivingCompanion"] as? Bool == publishingSettings.useLivingCompanion,
                       let version = response["configVersion"] as? Int,
                       version == expectedVersion + 1,
                       let rows = response["sections"] as? [[String: Any]],
@@ -1510,6 +1514,16 @@ public struct AdminHomeControlView: View {
                 ) {
                     VStack(spacing: 12) {
                         engineToggleRow(
+                            title: Language.get("HomeControl_LivingCompanion", alter: "Living Companion"),
+                            desc: Language.get("HomeControl_LivingCompanion_Description", alter: "Switch between the Living Companion and previous Home hero in the iOS Users app."),
+                            symbol: "pawprint.fill",
+                            color: AdminSurface.primary,
+                            binding: $viewModel.globalSettings.useLivingCompanion
+                        )
+
+                        Divider()
+
+                        engineToggleRow(
                             title: Language.get("HomeControl_BackgroundGlows", alter: "تخفيف توهجات الخلفية"),
                             desc: "إبقاء التوهجات الجوية ناعمة ومخففة لتقليل استهلاك البطارية والراحة البصرية.",
                             symbol: "sun.min.fill",
@@ -1622,6 +1636,7 @@ public struct AdminHomeControlView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(color)
             }
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -1630,13 +1645,16 @@ public struct AdminHomeControlView: View {
                 Text(desc)
                     .font(AdminType.caption1)
                     .foregroundColor(AdminSurface.secondaryText)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .accessibilityHidden(true)
 
-            Spacer()
+            Spacer(minLength: 8)
 
-            Toggle("", isOn: binding)
+            Toggle(title, isOn: binding)
                 .labelsHidden()
+                .accessibilityLabel(Text(title))
+                .accessibilityHint(Text(desc))
                 .tint(AdminSurface.primary)
                 .onChange(of: binding.wrappedValue) { _ in
                     viewModel.markDirty()
