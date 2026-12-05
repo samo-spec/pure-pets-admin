@@ -413,12 +413,8 @@ private struct PPAlertSurface: View {
             let margin: CGFloat = geometry.size.width < 360 ? 16 : 24
             let wide = geometry.size.width >= 600
             let isKeyboardVisible = inputFocused || geometry.safeAreaInsets.bottom > 80
-            let normalBottomMargin = wide ? margin : max(geometry.safeAreaInsets.bottom, 24) + 48
-            let bottomMargin: CGFloat = isKeyboardVisible ? (wide ? margin : 12) : normalBottomMargin
-            let topOffset: CGFloat = isKeyboardVisible ? 0 : (wide ? -44 : -16)
-            let topPadding: CGFloat = isKeyboardVisible ? 12 : margin
-            let verticalAllowance: CGFloat = topPadding + bottomMargin + abs(topOffset)
-            let availableHeight = max(240, geometry.size.height - verticalAllowance)
+            let verticalMargin: CGFloat = isKeyboardVisible ? 10 : margin
+            let availableHeight = max(1, geometry.size.height - verticalMargin * 2)
             ZStack {
                 Color.black.opacity(0.36)
                     .ignoresSafeArea()
@@ -427,23 +423,21 @@ private struct PPAlertSurface: View {
                     .accessibilityHidden(true)
                 decisionSurface(padding: margin, availableHeight: availableHeight)
                     .frame(maxWidth: wide ? 520 : 440)
-                    .frame(maxHeight: availableHeight,
-                           alignment: wide ? .center : .bottom)
+                    .frame(maxHeight: availableHeight)
                     .padding(.horizontal, margin)
-                    .padding(.top, topPadding)
-                    .padding(.bottom, bottomMargin)
-                    .offset(y: topOffset)
+                    .padding(.vertical, verticalMargin)
                     .frame(maxWidth: .infinity, maxHeight: .infinity,
-                           alignment: wide ? .center : .bottom)
+                           alignment: .center)
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.86), value: isKeyboardVisible)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: isKeyboardVisible)
         }
         .environment(\.layoutDirection, request.isRTL ? .rightToLeft : .leftToRight)
         .environment(\.locale, Locale(identifier: request.languageCode))
         .onChange(of: request.isReady) { _, ready in
             if ready {
+                // Accessibility focus is not text-input focus. Never open the
+                // software keyboard when a prompt is merely presented.
                 if UIAccessibility.isVoiceOverRunning { headingFocused = true }
-                else if request.isInput { inputFocused = true }
             } else { inputFocused = false }
         }
         .onReceive(
@@ -482,9 +476,9 @@ private struct PPAlertSurface: View {
         }
         .frame(height: min(contentHeight > 0 ? contentHeight : availableHeight, availableHeight))
         .background(Color(uiColor: .ppElevatedSurface))
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 32, style: .continuous)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .strokeBorder(Color(uiColor: .ppSurfaceBorder), lineWidth: 1)
                 .allowsHitTesting(false)
         }
@@ -494,32 +488,26 @@ private struct PPAlertSurface: View {
     }
 
     private func content(padding: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
-            VStack(alignment: .leading, spacing: 20) {
-                statusSignature
-                Text(verbatim: request.title.isEmpty ? request.semanticTitle : request.title)
-                    .font(PPBrandFont.bold(30, relativeTo: .title))
-                    .foregroundStyle(Color(uiColor: .ppTextPrimary))
+        VStack(alignment: .leading, spacing: 18) {
+            statusSignature
+
+            if !request.subtitle.isEmpty {
+                Text(verbatim: request.subtitle)
+                    .font(PPBrandFont.regular(17, relativeTo: .body))
+                    .foregroundStyle(Color(uiColor: .ppTextSecondary))
+                    .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($headingFocused)
-                if !request.subtitle.isEmpty {
-                    Text(verbatim: request.subtitle)
-                        .font(PPBrandFont.regular(18, relativeTo: .body))
-                        .foregroundStyle(Color(uiColor: .ppTextSecondary))
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if request.isInput { inputSurface.id("pp.alert.input") }
             }
+
+            if request.isInput { inputSurface.id("pp.alert.input") }
+
             Rectangle()
                 .fill(Color(uiColor: .ppSeparator))
                 .frame(height: 1)
                 .accessibilityHidden(true)
+
             actionShelf
         }
         .padding(padding)
@@ -527,7 +515,7 @@ private struct PPAlertSurface: View {
     }
 
     private var statusSignature: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 14) {
             Group {
                 if let icon = request.icon {
                     Image(uiImage: icon).resizable().scaledToFit()
@@ -537,22 +525,31 @@ private struct PPAlertSurface: View {
             }
             .foregroundStyle(request.accent)
             .frame(width: 24, height: 24)
-            .frame(width: 44, height: 44)
-            .background(request.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .frame(width: 48, height: 48)
+            .background(request.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
             .accessibilityHidden(true)
-            if !request.title.isEmpty {
-                Text(verbatim: request.semanticTitle)
-                    .font(PPBrandFont.medium(16, relativeTo: .subheadline))
+
+            VStack(alignment: .leading, spacing: 4) {
+                if !request.title.isEmpty {
+                    Text(verbatim: request.semanticTitle)
+                        .font(PPBrandFont.medium(14, relativeTo: .subheadline))
+                        .foregroundStyle(Color(uiColor: .ppTextSecondary))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(verbatim: request.title.isEmpty ? request.semanticTitle : request.title)
+                    .font(PPBrandFont.bold(26, relativeTo: .title))
                     .foregroundStyle(Color(uiColor: .ppTextPrimary))
                     .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($headingFocused)
             }
-            Spacer(minLength: 0)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var inputSurface: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             // Visible label survives once the placeholder disappears.
             Text(verbatim: request.inputLabel)
                 .font(PPBrandFont.medium(15, relativeTo: .subheadline))
@@ -567,7 +564,7 @@ private struct PPAlertSurface: View {
                     TextField(request.resolvedPlaceholder, text: $request.text)
                 }
             }
-            .font(PPBrandFont.regular(19, relativeTo: .body))
+            .font(PPBrandFont.regular(18, relativeTo: .body))
             .foregroundStyle(Color(uiColor: .ppTextPrimary))
             .keyboardType(request.keyboardType)
             .textInputAutocapitalization(request.secureEntry || request.usesLTRInput ? .never : .sentences)
@@ -577,12 +574,13 @@ private struct PPAlertSurface: View {
             .onSubmit { confirmDefault() }
             .multilineTextAlignment(.leading)
             .environment(\.layoutDirection, request.usesLTRInput ? .leftToRight : (request.isRTL ? .rightToLeft : .leftToRight))
-            .padding(16)
-            .frame(minHeight: 56)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .frame(minHeight: 52)
             .background(Color(uiColor: .ppBackgroundSecondary), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(inputFocused ? Color(uiColor: .ppAccentText) : Color(uiColor: .ppTextSecondary),
+                    .strokeBorder(inputFocused ? Color(uiColor: .ppAccentText) : Color(uiColor: .ppSurfaceBorder),
                                   lineWidth: inputFocused ? 2 : 1)
                     .allowsHitTesting(false)
             }
@@ -596,10 +594,10 @@ private struct PPAlertSurface: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
                     ForEach(request.actions) { choice in
-                        actionButton(choice).fixedSize(horizontal: true, vertical: false)
+                        actionButton(choice)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                .frame(maxWidth: .infinity)
                 stackedActions
             }
         } else { stackedActions }
@@ -619,8 +617,8 @@ private struct PPAlertSurface: View {
                 .font(PPBrandFont.bold(18, relativeTo: .headline))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 14)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }

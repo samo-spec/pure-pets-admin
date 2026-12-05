@@ -91,47 +91,6 @@ typedef void (^AdminServiceCompletion)(NSDictionary * _Nullable result, NSError 
                   verified:(BOOL)verified
                 completion:(AdminServiceCompletion)completion;
 
-#pragma mark - Legacy (kept for migration bridge — will be removed)
-
-+ (void)setAdminFor:(NSString *)emailOrUID
-               isUID:(BOOL)isUID
-               admin:(BOOL)admin
-          superAdmin:(BOOL)superAdmin
-          completion:(void(^)(NSDictionary * _Nullable result, NSError * _Nullable error))completion;
-
-+ (void)setUserPermissionsForUser:(NSString *)emailOrUID
-                        isUID:(BOOL)isUID
-                         role:(UserRole)role
-                       admin:(BOOL)admin
-                  superAdmin:(BOOL)superAdmin
-                      blocked:(BOOL)blocked
-                   completion:(void(^)(NSDictionary * _Nullable result, NSError * _Nullable error))completion;
-
-+ (void)setUserRoleFor:(NSString *)emailOrUID
-                 isUID:(BOOL)isUID
-                  role:(UserRole)role
-            completion:(AdminServiceCompletion)completion;
-
-+ (void)setAdmin:(NSString *)emailOrUID
-           isUID:(BOOL)isUID
-        setAdmin:(BOOL)admin
-      completion:(AdminServiceCompletion)completion;
-
-+ (void)setUserBlockedFor:(NSString *)emailOrUID
-                   isUID:(BOOL)isUID
-                  Blocked:(BOOL)blocked
-              completion:(AdminServiceCompletion)completion;
-
-+ (void)setUserPermissionsFor:(NSString *)emailOrUID
-                        isUID:(BOOL)isUID
-                 customClaims:(NSDictionary * _Nullable)claims
-                   completion:(AdminServiceCompletion)completion;
-
-+ (void)updateUserClaimsFor:(NSString *)emailOrUID
-                      isUID:(BOOL)isUID
-                     claims:(NSDictionary *)claims
-                 completion:(void(^)(NSDictionary * _Nullable result, NSError * _Nullable error))completion;
-
 @end
 
 NS_ASSUME_NONNULL_END

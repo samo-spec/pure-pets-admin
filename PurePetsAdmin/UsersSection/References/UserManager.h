@@ -105,17 +105,6 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)fetchAllUsersWithCompletion:(void(^)(NSArray<UserModel *> * _Nullable users,
                                              NSError * _Nullable error))completion;
 
-- (void)setUser:(UserModel *)user isPPAdmin:(BOOL)isAdmin;
-// UserManager.h
-- (void)toggleAdminForUser:(UserModel *)user;
-
-- (void)toggleAdminForUser:(UserModel *)user
-                newState:(BOOL)makeAdmin
-                completion:(void(^)(NSError * _Nullable error))completion;
-
-
-- (void)toggleAdminForUser:(UserModel *)user completion:(void(^)(NSError *error))completion;
-
 - (void)listenAllUsersWithCompletion:(void(^)(NSArray<UserModel *> *users, NSError *error))completion;
 
 @property (nonatomic, assign) NSTimeInterval userCacheTTL; // e.g., 300 (5 min)

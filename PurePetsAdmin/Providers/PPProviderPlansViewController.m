@@ -48,6 +48,226 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 @class PPProviderPlanDetailViewController;
 @class PPProviderPlanEditViewController;
 
+// MARK: - AION Plan Editing Studio (presentation only)
+@interface PPProviderPlanEditViewController : UIViewController <UITextFieldDelegate>
+@property (nonatomic, copy) NSString *providerType;
+@property (nonatomic, strong, nullable) PPProviderPlan *existingPlan;
+@property (nonatomic, copy) void (^onSave)(NSString *, NSString *, double, double);
+@property (nonatomic, strong) UIScrollView *scrollView;
+@property (nonatomic, strong) UITextField *englishField;
+@property (nonatomic, strong) UITextField *arabicField;
+@property (nonatomic, strong) UITextField *priceField;
+@property (nonatomic, strong) UITextField *commissionField;
+@property (nonatomic, strong) UIButton *saveButton;
+@property (nonatomic, assign) BOOL committing;
+@end
+
+@implementation PPProviderPlanEditViewController
+
+- (UILabel *)studioLabel:(NSString *)text size:(CGFloat)size bold:(BOOL)bold style:(UIFontTextStyle)style {
+    UILabel *label = [UILabel new];
+    UIFont *font = [UIFont fontWithName:bold ? @"Beiruti-Bold" : @"Beiruti-Medium" size:size] ?: [UIFont systemFontOfSize:size weight:bold ? UIFontWeightBold : UIFontWeightMedium];
+    label.font = [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:font];
+    label.adjustsFontForContentSizeCategory = YES;
+    label.text = text;
+    label.textColor = PPProviderPrimaryTextColor();
+    label.numberOfLines = 0;
+    label.textAlignment = NSTextAlignmentNatural;
+    return label;
+}
+
+- (UITextField *)studioField:(NSString *)label value:(NSString *)value keyboard:(UIKeyboardType)keyboard rtl:(BOOL)rtl {
+    UITextField *field = [UITextField new];
+    field.text = value;
+    field.placeholder = label;
+    field.accessibilityLabel = label;
+    field.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:([UIFont fontWithName:@"Beiruti-Medium" size:19] ?: [UIFont systemFontOfSize:19])];
+    field.adjustsFontForContentSizeCategory = YES;
+    field.textColor = PPProviderPrimaryTextColor();
+    field.tintColor = PPProviderBrandColor();
+    field.keyboardType = keyboard;
+    field.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+    field.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+    field.autocorrectionType = UITextAutocorrectionTypeNo;
+    field.delegate = self;
+    field.borderStyle = UITextBorderStyleNone;
+    field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    field.returnKeyType = UIReturnKeyDone;
+    [field.heightAnchor constraintGreaterThanOrEqualToConstant:48].active = YES;
+    return field;
+}
+
+- (UIView *)studioRow:(NSString *)title field:(UITextField *)field {
+    UILabel *caption = [self studioLabel:title size:14 bold:YES style:UIFontTextStyleFootnote];
+    caption.textColor = PPProviderSecondaryTextColor();
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[caption, field]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 2;
+    stack.layoutMargins = UIEdgeInsetsMake(12, 16, 8, 16);
+    stack.layoutMarginsRelativeArrangement = YES;
+    stack.backgroundColor = PPProviderSurfaceColor();
+    stack.layer.cornerRadius = 14;
+    return stack;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = self.existingPlan ? kLang(@"Providers_Plans_Edit_Title") : kLang(@"Providers_Plans_Create_Title");
+    self.view.backgroundColor = PPProviderCanvasColor();
+    self.view.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:kLang(@"Cancel") style:UIBarButtonItemStylePlain target:self action:@selector(cancel)];
+    self.navigationController.navigationBar.tintColor = PPProviderBrandColor();
+
+    self.scrollView = [UIScrollView new];
+    self.scrollView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.scrollView.alwaysBounceVertical = YES;
+    self.scrollView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
+    self.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [self.view addSubview:self.scrollView];
+
+    NSString *typeTitle = PPProviderLocalizedType(self.providerType);
+    UIColor *sectorColor = PPSectorThemeColor(self.providerType);
+    UIImageView *emblem = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:PPSectorSymbolName(self.providerType)]];
+    emblem.tintColor = sectorColor;
+    emblem.contentMode = UIViewContentModeCenter;
+    emblem.backgroundColor = [sectorColor colorWithAlphaComponent:0.12];
+    emblem.layer.cornerRadius = 14;
+    emblem.accessibilityElementsHidden = YES;
+    [emblem.widthAnchor constraintEqualToConstant:50].active = YES;
+    [emblem.heightAnchor constraintEqualToConstant:50].active = YES;
+    UILabel *sector = [self studioLabel:typeTitle size:14 bold:YES style:UIFontTextStyleSubheadline];
+    sector.textColor = PPProviderSecondaryTextColor();
+    UILabel *plan = [self studioLabel:(self.existingPlan ? PPProviderLocalizedText(self.existingPlan.name, self.existingPlan.planID) : self.title) size:26 bold:YES style:UIFontTextStyleTitle2];
+    plan.accessibilityTraits |= UIAccessibilityTraitHeader;
+    UIStackView *identity = [[UIStackView alloc] initWithArrangedSubviews:@[sector, plan]];
+    identity.axis = UILayoutConstraintAxisVertical;
+    identity.spacing = 2;
+    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[emblem, identity]];
+    header.axis = UILayoutConstraintAxisHorizontal;
+    header.alignment = UIStackViewAlignmentCenter;
+    header.spacing = 12;
+
+    NSString *en = kLang(@"Providers_Plans_NameEn");
+    NSString *ar = kLang(@"Providers_Plans_NameAr");
+    NSString *price = [NSString stringWithFormat:@"%@ (QAR)", kLang(@"Providers_Plans_Price")];
+    NSString *commission = [NSString stringWithFormat:@"%@ (%%)", kLang(@"Providers_Plans_CommissionRate")];
+    self.englishField = [self studioField:en value:PPSafeString(self.existingPlan.name[@"en"]) keyboard:UIKeyboardTypeDefault rtl:NO];
+    self.arabicField = [self studioField:ar value:PPSafeString(self.existingPlan.name[@"ar"]) keyboard:UIKeyboardTypeDefault rtl:YES];
+    self.priceField = [self studioField:price value:self.existingPlan ? [NSString stringWithFormat:@"%.2f", self.existingPlan.costValue] : @"" keyboard:UIKeyboardTypeDecimalPad rtl:NO];
+    self.commissionField = [self studioField:commission value:self.existingPlan ? [NSString stringWithFormat:@"%.2f", self.existingPlan.commissionRate] : @"" keyboard:UIKeyboardTypeDecimalPad rtl:NO];
+
+    UIView *enRow = [self studioRow:en field:self.englishField];
+    UIView *arRow = [self studioRow:ar field:self.arabicField];
+    UIView *priceRow = [self studioRow:price field:self.priceField];
+    UIView *commissionRow = [self studioRow:commission field:self.commissionField];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[header, enRow, arRow, priceRow, commissionRow]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 8;
+    [stack setCustomSpacing:24 afterView:header];
+    [stack setCustomSpacing:20 afterView:arRow];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.scrollView addSubview:stack];
+
+    UIView *dock = [UIView new];
+    dock.translatesAutoresizingMaskIntoConstraints = NO;
+    dock.backgroundColor = PPProviderCanvasColor();
+    [self.view addSubview:dock];
+    self.saveButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.saveButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.saveButton setTitle:kLang(@"Save") forState:UIControlStateNormal];
+    [self.saveButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    self.saveButton.titleLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleHeadline] scaledFontForFont:([UIFont fontWithName:@"Beiruti-Bold" size:19] ?: [UIFont boldSystemFontOfSize:19])];
+    self.saveButton.titleLabel.adjustsFontForContentSizeCategory = YES;
+    self.saveButton.titleLabel.numberOfLines = 0;
+    self.saveButton.backgroundColor = PPProviderBrandColor();
+    self.saveButton.layer.cornerRadius = 15;
+    self.saveButton.contentEdgeInsets = UIEdgeInsetsMake(12, 18, 12, 18);
+    [self.saveButton addTarget:self action:@selector(commit) forControlEvents:UIControlEventTouchUpInside];
+    [dock addSubview:self.saveButton];
+
+    UILayoutGuide *content = self.scrollView.contentLayoutGuide;
+    UILayoutGuide *frame = self.scrollView.frameLayoutGuide;
+    NSLayoutConstraint *preferredWidth = [stack.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-40];
+    preferredWidth.priority = UILayoutPriorityDefaultHigh;
+    NSLayoutConstraint *preferredButtonWidth = [self.saveButton.widthAnchor constraintEqualToAnchor:dock.widthAnchor constant:-40];
+    preferredButtonWidth.priority = UILayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        [self.scrollView.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [self.scrollView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [self.scrollView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [self.scrollView.bottomAnchor constraintEqualToAnchor:dock.topAnchor],
+        [stack.topAnchor constraintEqualToAnchor:content.topAnchor constant:24],
+        [stack.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-24],
+        [stack.leadingAnchor constraintGreaterThanOrEqualToAnchor:content.leadingAnchor constant:20],
+        [stack.trailingAnchor constraintLessThanOrEqualToAnchor:content.trailingAnchor constant:-20],
+        [stack.centerXAnchor constraintEqualToAnchor:content.centerXAnchor],
+        [stack.widthAnchor constraintLessThanOrEqualToConstant:600], preferredWidth,
+        [content.widthAnchor constraintEqualToAnchor:frame.widthAnchor],
+        [dock.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [dock.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [dock.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
+        [self.saveButton.topAnchor constraintEqualToAnchor:dock.topAnchor constant:10],
+        [self.saveButton.bottomAnchor constraintEqualToAnchor:dock.bottomAnchor constant:-12],
+        [self.saveButton.centerXAnchor constraintEqualToAnchor:dock.centerXAnchor],
+        [self.saveButton.leadingAnchor constraintGreaterThanOrEqualToAnchor:dock.leadingAnchor constant:20],
+        [self.saveButton.trailingAnchor constraintLessThanOrEqualToAnchor:dock.trailingAnchor constant:-20],
+        [self.saveButton.widthAnchor constraintLessThanOrEqualToConstant:600], preferredButtonWidth,
+        [self.saveButton.heightAnchor constraintGreaterThanOrEqualToConstant:52]
+    ]];
+
+    UIToolbar *toolbar = [UIToolbar new];
+    [toolbar sizeToFit];
+    toolbar.items = @[[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil], [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(endEditing)]];
+    self.priceField.inputAccessoryView = toolbar;
+    self.commissionField.inputAccessoryView = toolbar;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyboardDidShow:) name:UIKeyboardDidShowNotification object:nil];
+}
+
+- (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
+- (void)endEditing { [self.view endEditing:YES]; }
+- (void)cancel {
+    if (!self.committing) [self dismissViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled() completion:nil];
+}
+- (BOOL)textFieldShouldReturn:(UITextField *)field {
+    [field resignFirstResponder];
+    return YES;
+}
+- (void)textFieldDidBeginEditing:(UITextField *)field { [self revealField:field]; }
+- (void)keyboardDidShow:(NSNotification *)notification {
+    [self.view layoutIfNeeded];
+    for (UITextField *field in @[self.englishField, self.arabicField, self.priceField, self.commissionField]) {
+        if (field.isFirstResponder) [self revealField:field];
+    }
+}
+- (void)revealField:(UITextField *)field {
+    CGRect rect = [field convertRect:CGRectInset(field.bounds, -4, -20) toView:self.scrollView];
+    [self.scrollView scrollRectToVisible:rect animated:!UIAccessibilityIsReduceMotionEnabled()];
+}
+- (void)commit {
+    if (self.committing) return;
+    NSString *nameEn = [self.englishField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+    NSString *nameAr = [self.arabicField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+    double amount = self.priceField.text.doubleValue;
+    double commission = self.commissionField.text.doubleValue;
+    if (nameEn.length == 0 || nameAr.length == 0 || amount < 0.0 || commission < 0.0 || commission > 100.0) {
+        [self endEditing];
+        [PPAlertHelper showWarningIn:self title:kLang(@"Error_Title") subtitle:kLang(@"Providers_Plans_Invalid_Form")];
+        return;
+    }
+    self.committing = YES;
+    self.saveButton.enabled = NO;
+    self.navigationItem.leftBarButtonItem.enabled = NO;
+    self.modalInPresentation = YES;
+    self.navigationController.modalInPresentation = YES;
+    [self endEditing];
+    void (^callback)(NSString *, NSString *, double, double) = self.onSave;
+    [self dismissViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled() completion:^{
+        if (callback) callback(nameEn, nameAr, amount, commission);
+    }];
+}
+@end
+
 // MARK: - NextGen V6 Plan Card Cell
 
 @interface PPProviderPlanCardCell : UITableViewCell
@@ -1190,42 +1410,14 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 }
 
 - (void)pp_showPlanInputFormForType:(NSString *)providerType existingPlan:(PPProviderPlan * _Nullable)existingPlan {
-    NSString *title = existingPlan ? kLang(@"Providers_Plans_Edit_Title") : kLang(@"Providers_Plans_Create_Title");
-    UIAlertController *form = [UIAlertController alertControllerWithTitle:title
-                                                                   message:PPProviderLocalizedType(providerType)
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-
-    [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = kLang(@"Providers_Plans_NameEn");
-        field.text = PPSafeString(existingPlan.name[@"en"]);
-    }];
-    [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = kLang(@"Providers_Plans_NameAr");
-        field.text = PPSafeString(existingPlan.name[@"ar"]);
-        field.textAlignment = NSTextAlignmentRight;
-    }];
-    [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = [NSString stringWithFormat:@"%@ (QAR)", kLang(@"Providers_Plans_Price")];
-        field.keyboardType = UIKeyboardTypeDecimalPad;
-        if (existingPlan) field.text = [NSString stringWithFormat:@"%.2f", existingPlan.costValue];
-    }];
-    [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = [NSString stringWithFormat:@"%@ (%%)", kLang(@"Providers_Plans_CommissionRate")];
-        field.keyboardType = UIKeyboardTypeDecimalPad;
-        if (existingPlan) field.text = [NSString stringWithFormat:@"%.2f", existingPlan.commissionRate];
-    }];
-
-    UIAlertAction *save = [UIAlertAction actionWithTitle:kLang(@"Save") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-        NSString *nameEn = [form.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        NSString *nameAr = [form.textFields[1].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        double amount = form.textFields[2].text.doubleValue;
-        double commission = form.textFields[3].text.doubleValue;
-
-        if (nameEn.length == 0 || nameAr.length == 0 || amount < 0.0 || commission < 0.0 || commission > 100.0) {
-            [PPAlertHelper showAlertIn:self title:kLang(@"Error_Title") subtitle:kLang(@"Providers_Plans_Invalid_Form")];
-            return;
-        }
-
+    if (!self.canManage || self.isMutating) return;
+    PPProviderPlanEditViewController *editor = [PPProviderPlanEditViewController new];
+    editor.providerType = providerType;
+    editor.existingPlan = existingPlan;
+    __weak typeof(self) weakSelf = self;
+    editor.onSave = ^(NSString *nameEn, NSString *nameAr, double amount, double commission) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self || !self.canManage || self.isMutating) return;
         NSMutableDictionary *payload = [NSMutableDictionary dictionary];
         if (existingPlan.planID.length > 0) payload[@"planId"] = existingPlan.planID;
         payload[@"providerType"] = providerType;
@@ -1246,11 +1438,12 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
         payload[@"features"] = existingPlan.features ?: @[];
 
         [self pp_savePlanPayload:payload];
-    }];
-
-    [form addAction:save];
-    [form addAction:[UIAlertAction actionWithTitle:kLang(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:form animated:YES completion:nil];
+    };
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:editor];
+    navigation.modalPresentationStyle = UIModalPresentationPageSheet;
+    navigation.sheetPresentationController.detents = @[UISheetPresentationControllerDetent.largeDetent];
+    navigation.sheetPresentationController.prefersGrabberVisible = YES;
+    [self presentViewController:navigation animated:!UIAccessibilityIsReduceMotionEnabled() completion:nil];
 }
 
 - (void)pp_savePlanPayload:(NSDictionary *)payload {
