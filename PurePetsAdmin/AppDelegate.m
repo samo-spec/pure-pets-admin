@@ -93,6 +93,40 @@ static BOOL PPAdminPayloadTargetsOtherApp(NSDictionary *payload)
     return NO;
 }
 
+static NSString *PPAdminPartnerApplicationIDFromPayload(NSDictionary *payload)
+{
+    NSDictionary *safePayload = [payload isKindOfClass:NSDictionary.class] ? payload : @{};
+    NSDictionary *meta = [safePayload[@"meta"] isKindOfClass:NSDictionary.class] ? safePayload[@"meta"] : @{};
+    NSString *eventType = PPAdminRouteTrimmedString(safePayload[@"eventType"]);
+    if (eventType.length == 0) eventType = PPAdminRouteTrimmedString(meta[@"eventType"]);
+    if (eventType.length == 0) eventType = PPAdminRouteTrimmedString(safePayload[@"notificationType"]);
+    if (eventType.length == 0) eventType = PPAdminRouteTrimmedString(meta[@"notificationType"]);
+    if (eventType.length == 0) eventType = PPAdminRouteTrimmedString(safePayload[@"type"]);
+    if (eventType.length == 0) eventType = PPAdminRouteTrimmedString(meta[@"type"]);
+
+    NSString *lifecycleEvent = PPAdminRouteTrimmedString(safePayload[@"lifecycleEvent"]);
+    if (lifecycleEvent.length == 0) lifecycleEvent = PPAdminRouteTrimmedString(meta[@"lifecycleEvent"]);
+    NSString *route = PPAdminRouteTrimmedString(safePayload[@"route"]);
+    if (route.length == 0) route = PPAdminRouteTrimmedString(meta[@"route"]);
+    NSString *contextType = PPAdminRouteTrimmedString(safePayload[@"contextType"]);
+    if (contextType.length == 0) contextType = PPAdminRouteTrimmedString(meta[@"contextType"]);
+
+    if ((eventType.length > 0 && ![eventType isEqualToString:@"staff.provider.lifecycle_alert"]) ||
+        ![lifecycleEvent isEqualToString:@"partner.application_submitted"] ||
+        ![route isEqualToString:@"providers/review"] ||
+        ![contextType isEqualToString:@"partner_application"]) {
+        return @"";
+    }
+
+    NSString *applicationID = PPAdminRouteTrimmedString(safePayload[@"applicationId"]);
+    if (applicationID.length == 0) applicationID = PPAdminRouteTrimmedString(meta[@"applicationId"]);
+    if (applicationID.length == 0) applicationID = PPAdminRouteTrimmedString(safePayload[@"contextId"]);
+    if (applicationID.length == 0) applicationID = PPAdminRouteTrimmedString(meta[@"contextId"]);
+    if (applicationID.length == 0 || applicationID.length > 200 || [applicationID containsString:@"/"]) return @"";
+    if ([applicationID rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound) return @"";
+    return applicationID;
+}
+
 static BOOL PPAdminPayloadHasSupportedSchema(NSDictionary *payload)
 {
     NSDictionary *safePayload = [payload isKindOfClass:NSDictionary.class] ? payload : @{};
@@ -158,6 +192,16 @@ static NSString *PPAdminPaymentOrderIDFromRemoteNotification(NSDictionary *userI
 + (BOOL)pp_isNotificationPayloadRoutable:(NSDictionary *)payload
 {
     return PPAdminPayloadHasSupportedSchema(payload) && !PPAdminPayloadTargetsOtherApp(payload);
+}
+
++ (NSString *)pp_partnerApplicationIDFromNotificationPayload:(NSDictionary *)payload
+{
+    NSDictionary *safePayload = [payload isKindOfClass:NSDictionary.class] ? payload : @{};
+    if (PPAdminPayloadTargetsOtherApp(safePayload)) return @"";
+    NSDictionary *meta = [safePayload[@"meta"] isKindOfClass:NSDictionary.class] ? safePayload[@"meta"] : @{};
+    NSString *schema = PPAdminRouteTrimmedString(safePayload[@"schemaVersion"] ?: meta[@"schemaVersion"]);
+    if (schema.length > 0 && !PPAdminPayloadHasSupportedSchema(safePayload)) return @"";
+    return PPAdminPartnerApplicationIDFromPayload(safePayload);
 }
 
 extern BOOL PP_TouchDotsEnabled;
@@ -916,6 +960,14 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     NSDictionary *payload = response.notification.request.content.userInfo;
     if (![AppDelegate pp_isNotificationPayloadRoutable:payload]) {
         NSLog(@"PPLAB NotificationsV2 admin tap ignored | targetApp_mismatch=yes appId=%@", PPAdminNotificationV2AppID);
+        if (completionHandler) completionHandler();
+        return;
+    }
+    NSString *partnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:payload];
+    if (partnerApplicationID.length > 0) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToProviderApplicationNotification
+                                                            object:nil
+                                                          userInfo:@{@"applicationId": partnerApplicationID}];
         if (completionHandler) completionHandler();
         return;
     }

@@ -14158,3 +14158,19 @@
 "Admin_SideNav_Settings_Detail" = "Account and app preferences";
 "Admin_SideNav_Footer" = "Pure Pets Admin";
 "Admin_SideNav_Version_Format" = "Version %@ (%@)";
+
+/* Pury Adaptive Clarification */
+"Pury_Clarify_Title" = "Refine your answer";
+"Pury_Clarify_Subtitle" = "Choose the scope before searching records.";
+"Pury_Clarify_Status" = "Order status";
+"Pury_Clarify_Period" = "Time period";
+"Pury_Clarify_Status_All" = "All";
+"Pury_Clarify_Status_Pending" = "Pending";
+"Pury_Clarify_Status_Delivered" = "Delivered";
+"Pury_Clarify_Status_Cancelled" = "Cancelled";
+"Pury_Clarify_Period_Today" = "Today";
+"Pury_Clarify_Period_7" = "7 days";
+"Pury_Clarify_Period_30" = "30 days";
+"Pury_Clarify_Cancel" = "Edit question";
+"Pury_Clarify_Continue" = "Continue search";
+"Pury_Clarify_Hint" = "Sends a read-only query with your selections.";

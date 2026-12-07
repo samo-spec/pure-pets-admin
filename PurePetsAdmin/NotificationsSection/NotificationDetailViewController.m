@@ -16,6 +16,7 @@
 #import "PPHUD.h"
 #import "PPToast.h"
 #import "SceneDelegate.h"
+#import "AppDelegate.h"
 #import "PurePetsAdmin-Swift.h"
 
 @interface NotificationDetailViewController () <UIGestureRecognizerDelegate>
@@ -452,6 +453,14 @@
 - (void)openRelatedOrder {
     [PPFunc pp_playTapEffect];
     NSDictionary *meta = [self.model.meta isKindOfClass:NSDictionary.class] ? self.model.meta : @{};
+    NSString *partnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:meta];
+    if (partnerApplicationID.length > 0) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToProviderApplicationNotification
+                                                            object:nil
+                                                          userInfo:@{@"applicationId": partnerApplicationID}];
+        [self.navigationController popToRootViewControllerAnimated:YES];
+        return;
+    }
     NSDictionary *driverRoute = PPDriverTaskRoute(meta);
     if (driverRoute.count) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDriverTaskNotification object:nil userInfo:driverRoute];

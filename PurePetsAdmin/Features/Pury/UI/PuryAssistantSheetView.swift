@@ -30,6 +30,7 @@ struct PuryAssistantSheetView: View {
     /// reachable from outside the `ScrollViewReader`.
     private static let readingAnchor = "pury_reading_dossier"
     private static let pendingApprovalAnchor = "pury_pending_approval"
+    private static let clarificationAnchor = "pury_clarification"
 
     /// Authoritative horizontal breathing room for all sheet subviews.
     private static let sheetHorizontalMargin: CGFloat = 20
@@ -57,6 +58,8 @@ struct PuryAssistantSheetView: View {
     /// Set from the composer to move the conversation to an anchor that lives inside the
     /// scroll view, which the composer cannot reach directly.
     @State private var pendingScrollTarget: String? = nil
+    @State private var clarificationDraft: PuryClarificationDraft? = nil
+    @State private var clarificationIsSubmitting = false
 
     private var isCrownCompact: Bool {
         isInputFocused || store.messages.count >= 3
@@ -94,7 +97,7 @@ struct PuryAssistantSheetView: View {
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 16) {
-                        if store.messages.isEmpty {
+                        if store.messages.isEmpty && clarificationDraft == nil {
                             PuryLaunchDeck(
                                 language: store.language,
                                 isRTL: isRTL,
@@ -110,6 +113,27 @@ struct PuryAssistantSheetView: View {
                                 messageStreamRow(for: message)
                                     .padding(.bottom, bottomBreathingRoom(after: message))
                                     .id(message.id)
+                            }
+
+                            if let draft = clarificationDraft {
+                                PuryAdaptiveClarificationCard(
+                                    draft: draft,
+                                    language: store.language,
+                                    isSubmitting: clarificationIsSubmitting,
+                                    onStatusChange: { status in
+                                        guard var updated = clarificationDraft else { return }
+                                        updated.orderStatus = status
+                                        clarificationDraft = updated
+                                    },
+                                    onPeriodChange: { period in
+                                        guard var updated = clarificationDraft else { return }
+                                        updated.period = period
+                                        clarificationDraft = updated
+                                    },
+                                    onConfirm: { submitClarification() },
+                                    onCancel: { cancelClarification() }
+                                )
+                                .id(Self.clarificationAnchor)
                             }
 
                             if store.isWaitingOrThinking {
@@ -144,6 +168,12 @@ struct PuryAssistantSheetView: View {
                 }
                 .onChange(of: store.state) { _ in
                     scrollToLatest(proxy: proxy)
+                }
+                .onChange(of: clarificationDraft?.id) { identifier in
+                    guard identifier != nil else { return }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                        proxy.scrollTo(Self.clarificationAnchor, anchor: .center)
+                    }
                 }
                 .onChange(of: pendingScrollTarget) { target in
                     guard let target else { return }
@@ -187,6 +217,8 @@ struct PuryAssistantSheetView: View {
                 ),
                 role: .destructive
             ) {
+                clarificationDraft = nil
+                clarificationIsSubmitting = false
                 store.clearHistory()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             }
@@ -344,8 +376,9 @@ struct PuryAssistantSheetView: View {
     /// Operational data moves underneath the operator, so asking the same question again
     /// is a first-class action rather than a retype.
     private func rerunQuery(_ text: String) {
-        guard !store.isWaitingOrThinking else { return }
+        guard !store.isWaitingOrThinking && !clarificationIsSubmitting else { return }
         isInputFocused = false
+        if presentClarificationIfNeeded(for: text) { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         Task {
             await store.sendMessage(text, screenContext: screenContext)
@@ -1107,7 +1140,7 @@ struct PuryAssistantSheetView: View {
     /// moved the input field mid-typing. It now only changes on send and on answer, so the
     /// composer never shifts under an active cursor.
     private var showsSuggestionRail: Bool {
-        !store.messages.isEmpty && !store.isWaitingOrThinking
+        !store.messages.isEmpty && clarificationDraft == nil && !store.isWaitingOrThinking
     }
 
     /// Follow-up suggestions are composed from the same scope-aware intent set as the
@@ -1150,7 +1183,7 @@ struct PuryAssistantSheetView: View {
 
     private var composerRow: some View {
         let trimmed = store.currentInputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let canSend = !trimmed.isEmpty && !store.isWaitingOrThinking
+        let canSend = !trimmed.isEmpty && !store.isWaitingOrThinking && clarificationDraft == nil && !clarificationIsSubmitting
         let placeholder = PuryLocale.text(
             "Pury_Input_Placeholder",
             language: store.language,
@@ -1164,6 +1197,7 @@ struct PuryAssistantSheetView: View {
                 .multilineTextAlignment(.leading)
                 .lineLimit(1...5)
                 .focused($isInputFocused)
+                .disabled(clarificationDraft != nil || clarificationIsSubmitting)
                 .submitLabel(.send)
                 .onSubmit { submitInput() }
                 .padding(.vertical, 9)
@@ -1243,11 +1277,55 @@ struct PuryAssistantSheetView: View {
 
     private func submitInput() {
         let text = store.currentInputText
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !store.isWaitingOrThinking, clarificationDraft == nil,
+              !clarificationIsSubmitting else { return }
         isInputFocused = false
+        if presentClarificationIfNeeded(for: text) {
+            store.currentInputText = ""
+            return
+        }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         Task {
             await store.sendMessage(text, screenContext: screenContext)
+        }
+    }
+
+    // The route gate controls presentation only; backend staff permissions are authoritative.
+    private func presentClarificationIfNeeded(for question: String) -> Bool {
+        guard let draft = PuryClarificationResolver.draft(
+            for: question,
+            allowedToReadOrders: isAuthorized(.fulfillment) && isAuthorized(.payments)
+        ) else { return false }
+        clarificationDraft = draft
+        UISelectionFeedbackGenerator().selectionChanged()
+        return true
+    }
+
+    private func cancelClarification() {
+        guard !clarificationIsSubmitting, let draft = clarificationDraft else { return }
+        clarificationDraft = nil
+        store.currentInputText = draft.originalQuestion
+        isInputFocused = true
+    }
+
+    private func submitClarification() {
+        guard let draft = clarificationDraft, !clarificationIsSubmitting,
+              !store.isWaitingOrThinking,
+              let query = PuryClarificationResolver.query(for: draft, language: store.language)
+        else { return }
+        clarificationIsSubmitting = true
+        let displayText = "\(draft.originalQuestion)\n\(draft.readableSelection(language: store.language))"
+        Task {
+            await store.sendMessage(query, screenContext: screenContext, displayText: displayText)
+            clarificationIsSubmitting = false
+            switch store.state {
+            case .error, .denied, .conflictStale:
+                // Preserve selections for an explicit, never automatic retry.
+                break
+            default:
+                clarificationDraft = nil
+            }
         }
     }
 
@@ -2557,5 +2635,238 @@ public enum PuryContentParser {
             result = String(result.dropFirst(2))
         }
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+ // MARK: - Pury Adaptive Clarification
+ // UI-only refinement of existing read-only order intents. Firebase remains authoritative.
+
+@available(iOS 16.0, *)
+enum PuryClarificationKind: Equatable { case ordersSearch, ordersSummary }
+
+@available(iOS 16.0, *)
+enum PuryClarificationOrderStatus: String, CaseIterable, Identifiable {
+    case all, pending, delivered, cancelled
+    var id: String { rawValue }
+    func title(language: String) -> String {
+        switch self {
+        case .all: return PuryLocale.text("Pury_Clarify_Status_All", language: language, ar: "الكل", en: "All")
+        case .pending: return PuryLocale.text("Pury_Clarify_Status_Pending", language: language, ar: "قيد الانتظار", en: "Pending")
+        case .delivered: return PuryLocale.text("Pury_Clarify_Status_Delivered", language: language, ar: "تم التوصيل", en: "Delivered")
+        case .cancelled: return PuryLocale.text("Pury_Clarify_Status_Cancelled", language: language, ar: "ملغاة", en: "Cancelled")
+        }
+    }
+}
+
+@available(iOS 16.0, *)
+enum PuryClarificationPeriod: String, CaseIterable, Identifiable {
+    case today, sevenDays, thirtyDays
+    var id: String { rawValue }
+    var inclusiveDays: Int {
+        switch self {
+        case .today: return 1
+        case .sevenDays: return 7
+        case .thirtyDays: return 30
+        }
+    }
+    func title(language: String) -> String {
+        switch self {
+        case .today: return PuryLocale.text("Pury_Clarify_Period_Today", language: language, ar: "اليوم", en: "Today")
+        case .sevenDays: return PuryLocale.text("Pury_Clarify_Period_7", language: language, ar: "٧ أيام", en: "7 days")
+        case .thirtyDays: return PuryLocale.text("Pury_Clarify_Period_30", language: language, ar: "٣٠ يومًا", en: "30 days")
+        }
+    }
+}
+
+@available(iOS 16.0, *)
+struct PuryClarificationDraft: Identifiable, Equatable {
+    let id = UUID()
+    let originalQuestion: String
+    let kind: PuryClarificationKind
+    var orderStatus: PuryClarificationOrderStatus = .all
+    var period: PuryClarificationPeriod = .sevenDays
+    func readableSelection(language: String) -> String {
+        let time = period.title(language: language)
+        return kind == .ordersSummary ? time : orderStatus.title(language: language) + " · " + time
+    }
+}
+
+@available(iOS 16.0, *)
+enum PuryClarificationResolver {
+    // Only exact, general, non-mutating requests are intercepted.
+    // Specific questions and unsupported filters always use the normal AI flow.
+    private static let searches: Set<String> = [
+        "اعرض الطلبات", "عرض الطلبات", "قائمة الطلبات", "show orders", "list orders"
+    ]
+    private static let summaries: Set<String> = [
+        "حلل الطلبات", "تحليل الطلبات", "ملخص الطلبات", "تقرير الطلبات",
+        "analyze orders", "orders summary", "summarize orders", "orders report"
+    ]
+    static func draft(for question: String, allowedToReadOrders: Bool) -> PuryClarificationDraft? {
+        guard allowedToReadOrders else { return nil }
+        let withoutMarks = String(String.UnicodeScalarView(question.unicodeScalars.filter {
+            !CharacterSet.nonBaseCharacters.contains($0)
+        }))
+        let normalized = withoutMarks.folding(
+            options: [.caseInsensitive, .diacriticInsensitive],
+            locale: Locale(identifier: "en_US_POSIX")
+        ).lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        if searches.contains(normalized) { return PuryClarificationDraft(originalQuestion: question, kind: .ordersSearch) }
+        if summaries.contains(normalized) { return PuryClarificationDraft(originalQuestion: question, kind: .ordersSummary) }
+        return nil
+    }
+
+    static func dates(for period: PuryClarificationPeriod, now: Date, calendar: Calendar) -> (start: Date, end: Date)? {
+        let today = calendar.startOfDay(for: now)
+        guard let start = calendar.date(byAdding: .day, value: 1 - period.inclusiveDays, to: today),
+              let nextDay = calendar.date(byAdding: .day, value: 1, to: today) else { return nil }
+        return (start, nextDay.addingTimeInterval(-0.001))
+    }
+
+    static func query(for draft: PuryClarificationDraft, language: String,
+                      now: Date = Date(), calendar: Calendar = .current) -> String? {
+        guard let range = dates(for: draft.period, now: now, calendar: calendar) else { return nil }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let from = iso.string(from: range.start)
+        let to = iso.string(from: range.end)
+        switch draft.kind {
+        case .ordersSearch:
+            // "All" means no status filter, never status=any.
+            let filter = draft.orderStatus == .all ? "" : "status=\(draft.orderStatus.rawValue); "
+            return "\(draft.originalQuestion)\n" +
+                "Search order records (read-only). intent=admin_orders_search; " +
+                filter + "dateFrom=\(from); dateTo=\(to). Respect all existing staff permissions."
+        case .ordersSummary:
+            return "\(draft.originalQuestion)\n" +
+                "Generate an orders summary report (read-only). intent=admin_report; " +
+                "reportType=orders_summary; dateFrom=\(from); dateTo=\(to). Respect all existing staff permissions."
+        }
+    }
+}
+
+@available(iOS 16.0, *)
+private struct PuryAdaptiveClarificationCard: View {
+    let draft: PuryClarificationDraft
+    let language: String
+    let isSubmitting: Bool
+    let onStatusChange: (PuryClarificationOrderStatus) -> Void
+    let onPeriodChange: (PuryClarificationPeriod) -> Void
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label {
+                Text(PuryLocale.text("Pury_Clarify_Title", language: language,
+                    ar: "لنحدّد نطاق الإجابة", en: "Refine your answer"))
+                    .font(PPBrandFont.bold(size: 17, relativeTo: .headline))
+                    .accessibilityAddTraits(.isHeader)
+            } icon: {
+                Image(systemName: "slider.horizontal.3").foregroundStyle(PuryBrand.primary)
+            }
+
+            Text(PuryLocale.text("Pury_Clarify_Subtitle", language: language,
+                ar: "اختر ما تحتاجه قبل البحث في السجلات.",
+                en: "Choose the scope before searching records."))
+                .font(PPBrandFont.regular(size: 13, relativeTo: .subheadline))
+                .foregroundStyle(AdminSurface.secondaryText)
+
+            Text(draft.originalQuestion)
+                .font(PPBrandFont.medium(size: 13, relativeTo: .body))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
+
+            if draft.kind == .ordersSearch {
+                heading(PuryLocale.text("Pury_Clarify_Status", language: language, ar: "حالة الطلب", en: "Order status"))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(PuryClarificationOrderStatus.allCases) { status in
+                            chip(status.title(language: language), selected: draft.orderStatus == status) {
+                                onStatusChange(status)
+                            }
+                        }
+                    }
+                }
+            }
+
+            heading(PuryLocale.text("Pury_Clarify_Period", language: language, ar: "الفترة الزمنية", en: "Time period"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(PuryClarificationPeriod.allCases) { period in
+                        chip(period.title(language: language), selected: draft.period == period) {
+                            onPeriodChange(period)
+                        }
+                    }
+                }
+            }
+
+            HStack(spacing: 10) {
+                Button(action: onCancel) {
+                    Text(PuryLocale.text("Pury_Clarify_Cancel", language: language,
+                        ar: "تعديل السؤال", en: "Edit question"))
+                        .font(PPBrandFont.medium(size: 13, relativeTo: .body))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .disabled(isSubmitting)
+
+                Button(action: onConfirm) {
+                    HStack(spacing: 7) {
+                        if isSubmitting {
+                            ProgressView().tint(.white).accessibilityHidden(true)
+                        } else {
+                            Image(systemName: "arrow.up.right").accessibilityHidden(true)
+                        }
+                        Text(PuryLocale.text("Pury_Clarify_Continue", language: language,
+                            ar: "متابعة البحث", en: "Continue search"))
+                    }
+                    .font(PPBrandFont.bold(size: 13, relativeTo: .body))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(PuryBrand.primary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(PuryTactilePressStyle(pressedScale: 0.97))
+                .disabled(isSubmitting)
+                .accessibilityHint(PuryLocale.text("Pury_Clarify_Hint", language: language,
+                    ar: "يُرسل استعلامًا للقراءة فقط مع اختياراتك.",
+                    en: "Sends a read-only query with your selections."))
+            }
+        }
+        .padding(16)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(AdminSurface.hairline, lineWidth: 0.75)
+        }
+        .environment(\.layoutDirection, PuryLocale.isArabic(language) ? .rightToLeft : .leftToRight)
+        .accessibilityElement(children: .contain)
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title)
+            .font(PPBrandFont.medium(size: 14, relativeTo: .subheadline))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { action() }
+        } label: {
+            Text(title)
+                .font(PPBrandFont.medium(size: 12, relativeTo: .body))
+                .foregroundStyle(selected ? Color.white : AdminSurface.primaryText)
+                .padding(.horizontal, 13)
+                .frame(minHeight: 44)
+                .background(selected ? PuryBrand.primary : AdminSurface.control,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(isSubmitting)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

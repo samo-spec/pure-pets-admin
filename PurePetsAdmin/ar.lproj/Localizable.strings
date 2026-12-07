@@ -14187,3 +14187,19 @@
 "Admin_SideNav_Settings_Detail" = "الحساب وتفضيلات التطبيق";
 "Admin_SideNav_Footer" = "Pure Pets Admin";
 "Admin_SideNav_Version_Format" = "الإصدار %@ (%@)";
+
+/* Pury Adaptive Clarification */
+"Pury_Clarify_Title" = "لنحدّد نطاق الإجابة";
+"Pury_Clarify_Subtitle" = "اختر ما تحتاجه قبل البحث في السجلات.";
+"Pury_Clarify_Status" = "حالة الطلب";
+"Pury_Clarify_Period" = "الفترة الزمنية";
+"Pury_Clarify_Status_All" = "الكل";
+"Pury_Clarify_Status_Pending" = "قيد الانتظار";
+"Pury_Clarify_Status_Delivered" = "تم التوصيل";
+"Pury_Clarify_Status_Cancelled" = "ملغاة";
+"Pury_Clarify_Period_Today" = "اليوم";
+"Pury_Clarify_Period_7" = "٧ أيام";
+"Pury_Clarify_Period_30" = "٣٠ يومًا";
+"Pury_Clarify_Cancel" = "تعديل السؤال";
+"Pury_Clarify_Continue" = "متابعة البحث";
+"Pury_Clarify_Hint" = "يُرسل استعلامًا للقراءة فقط مع اختياراتك.";

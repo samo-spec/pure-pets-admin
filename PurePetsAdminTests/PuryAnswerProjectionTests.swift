@@ -296,4 +296,62 @@ final class PuryAnswerProjectionTests: XCTestCase {
         XCTAssertEqual(context.displayLabel(language: "en"), "Admin Console")
         XCTAssertFalse(context.displayLabel(language: "ar").contains("someInternalRouteName"))
     }
+
+    // MARK: Adaptive clarification — read-only, exact-phrase interception
+
+    func testClarificationTriggersForSupportedAmbiguousOrderQuestions() {
+        let arabic = PuryClarificationResolver.draft(for: "اعرض الطلبات", allowedToReadOrders: true)
+        XCTAssertEqual(arabic?.kind, .ordersSearch)
+        XCTAssertEqual(arabic?.orderStatus, .all)
+        XCTAssertEqual(arabic?.period, .sevenDays)
+
+        let summary = PuryClarificationResolver.draft(for: "حلّل الطلبات", allowedToReadOrders: true)
+        XCTAssertEqual(summary?.kind, .ordersSummary)
+    }
+
+    func testClarificationNeverInterceptsSpecificOrUnsupportedRequests() {
+        XCTAssertNil(PuryClarificationResolver.draft(for: "Show delivered orders from yesterday", allowedToReadOrders: true))
+        XCTAssertNil(PuryClarificationResolver.draft(for: "Update order status", allowedToReadOrders: true))
+        XCTAssertNil(PuryClarificationResolver.draft(for: "Analyze product sales", allowedToReadOrders: true))
+        XCTAssertNil(PuryClarificationResolver.draft(for: "", allowedToReadOrders: true))
+    }
+
+    func testClarificationRespectsStaffRouteGate() {
+        XCTAssertNil(PuryClarificationResolver.draft(for: "List orders", allowedToReadOrders: false))
+        XCTAssertNil(PuryClarificationResolver.draft(for: "ملخص الطلبات", allowedToReadOrders: false))
+    }
+
+    func testClarificationBuildsOnlyExistingReadOnlyFilterKeys() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = ISO8601DateFormatter().date(from: "2026-12-06T12:00:00Z")!
+        var draft = PuryClarificationDraft(originalQuestion: "Show orders", kind: .ordersSearch)
+        draft.period = .sevenDays
+        draft.orderStatus = .pending
+
+        let search = PuryClarificationResolver.query(for: draft, language: "en", now: now, calendar: calendar)
+        XCTAssertTrue(search?.contains("intent=admin_orders_search") == true)
+        XCTAssertTrue(search?.contains("status=pending") == true)
+        XCTAssertTrue(search?.contains("dateFrom=2026-11-30T00:00:00.000Z") == true)
+        XCTAssertTrue(search?.contains("dateTo=2026-12-06T23:59:59.999Z") == true)
+        XCTAssertFalse(search?.contains("update_order") == true)
+
+        draft.orderStatus = .all
+        let unfiltered = PuryClarificationResolver.query(for: draft, language: "en", now: now, calendar: calendar)
+        XCTAssertFalse(unfiltered?.contains("status=") == true, "All orders must omit a status filter")
+
+        let summary = PuryClarificationDraft(originalQuestion: "Orders summary", kind: .ordersSummary)
+        let report = PuryClarificationResolver.query(for: summary, language: "en", now: now, calendar: calendar)
+        XCTAssertTrue(report?.contains("intent=admin_report") == true)
+        XCTAssertTrue(report?.contains("reportType=orders_summary") == true)
+        XCTAssertFalse(report?.contains("status=") == true)
+    }
+
+    func testClarificationDefaultsAreLocalizedWithoutChangingCanonicalValues() {
+        let draft = PuryClarificationDraft(originalQuestion: "اعرض الطلبات", kind: .ordersSearch)
+        XCTAssertTrue(draft.readableSelection(language: "ar").contains("٧ أيام"))
+        XCTAssertTrue(draft.readableSelection(language: "en").contains("7 days"))
+        XCTAssertEqual(draft.orderStatus.rawValue, "all")
+    }
+
 }

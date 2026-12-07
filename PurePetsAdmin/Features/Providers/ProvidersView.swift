@@ -107,14 +107,18 @@ public struct AdminProvidersView: View {
     @State private var selectedTab: ProviderTab
     @StateObject private var sharedViewModel = ProviderApplicationsViewModel()
     @State private var deliveryAccessPresentation: AdminDeliveryReviewerPresentation? = nil
+    private let initialApplicationID: String?
     private var deliveryReviewerUID: String? {
         guard let uid = Auth.auth().currentUser?.uid, let staff = PPStaffAuth.shared().cachedCurrentStaff,
               staff.uid == uid, staff.isActive(), staff.roleIdentifier == "super_admin" else { return nil }
         return uid
     }
 
-    public init(initialTab: ProviderTab = .subscriptions, onDismiss: (() -> Void)? = nil) {
+    public init(initialTab: ProviderTab = .subscriptions,
+                initialApplicationID: String? = nil,
+                onDismiss: (() -> Void)? = nil) {
         _selectedTab = State(initialValue: initialTab)
+        self.initialApplicationID = initialApplicationID?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.onDismiss = onDismiss
     }
 
@@ -450,7 +454,7 @@ public struct AdminProvidersView: View {
         case .subscriptions:
             AdminLegacyViewControllerWrapper { PPProviderSubscriptionsViewController() }
         case .applications:
-            AdminProviderApplicationsView(viewModel: sharedViewModel, isRegular: isRegular)
+            AdminProviderApplicationsView(viewModel: sharedViewModel, isRegular: isRegular, initialApplicationID: initialApplicationID)
         case .plans:
             AdminLegacyViewControllerWrapper {
                 let vc = PPProviderPlansViewController()
@@ -1441,6 +1445,7 @@ final class ProviderApplicationsViewModel: ObservableObject {
     @Published var error: Error?
     @Published var selectedDetailApp: PPProviderApplication?
     @Published var reviewTargetApp: PPProviderApplication?
+    private var pendingDeepLinkApplicationID: String?
     private var listenerRegistration: AnyObject? = nil
     
     enum AppFilter: String, CaseIterable {
@@ -1693,6 +1698,29 @@ final class ProviderApplicationsViewModel: ObservableObject {
         applications.filter { $0.status.lowercased() == "rejected" }.count
     }
     
+    func openApplication(_ applicationID: String) {
+        let clean = applicationID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.count <= 200, !clean.contains("/") else { return }
+        selectedFilter = .all
+        selectedTypeFilter = .all
+        selectedRiskFilter = .all
+        searchText = clean
+        pendingDeepLinkApplicationID = clean
+        selectPendingDeepLinkApplicationIfAvailable()
+        if selectedDetailApp == nil && listenerRegistration == nil {
+            fetch()
+        }
+    }
+
+    private func selectPendingDeepLinkApplicationIfAvailable() {
+        guard let pending = pendingDeepLinkApplicationID else { return }
+        guard let match = applications.first(where: {
+            $0.applicationID == pending || $0.userId == pending || $0.id == pending
+        }) else { return }
+        selectedDetailApp = match
+        pendingDeepLinkApplicationID = nil
+    }
+
     func startListening() {
         guard listenerRegistration == nil else { return }
         if applications.isEmpty {
@@ -1707,6 +1735,7 @@ final class ProviderApplicationsViewModel: ObservableObject {
                     self.error = error
                 } else {
                     self.applications = apps ?? []
+                    self.selectPendingDeepLinkApplicationIfAvailable()
                     // Keep inspector detail fresh with live updates
                     if let current = self.selectedDetailApp,
                        let updated = self.applications.first(where: { $0.id == current.id }) {
@@ -1740,6 +1769,7 @@ final class ProviderApplicationsViewModel: ObservableObject {
                     self.error = error
                 } else {
                     self.applications = apps ?? []
+                    self.selectPendingDeepLinkApplicationIfAvailable()
                     if let current = self.selectedDetailApp,
                        let updated = self.applications.first(where: { $0.id == current.id }) {
                         self.selectedDetailApp = updated
@@ -1859,19 +1889,23 @@ final class ProviderApplicationsViewModel: ObservableObject {
 struct AdminProviderApplicationsView: View {
     @ObservedObject var viewModel: ProviderApplicationsViewModel
     var isRegular: Bool = false
+    var initialApplicationID: String? = nil
     @State private var spinAngle: Double = 0
     @State private var showAssignReviewerAlert = false
     @State private var reviewerUidInput = ""
     @State private var showAddTagAlert = false
     @State private var tagInput = ""
     
-    init(viewModel: ProviderApplicationsViewModel? = nil, isRegular: Bool = false) {
+    init(viewModel: ProviderApplicationsViewModel? = nil,
+         isRegular: Bool = false,
+         initialApplicationID: String? = nil) {
         if let vm = viewModel {
             self.viewModel = vm
         } else {
             self.viewModel = ProviderApplicationsViewModel()
         }
         self.isRegular = isRegular
+        self.initialApplicationID = initialApplicationID
     }
     
     public var body: some View {
@@ -2017,7 +2051,9 @@ struct AdminProviderApplicationsView: View {
         }
         .onAppear {
             viewModel.startListening()
-            if isRegular && viewModel.selectedDetailApp == nil {
+            if let initialApplicationID {
+                viewModel.openApplication(initialApplicationID)
+            } else if isRegular && viewModel.selectedDetailApp == nil {
                 if let firstPending = viewModel.filteredApps.first(where: {
                     let s = $0.status.lowercased()
                     return s == "pending" || s == "under_review" || s == "changes_requested" || s == "resubmitted"

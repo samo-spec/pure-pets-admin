@@ -138,6 +138,10 @@ struct AdminRouteDestinationView: View {
             AdminProvidersView(initialTab: .applications) {
                 router.presentedRoute = nil
             }
+        case .providerApplication(let applicationID):
+            AdminProvidersView(initialTab: .applications, initialApplicationID: applicationID) {
+                router.presentedRoute = nil
+            }
         case .providerPlans:
             AdminProvidersView(initialTab: .plans) {
                 router.presentedRoute = nil

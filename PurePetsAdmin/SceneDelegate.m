@@ -32,6 +32,7 @@ void PPAdminSetLoginInProgress(BOOL inProgress) { _pp_adminLoginInProgress = inP
 
 NSString * const PPAdminRouteToPaymentOrderNotification = @"PPAdminRouteToPaymentOrderNotification";
 NSString * const PPAdminRouteToPaymentOrderIDUserInfoKey = @"orderId";
+NSString * const PPAdminRouteToProviderApplicationNotification = @"PPAdminRouteToProviderApplicationNotification";
 
 static NSString * const PPAdminPaymentOrderRouteKey = @"payments_order";
 
@@ -171,8 +172,11 @@ static NSString *PPAdminNotificationOrderIDFromUserInfo(NSDictionary *userInfo)
                                                        name:PPLanguageDidChangeNotification
                                                      object:nil];
           [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(pp_handleDriverTaskRoute:) name:PPAdminRouteToDriverTaskNotification object:nil];
+          [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(pp_handleProviderApplicationRouteNotification:) name:PPAdminRouteToProviderApplicationNotification object:nil];
+          NSString *pendingPartnerApplicationID = [AppDelegate pp_isNotificationPayloadRoutable:coldStartPayload] ? [AppDelegate pp_partnerApplicationIDFromNotificationPayload:coldStartPayload] : @"";
           NSDictionary *driverRoute = [AppDelegate pp_isNotificationPayloadRoutable:coldStartPayload] ? PPDriverTaskRoute(coldStartPayload) : @{};
           if (driverRoute.count) [adminRoot routeToDriverTaskID:driverRoute[@"taskId"] authority:driverRoute[@"authority"]];
+          else if (pendingPartnerApplicationID.length > 0) [adminRoot routeToProviderApplicationID:pendingPartnerApplicationID];
           else if (pendingOrderID.length > 0) [adminRoot routeToPaymentOrderID:pendingOrderID];
            return;
      }
@@ -201,6 +205,10 @@ static NSString *PPAdminNotificationOrderIDFromUserInfo(NSDictionary *userInfo)
      [[NSNotificationCenter defaultCenter] addObserver:self
                                               selector:@selector(pp_handlePaymentOrderRouteNotification:)
                                                   name:PPAdminRouteToPaymentOrderNotification
+                                                object:nil];
+     [[NSNotificationCenter defaultCenter] addObserver:self
+                                              selector:@selector(pp_handleProviderApplicationRouteNotification:)
+                                                  name:PPAdminRouteToProviderApplicationNotification
                                                 object:nil];
      self.pp_requiresForegroundUnlock = NO;
      self.pp_didAutoPromptForCurrentLockCycle = NO;
@@ -513,6 +521,15 @@ static NSString *PPAdminNotificationOrderIDFromUserInfo(NSDictionary *userInfo)
 {
      if ([self.window.rootViewController isKindOfClass:AdminAppRootHostingController.class]) {
           [(AdminAppRootHostingController *)self.window.rootViewController routeToDriverTaskID:notification.userInfo[@"taskId"] authority:notification.userInfo[@"authority"]];
+     }
+}
+
+- (void)pp_handleProviderApplicationRouteNotification:(NSNotification *)notification
+{
+     NSString *applicationID = PPAdminNotificationTrimmedString(notification.userInfo[@"applicationId"]);
+     if (applicationID.length == 0 || applicationID.length > 200 || [applicationID containsString:@"/"]) return;
+     if ([self.window.rootViewController isKindOfClass:AdminAppRootHostingController.class]) {
+          [(AdminAppRootHostingController *)self.window.rootViewController routeToProviderApplicationID:applicationID];
      }
 }
 

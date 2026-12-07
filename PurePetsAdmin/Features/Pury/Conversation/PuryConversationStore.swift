@@ -77,11 +77,11 @@ public final class PuryConversationStore: ObservableObject {
 
     // MARK: - User Intent Actions
 
-    public func sendMessage(_ text: String, screenContext: PuryScreenContext?) async {
+    public func sendMessage(_ text: String, screenContext: PuryScreenContext?, displayText: String? = nil) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, !state.isWaitingOrThinking else { return }
 
-        let userMsg = PuryMessage(role: .user, text: trimmed)
+        let userMsg = PuryMessage(role: .user, text: displayText ?? trimmed)
         messages.append(userMsg)
         currentInputText = ""
         state = .loading

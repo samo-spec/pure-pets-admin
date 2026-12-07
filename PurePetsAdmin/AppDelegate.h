@@ -15,5 +15,6 @@
 @property (strong, nonatomic) NSString *fcmToken;
 
 + (BOOL)pp_isNotificationPayloadRoutable:(NSDictionary *)payload;
++ (NSString *)pp_partnerApplicationIDFromNotificationPayload:(NSDictionary *)payload;
 
 @end

@@ -11,6 +11,7 @@ typedef NS_ENUM(NSInteger, AppRoot) { AppRootSplash, AppRootLogin, AppRootDashbo
 
 FOUNDATION_EXTERN NSString * const PPAdminRouteToPaymentOrderNotification;
 FOUNDATION_EXTERN NSString * const PPAdminRouteToPaymentOrderIDUserInfoKey;
+FOUNDATION_EXTERN NSString * const PPAdminRouteToProviderApplicationNotification;
 FOUNDATION_EXPORT BOOL PPAdminLoginInProgress(void);
 FOUNDATION_EXPORT void PPAdminSetLoginInProgress(BOOL inProgress);
 

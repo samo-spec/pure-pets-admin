@@ -22,6 +22,7 @@
 #import "PPHUD.h"
 #import "PPToast.h"
 #import "SceneDelegate.h"
+#import "AppDelegate.h"
 #import "PurePetsAdmin-Swift.h"
 @import FirebaseAuth;
 
@@ -1108,6 +1109,13 @@ typedef NS_ENUM(NSInteger, PPAdminNotificationLens) {
     }
 
     NSDictionary *meta = [m.meta isKindOfClass:NSDictionary.class] ? m.meta : @{};
+    NSString *partnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:meta];
+    if (partnerApplicationID.length > 0) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToProviderApplicationNotification
+                                                            object:nil
+                                                          userInfo:@{@"applicationId": partnerApplicationID}];
+        return;
+    }
     NSDictionary *driverRoute = PPDriverTaskRoute(meta);
     if (driverRoute.count) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDriverTaskNotification object:nil userInfo:driverRoute];
