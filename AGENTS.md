@@ -32,6 +32,10 @@ Never ingest `.env`, Firebase/service credentials, API keys, private keys, signi
 
 The umbrella execution policy governs agent-run iOS verification when repo documentation contains build examples. Build documentation is not execution authorization.
 
+## UX Command Triggers
+
+For explicit `Apex UX` / `UXDesign Apex` requests, use the local APEX protocol and mandatory opening in the umbrella `docs/agent/ux-protocols/TRIGGER_ROUTING.md`; invoke `$apex` for that task only. For explicit `Orion UX` requests, invoke `$orion`. Preserve supplied targets, staff contracts, permissions and constraints. Unqualified native UI work retains default ORION routing.
+
 ## Freshness
 
 When the umbrella brain is available, compare this repository HEAD with the recorded Admin snapshot and inspect only task-relevant changed ranges on mismatch.
