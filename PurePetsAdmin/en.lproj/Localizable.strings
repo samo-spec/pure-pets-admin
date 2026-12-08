@@ -2296,6 +2296,9 @@
 "HomeControl_Collapse" = "Collapse";
 "HomeControl_PureLens" = "PureLens Discovery";
 "HomeControl_UniversalCells" = "SwiftUI Universal Cells";
+"HomeControl_Engine_ProductIdentity" = "Marketplace Product Identity";
+"HomeControl_ShowProductProviders" = "Show Product Providers";
+"HomeControl_ShowProductProviders_Description" = "Show a provider identity entry above product media in the iOS Users app. Tapping it opens the provider storefront. Publish to apply.";
 "HomeControl_LivePreview" = "Live Preview";
 "HomeControl_LivePreview_Subtitle" = "The customer home will render visible sections in this order.";
 "HomeControl_NoVisibleSections" = "No sections are visible. The customer home will be empty.";

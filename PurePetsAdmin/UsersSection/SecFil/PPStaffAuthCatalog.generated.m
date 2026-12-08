@@ -9,7 +9,7 @@
 
 NSString * const PPStaffIAMPolicyVersion = @"2.0.0-draft.1";
 NSString * const PPStaffIAMSchemaVersion = @"2.0.0";
-NSString * const PPStaffIAMPolicySHA256 = @"f6e761e18b7ec5e3eb7e1a3f9ab857f6b41f3975e232b1294094f273d30365ca";
+NSString * const PPStaffIAMPolicySHA256 = @"975b8782024f39331f4a519163158fa412bc6ca5b582ae89f54f1488786fe29d";
 
 #pragma mark - Role Definitions
 
@@ -202,6 +202,7 @@ NSString * const kStaffPermPosCreditWriteoff = @"pos.credit.writeoff";
 NSString * const kStaffPermPosCreditRefund = @"pos.credit.refund";
 NSString * const kStaffPermDeliveryTasksManage = @"delivery.tasks.manage";
 NSString * const kStaffPermDeliveryDriverManageAcceptance = @"delivery.driver.manage_acceptance";
+NSString * const kStaffPermCommunityApplicationReview = @"community.application.review";
 
 #pragma mark - Catalog Accessor Implementations
 
@@ -406,6 +407,7 @@ NSArray<NSString *> * PPStaffAllPermissionKeys(void) {
             kStaffPermPosCreditRefund,
             kStaffPermDeliveryTasksManage,
             kStaffPermDeliveryDriverManageAcceptance,
+            kStaffPermCommunityApplicationReview,
         ];
     });
     return keys;
@@ -718,6 +720,7 @@ NSArray<NSDictionary<NSString *, id> *> * PPStaffPermissionModules(void) {
                    @{ @"key": @"community.dashboard.view", @"labelEn": @"View Community operations", @"labelAr": @"عرض عمليات المجتمع", @"riskTier": @"T0", @"protected": @NO },
                    @{ @"key": @"community.adoption.moderate", @"labelEn": @"Moderate adoption listings", @"labelAr": @"مراجعة إعلانات التبني", @"riskTier": @"T1", @"protected": @NO },
                    @{ @"key": @"community.application.view", @"labelEn": @"View adoption applications", @"labelAr": @"عرض طلبات التبني", @"riskTier": @"T0", @"protected": @NO },
+                   @{ @"key": @"community.application.review", @"labelEn": @"Review adoption applications", @"labelAr": @"مراجعة طلبات التبنّي", @"riskTier": @"T1", @"protected": @NO },
                    @{ @"key": @"community.missing.moderate", @"labelEn": @"Moderate missing and found cases", @"labelAr": @"مراجعة حالات المفقود والمعثور عليه", @"riskTier": @"T1", @"protected": @NO },
                    @{ @"key": @"community.location.precise", @"labelEn": @"View precise Community locations", @"labelAr": @"عرض المواقع الدقيقة للمجتمع", @"riskTier": @"T2", @"protected": @NO },
                    @{ @"key": @"community.sighting.review", @"labelEn": @"Review pet sightings", @"labelAr": @"مراجعة مشاهدات الحيوانات", @"riskTier": @"T1", @"protected": @NO },
@@ -946,6 +949,7 @@ NSArray<NSString *> * PPStaffDefaultPermissionsForRole(PPStaffRole role) {
             kStaffPermCommunityDashboardView,
             kStaffPermCommunityAdoptionModerate,
             kStaffPermCommunityApplicationView,
+            kStaffPermCommunityApplicationReview,
             kStaffPermCommunityMissingModerate,
             kStaffPermCommunityLocationPrecise,
             kStaffPermCommunitySightingReview,
@@ -1043,6 +1047,7 @@ NSArray<NSString *> * PPStaffDefaultPermissionsForRole(PPStaffRole role) {
             kStaffPermCommunityDashboardView,
             kStaffPermCommunityAdoptionModerate,
             kStaffPermCommunityApplicationView,
+            kStaffPermCommunityApplicationReview,
             kStaffPermCommunityMissingModerate,
             kStaffPermCommunityLocationPrecise,
             kStaffPermCommunitySightingReview,

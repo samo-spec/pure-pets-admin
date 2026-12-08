@@ -642,48 +642,84 @@ static NSString *const kSwitchCellID = @"PPSwitchCell";
         payload[@"createdBy"] = uid;
 
         FIRDocumentReference *newDocRef = [[db collectionWithPath:kPPBranchesCol] documentWithAutoID];
-        if ([self.draft[@"isConsumerAppStock"] boolValue]) {
-            NSMutableDictionary *cfg = [NSMutableDictionary dictionary];
-            cfg[@"branchId"] = newDocRef.documentID;
-            cfg[@"activeConsumerBranchId"] = newDocRef.documentID;
-            cfg[@"branchCode"] = payload[@"code"] ?: @"";
-            cfg[@"activeConsumerBranchCode"] = payload[@"code"] ?: @"";
-            cfg[@"nameAr"] = nameAr;
-            cfg[@"activeConsumerBranchNameAr"] = nameAr;
-            cfg[@"nameEn"] = nameEn;
-            cfg[@"activeConsumerBranchNameEn"] = nameEn;
-            cfg[@"updatedAt"] = [FIRFieldValue fieldValueForServerTimestamp];
-            cfg[@"updatedBy"] = uid;
-            [[[db collectionWithPath:@"AppConfigCol"] documentWithPath:@"ConsumerStockConfig"] setData:cfg merge:YES];
-            [[[FIRFunctions functionsForRegion:@"us-central1"] HTTPSCallableWithName:@"syncConsumerBranchStock"] callWithObject:@{@"branchId": newDocRef.documentID} completion:^(FIRHTTPSCallableResult * _Nullable result, NSError * _Nullable error) {}];
-        }
-
         [newDocRef setData:payload completion:^(NSError *error) {
-            [self handleSaveCompletion:error savedBranchID:newDocRef.documentID];
+            [self pp_completeBranchSave:error
+                               branchID:newDocRef.documentID
+                             branchCode:payload[@"code"]
+                                 nameAr:nameAr
+                                 nameEn:nameEn];
         }];
     } else {
         NSString *docID = self.branch.branchID;
-        if ([self.draft[@"isConsumerAppStock"] boolValue]) {
-            NSMutableDictionary *cfg = [NSMutableDictionary dictionary];
-            cfg[@"branchId"] = docID;
-            cfg[@"activeConsumerBranchId"] = docID;
-            cfg[@"branchCode"] = self.draft[@"code"] ?: @"";
-            cfg[@"activeConsumerBranchCode"] = self.draft[@"code"] ?: @"";
-            cfg[@"nameAr"] = nameAr;
-            cfg[@"activeConsumerBranchNameAr"] = nameAr;
-            cfg[@"nameEn"] = nameEn;
-            cfg[@"activeConsumerBranchNameEn"] = nameEn;
-            cfg[@"updatedAt"] = [FIRFieldValue fieldValueForServerTimestamp];
-            cfg[@"updatedBy"] = uid;
-            [[[db collectionWithPath:@"AppConfigCol"] documentWithPath:@"ConsumerStockConfig"] setData:cfg merge:YES];
-            [[[FIRFunctions functionsForRegion:@"us-central1"] HTTPSCallableWithName:@"syncConsumerBranchStock"] callWithObject:@{@"branchId": docID} completion:^(FIRHTTPSCallableResult * _Nullable result, NSError * _Nullable error) {}];
-        }
-
         [[[db collectionWithPath:kPPBranchesCol] documentWithPath:docID]
          updateData:payload completion:^(NSError *error) {
-            [self handleSaveCompletion:error savedBranchID:docID];
+            [self pp_completeBranchSave:error
+                               branchID:docID
+                             branchCode:payload[@"code"]
+                                 nameAr:nameAr
+                                 nameEn:nameEn];
         }];
     }
+}
+
+- (void)pp_markPersistedBranchForRetryWithID:(NSString *)branchID
+{
+    if (!self.isNew || branchID.length == 0) return;
+    PPBranchModel *savedBranch = [[PPBranchModel alloc] init];
+    savedBranch.branchID = branchID;
+    self.branch = savedBranch;
+    self.isNew = NO;
+}
+
+- (void)pp_completeBranchSave:(NSError *)saveError
+                       branchID:(NSString *)branchID
+                     branchCode:(NSString *)branchCode
+                         nameAr:(NSString *)nameAr
+                         nameEn:(NSString *)nameEn
+{
+    if (saveError) {
+        [self handleSaveCompletion:saveError savedBranchID:branchID];
+        return;
+    }
+
+    // The branch document must exist and contain the consumer-stock flag before
+    // the backend validates it. Never race syncConsumerBranchStock against save.
+    if (![self.draft[@"isConsumerAppStock"] boolValue]) {
+        [self handleSaveCompletion:nil savedBranchID:branchID];
+        return;
+    }
+
+    NSString *uid = [FIRAuth auth].currentUser.uid ?: @"";
+    NSMutableDictionary *config = [NSMutableDictionary dictionary];
+    config[@"branchId"] = branchID;
+    config[@"activeConsumerBranchId"] = branchID;
+    config[@"branchCode"] = branchCode ?: @"";
+    config[@"activeConsumerBranchCode"] = branchCode ?: @"";
+    config[@"nameAr"] = nameAr ?: @"";
+    config[@"activeConsumerBranchNameAr"] = nameAr ?: @"";
+    config[@"nameEn"] = nameEn ?: @"";
+    config[@"activeConsumerBranchNameEn"] = nameEn ?: @"";
+    config[@"updatedAt"] = [FIRFieldValue fieldValueForServerTimestamp];
+    config[@"updatedBy"] = uid;
+
+    FIRDocumentReference *configRef = [[[FIRFirestore firestore] collectionWithPath:@"AppConfigCol"]
+                                       documentWithPath:@"ConsumerStockConfig"];
+    [configRef setData:config merge:YES completion:^(NSError * _Nullable configError) {
+        if (configError) {
+            [self pp_markPersistedBranchForRetryWithID:branchID];
+            [self handleSaveCompletion:configError savedBranchID:branchID];
+            return;
+        }
+
+        FIRHTTPSCallable *sync = [[FIRFunctions functionsForRegion:@"us-central1"]
+                                  HTTPSCallableWithName:@"syncConsumerBranchStock"];
+        [sync callWithObject:@{@"branchId": branchID}
+                  completion:^(FIRHTTPSCallableResult * _Nullable result, NSError * _Nullable syncError) {
+            (void)result;
+            if (syncError) [self pp_markPersistedBranchForRetryWithID:branchID];
+            [self handleSaveCompletion:syncError savedBranchID:branchID];
+        }];
+    }];
 }
 
 - (void)handleSaveCompletion:(NSError *)error savedBranchID:(NSString *)branchID {

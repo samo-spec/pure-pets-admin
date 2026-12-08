@@ -2747,6 +2747,9 @@
 "HomeControl_Collapse" = "طي";
 "HomeControl_PureLens" = "استكشاف PureLens";
 "HomeControl_UniversalCells" = "الخلايا العامة SwiftUI";
+"HomeControl_Engine_ProductIdentity" = "هوية مزوّدي منتجات السوق";
+"HomeControl_ShowProductProviders" = "إظهار مزوّدي المنتجات";
+"HomeControl_ShowProductProviders_Description" = "عرض هوية مزوّد المنتج أعلى صورة المنتج في تطبيق العملاء iOS، وفتح متجره عند الضغط. انشر الإعداد لتطبيقه.";
 "HomeControl_LivePreview" = "معاينة مباشرة";
 "HomeControl_LivePreview_Subtitle" = "ستعرض الصفحة الرئيسية للعميل الأقسام الظاهرة بهذا الترتيب.";
 "HomeControl_NoVisibleSections" = "لا توجد أقسام ظاهرة. ستظهر الصفحة الرئيسية للعميل فارغة.";

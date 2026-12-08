@@ -133,6 +133,7 @@ public struct HomeGlobalSettings: Equatable, Sendable {
     public var ultraCareActivated: Bool = true
     public var useLegacyBar: Bool = false
     public var universalCellsSwiftUI: Bool = true
+    public var showProductProviders: Bool = false
 }
 
 // MARK: - Smart Layout Presets
@@ -557,6 +558,7 @@ public final class AdminHomeControlViewModel: ObservableObject {
                 loadedSettings.ultraCareActivated = (data["PPULTRA_CARE_IS_ACTIVATED"] as? Bool) ?? true
                 loadedSettings.useLegacyBar = (data["PPUSE_LEGACY_BAR"] as? Bool) ?? false
                 loadedSettings.universalCellsSwiftUI = (data["BBUniversalCellUseSwiftUI"] as? Bool) ?? true
+                loadedSettings.showProductProviders = (data["showProductProviders"] as? Bool) ?? false
 
                 self.sections = loadedSections
                 self.globalSettings = loadedSettings
@@ -608,7 +610,8 @@ public final class AdminHomeControlViewModel: ObservableObject {
             "PPReusableVideoMediaEnabled": globalSettings.reusableVideoEnabled,
             "PPULTRA_CARE_IS_ACTIVATED": globalSettings.ultraCareActivated,
             "PPUSE_LEGACY_BAR": globalSettings.useLegacyBar,
-            "BBUniversalCellUseSwiftUI": globalSettings.universalCellsSwiftUI
+            "BBUniversalCellUseSwiftUI": globalSettings.universalCellsSwiftUI,
+            "showProductProviders": publishingSettings.showProductProviders
         ]
 
         // Retrying an ambiguous transport failure must reuse the same command.
@@ -645,6 +648,7 @@ public final class AdminHomeControlViewModel: ObservableObject {
                       response["commandId"] as? String == commandId,
                       response["catalogVersion"] as? Int == Self.catalogVersion,
                       response["useLivingCompanion"] as? Bool == publishingSettings.useLivingCompanion,
+                      response["showProductProviders"] as? Bool == publishingSettings.showProductProviders,
                       let version = response["configVersion"] as? Int,
                       version == expectedVersion + 1,
                       let rows = response["sections"] as? [[String: Any]],
@@ -1553,7 +1557,22 @@ public struct AdminHomeControlView: View {
                     }
                 }
 
-                // Section 4: Policies & Advanced Services
+                // Section 4: Marketplace product identity
+                engineCategoryCard(
+                    title: Language.get("HomeControl_Engine_ProductIdentity", alter: "هوية مزوّدي المنتجات"),
+                    symbol: "storefront.fill",
+                    color: .orange
+                ) {
+                    engineToggleRow(
+                        title: Language.get("HomeControl_ShowProductProviders", alter: "إظهار مزوّدي المنتجات"),
+                        desc: Language.get("HomeControl_ShowProductProviders_Description", alter: "عرض هوية مزوّد المنتج أعلى صورة المنتج وفتح ملفه عند الضغط."),
+                        symbol: "person.crop.circle.badge.checkmark",
+                        color: .orange,
+                        binding: $viewModel.globalSettings.showProductProviders
+                    )
+                }
+
+                // Section 5: Policies & Advanced Services
                 engineCategoryCard(
                     title: Language.get("HomeControl_Engine_Policies", alter: "السياسات والخدمات المتقدمة"),
                     symbol: "lock.shield.fill",

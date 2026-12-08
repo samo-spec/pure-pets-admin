@@ -905,6 +905,45 @@ final class AdminCommunityService {
         return try await call(name: "communityAdminRead", payload: payload)
     }
 
+    func transitionStaffAdoptionApplication(
+        applicationID: String,
+        action: String,
+        expectedVersion: Int,
+        reason: String,
+        additionalPayload: [String: Any] = [:]
+    ) async throws -> [String: Any] {
+        var payload: [String: Any] = [
+            "applicationId": applicationID,
+            "action": action,
+            "expectedVersion": expectedVersion,
+            "reason": reason
+        ]
+        additionalPayload.forEach { payload[$0.key] = $0.value }
+        return try await mutation(
+            name: "transitionStaffAdoptionApplication",
+            action: "adoption-application:\(applicationID):\(action)",
+            payload: payload
+        )
+    }
+
+    func transitionStaffAdoptionListing(
+        listingID: String,
+        action: String,
+        expectedVersion: Int,
+        reason: String
+    ) async throws -> [String: Any] {
+        try await mutation(
+            name: "transitionStaffAdoptionListing",
+            action: "adoption-listing:\(listingID):\(action)",
+            payload: [
+                "listingId": listingID,
+                "action": action,
+                "expectedVersion": expectedVersion,
+                "reason": reason
+            ]
+        )
+    }
+
     func moderate(
         targetType: String,
         targetID: String,
@@ -1270,11 +1309,15 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
         record: CommunityAdminRecord,
         action: String,
         reason: String,
-        duplicateOfID: String = ""
+        duplicateOfID: String = "",
+        additionalPayload: [String: Any] = [:]
     ) async -> Bool {
         let normalizedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard normalizedReason.count >= 3 else {
-            errorMessage = Language.get("Community_Admin_Error_Reason", alter: "اكتب سببًا واضحًا لا يقل عن 3 أحرف.")
+        let minimumReasonLength = ["reject", "cancel_handover"].contains(action) && record.source == .adoptionApplications ? 10 : 3
+        guard normalizedReason.count >= minimumReasonLength else {
+            errorMessage = minimumReasonLength == 10
+                ? Language.get("Community_Admin_Application_Reject_Reason", alter: "اكتب سببًا واضحًا لا يقل عن 10 أحرف لهذا القرار.")
+                : Language.get("Community_Admin_Error_Reason", alter: "اكتب سببًا واضحًا لا يقل عن 3 أحرف.")
             return false
         }
         guard record.version > 0 else {
@@ -1288,6 +1331,31 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
         do {
             if record.source == .alerts {
                 _ = try await service.updateAlert(record, action: action, reason: normalizedReason)
+            } else if record.source == .adoptionApplications {
+                guard record.boolean("canReview") else {
+                    throw AdminCommunityServiceError.permissionDenied
+                }
+                var payload = additionalPayload
+                if action == "request_questions", payload["message"] == nil {
+                    payload["message"] = normalizedReason
+                }
+                _ = try await service.transitionStaffAdoptionApplication(
+                    applicationID: record.contextID,
+                    action: action,
+                    expectedVersion: record.version,
+                    reason: normalizedReason,
+                    additionalPayload: payload
+                )
+            } else if record.source == .adoptionListings && action == "complete_adoption" {
+                guard record.boolean("canReview") else {
+                    throw AdminCommunityServiceError.permissionDenied
+                }
+                _ = try await service.transitionStaffAdoptionListing(
+                    listingID: record.contextID,
+                    action: action,
+                    expectedVersion: record.version,
+                    reason: normalizedReason
+                )
             } else {
                 guard let targetType = targetType(for: record.source) else {
                     throw AdminCommunityServiceError.server(Language.get("Community_Admin_Error_Unsupported", alter: "هذه العملية غير مدعومة لهذا السجل."))
@@ -1473,8 +1541,16 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
                 privateAccessReason: privateAccessReason.trimmingCharacters(in: .whitespacesAndNewlines)
             )
             guard generation == dossierGeneration else { return }
+            var canonicalValues = Self.dictionary(response["record"])
+            let related = Self.dictionary(response["related"])
+            if let ownerPrincipalType = related["ownerPrincipalType"] {
+                canonicalValues["ownerPrincipalType"] = ownerPrincipalType
+            }
+            if let canReview = related["canReview"] {
+                canonicalValues["canReview"] = canReview
+            }
             guard let canonicalRecord = CommunityAdminRecord(
-                values: Self.dictionary(response["record"]),
+                values: canonicalValues,
                 source: sourceRecord.source
             ) else {
                 throw AdminCommunityServiceError.invalidResponse
@@ -1669,11 +1745,80 @@ private enum CommunityAdminActionPolicy {
                     .init("remove", "Community_Admin_Action_Archive", "أرشفة", symbol: "archivebox.fill", tone: .destructive)
                 ]
             }
-            if ["applications_closed", "match_in_progress"].contains(status) {
+            if status == "match_in_progress" {
+                var actions: [CommunityAdminActionDescriptor] = [
+                    .init("investigate", "Community_Admin_Action_Investigate", "فتح تحقيق", symbol: "magnifyingglass.circle.fill", tone: .warning),
+                    .init("remove", "Community_Admin_Action_Archive", "أرشفة", symbol: "archivebox.fill", tone: .destructive)
+                ]
+                if record.boolean("canReview") {
+                    actions.insert(
+                        .init("complete_adoption", "Community_Admin_Application_CompleteAdoption", "تأكيد اكتمال التبني", symbol: "house.and.flag.fill"),
+                        at: 0
+                    )
+                }
+                return actions
+            }
+            if status == "applications_closed" {
                 return [
                     .init("investigate", "Community_Admin_Action_Investigate", "فتح تحقيق", symbol: "magnifyingglass.circle.fill", tone: .warning),
                     .init("remove", "Community_Admin_Action_Archive", "أرشفة", symbol: "archivebox.fill", tone: .destructive)
                 ]
+            }
+        case .adoptionApplications where session.hasPermission("community.application.review"):
+            guard record.boolean("canReview") else { return [] }
+            switch status {
+            case "submitted":
+                return [
+                    .init("start_review", "Community_Admin_Application_StartReview", "بدء المراجعة", symbol: "eye.fill"),
+                    .init("request_questions", "Community_Admin_Application_RequestQuestions", "طلب إجابات", symbol: "questionmark.bubble.fill", tone: .warning),
+                    .init("schedule_meet_and_greet", "Community_Admin_Application_Meeting", "جدولة لقاء", symbol: "calendar.badge.clock"),
+                    .init("request_home_check", "Community_Admin_Application_HomeCheck", "طلب فحص المنزل", symbol: "house.fill", tone: .warning),
+                    .init("approve", "Community_Admin_Action_Approve", "قبول الطلب", symbol: "checkmark.seal.fill"),
+                    .init("reject", "Community_Admin_Action_Reject", "رفض الطلب", symbol: "xmark.octagon.fill", tone: .destructive)
+                ]
+            case "under_review":
+                return [
+                    .init("request_questions", "Community_Admin_Application_RequestQuestions", "طلب إجابات", symbol: "questionmark.bubble.fill", tone: .warning),
+                    .init("schedule_meet_and_greet", "Community_Admin_Application_Meeting", "جدولة لقاء", symbol: "calendar.badge.clock"),
+                    .init("request_home_check", "Community_Admin_Application_HomeCheck", "طلب فحص المنزل", symbol: "house.fill", tone: .warning),
+                    .init("approve", "Community_Admin_Action_Approve", "قبول الطلب", symbol: "checkmark.seal.fill"),
+                    .init("reject", "Community_Admin_Action_Reject", "رفض الطلب", symbol: "xmark.octagon.fill", tone: .destructive)
+                ]
+            case "questions":
+                return [
+                    .init("start_review", "Community_Admin_Application_StartReview", "إعادة للمراجعة", symbol: "eye.fill"),
+                    .init("schedule_meet_and_greet", "Community_Admin_Application_Meeting", "جدولة لقاء", symbol: "calendar.badge.clock"),
+                    .init("request_home_check", "Community_Admin_Application_HomeCheck", "طلب فحص المنزل", symbol: "house.fill", tone: .warning),
+                    .init("approve", "Community_Admin_Action_Approve", "قبول الطلب", symbol: "checkmark.seal.fill"),
+                    .init("reject", "Community_Admin_Action_Reject", "رفض الطلب", symbol: "xmark.octagon.fill", tone: .destructive)
+                ]
+            case "meet_and_greet":
+                return [
+                    .init("start_review", "Community_Admin_Application_StartReview", "إعادة للمراجعة", symbol: "eye.fill"),
+                    .init("request_questions", "Community_Admin_Application_RequestQuestions", "طلب إجابات", symbol: "questionmark.bubble.fill", tone: .warning),
+                    .init("request_home_check", "Community_Admin_Application_HomeCheck", "طلب فحص المنزل", symbol: "house.fill", tone: .warning),
+                    .init("approve", "Community_Admin_Action_Approve", "قبول الطلب", symbol: "checkmark.seal.fill"),
+                    .init("reject", "Community_Admin_Action_Reject", "رفض الطلب", symbol: "xmark.octagon.fill", tone: .destructive)
+                ]
+            case "home_check":
+                return [
+                    .init("start_review", "Community_Admin_Application_StartReview", "إعادة للمراجعة", symbol: "eye.fill"),
+                    .init("request_questions", "Community_Admin_Application_RequestQuestions", "طلب إجابات", symbol: "questionmark.bubble.fill", tone: .warning),
+                    .init("schedule_meet_and_greet", "Community_Admin_Application_Meeting", "جدولة لقاء", symbol: "calendar.badge.clock"),
+                    .init("approve", "Community_Admin_Action_Approve", "قبول الطلب", symbol: "checkmark.seal.fill"),
+                    .init("reject", "Community_Admin_Action_Reject", "رفض الطلب", symbol: "xmark.octagon.fill", tone: .destructive)
+                ]
+            case "approved":
+                return [
+                    .init("start_handover", "Community_Admin_Application_Handover", "بدء التسليم", symbol: "hand.raised.fill"),
+                    .init("cancel_handover", "Community_Admin_Application_CancelHandover", "إلغاء المطابقة", symbol: "xmark.circle.fill", tone: .destructive)
+                ]
+            case "handover":
+                return [
+                    .init("cancel_handover", "Community_Admin_Application_CancelHandover", "إلغاء التسليم", symbol: "xmark.circle.fill", tone: .destructive)
+                ]
+            default:
+                return []
             }
         case .missingCases where session.hasPermission("community.missing.moderate"):
             if status == "pending_review" {
@@ -4848,13 +4993,68 @@ private struct AdminCommunityActionConfirmationView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var reason = ""
     @State private var canonicalCaseID = ""
+    @State private var meetingMode = "in_person"
+    @State private var meetingDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date().addingTimeInterval(86_400)
+    @State private var meetingLocation = ""
+    @State private var meetingLink = ""
+    @State private var homeCheckMode = "in_person"
+    @State private var homeCheckDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date().addingTimeInterval(86_400)
+    @State private var homeCheckLocation = ""
+    @State private var homeCheckInstructions = ""
+
+    private var normalizedReason: String {
+        reason.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     private var canSubmit: Bool {
-        reason.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 &&
-            (!action.requiresCanonicalCase || (
-                !canonicalCaseID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-                canonicalCaseID.trimmingCharacters(in: .whitespacesAndNewlines) != record.id
-            )) && !store.isMutating
+        let minimumReason = ["reject", "cancel_handover"].contains(action.action) ? 10 : 3
+        let hasCanonicalCase = !action.requiresCanonicalCase || (
+            !canonicalCaseID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            canonicalCaseID.trimmingCharacters(in: .whitespacesAndNewlines) != record.id
+        )
+        let meetingValid = action.action != "schedule_meet_and_greet" ||
+            (meetingDate > Date() &&
+             (meetingMode != "in_person" || !meetingLocation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) &&
+             (meetingMode != "video" || !meetingLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+        let homeCheckValid = action.action != "request_home_check" ||
+            (homeCheckDate > Date() &&
+             homeCheckInstructions.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10 &&
+             (homeCheckMode != "in_person" || !homeCheckLocation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+        return normalizedReason.count >= minimumReason && hasCanonicalCase &&
+            meetingValid && homeCheckValid && !store.isMutating
+    }
+
+    private var additionalPayload: [String: Any] {
+        let formatter = ISO8601DateFormatter()
+        switch action.action {
+        case "schedule_meet_and_greet":
+            var details: [String: Any] = [
+                "mode": meetingMode,
+                "startsAt": formatter.string(from: meetingDate),
+                "message": normalizedReason
+            ]
+            if !meetingLocation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                details["location"] = meetingLocation.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if !meetingLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                details["meetingLink"] = meetingLink.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            return ["meetingDetails": details]
+        case "request_home_check":
+            var details: [String: Any] = [
+                "mode": homeCheckMode,
+                "proposedAt": formatter.string(from: homeCheckDate),
+                "instructions": homeCheckInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
+            ]
+            if !homeCheckLocation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                details["location"] = homeCheckLocation.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            return ["homeCheckDetails": details]
+        case "request_questions":
+            return ["message": normalizedReason]
+        default:
+            return [:]
+        }
     }
 
     var body: some View {
@@ -4895,6 +5095,60 @@ private struct AdminCommunityActionConfirmationView: View {
                             .foregroundStyle(AdminSurface.secondaryText)
                     }
 
+                    if action.action == "schedule_meet_and_greet" {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(Language.get("Community_Admin_Application_Meeting_Details", alter: "تفاصيل اللقاء"))
+                                .font(AdminType.calloutBold)
+                                .foregroundStyle(AdminSurface.primaryText)
+                            Picker(Language.get("Community_Admin_Application_Meeting_Mode", alter: "طريقة اللقاء"), selection: $meetingMode) {
+                                Text(Language.get("Community_Admin_Application_InPerson", alter: "حضوري")).tag("in_person")
+                                Text(Language.get("Community_Admin_Application_Video", alter: "مرئي")).tag("video")
+                                Text(Language.get("Community_Admin_Application_Phone", alter: "هاتف")).tag("phone")
+                            }
+                            .pickerStyle(.segmented)
+                            DatePicker(Language.get("Community_Admin_Application_Meeting_Time", alter: "موعد اللقاء"), selection: $meetingDate, in: Date().addingTimeInterval(60)..., displayedComponents: [.date, .hourAndMinute])
+                            if meetingMode == "in_person" {
+                                TextField(Language.get("Community_Admin_Application_Meeting_Location", alter: "مكان اللقاء"), text: $meetingLocation)
+                                    .textFieldStyle(.roundedBorder)
+                            } else if meetingMode == "video" {
+                                TextField(Language.get("Community_Admin_Application_Meeting_Link", alter: "رابط اللقاء المرئي"), text: $meetingLink)
+                                    .textInputAutocapitalization(.never)
+                                    .keyboardType(.URL)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                        }
+                        .padding(14)
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+
+                    if action.action == "request_home_check" {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(Language.get("Community_Admin_Application_HomeCheck_Details", alter: "تفاصيل فحص المنزل"))
+                                .font(AdminType.calloutBold)
+                                .foregroundStyle(AdminSurface.primaryText)
+                            Picker(Language.get("Community_Admin_Application_HomeCheck_Mode", alter: "طريقة الفحص"), selection: $homeCheckMode) {
+                                Text(Language.get("Community_Admin_Application_InPerson", alter: "حضوري")).tag("in_person")
+                                Text(Language.get("Community_Admin_Application_Virtual", alter: "عن بُعد")).tag("virtual")
+                            }
+                            .pickerStyle(.segmented)
+                            DatePicker(Language.get("Community_Admin_Application_HomeCheck_Time", alter: "الموعد المقترح"), selection: $homeCheckDate, in: Date().addingTimeInterval(60)..., displayedComponents: [.date, .hourAndMinute])
+                            if homeCheckMode == "in_person" {
+                                TextField(Language.get("Community_Admin_Application_HomeCheck_Location", alter: "عنوان أو نقطة اللقاء"), text: $homeCheckLocation)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            TextEditor(text: $homeCheckInstructions)
+                                .frame(minHeight: 80)
+                                .padding(8)
+                                .scrollContentBackground(.hidden)
+                                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            Text(Language.get("Community_Admin_Application_HomeCheck_Hint", alter: "اكتب تعليمات واضحة للأسرة، لا تقل عن 10 أحرف."))
+                                .font(AdminType.caption)
+                                .foregroundStyle(AdminSurface.secondaryText)
+                        }
+                        .padding(14)
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+
                     if action.requiresCanonicalCase {
                         VStack(alignment: .leading, spacing: 7) {
                             Text(Language.get("Community_Admin_Action_CanonicalCase", alter: "معرّف الحالة الأساسية"))
@@ -4926,7 +5180,8 @@ private struct AdminCommunityActionConfirmationView: View {
                                 record: record,
                                 action: action.action,
                                 reason: reason,
-                                duplicateOfID: canonicalCaseID
+                                duplicateOfID: canonicalCaseID,
+                                additionalPayload: additionalPayload
                             )
                             if succeeded { dismiss() }
                         }
@@ -5239,7 +5494,7 @@ private enum CommunityAdminLocalization {
     static func statuses(for lane: CommunityAdminLane) -> [String] {
         switch lane {
         case .adoptionListings: return ["pending_review", "needs_changes", "published", "paused", "applications_closed", "match_in_progress", "rejected", "archived"]
-        case .adoptionApplications: return ["draft", "submitted", "under_review", "approved", "rejected", "withdrawn", "completed"]
+        case .adoptionApplications: return ["draft", "submitted", "under_review", "questions", "meet_and_greet", "home_check", "approved", "handover", "rejected", "withdrawn", "not_selected", "listing_closed", "completed"]
         case .missingCases: return ["pending_review", "active", "searching", "sighting_received", "possibly_found", "reunited", "closed", "duplicate", "invalid"]
         case .foundReports: return ["pending_review", "active", "possible_match", "matched", "closed", "rejected", "withdrawn"]
         case .sightings: return ["pending", "verified", "rejected"]

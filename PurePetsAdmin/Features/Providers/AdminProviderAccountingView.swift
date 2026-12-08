@@ -27,7 +27,7 @@ public struct ProviderLedgerSummary: Sendable {
     }
 
     public var providerRatio: Double {
-        totalSales > 0 ? min(max(providerNet / totalSales, 0.0), 1.0) : 0.85
+        totalSales > 0 ? min(max(providerNet / totalSales, 0.0), 1.0) : 0
     }
 
     public static func parse(from totals: [[AnyHashable: Any]], rowCount: Int) -> ProviderLedgerSummary {
@@ -71,13 +71,18 @@ public struct ProviderIdentityItem: Identifiable, Hashable, Sendable {
     public let providerType: String
     public let status: String
     public let phone: String?
+    public let email: String?
+    public let photoURL: String?
 
-    public init(id: String, name: String, providerType: String, status: String, phone: String? = nil) {
+    public init(id: String, name: String, providerType: String, status: String,
+                phone: String? = nil, email: String? = nil, photoURL: String? = nil) {
         self.id = id
         self.name = name
         self.providerType = providerType
         self.status = status
         self.phone = phone
+        self.email = email
+        self.photoURL = photoURL
     }
 }
 
@@ -145,12 +150,15 @@ public final class ProviderAccountingViewModel: ObservableObject {
     @Published public var inLedgerSearchText: String = ""
     @Published public var sortOption: LedgerSortOption = .newest
     @Published public var verifiedProviders: [ProviderIdentityItem] = []
+    @Published public var isLoadingProviderDirectory = false
+    @Published public var providerDirectoryError: String? = nil
     @Published public var recentProviderIDs: [String] = []
     @Published public var isChangingProvider: Bool = false
     @Published public var expandedRecordIDs: Set<String> = []
     @Published public var toastMessage: String? = nil
     @Published public var showToast: Bool = false
 
+    private var ledgerRequestGeneration = 0
     private let recentKey = "PPProviderAccountingRecentListKey"
     private let lastKey = "PPProviderAccountingLastProviderID"
 
@@ -184,29 +192,48 @@ public final class ProviderAccountingViewModel: ObservableObject {
     }
 
     public func fetchApprovedProviders() {
-        PPProviderService.shared().fetchApplications { [weak self] apps, _ in
-            let verified = apps.filter { $0.status.lowercased() == "approved" }
-            let items: [ProviderIdentityItem] = verified.compactMap { app in
+        isLoadingProviderDirectory = true
+        providerDirectoryError = nil
+
+        // Reuse the existing staff-authorized application directory. This
+        // never grants accounting permissions or changes the server contract.
+        PPProviderService.shared().fetchApplications { [weak self] apps, error in
+            let approved = apps.filter { $0.status.lowercased() == "approved" }
+            var seen = Set<String>()
+            let identities: [ProviderIdentityItem] = approved.compactMap { app in
                 let id = app.userId.isEmpty ? app.applicationID : app.userId
-                guard !id.isEmpty else { return nil }
-                var name = app.form["storeName"] as? String
-                    ?? app.form["name"] as? String
-                    ?? app.form["businessName"] as? String
-                    ?? app.userSummary["displayName"] as? String
-                    ?? ""
-                if name.isEmpty { name = id }
-                let phone = app.form["phone"] as? String ?? app.userSummary["phoneNumber"] as? String
+                guard !id.isEmpty, seen.insert(id).inserted else { return nil }
+
+                let nameCandidates = [
+                    app.form["storeName"] as? String,
+                    app.form["businessName"] as? String,
+                    app.form["name"] as? String,
+                    app.userSummary["displayName"] as? String,
+                    app.userSummary["name"] as? String
+                ]
+                let name = nameCandidates.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .first(where: { !$0.isEmpty }) ?? id
+                let phone = app.form["phone"] as? String
+                    ?? app.userSummary["phoneNumber"] as? String
+                    ?? app.userSummary["phone"] as? String
+                let email = app.form["email"] as? String ?? app.userSummary["email"] as? String
+                let photo = app.userSummary["photoURL"] as? String
+                    ?? app.form["storeLogoURL"] as? String
                 return ProviderIdentityItem(
-                    id: id,
-                    name: name,
-                    providerType: app.providerType,
-                    status: app.status,
-                    phone: phone
+                    id: id, name: name, providerType: app.providerType,
+                    status: app.status, phone: phone, email: email, photoURL: photo
                 )
             }
+
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                self.verifiedProviders = items
+                self.isLoadingProviderDirectory = false
+                if let error = error {
+                    self.providerDirectoryError = error.localizedDescription
+                } else {
+                    self.providerDirectoryError = nil
+                    self.verifiedProviders = identities
+                }
                 self.correlateCurrentIdentity()
             }
         }
@@ -223,8 +250,8 @@ public final class ProviderAccountingViewModel: ObservableObject {
             currentIdentity = ProviderIdentityItem(
                 id: currentProviderID,
                 name: currentProviderID,
-                providerType: "marketplace",
-                status: "active"
+                providerType: "",
+                status: "unknown"
             )
         }
     }
@@ -236,6 +263,8 @@ public final class ProviderAccountingViewModel: ObservableObject {
             return
         }
 
+        ledgerRequestGeneration += 1
+        let requestGeneration = ledgerRequestGeneration
         withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
             isLoading = true
             errorMessage = nil
@@ -258,6 +287,7 @@ public final class ProviderAccountingViewModel: ObservableObject {
 
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                guard requestGeneration == self.ledgerRequestGeneration else { return }
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                     self.isLoading = false
                     self.isRefreshing = false
@@ -400,6 +430,10 @@ public final class ProviderAccountingViewModel: ObservableObject {
 
 public struct AdminProviderAccountingView: View {
     @StateObject private var viewModel: ProviderAccountingViewModel
+    @State private var isProviderPickerPresented = false
+    @State private var providerSearchText = ""
+    @State private var showManualProviderIDEntry = false
+    @FocusState private var providerSearchFocused: Bool
     private let isEmbeddedInTab: Bool
     private let onDismiss: (() -> Void)?
 
@@ -463,6 +497,10 @@ public struct AdminProviderAccountingView: View {
         }
         .ignoresSafeArea()
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .sheet(isPresented: $isProviderPickerPresented) {
+            providerPickerSheet
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        }
     }
 
     // MARK: - Navigation Bar
@@ -520,14 +558,12 @@ public struct AdminProviderAccountingView: View {
 
                 // Switch / Change Provider Quick Button
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                        viewModel.isChangingProvider.toggle()
-                    }
+                    showProviderPicker()
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: viewModel.isChangingProvider ? "xmark" : "building.2.crop.circle")
+                        Image(systemName: "building.2.crop.circle")
                             .font(.system(size: 13, weight: .semibold))
-                        Text(viewModel.isChangingProvider ? Language.get("Close", alter: "إغلاق") : Language.get("Switch", alter: "تغيير"))
+                        Text(Language.get("Switch", alter: "تغيير"))
                             .font(AdminType.captionBold)
                     }
                     .foregroundColor(AdminSurface.primaryText)
@@ -597,11 +633,9 @@ public struct AdminProviderAccountingView: View {
                 }
 
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                        viewModel.isChangingProvider.toggle()
-                    }
+                    showProviderPicker()
                 } label: {
-                    Image(systemName: viewModel.isChangingProvider ? "xmark" : "building.2.crop.circle")
+                    Image(systemName: "building.2.crop.circle")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(AdminSurface.primaryText)
                         .frame(width: 36, height: 36)
@@ -618,376 +652,553 @@ public struct AdminProviderAccountingView: View {
         .padding(.vertical, 8)
     }
 
-    // MARK: - Provider Radar & Identity Omnibar
+    // MARK: - Provider identity and searchable directory
 
-    private var providerRadarCapsule: some View {
-        VStack(spacing: 12) {
-            if !viewModel.isChangingProvider, let identity = viewModel.currentIdentity {
-                // Collapsed Identity Capsule
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(AdminSurface.primary.opacity(0.12))
-                            .frame(width: 44, height: 44)
-                        Image(systemName: "building.2.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(AdminSurface.primary)
-                    }
+    private func showProviderPicker() {
+        providerSearchText = ""
+        showManualProviderIDEntry = false
+        isProviderPickerPresented = true
+    }
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(identity.name)
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-                                .lineLimit(1)
-                            Image(systemName: "checkmark.seal.fill")
-                                .font(.system(size: 13))
-                                .foregroundColor(Color(red: 0.08, green: 0.74, blue: 0.48))
-                        }
+    private func selectProvider(_ provider: ProviderIdentityItem) {
+        providerSearchFocused = false
+        isProviderPickerPresented = false
+        viewModel.loadReport(for: provider.id)
+    }
 
-                        HStack(spacing: 8) {
-                            Text(identity.id)
-                                .font(.system(size: 12, weight: .medium, design: .monospaced))
-                                .foregroundColor(AdminSurface.secondaryText)
-                                .lineLimit(1)
-
-                            Button {
-                                UIPasteboard.general.string = identity.id
-                                viewModel.triggerToast(Language.get("Copied_To_Clipboard", alter: "تم نسخ معرّف المزود"))
-                            } label: {
-                                Image(systemName: "doc.on.doc")
-                                    .font(.system(size: 10))
-                                    .foregroundColor(AdminSurface.primary)
-                            }
-
-                            Text("•")
-                                .font(.caption)
-                                .foregroundColor(AdminSurface.secondaryText.opacity(0.5))
-
-                            Text(Language.get("Active", alter: "نشط ومعتمد"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(Color(red: 0.08, green: 0.74, blue: 0.48))
-                        }
-                    }
-
-                    Spacer()
-
-                    Button {
-                        UISelectionFeedbackGenerator().selectionChanged()
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                            viewModel.isChangingProvider = true
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(Language.get("Switch", alter: "تغيير"))
-                                .font(AdminType.captionBold)
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 11, weight: .bold))
-                        }
-                        .foregroundColor(AdminSurface.primary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(AdminSurface.primary.opacity(0.10), in: Capsule())
-                    }
-                }
-                .padding(AdminSpacing.cardPadding)
-                .background(
-                    RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                        .fill(AdminSurface.surface)
-                        .shadow(color: Color.black.opacity(0.03), radius: 8, x: 0, y: 3)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                        .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.35), lineWidth: 0.75)
-                )
-            } else {
-                // Expanded Omnibar Search & Quick Select Rail
-                VStack(spacing: 12) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundColor(AdminSurface.secondaryText)
-
-                        TextField(Language.get("Providers_Accounting_ProviderPlaceholder", alter: "أدخل معرّف المزود المصرح به…"), text: $viewModel.inputProviderID)
-                            .font(AdminType.body)
-                            .foregroundColor(AdminSurface.primaryText)
-                            .autocapitalization(.none)
-                            .disableAutocorrection(true)
-                            .onSubmit {
-                                viewModel.loadReport(for: viewModel.inputProviderID)
-                            }
-
-                        if !viewModel.inputProviderID.isEmpty {
-                            Button {
-                                viewModel.inputProviderID = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 14))
-                                    .foregroundColor(AdminSurface.secondaryText)
-                            }
-                        }
-
-                        if let clip = UIPasteboard.general.string, !clip.isEmpty, viewModel.inputProviderID.isEmpty {
-                            Button {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                viewModel.inputProviderID = clip.trimmingCharacters(in: .whitespacesAndNewlines)
-                            } label: {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "doc.on.clipboard")
-                                        .font(.system(size: 11))
-                                    Text(Language.get("Paste", alter: "لصق"))
-                                        .font(AdminType.caption2Bold)
-                                }
-                                .foregroundColor(AdminSurface.primary)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(AdminSurface.primary.opacity(0.10), in: Capsule())
-                            }
-                        }
-
-                        Button {
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                            viewModel.loadReport(for: viewModel.inputProviderID)
-                        } label: {
-                            HStack(spacing: 5) {
-                                if viewModel.isLoading {
-                                    ProgressView()
-                                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                        .scaleEffect(0.7)
-                                } else {
-                                    Image(systemName: "arrow.down.doc.fill")
-                                        .font(.system(size: 12, weight: .bold))
-                                }
-                                Text(Language.get("Providers_Accounting_LoadReport", alter: "تحميل التقرير"))
-                                    .font(AdminType.captionBold)
-                            }
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 14)
-                            .frame(height: 38)
-                            .background(
-                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .fill(AdminSurface.primary)
-                                    .shadow(color: AdminSurface.primary.opacity(0.3), radius: 6, x: 0, y: 2)
-                            )
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                            .fill(AdminSurface.surface)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                            .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.4), lineWidth: 0.75)
-                    )
-
-                    // Quick-Select Verified Providers Rail
-                    if !viewModel.verifiedProviders.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(Language.get("Providers_Verified_QuickSelect", alter: "المزودون المعتمدون"))
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(AdminSurface.secondaryText)
-                                .padding(.horizontal, 4)
-
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(viewModel.verifiedProviders) { provider in
-                                        let isSelected = viewModel.currentProviderID == provider.id
-                                        Button {
-                                            UISelectionFeedbackGenerator().selectionChanged()
-                                            viewModel.loadReport(for: provider.id)
-                                        } label: {
-                                            HStack(spacing: 6) {
-                                                Circle()
-                                                    .fill(isSelected ? Color.white : AdminSurface.primary)
-                                                    .frame(width: 6, height: 6)
-                                                Text(provider.name)
-                                                    .font(AdminType.captionBold)
-                                                Text(provider.id)
-                                                    .font(.system(size: 10, design: .monospaced))
-                                                    .opacity(0.7)
-                                            }
-                                            .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 8)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                    .fill(isSelected ? AdminSurface.primary : AdminSurface.control)
-                                            )
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                    .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(isSelected ? 0 : 0.4), lineWidth: 0.5)
-                                            )
-                                        }
-                                    }
-                                }
-                                .padding(.horizontal, 2)
-                                .padding(.vertical, 2)
-                            }
-                        }
-                    }
-
-                    // Recents Chips
-                    if !viewModel.recentProviderIDs.isEmpty {
-                        HStack(spacing: 6) {
-                            Text(Language.get("Recent", alter: "المشاهدة مؤخراً:"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-
-                            ForEach(viewModel.recentProviderIDs.prefix(3), id: \.self) { recentID in
-                                Button {
-                                    viewModel.loadReport(for: recentID)
-                                } label: {
-                                    Text(recentID)
-                                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                        .foregroundColor(AdminSurface.primary)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                }
-                            }
-                            Spacer()
-                        }
-                        .padding(.horizontal, 4)
-                    }
-                }
-                .padding(AdminSpacing.cardPadding)
-                .background(
-                    RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                        .fill(AdminSurface.surface)
-                        .shadow(color: Color.black.opacity(0.03), radius: 8, x: 0, y: 3)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                        .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.35), lineWidth: 0.75)
-                )
+    private var filteredProviderDirectory: [ProviderIdentityItem] {
+        let query = providerSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let providers = viewModel.verifiedProviders
+        if !query.isEmpty {
+            return providers.filter { provider in
+                [provider.name, provider.id, provider.providerType,
+                 provider.phone ?? "", provider.email ?? ""]
+                    .contains(where: { $0.localizedStandardContains(query) })
             }
         }
+        return providers.sorted { left, right in
+            let leftIndex = viewModel.recentProviderIDs.firstIndex(of: left.id)
+            let rightIndex = viewModel.recentProviderIDs.firstIndex(of: right.id)
+            if let l = leftIndex, let r = rightIndex { return l < r }
+            if leftIndex != nil { return true }
+            if rightIndex != nil { return false }
+            return left.name.localizedStandardCompare(right.name) == .orderedAscending
+        }
+    }
+
+    private func providerTypeTitle(_ type: String) -> String {
+        switch type.lowercased() {
+        case "veterinarian", "vet": return Language.get("Veterinarian", alter: "طبيب بيطري")
+        case "pharmacy": return Language.get("Pharmacy", alter: "صيدلية")
+        case "delivery": return Language.get("Delivery", alter: "توصيل")
+        case "store", "shop", "marketplace": return Language.get("Store", alter: "متجر")
+        case "services", "service": return Language.get("Services", alter: "خدمات")
+        default: return type.isEmpty
+            ? Language.get("Provider", alter: "مزود")
+            : type
+        }
+    }
+
+    @ViewBuilder
+    private func providerAvatar(_ identity: ProviderIdentityItem, size: CGFloat) -> some View {
+        let initials = String(identity.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2))
+        ZStack {
+            RoundedRectangle(cornerRadius: max(12, size * 0.26), style: .continuous)
+                .fill(AdminSurface.primary.opacity(0.09))
+            if let photo = identity.photoURL,
+               let url = URL(string: photo),
+               ["https", "http"].contains(url.scheme?.lowercased() ?? "") {
+                AsyncImage(url: url) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    Text(initials)
+                        .font(.system(size: size * 0.33, weight: .bold))
+                        .foregroundColor(AdminSurface.primary)
+                }
+            } else {
+                Text(initials.isEmpty ? "PP" : initials)
+                    .font(.system(size: size * 0.33, weight: .bold))
+                    .foregroundColor(AdminSurface.primary)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: max(12, size * 0.26), style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    private var providerRadarCapsule: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(Language.get("Providers_Accounting_SelectedProvider", alter: "حساب المزود"))
+                        .font(AdminType.headline)
+                        .foregroundColor(AdminSurface.primaryText)
+                    Text(Language.get("Providers_Accounting_SelectionHint", alter: "اختر مزوداً لعرض دفتره المالي المعتمد"))
+                        .font(AdminType.caption2)
+                        .foregroundColor(AdminSurface.secondaryText)
+                }
+                Spacer(minLength: 0)
+                Button(action: showProviderPicker) {
+                    Label(
+                        Language.get("Providers_Accounting_PickProvider", alter: "اختيار مزود"),
+                        systemImage: "magnifyingglass"
+                    )
+                    .font(AdminType.captionBold)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 13)
+                    .frame(minHeight: 44)
+                    .background(AdminSurface.primary,
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .accessibilityHint(Language.get("Providers_Accounting_SearchByNameHint",
+                    alter: "بحث باسم المزود أو رقم التعريف ثم اختيار حسابه"))
+            }
+
+            if let identity = viewModel.currentIdentity {
+                HStack(alignment: .center, spacing: 12) {
+                    providerAvatar(identity, size: 56)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(identity.name)
+                            .font(AdminType.headline)
+                            .foregroundColor(AdminSurface.primaryText)
+                            .lineLimit(2)
+                        HStack(spacing: 6) {
+                            Text(providerTypeTitle(identity.providerType))
+                                .font(AdminType.caption2Bold)
+                                .foregroundColor(AdminSurface.secondaryText)
+                            if identity.status.lowercased() == "approved" {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .foregroundColor(Color(red: 0.08, green: 0.63, blue: 0.43))
+                                    .accessibilityLabel(Language.get("Approved", alter: "معتمد"))
+                            }
+                        }
+                        if let phone = identity.phone, !phone.isEmpty {
+                            Text(phone)
+                                .font(AdminType.caption2)
+                                .foregroundColor(AdminSurface.secondaryText)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 8) {
+                    Text(Language.get("Providers_Accounting_ProviderID", alter: "معرّف الحساب"))
+                        .font(AdminType.caption2)
+                        .foregroundColor(AdminSurface.secondaryText)
+                    Text(identity.id)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .foregroundColor(AdminSurface.primaryText)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 0)
+                    Button {
+                        UIPasteboard.general.string = identity.id
+                        viewModel.triggerToast(Language.get("Copied_To_Clipboard", alter: "تم نسخ معرّف المزود"))
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(Language.get("Copy_ID", alter: "نسخ معرّف المزود"))
+                }
+                .padding(.leading, 10)
+                .background(AdminSurface.control,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                Button(action: showProviderPicker) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "person.crop.rectangle.stack")
+                            .font(.system(size: 25, weight: .light))
+                            .foregroundColor(AdminSurface.primary)
+                            .frame(width: 52, height: 52)
+                            .background(AdminSurface.primary.opacity(0.08),
+                                        in: RoundedRectangle(cornerRadius: 14))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(Language.get("Providers_Accounting_ChooseFirst", alter: "لم يتم اختيار مزود بعد"))
+                                .font(AdminType.headline)
+                                .foregroundColor(AdminSurface.primaryText)
+                            Text(Language.get("Providers_Accounting_FindProvider", alter: "ابحث بالاسم أو رقم المعرف للبدء"))
+                                .font(AdminType.caption1)
+                                .foregroundColor(AdminSurface.secondaryText)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.forward")
+                            .foregroundColor(AdminSurface.primary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .frame(minHeight: 72)
+            }
+        }
+        .padding(16)
+        .background(AdminSurface.surface,
+                    in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
+                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.35), lineWidth: 0.7)
+        )
+    }
+
+    private var providerPickerSheet: some View {
+        NavigationView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Language.get("Providers_Accounting_PickProvider", alter: "اختيار مزود"))
+                            .font(AdminType.title2)
+                            .foregroundColor(AdminSurface.primaryText)
+                        Text(Language.get("Providers_Accounting_DirectorySubtitle",
+                             alter: "دليل المزودين المعتمدين وحساباتهم"))
+                            .font(AdminType.caption1)
+                            .foregroundColor(AdminSurface.secondaryText)
+                    }
+                    Spacer()
+                    Button {
+                        providerSearchFocused = false
+                        isProviderPickerPresented = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(AdminSurface.primaryText)
+                            .frame(width: 44, height: 44)
+                            .background(AdminSurface.control,
+                                        in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .accessibilityLabel(Language.get("Close", alter: "إغلاق"))
+                }
+
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundColor(AdminSurface.primary)
+                    TextField(
+                        Language.get("Providers_Accounting_SearchProviders", alter: "ابحث بالاسم أو المعرّف أو الهاتف"),
+                        text: $providerSearchText
+                    )
+                    .focused($providerSearchFocused)
+                    .font(AdminType.body)
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+                    .submitLabel(.search)
+                    .accessibilityLabel(Language.get("Providers_Accounting_SearchProviders", alter: "البحث عن مزود"))
+                    if !providerSearchText.isEmpty {
+                        Button {
+                            providerSearchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(AdminSurface.secondaryText)
+                                .frame(width: 36, height: 44)
+                        }
+                        .accessibilityLabel(Language.get("Clear", alter: "مسح البحث"))
+                    }
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, 6)
+                .frame(minHeight: 52)
+                .background(AdminSurface.control,
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                HStack(spacing: 7) {
+                    Image(systemName: "checkmark.shield")
+                        .foregroundColor(Color(red: 0.08, green: 0.63, blue: 0.43))
+                    Text(Language.get("Providers_Verified_QuickSelect", alter: "المزودون المعتمدون"))
+                        .font(AdminType.captionBold)
+                        .foregroundColor(AdminSurface.primaryText)
+                    Spacer()
+                    Text("\(filteredProviderDirectory.count)")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundColor(AdminSurface.secondaryText)
+                }
+
+                ScrollView {
+                    LazyVStack(spacing: 9) {
+                        if viewModel.isLoadingProviderDirectory {
+                            ProgressView(Language.get("Loading", alter: "جار تحميل المزودين"))
+                                .frame(maxWidth: .infinity, minHeight: 140)
+                        } else if let error = viewModel.providerDirectoryError {
+                            VStack(spacing: 10) {
+                                Image(systemName: "wifi.exclamationmark")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(AdminSurface.secondaryText)
+                                Text(error)
+                                    .font(AdminType.caption1)
+                                    .foregroundColor(AdminSurface.secondaryText)
+                                    .multilineTextAlignment(.center)
+                                Button(Language.get("Retry", alter: "إعادة المحاولة")) {
+                                    viewModel.fetchApprovedProviders()
+                                }
+                                .font(AdminType.captionBold)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 140)
+                        } else if filteredProviderDirectory.isEmpty {
+                            VStack(spacing: 10) {
+                                Image(systemName: "person.crop.circle.badge.questionmark")
+                                    .font(.system(size: 28))
+                                    .foregroundColor(AdminSurface.secondaryText)
+                                Text(Language.get("Providers_Accounting_NoProviderMatch",
+                                     alter: "لا يوجد مزود معتمد مطابق للبحث"))
+                                    .font(AdminType.body)
+                                    .foregroundColor(AdminSurface.primaryText)
+                                Text(Language.get("Providers_Accounting_SearchAgain",
+                                     alter: "جرّب اسماً آخر أو ابحث بمعرّف مختلف"))
+                                    .font(AdminType.caption2)
+                                    .foregroundColor(AdminSurface.secondaryText)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 140)
+                        } else {
+                            ForEach(filteredProviderDirectory) { provider in
+                                providerDirectoryRow(provider)
+                            }
+                        }
+                    }
+                    .padding(.bottom, 10)
+                }
+
+                // Manual lookup remains available for staff-authorized legacy
+                // provider IDs absent from the approved application directory.
+                DisclosureGroup(
+                    isExpanded: $showManualProviderIDEntry,
+                    content: {
+                        VStack(alignment: .leading, spacing: 10) {
+                            TextField(
+                                Language.get("Providers_Accounting_ProviderPlaceholder",
+                                             alter: "معرّف المزود"),
+                                text: $viewModel.inputProviderID
+                            )
+                            .textInputAutocapitalization(.never)
+                            .disableAutocorrection(true)
+                            .font(AdminType.body)
+                            .padding(12)
+                            .background(AdminSurface.control,
+                                        in: RoundedRectangle(cornerRadius: 12))
+                            Button {
+                                let id = viewModel.inputProviderID.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !id.isEmpty else { return }
+                                providerSearchFocused = false
+                                isProviderPickerPresented = false
+                                viewModel.loadReport(for: id)
+                            } label: {
+                                Text(Language.get("Providers_Accounting_LoadReport", alter: "عرض دفتر المزود"))
+                                    .font(AdminType.captionBold)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .foregroundColor(.white)
+                                    .background(AdminSurface.primary,
+                                                in: RoundedRectangle(cornerRadius: 12))
+                            }
+                            .disabled(viewModel.inputProviderID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                        .padding(.top, 10)
+                    },
+                    label: {
+                        Label(Language.get("Providers_Accounting_ManualLookup",
+                                           alter: "بحث مباشر بمعرّف مزود"),
+                              systemImage: "number")
+                            .font(AdminType.captionBold)
+                            .foregroundColor(AdminSurface.secondaryText)
+                    }
+                )
+            }
+            .padding(18)
+            .background(AdminSurface.background.ignoresSafeArea())
+            .navigationBarHidden(true)
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func providerDirectoryRow(_ provider: ProviderIdentityItem) -> some View {
+        let selected = viewModel.currentProviderID == provider.id
+        return Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            selectProvider(provider)
+        } label: {
+            HStack(spacing: 12) {
+                providerAvatar(provider, size: 50)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(provider.name)
+                        .font(AdminType.headline)
+                        .foregroundColor(AdminSurface.primaryText)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    HStack(spacing: 6) {
+                        Text(providerTypeTitle(provider.providerType))
+                            .font(AdminType.caption2Bold)
+                        if let phone = provider.phone, !phone.isEmpty {
+                            Text("•")
+                            Text(phone)
+                                .lineLimit(1)
+                        }
+                    }
+                    .foregroundColor(AdminSurface.secondaryText)
+                    Text(provider.id)
+                        .font(.system(size: 11, weight: .regular, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .foregroundColor(AdminSurface.secondaryText)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: selected ? "checkmark.circle.fill" : "chevron.forward")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(AdminSurface.primary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
+            .background(selected ? AdminSurface.primary.opacity(0.08) : AdminSurface.surface,
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(AdminSurface.primary.opacity(selected ? 0.28 : 0.06),
+                                  lineWidth: 0.8)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(provider.name), \(providerTypeTitle(provider.providerType)), \(provider.id)")
+        .accessibilityHint(Language.get("Providers_Accounting_SelectAccountHint",
+                                       alter: "عرض السجل المالي لهذا المزود"))
     }
 
     // MARK: - Apex Financial Telemetry Hero
 
     private func apexTelemetryHero(summary: ProviderLedgerSummary, isRegular: Bool) -> some View {
-        VStack(spacing: 16) {
-            // Hero Title Strip
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "lock.shield.fill")
-                            .font(.system(size: 12))
-                            .foregroundColor(Color(red: 0.08, green: 0.74, blue: 0.48))
-                        Text(Language.get("Providers_Accounting_AuditedDeck", alter: "الأستاذ المالي الخادم • تدقيق غير قابل للتعديل"))
-                            .font(AdminType.caption2Bold)
-                            .foregroundColor(Color(red: 0.08, green: 0.74, blue: 0.48))
-                    }
+        let settledGreen = Color(red: 0.08, green: 0.63, blue: 0.43)
 
-                    Text(Language.get("Providers_Accounting_HeroTitle", alter: "دفتر العمولات ومسارات التسوية"))
+        return VStack(alignment: .leading, spacing: 17) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label(
+                        Language.get("Providers_Accounting_SecureLedger", alter: "سجل مالي معتمد للقراءة فقط"),
+                        systemImage: "lock.shield"
+                    )
+                    .font(AdminType.caption2Bold)
+                    .foregroundColor(settledGreen)
+
+                    Text(Language.get("Providers_Accounting_HeroTitle", alter: "ملخص العمولات والتسوية"))
                         .font(AdminType.title2)
                         .foregroundColor(AdminSurface.primaryText)
                 }
-
-                Spacer()
-
+                Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("\(summary.count)")
-                        .font(.system(size: 22, weight: .heavy, design: .rounded))
-                        .foregroundColor(AdminSurface.primary)
-                    Text(Language.get("Entries", alter: "قيود مسجلة"))
+                        .font(.system(size: 21, weight: .bold, design: .rounded))
+                        .foregroundColor(AdminSurface.primaryText)
+                        .monospacedDigit()
+                    Text(Language.get("Entries", alter: "قيد مالي"))
                         .font(AdminType.caption2)
                         .foregroundColor(AdminSurface.secondaryText)
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.vertical, 7)
+                .background(AdminSurface.control,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
-            // 3-Pillar Financial Glass Cards
+            // One dominant number answers the provider's central question.
             if isRegular {
-                HStack(spacing: 12) {
-                    grossVolumeCard(summary: summary)
+                HStack(alignment: .top, spacing: 10) {
                     providerNetCard(summary: summary)
+                    grossVolumeCard(summary: summary)
                     platformCommissionCard(summary: summary)
                 }
             } else {
-                VStack(spacing: 10) {
-                    HStack(spacing: 10) {
+                providerNetCard(summary: summary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 10) {
                         grossVolumeCard(summary: summary)
-                        providerNetCard(summary: summary)
+                        platformCommissionCard(summary: summary)
                     }
-                    platformCommissionCard(summary: summary)
+                    VStack(spacing: 10) {
+                        grossVolumeCard(summary: summary)
+                        platformCommissionCard(summary: summary)
+                    }
                 }
             }
 
-            // Financial Split Waterfall Bar
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(Language.get("Financial_Distribution", alter: "توزيع التدفق المالي"))
-                        .font(AdminType.caption2Bold)
-                        .foregroundColor(AdminSurface.secondaryText)
-                    Spacer()
-                    Text("\(String(format: "%.1f", summary.providerRatio * 100))% للمزود · \(String(format: "%.1f", summary.effectiveTakeRate))% للمنصة")
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.primaryText)
-                }
+            Divider()
+                .overlay(AdminSurface.control)
 
-                GeometryReader { barGeo in
-                    let providerWidth = max(barGeo.size.width * CGFloat(summary.providerRatio), 12)
-                    let platformWidth = max(barGeo.size.width - providerWidth, 12)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(Language.get("Financial_Distribution", alter: "توزيع قيمة المبيعات"))
+                    .font(AdminType.captionBold)
+                    .foregroundColor(AdminSurface.primaryText)
 
-                    HStack(spacing: 2) {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color(red: 0.08, green: 0.74, blue: 0.48))
-                            .frame(width: providerWidth)
-
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(AdminSurface.primary)
-                            .frame(width: platformWidth)
+                if summary.totalSales > 0 {
+                    let providerPercent = summary.providerRatio * 100
+                    let platformRatio = min(
+                        max(summary.platformShare / summary.totalSales, 0.0),
+                        max(0.0, 1.0 - summary.providerRatio)
+                    )
+                    GeometryReader { bar in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(AdminSurface.control)
+                            HStack(spacing: 0) {
+                                settledGreen
+                                    .frame(width: bar.size.width * CGFloat(summary.providerRatio))
+                                AdminSurface.primary
+                                    .frame(width: bar.size.width * CGFloat(platformRatio))
+                            }
+                            .clipShape(Capsule())
+                        }
                     }
-                }
-                .frame(height: 10)
-                .clipShape(Capsule())
-            }
-            .padding(.horizontal, 4)
+                    .frame(height: 9)
+                    .accessibilityHidden(true)
 
-            // Settlement Status Stream Badges
-            HStack(spacing: 10) {
+                    HStack(spacing: 12) {
+                        Label(String(format: "%.1f%%", providerPercent), systemImage: "circle.fill")
+                            .foregroundColor(settledGreen)
+                        Spacer()
+                        Label(String(format: "%.1f%%", summary.effectiveTakeRate), systemImage: "circle.fill")
+                            .foregroundColor(AdminSurface.primary)
+                    }
+                    .font(AdminType.caption2Bold)
+                    .accessibilityElement(children: .combine)
+                } else {
+                    HStack(spacing: 7) {
+                        Image(systemName: "chart.bar.xaxis")
+                            .foregroundColor(AdminSurface.secondaryText)
+                        Text(Language.get("Providers_Accounting_NoSalesSplit",
+                             alter: "لا توجد مبيعات لتحديد نسب التوزيع بعد"))
+                            .font(AdminType.caption2)
+                            .foregroundColor(AdminSurface.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+                }
+            }
+
+            HStack(alignment: .top, spacing: 10) {
                 settlementPill(
-                    title: Language.get("Settled_Balance", alter: "المسواة"),
+                    title: Language.get("Settled_Balance", alter: "تمت التسوية"),
                     amount: summary.settledBalance,
                     currency: summary.currency,
-                    color: Color(red: 0.08, green: 0.74, blue: 0.48),
+                    color: settledGreen,
                     symbol: "checkmark.circle.fill"
                 )
-
                 settlementPill(
                     title: Language.get("Pending_Balance", alter: "قيد المعالجة"),
                     amount: summary.pendingBalance,
                     currency: summary.currency,
-                    color: Color(red: 0.96, green: 0.62, blue: 0.14),
-                    symbol: "clock.arrow.circlepath"
+                    color: Color(red: 0.81, green: 0.52, blue: 0.12),
+                    symbol: "clock"
                 )
+            }
 
-                if summary.voidedSales > 0 {
-                    settlementPill(
-                        title: Language.get("Voided_Sales", alter: "الملغاة"),
-                        amount: summary.voidedSales,
-                        currency: summary.currency,
-                        color: Color(red: 0.94, green: 0.28, blue: 0.34),
-                        symbol: "xmark.circle.fill"
-                    )
-                }
+            if summary.voidedSales > 0 {
+                settlementPill(
+                    title: Language.get("Voided_Sales", alter: "مبيعات ملغاة"),
+                    amount: summary.voidedSales,
+                    currency: summary.currency,
+                    color: Color(red: 0.82, green: 0.29, blue: 0.37),
+                    symbol: "xmark.circle"
+                )
             }
         }
-        .padding(AdminSpacing.cardPadding)
-        .background(
-            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .fill(AdminSurface.surface)
-                .shadow(color: Color.black.opacity(0.04), radius: 10, x: 0, y: 4)
-        )
+        .padding(16)
+        .background(AdminSurface.surface,
+                    in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.35), lineWidth: 0.75)
+                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.35), lineWidth: 0.7)
         )
     }
 
@@ -1111,7 +1322,17 @@ public struct AdminProviderAccountingView: View {
     // MARK: - Ledger Controls & Filter Strip
 
     private func ledgerControlsStrip(isRegular: Bool) -> some View {
-        VStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(Language.get("Providers_Accounting_Entries", alter: "الحركات المالية"))
+                    .font(AdminType.title3)
+                    .foregroundColor(AdminSurface.primaryText)
+                Spacer()
+                Text("\(viewModel.filteredRecords.count)")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundColor(AdminSurface.secondaryText)
+                    .monospacedDigit()
+            }
             HStack(spacing: 8) {
                 // In-Ledger Search Field
                 HStack(spacing: 8) {
@@ -1482,97 +1703,40 @@ public struct AdminProviderAccountingView: View {
     // MARK: - States & Zero States
 
     private var zeroStateWelcomeHero: some View {
-        VStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .fill(AdminSurface.primary.opacity(0.08))
-                    .frame(width: 80, height: 80)
-                Image(systemName: "shield.lefthalf.filled.badge.checkmark")
-                    .font(.system(size: 38))
-                    .foregroundColor(AdminSurface.primary)
-            }
-            .padding(.top, 16)
+        VStack(alignment: .leading, spacing: 12) {
+            Image(systemName: "doc.text.magnifyingglass")
+                .font(.system(size: 28, weight: .light))
+                .foregroundColor(AdminSurface.primary)
+                .frame(width: 55, height: 55)
+                .background(AdminSurface.primary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: 17, style: .continuous))
 
-            VStack(spacing: 6) {
-                Text(Language.get("Providers_Accounting_WelcomeTitle", alter: "مركز تدقيق العمولات والأستاذ المالي"))
-                    .font(AdminType.title2)
-                    .foregroundColor(AdminSurface.primaryText)
-                    .multilineTextAlignment(.center)
+            Text(Language.get("Providers_Accounting_WelcomeTitle", alter: "ابدأ باختيار حساب مزود"))
+                .font(AdminType.title3)
+                .foregroundColor(AdminSurface.primaryText)
 
-                Text(Language.get("Providers_Accounting_WelcomeSubtitle", alter: "نظام مالي محصّن يوثّق جميع لقطات البيع، عمولات المنصة، وصافي المستحقات للمزودين بدقة غير قابلة للتعديل."))
-                    .font(AdminType.caption1)
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 20)
-            }
+            Text(Language.get(
+                "Providers_Accounting_WelcomeSubtitle",
+                alter: "اعثر على المزود بالاسم أو المعرّف لعرض مبيعاته وعمولاته وسجل التسويات المقروء من الخادم."
+            ))
+            .font(AdminType.body)
+            .foregroundColor(AdminSurface.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
 
-            // 3 Pillar Highlights
-            VStack(spacing: 10) {
-                highlightBullet(
-                    icon: "lock.shield.fill",
-                    title: Language.get("Immutable_Ledger", alter: "لقطات بيع خادمة غير قابلة للتعديل"),
-                    subtitle: Language.get("Immutable_Ledger_Desc", alter: "مسارات تدقيق ثابتة ومحصنة تضمن حقوق الشركاء والمنصة.")
-                )
-
-                highlightBullet(
-                    icon: "chart.pie.fill",
-                    title: Language.get("Instant_Split", alter: "احتساب آلي فوري للنسب والعمولات"),
-                    subtitle: Language.get("Instant_Split_Desc", alter: "فرز فوري للمبيعات الإجمالية وحصص الشركاء فور إتمام الطلب.")
-                )
-
-                highlightBullet(
-                    icon: "doc.plaintext.fill",
-                    title: Language.get("Audit_Transparency", alter: "إثباتات محاسبية وبنكية متكاملة"),
-                    subtitle: Language.get("Audit_Transparency_Desc", alter: "إمكانية تصدير ومطابقة الحركات مع كشوفات الحسابات.")
-                )
-            }
-            .padding(.vertical, 8)
-
-            if !viewModel.verifiedProviders.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(Language.get("Quick_Explore_Providers", alter: "اختر أحد المزودين للبدء فوراً:"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.primaryText)
-
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                        ForEach(viewModel.verifiedProviders.prefix(4)) { provider in
-                            Button {
-                                viewModel.loadReport(for: provider.id)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "building.2.fill")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(AdminSurface.primary)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(provider.name)
-                                            .font(AdminType.captionBold)
-                                            .foregroundColor(AdminSurface.primaryText)
-                                            .lineLimit(1)
-                                        Text(provider.id)
-                                            .font(.system(size: 9, design: .monospaced))
-                                            .foregroundColor(AdminSurface.secondaryText)
-                                    }
-                                }
-                                .padding(10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 8)
+            Button(action: showProviderPicker) {
+                Label(Language.get("Providers_Accounting_PickProvider", alter: "البحث عن مزود"),
+                      systemImage: "magnifyingglass")
+                    .font(AdminType.captionBold)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .foregroundColor(.white)
+                    .background(AdminSurface.primary,
+                                in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             }
         }
-        .padding(AdminSpacing.cardPadding)
-        .background(
-            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .fill(AdminSurface.surface)
-                .shadow(color: Color.black.opacity(0.03), radius: 8, x: 0, y: 3)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.35), lineWidth: 0.75)
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background(AdminSurface.surface,
+                    in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
     }
 
     private func highlightBullet(icon: String, title: String, subtitle: String) -> some View {
