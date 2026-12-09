@@ -4465,7 +4465,7 @@ private struct AdminCommunityRecordDetailView: View {
                 }
             }
             .sheet(item: $intent) { action in
-                AdminCommunityActionConfirmationView(record: record, action: action, store: store)
+                AdminCommunityActionConfirmationView(record: currentRecord, action: action, store: store)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
