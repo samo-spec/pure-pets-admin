@@ -137,10 +137,11 @@ public final class BranchContextStore: ObservableObject {
         }
     }
 
-    public func reload() {
-        PPBranchContextManager.shared().reloadAvailableBranches { [weak self] _ in
+    public func reload(completion: (([PPBranchModel], Error?) -> Void)? = nil) {
+        PPBranchContextManager.shared().reloadAvailableBranchesWithResult { [weak self] branches, error in
             DispatchQueue.main.async {
                 self?.syncFromManager()
+                completion?(branches, error)
             }
         }
     }

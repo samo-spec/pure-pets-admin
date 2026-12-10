@@ -163,7 +163,7 @@ static NSString * const kPPKnownSystemDefaultBranchStoragePrefix = @"PPAdminLast
     [self resolveActiveBranch];
 }
 
-- (void)reloadAvailableBranchesWithCompletion:(nullable void(^)(NSArray<PPBranchModel *> *branches))completion {
+- (void)reloadAvailableBranchesWithResult:(nullable void (^)(NSArray<PPBranchModel *> *branches, NSError * _Nullable error))completion {
     NSUInteger generation = self.resolutionGeneration;
     __weak typeof(self) weakSelf = self;
     FIRFirestore *db = [FIRFirestore firestore];
@@ -172,22 +172,35 @@ static NSString * const kPPKnownSystemDefaultBranchStoragePrefix = @"PPAdminLast
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf) {
-                if (completion) completion(@[]);
+                NSError *failure = error ?: [NSError errorWithDomain:@"PPBranchContextManager"
+                                                                 code:-1
+                                                             userInfo:@{NSLocalizedDescriptionKey: @"Branch context is no longer available."}];
+                if (completion) completion(@[], failure);
                 return;
             }
+
             if (error || !snapshot || strongSelf.resolutionGeneration != generation) {
-                if (completion) {
-                    completion(strongSelf.availableBranches ?: @[]);
+                NSError *failure = error;
+                if (!failure) {
+                    failure = [NSError errorWithDomain:@"PPBranchContextManager"
+                                                  code:(snapshot ? -2 : -1)
+                                              userInfo:@{NSLocalizedDescriptionKey: snapshot
+                                                  ? @"Branch context changed during refresh."
+                                                  : @"Firestore returned no branch snapshot."}];
                 }
+                if (completion) completion(strongSelf.availableBranches ?: @[], failure);
                 return;
             }
 
             [strongSelf processBranchesSnapshot:snapshot];
-
-            if (completion) {
-                completion(strongSelf.availableBranches);
-            }
+            if (completion) completion(strongSelf.availableBranches ?: @[], nil);
         });
+    }];
+}
+
+- (void)reloadAvailableBranchesWithCompletion:(nullable void(^)(NSArray<PPBranchModel *> *branches))completion {
+    [self reloadAvailableBranchesWithResult:^(NSArray<PPBranchModel *> *branches, NSError * _Nullable error) {
+        if (completion) completion(branches);
     }];
 }
 

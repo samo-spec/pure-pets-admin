@@ -5024,17 +5024,13 @@ struct AdminPOSFastSellView: View {
                     sellTypeMenuButton
                         .padding(.leading, 12)
                         .frame(width: max(83, availableWidth / 2.55), alignment: .leading)
-                }
-                .overlay(alignment: .leading) {
-                    // Full-height divider, matching the 1.55:1 field ratio.
-                    HStack(spacing: 0) {
-                        Color.clear
-                            .frame(width: max(0, availableWidth - max(83, availableWidth / 2.55)))
-                        Rectangle().fill(commandSeparator).frame(width: AdminStroke.thin)
-                        Spacer(minLength: 0)
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                        .overlay(alignment: .leading) {
+                            // Anchor to the actual field boundary, before its text inset in RTL and LTR.
+                            Rectangle().fill(commandSeparator)
+                                .frame(width: AdminStroke.thin)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                 }
             }
         }
@@ -5937,7 +5933,13 @@ struct AdminPOSFastSellView: View {
     }
 
     private var catalogGridColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 235 : 150), spacing: 8)]
+        // Keep the quick-sale catalog consistently three-up on standard text
+        // sizes. At accessibility sizes, return to a single readable column.
+        let count = dynamicTypeSize.isAccessibilitySize ? 1 : 3
+        return Array(
+            repeating: GridItem(.flexible(minimum: 0), spacing: 8),
+            count: count
+        )
     }
 
     // MARK: - Scroll Header Pinning & Apex Choreography
@@ -6333,15 +6335,44 @@ private struct POSApexFlightDeck: View {
                     }
             }
         }
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1)
-                .allowsHitTesting(false)
+        .frame(maxWidth: isSidePanel ? 680 : .infinity)
+        .background {
+            if isSidePanel {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(AdminSurface.surface)
+            } else {
+                ZStack {
+                    AdminSurface.surface
+                    LinearGradient(
+                        colors: [AdminSurface.primary.opacity(colorScheme == .dark ? 0.075 : 0.035), .clear],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
+            }
         }
-        .frame(maxWidth: 680)
-        .padding(.horizontal, 10)
-        .padding(.bottom, 8)
+        .overlay(alignment: .top) {
+            if isSidePanel {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1)
+                    .allowsHitTesting(false)
+            } else {
+                Rectangle().fill(AdminSurface.secondaryText.opacity(colorScheme == .dark ? 0.42 : 0.24))
+                    .frame(height: 1 / UIScreen.main.scale)
+                    .overlay(alignment: .top) {
+                        LinearGradient(
+                            colors: [.clear, Color.black.opacity(colorScheme == .dark ? 0.28 : 0.09)],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: 14)
+                        .offset(y: -14)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, isSidePanel ? 10 : 0)
+        .padding(.bottom, isSidePanel ? 8 : 0)
         .disabled(viewModel.isCheckoutBusy)
         .background {
             GeometryReader { geometry in
@@ -9817,7 +9848,7 @@ private struct POSCatalogTile: View {
                     VStack(alignment: .leading, spacing: 1.5) {
                         HStack(spacing: 2) {
                             Text(accessory.name)
-                                .font(AdminType.subheadlineBold)
+                                .font(geo.size.width < 132 ? AdminType.captionBold : AdminType.subheadlineBold)
                                 .foregroundColor(AdminSurface.primaryText)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
                                 .multilineTextAlignment(.leading)
@@ -9839,7 +9870,7 @@ private struct POSCatalogTile: View {
                                     .lineLimit(1)
                             } else {
                                 Text(priceDisplayString)
-                                    .font(AdminType.calloutBold)
+                                    .font(geo.size.width < 132 ? AdminType.footnoteBold : AdminType.calloutBold)
                                     .foregroundColor(isWholesaleMode ? Color(uiColor: .systemTeal) : AdminSurface.primaryText)
                                     .lineLimit(2)
                                     .monospacedDigit()
@@ -12931,27 +12962,42 @@ struct POSPriceReconciliationSheet: View {
 
 
 // MARK: - Customer Wholesale Request Inbox
-// Uses the same canonical Infra permission/scope boundary as the web staff desk.
-// Accepting a request is NOT a POS sale, inventory reservation, or payment.
+// Firestore branch context comes from the shared staff-authorized BranchContextStore.
+// Request reads and decisions remain behind the Infra callables; acceptance is not checkout.
 private struct POSWholesaleRequestsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var branchContext = BranchContextStore.shared
+
     @State private var branches: [WholesaleBranch] = []
     @State private var branchID = ""
     @State private var requests: [WholesaleRequest] = []
-    @State private var isLoading = false
+    @State private var isLoadingBranches = false
+    @State private var isLoadingRequests = false
     @State private var isReviewing = false
-    @State private var errorText: String?
+    @State private var branchError: String?
+    @State private var branchWarning: String?
+    @State private var requestError: String?
+    @State private var reviewError: String?
+    @State private var reviewSuccess: String?
     @State private var pendingDecision: ReviewDecision?
+    @State private var failedDecision: ReviewDecision?
+    @State private var searchText = ""
+    @State private var selectedFilter: WholesaleFilter = .pending
+    @State private var requestLoadGeneration = 0
+    @State private var expandedRequestIDs: Set<String> = []
 
-    private let accent = Color(red: 0.79, green: 0.15, blue: 0.33)
-    private let darkInk = Color(red: 0.08, green: 0.19, blue: 0.2)
     private var rtl: Bool { Language.isRTL() }
 
     private struct WholesaleBranch: Identifiable {
         let id: String
         let nameAr: String
         let nameEn: String
-        var name: String { Language.isRTL() ? (nameAr.isEmpty ? nameEn : nameAr) : (nameEn.isEmpty ? nameAr : nameEn) }
+
+        var name: String {
+            let ar = nameAr.trimmingCharacters(in: .whitespacesAndNewlines)
+            let en = nameEn.trimmingCharacters(in: .whitespacesAndNewlines)
+            return Language.isRTL() ? (ar.isEmpty ? en : ar) : (en.isEmpty ? ar : en)
+        }
     }
 
     private struct WholesaleLine {
@@ -12961,22 +13007,75 @@ private struct POSWholesaleRequestsSheet: View {
         let groupId: String
         let quantity: Int
         let unitsPerGroup: Int
-        var name: String { Language.isRTL() ? (nameAr.isEmpty ? nameEn : nameAr) : (nameEn.isEmpty ? nameAr : nameEn) }
+
+        var name: String {
+            let ar = nameAr.trimmingCharacters(in: .whitespacesAndNewlines)
+            let en = nameEn.trimmingCharacters(in: .whitespacesAndNewlines)
+            return Language.isRTL() ? (ar.isEmpty ? en : ar) : (en.isEmpty ? ar : en)
+        }
     }
 
     private struct WholesaleRequest: Identifiable {
         let id: String
-        let ownerUID: String
         let status: String
         let totalMinor: Int
         let currency: String
         let lines: [WholesaleLine]
+
         var shortCode: String { String(id.prefix(10)).uppercased() }
     }
 
     private struct ReviewDecision {
         let request: WholesaleRequest
+        let branchID: String
         let action: String
+    }
+
+    private enum WholesaleFilter: String, CaseIterable, Identifiable {
+        case pending
+        case accepted
+        case all
+        var id: String { rawValue }
+    }
+
+    private enum ErrorContext: Equatable {
+        case branches
+        case requests
+        case review
+    }
+
+    private var pendingCount: Int {
+        requests.filter { $0.status == "pending_review" }.count
+    }
+
+    private var acceptedCount: Int {
+        requests.filter { $0.status == "accepted_for_processing" }.count
+    }
+
+    private var selectedBranchName: String {
+        branches.first(where: { $0.id == branchID })?.name
+            ?? Language.get("POS_WholesaleSelectBranch", alter: "اختر الفرع")
+    }
+
+    private var visibleRequests: [WholesaleRequest] {
+        let statusFiltered = requests.filter { request in
+            switch selectedFilter {
+            case .pending: return request.status == "pending_review"
+            case .accepted: return request.status == "accepted_for_processing"
+            case .all: return request.status == "pending_review" || request.status == "accepted_for_processing"
+            }
+        }
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return statusFiltered }
+        return statusFiltered.filter { request in
+            request.id.localizedCaseInsensitiveContains(query)
+                || request.shortCode.localizedCaseInsensitiveContains(query)
+                || request.lines.contains { line in
+                    line.name.localizedCaseInsensitiveContains(query)
+                        || line.productId.localizedCaseInsensitiveContains(query)
+                        || line.groupId.localizedCaseInsensitiveContains(query)
+                }
+        }
     }
 
     private func call(_ name: String, payload: [String: any Sendable] = [:]) async throws -> [String: Any] {
@@ -12984,239 +13083,802 @@ private struct POSWholesaleRequestsSheet: View {
         return result.data as? [String: Any] ?? [:]
     }
 
-    private func loadBranches() {
-        isLoading = true
-        errorText = nil
-        Task {
-            do {
-                let data = try await call("listWholesaleStaffBranches")
-                let values = data["branches"] as? [[String: Any]] ?? []
-                branches = values.compactMap { item in
-                    guard let id = item["id"] as? String, !id.isEmpty else { return nil }
-                    return WholesaleBranch(
-                        id: id,
-                        nameAr: item["nameAr"] as? String ?? "",
-                        nameEn: item["nameEn"] as? String ?? ""
+    @MainActor
+    private func loadBranches() async {
+        guard !isLoadingBranches else { return }
+        isLoadingBranches = true
+        branchError = nil
+        branchWarning = nil
+        let previousBranchID = branchID
+
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            branchContext.reload { loadedBranches, error in
+                let authorizedBranches = loadedBranches
+                    .filter { $0.isActive }
+                    .map { branch in
+                        WholesaleBranch(
+                            id: branch.branchID,
+                            nameAr: branch.nameAr,
+                            nameEn: branch.nameEn
+                        )
+                    }
+                    .filter { !$0.id.isEmpty }
+
+                self.branches = authorizedBranches
+
+                if let error {
+                    let nsError = error as NSError
+                    POSLogger.warn(
+                        "wholesale_branch_refresh_failed",
+                        category: "firestore",
+                        message: nsError.localizedDescription,
+                        metadata: ["errorDomain": nsError.domain, "errorCode": nsError.code]
                     )
-                }
-                let activeID = BranchContextStore.shared.activeBranch?.branchID
-                let defaultID = BranchContextStore.shared.systemDefaultBranch?.branchID
-                if !branches.contains(where: { $0.id == branchID }) {
-                    if let activeID, branches.contains(where: { $0.id == activeID }) {
-                        branchID = activeID
-                    } else if let defaultID, branches.contains(where: { $0.id == defaultID }) {
-                        branchID = defaultID
-                    } else if let first = branches.first {
-                        branchID = first.id
+                    if authorizedBranches.isEmpty {
+                        self.branchError = self.localizedError(error, context: .branches)
+                    } else {
+                        self.branchWarning = Language.get(
+                            "POS_WholesaleBranchRefreshWarning",
+                            alter: "تعذر تحديث قائمة الفروع. نعرض آخر قائمة فروع مصرح بها حتى يعود الاتصال."
+                        )
                     }
                 }
-                if branches.isEmpty {
-                    errorText = rtl ? "لا توجد فروع مصرح لك بمراجعة طلبات الجملة فيها." : "No authorized wholesale branches available."
+
+                if authorizedBranches.isEmpty {
+                    self.branchID = ""
+                    self.requests = []
+                    if self.branchError == nil {
+                        self.branchError = Language.get(
+                            "POS_WholesaleNoBranchesMessage",
+                            alter: "لا توجد فروع نشطة ومصرح لك بمراجعة طلبات الجملة فيها."
+                        )
+                    }
+                } else {
+                    let activeID = self.branchContext.activeBranch?.branchID
+                    let defaultID = self.branchContext.systemDefaultBranch?.branchID
+                    if authorizedBranches.contains(where: { $0.id == previousBranchID }) {
+                        self.branchID = previousBranchID
+                    } else if let activeID, authorizedBranches.contains(where: { $0.id == activeID }) {
+                        self.branchID = activeID
+                    } else if let defaultID, authorizedBranches.contains(where: { $0.id == defaultID }) {
+                        self.branchID = defaultID
+                    } else {
+                        self.branchID = authorizedBranches[0].id
+                    }
                 }
-            } catch {
-                errorText = rtl ? "تعذر تحميل الفروع. تحقق من اتصالك وصلاحياتك." : "Unable to load branches. Check connectivity and permissions."
+
+                self.isLoadingBranches = false
+                continuation.resume()
             }
-            isLoading = false
+        }
+
+        // A changed branch triggers the single branch-change loader below.
+        // If the branch stayed the same, explicitly refresh its request list.
+        if !branchID.isEmpty && branchID == previousBranchID {
+            await loadRequests(for: branchID)
         }
     }
 
-    private func loadRequests() {
-        guard !branchID.isEmpty else { return }
-        isLoading = true
-        errorText = nil
-        Task {
-            do {
-                let data = try await call("listWholesaleStaffRequests", payload: [
-                    "branchId": branchID,
-                    "statuses": ["pending_review", "accepted_for_processing"],
-                    "limit": 50
-                ])
-                let values = data["items"] as? [[String: Any]] ?? []
-                requests = values.compactMap { item in
-                    guard let id = item["id"] as? String else { return nil }
-                    return WholesaleRequest(
-                        id: id,
-                        ownerUID: item["ownerUid"] as? String ?? "",
-                        status: item["status"] as? String ?? "pending_review",
-                        totalMinor: (item["totalMinor"] as? NSNumber)?.intValue ?? 0,
-                        currency: item["currency"] as? String ?? "QAR",
-                        lines: (item["items"] as? [[String: Any]] ?? []).map { line in
-                            WholesaleLine(
-                                productId: line["productId"] as? String ?? "",
-                                nameAr: line["nameAr"] as? String ?? "",
-                                nameEn: line["nameEn"] as? String ?? "",
-                                groupId: line["groupId"] as? String ?? "",
-                                quantity: (line["groupQuantity"] as? NSNumber)?.intValue ?? 0,
-                                unitsPerGroup: (line["unitsPerGroup"] as? NSNumber)?.intValue ?? 1
-                            )
-                        }
+    @MainActor
+    private func loadRequests(for requestedBranchID: String) async {
+        guard !requestedBranchID.isEmpty else { return }
+        requestLoadGeneration += 1
+        let generation = requestLoadGeneration
+        isLoadingRequests = true
+        requestError = nil
+
+        do {
+            let data = try await call("listWholesaleStaffRequests", payload: [
+                "branchId": requestedBranchID,
+                "statuses": ["pending_review", "accepted_for_processing"],
+                "limit": 50
+            ])
+            guard generation == requestLoadGeneration, branchID == requestedBranchID else { return }
+
+            let values = data["items"] as? [[String: Any]] ?? []
+            requests = values.compactMap { item in
+                guard let id = item["id"] as? String, !id.isEmpty else { return nil }
+                let lines = (item["items"] as? [[String: Any]] ?? []).map { line in
+                    WholesaleLine(
+                        productId: line["productId"] as? String ?? "",
+                        nameAr: line["nameAr"] as? String ?? "",
+                        nameEn: line["nameEn"] as? String ?? "",
+                        groupId: line["groupId"] as? String ?? "",
+                        quantity: max(0, (line["groupQuantity"] as? NSNumber)?.intValue ?? 0),
+                        unitsPerGroup: max(1, (line["unitsPerGroup"] as? NSNumber)?.intValue ?? 1)
                     )
                 }
-            } catch {
-                requests = []
-                errorText = rtl ? "تعذر تحميل الطلبات." : "Could not load wholesale requests."
+                return WholesaleRequest(
+                    id: id,
+                    status: item["status"] as? String ?? "pending_review",
+                    totalMinor: max(0, (item["totalMinor"] as? NSNumber)?.intValue ?? 0),
+                    currency: item["currency"] as? String ?? "QAR",
+                    lines: lines
+                )
             }
-            isLoading = false
+            reviewSuccess = nil
+        } catch {
+            guard generation == requestLoadGeneration, branchID == requestedBranchID else { return }
+            let nsError = error as NSError
+            POSLogger.warn(
+                "wholesale_requests_load_failed",
+                category: "firestore",
+                message: nsError.localizedDescription,
+                metadata: ["errorDomain": nsError.domain, "errorCode": nsError.code, "branchId": requestedBranchID]
+            )
+            requestError = localizedError(error, context: .requests)
+        }
+
+        if generation == requestLoadGeneration {
+            isLoadingRequests = false
         }
     }
 
-    private func completeReview(_ review: ReviewDecision) {
-        guard !isReviewing, !branchID.isEmpty else { return }
+    @MainActor
+    private func completeReview(_ review: ReviewDecision) async {
+        guard !isReviewing else { return }
         isReviewing = true
-        Task {
-            do {
-                _ = try await call("reviewWholesaleStaffRequest", payload: [
-                    "branchId": branchID,
-                    "requestId": review.request.id,
-                    "decision": review.action,
-                    "note": ""
-                ])
-                loadRequests()
-            } catch {
-                errorText = rtl ? "لم ينجح اعتماد القرار. تحقق من الحالة والصلاحيات." : "Review failed. Refresh and confirm request permissions."
+        reviewError = nil
+        reviewSuccess = nil
+        failedDecision = nil
+        defer { isReviewing = false }
+
+        do {
+            _ = try await call("reviewWholesaleStaffRequest", payload: [
+                "branchId": review.branchID,
+                "requestId": review.request.id,
+                "decision": review.action,
+                "note": ""
+            ])
+            if branchID == review.branchID {
+                await loadRequests(for: review.branchID)
             }
-            isReviewing = false
+            reviewSuccess = Language.get(
+                "POS_WholesaleReviewSuccess",
+                alter: "تم حفظ قرار مراجعة الطلب بنجاح."
+            )
+        } catch {
+            let nsError = error as NSError
+            POSLogger.warn(
+                "wholesale_request_review_failed",
+                category: "firestore",
+                message: nsError.localizedDescription,
+                metadata: ["errorDomain": nsError.domain, "errorCode": nsError.code, "branchId": review.branchID]
+            )
+            reviewError = localizedError(error, context: .review)
+            failedDecision = review
         }
+    }
+
+    private func localizedError(_ error: Error, context: ErrorContext) -> String {
+        let code = (error as NSError).code
+        switch code {
+        case 7:
+            return Language.get("POS_WholesalePermissionDenied", alter: "لا تملك الصلاحية المطلوبة لهذا الفرع أو لمراجعة طلبات الجملة.")
+        case 16:
+            return Language.get("POS_WholesaleSessionExpired", alter: "انتهت جلسة الدخول. سجّل الدخول مرة أخرى ثم حاول.")
+        case 14:
+            return Language.get("POS_WholesaleNetworkUnavailable", alter: "تعذر الاتصال بالخدمة. تحقق من الإنترنت ثم حاول مرة أخرى.")
+        case 5:
+            return Language.get("POS_WholesaleServiceUnavailable", alter: "خدمة مراجعة طلبات الجملة غير متاحة حالياً. حاول مرة أخرى لاحقاً.")
+        case 9 where context == .review:
+            return Language.get("POS_WholesaleReviewStale", alter: "تم تغيير حالة الطلب بالفعل. حدّث القائمة قبل اتخاذ قرار آخر.")
+        default:
+            switch context {
+            case .branches:
+                return Language.get("POS_WholesaleBranchLoadFailed", alter: "تعذر تحميل الفروع. تحقق من الاتصال وصلاحياتك ثم حاول مرة أخرى.")
+            case .requests:
+                return Language.get("POS_WholesaleRequestsLoadFailed", alter: "تعذر تحميل طلبات الجملة لهذا الفرع. حاول تحديث القائمة.")
+            case .review:
+                return Language.get("POS_WholesaleReviewFailed", alter: "لم يتم حفظ القرار. حدّث الطلب وتحقق من صلاحياتك ثم حاول مرة أخرى.")
+            }
+        }
+    }
+
+    private func animate(_ updates: () -> Void) {
+        if UIAccessibility.isReduceMotionEnabled {
+            updates()
+        } else {
+            withAnimation(.easeOut(duration: 0.16), updates)
+        }
+    }
+
+    private func filterTitle(_ filter: WholesaleFilter) -> String {
+        switch filter {
+        case .pending: return Language.get("POS_WholesalePending", alter: "قيد المراجعة")
+        case .accepted: return Language.get("POS_WholesaleAccepted", alter: "مقبولة للمعالجة")
+        case .all: return Language.get("POS_WholesaleAll", alter: "الكل")
+        }
+    }
+
+    private func filterCount(_ filter: WholesaleFilter) -> Int {
+        switch filter {
+        case .pending: return pendingCount
+        case .accepted: return acceptedCount
+        case .all: return pendingCount + acceptedCount
+        }
+    }
+
+    private func formattedTotal(_ request: WholesaleRequest) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = request.currency.isEmpty ? "QAR" : request.currency
+        formatter.locale = Locale(identifier: rtl ? "ar" : "en")
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
+        return formatter.string(from: NSNumber(value: Double(request.totalMinor) / 100.0))
+            ?? String(format: "%.2f %@", Double(request.totalMinor) / 100.0, request.currency)
+    }
+
+    private var heroHeader: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(Language.get("POS_WholesaleInboxEyebrow", alter: "إدارة المبيعات · الجملة"))
+                    .font(AdminType.caption2Bold)
+                    .tracking(0.7)
+                    .foregroundStyle(AdminSurface.primary)
+                Text(Language.get("POS_WholesaleInboxTitle", alter: "مراجعة طلبات الجملة"))
+                    .font(AdminType.title2)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(Language.get(
+                    "POS_WholesaleInboxSubtitle",
+                    alter: "راجع طلبات العملاء واتخذ قرار الفرع. القبول لا ينشئ عملية بيع أو يحجز المخزون."
+                ))
+                .font(AdminType.subheadline)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "shippingbox.fill")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(AdminSurface.primary)
+                .frame(width: 46, height: 46)
+                .background(AdminSurface.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 8)
+    }
+
+    private var branchPicker: some View {
+        Menu {
+            ForEach(branches) { branch in
+                Button {
+                    branchID = branch.id
+                } label: {
+                    if branch.id == branchID {
+                        Label(branch.name, systemImage: "checkmark")
+                    } else {
+                        Text(branch.name)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "building.2.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(AdminSurface.primary)
+                    .frame(width: 38, height: 38)
+                    .background(AdminSurface.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(Language.get("POS_WholesaleBranchLabel", alter: "الفرع الحالي"))
+                        .font(AdminType.caption2)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                    Text(selectedBranchName)
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 8)
+                if isLoadingBranches {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .disabled(branches.count < 2 || isLoadingBranches || isReviewing)
+        .accessibilityLabel("\(Language.get("POS_WholesaleBranchLabel", alter: "الفرع الحالي")), \(selectedBranchName)")
+        .accessibilityIdentifier("admin.pos.wholesale.branch")
+    }
+
+    private var summaryStrip: some View {
+        HStack(spacing: 0) {
+            summaryMetric(
+                count: pendingCount,
+                title: Language.get("POS_WholesalePending", alter: "قيد المراجعة"),
+                tint: AdminSurface.amber
+            )
+            Rectangle()
+                .fill(AdminSurface.hairline)
+                .frame(width: 1, height: 34)
+                .padding(.horizontal, 16)
+            summaryMetric(
+                count: acceptedCount,
+                title: Language.get("POS_WholesaleAccepted", alter: "مقبولة للمعالجة"),
+                tint: AdminSurface.emerald
+            )
+        }
+        .padding(15)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func summaryMetric(count: Int, title: String, tint: Color) -> some View {
+        HStack(spacing: 10) {
+            Text(count.formatted())
+                .font(.system(size: 23, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(tint)
+            Text(title)
+                .font(AdminType.caption1Bold)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: 8) {
+            ForEach(WholesaleFilter.allCases) { filter in
+                let selected = selectedFilter == filter
+                Button {
+                    animate { selectedFilter = filter }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(filterTitle(filter))
+                        Text(filterCount(filter).formatted())
+                            .font(.system(.caption2, design: .rounded, weight: .bold).monospacedDigit())
+                            .opacity(selected ? 0.9 : 0.72)
+                    }
+                    .font(AdminType.caption1Bold)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 10)
+                    .foregroundStyle(selected ? Color.white : AdminSurface.secondaryText)
+                    .background(selected ? AdminSurface.primary : AdminSurface.control, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Language.get("POS_WholesaleFilterLabel", alter: "تصفية الطلبات"))
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(AdminSurface.secondaryText)
+            TextField(
+                Language.get("POS_WholesaleSearchPlaceholder", alter: "ابحث برقم الطلب أو اسم الصنف"),
+                text: $searchText
+            )
+            .font(AdminType.body)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .submitLabel(.search)
+            .accessibilityLabel(Language.get("POS_WholesaleSearchPlaceholder", alter: "ابحث برقم الطلب أو اسم الصنف"))
+            .accessibilityIdentifier("admin.pos.wholesale.search")
+
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Language.get("Clear", alter: "مسح البحث"))
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 48)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
+    }
+
+    private func statusBadge(for request: WholesaleRequest) -> some View {
+        let pending = request.status == "pending_review"
+        let tint = pending ? AdminSurface.amber : AdminSurface.emerald
+        let title = pending
+            ? Language.get("POS_WholesalePending", alter: "قيد المراجعة")
+            : Language.get("POS_WholesaleAccepted", alter: "مقبولة للمعالجة")
+        return HStack(spacing: 6) {
+            Circle().fill(tint).frame(width: 6, height: 6)
+            Text(title).font(AdminType.caption2Bold)
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(tint.opacity(0.11), in: Capsule())
+        .accessibilityLabel(title)
     }
 
     private func requestCard(_ request: WholesaleRequest) -> some View {
-        VStack(alignment: .leading, spacing: 15) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("#" + request.shortCode)
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(darkInk)
-                    Text(rtl ? "عدد البنود: \(request.lines.count)" : "\(request.lines.count) line items")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        let expanded = expandedRequestIDs.contains(request.id)
+        let visibleLines = expanded ? request.lines : Array(request.lines.prefix(2))
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("#\(request.shortCode)")
+                        .font(AdminType.headlineBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                    Text("\(Language.get("POS_WholesaleLineCount", alter: "عدد البنود")) · \(request.lines.count)")
+                        .font(AdminType.caption1)
+                        .foregroundStyle(AdminSurface.secondaryText)
                 }
-                Spacer()
-                Text(request.status == "pending_review"
-                     ? (rtl ? "قيد المراجعة" : "Pending review")
-                     : (rtl ? "بانتظار استكمال البيع" : "Awaiting staff checkout"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(accent)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(accent.opacity(0.09), in: Capsule())
+                Spacer(minLength: 6)
+                statusBadge(for: request)
             }
-            Divider()
-            VStack(alignment: .leading, spacing: 9) {
-                ForEach(request.lines.indices, id: \.self) { index in
-                    let line = request.lines[index]
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(line.name.isEmpty ? line.productId : line.name)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(darkInk)
-                            Text(line.groupId)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+
+            Divider().overlay(AdminSurface.hairline)
+
+            if request.lines.isEmpty {
+                Label(
+                    Language.get("POS_WholesaleNoItems", alter: "لا توجد تفاصيل أصناف لهذا الطلب"),
+                    systemImage: "exclamationmark.circle"
+                )
+                .font(AdminType.footnote)
+                .foregroundStyle(AdminSurface.secondaryText)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(visibleLines.enumerated()), id: \.offset) { index, line in
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(line.name.isEmpty ? line.productId : line.name)
+                                    .font(AdminType.subheadlineBold)
+                                    .foregroundStyle(AdminSurface.primaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if !line.groupId.isEmpty {
+                                    Text(line.groupId)
+                                        .font(AdminType.caption2)
+                                        .foregroundStyle(AdminSurface.secondaryText)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            Text("\(line.quantity) × \(line.unitsPerGroup)")
+                                .font(.system(.caption, design: .monospaced, weight: .semibold))
+                                .foregroundStyle(AdminSurface.secondaryText)
+                                .fixedSize()
                         }
-                        Spacer()
-                        Text("\(line.quantity) × \(line.unitsPerGroup)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                        .padding(.vertical, 9)
+                        if index < visibleLines.count - 1 {
+                            Divider().overlay(AdminSurface.hairline.opacity(0.75))
+                        }
                     }
+                }
+
+                if request.lines.count > 2 {
+                    Button {
+                        animate {
+                            if expanded {
+                                expandedRequestIDs.remove(request.id)
+                            } else {
+                                expandedRequestIDs.insert(request.id)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(expanded
+                                 ? Language.get("POS_WholesaleShowLess", alter: "عرض أقل")
+                                 : String(format: Language.get("POS_WholesaleShowMoreFormat", alter: "عرض %d بنود إضافية"), request.lines.count - 2))
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .font(AdminType.caption1Bold)
+                        .foregroundStyle(AdminSurface.primary)
+                        .frame(minHeight: 36, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            HStack {
-                Text(String(format: "%.2f %@", Double(request.totalMinor) / 100.0, request.currency))
-                    .font(.system(.title3, design: .rounded, weight: .bold))
-                    .foregroundStyle(darkInk)
-                Spacer()
-                if request.status == "pending_review" {
-                    Button(rtl ? "رفض" : "Reject") {
-                        pendingDecision = ReviewDecision(request: request, action: "reject")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(isReviewing)
-                    Button(rtl ? "قبول للمراجعة" : "Accept for processing") {
-                        pendingDecision = ReviewDecision(request: request, action: "accept")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(darkInk)
-                    .disabled(isReviewing)
+
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(Language.get("POS_WholesaleTotal", alter: "إجمالي الطلب"))
+                        .font(AdminType.caption2)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                    Text(formattedTotal(request))
+                        .font(AdminType.title3Bold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .monospacedDigit()
                 }
+                Spacer(minLength: 6)
+                if request.status == "pending_review" {
+                    HStack(spacing: 8) {
+                        Button {
+                            pendingDecision = ReviewDecision(request: request, branchID: branchID, action: "reject")
+                        } label: {
+                            Label(Language.get("POS_WholesaleReject", alter: "رفض"), systemImage: "xmark")
+                                .font(AdminType.caption1Bold)
+                                .foregroundStyle(AdminSurface.danger)
+                                .frame(minWidth: 78, minHeight: 46)
+                                .padding(.horizontal, 7)
+                                .background(AdminSurface.danger.opacity(0.09), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isReviewing || branchID.isEmpty)
+                        .accessibilityIdentifier("admin.pos.wholesale.reject.\(request.id)")
+
+                        Button {
+                            pendingDecision = ReviewDecision(request: request, branchID: branchID, action: "accept")
+                        } label: {
+                            Label(Language.get("POS_WholesaleAccept", alter: "قبول للمعالجة"), systemImage: "checkmark")
+                                .font(AdminType.caption1Bold)
+                                .foregroundStyle(Color.white)
+                                .frame(minWidth: 104, minHeight: 46)
+                                .padding(.horizontal, 8)
+                                .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isReviewing || branchID.isEmpty)
+                        .accessibilityIdentifier("admin.pos.wholesale.accept.\(request.id)")
+                    }
+                } else {
+                    Label(
+                        Language.get("POS_WholesaleAwaitingCheckout", alter: "بانتظار استكمال البيع من نقطة البيع"),
+                        systemImage: "checkmark.circle.fill"
+                    )
+                    .font(AdminType.caption2Bold)
+                    .foregroundStyle(AdminSurface.emerald)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.top, 2)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 0.85))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func noticePanel(
+        title: String,
+        message: String,
+        symbol: String,
+        tint: Color,
+        actionTitle: String? = nil,
+        action: (() -> Void)? = nil
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: symbol)
+                .font(AdminType.subheadlineBold)
+                .foregroundStyle(tint)
+            Text(message)
+                .font(AdminType.subheadline)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(AdminType.caption1Bold)
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .buttonStyle(.plain)
             }
         }
-        .padding(18)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(uiColor: .separator).opacity(0.35)))
-        .accessibilityElement(children: .contain)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(tint.opacity(0.25), lineWidth: 1))
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 11) {
+            Image(systemName: searchText.isEmpty ? "tray" : "magnifyingglass")
+                .font(.system(size: 25, weight: .regular))
+                .foregroundStyle(AdminSurface.secondaryText)
+                .frame(width: 54, height: 54)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+            Text(searchText.isEmpty
+                 ? Language.get("POS_WholesaleNoRequestsTitle", alter: "لا توجد طلبات في هذا القسم")
+                 : Language.get("POS_WholesaleNoMatchesTitle", alter: "لا توجد نتائج مطابقة"))
+                .font(AdminType.headlineBold)
+                .foregroundStyle(AdminSurface.primaryText)
+            Text(searchText.isEmpty
+                 ? Language.get("POS_WholesaleNoRequestsMessage", alter: "ستظهر طلبات العملاء الجديدة هنا عند إرسالها.")
+                 : Language.get("POS_WholesaleNoMatchesMessage", alter: "جرّب البحث برقم الطلب أو اسم صنف مختلف."))
+                .font(AdminType.subheadline)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if !searchText.isEmpty {
+                Button(Language.get("POS_WholesaleClearSearch", alter: "مسح البحث")) {
+                    searchText = ""
+                }
+                .font(AdminType.caption1Bold)
+                .foregroundStyle(AdminSurface.primary)
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 34)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var loadingState: some View {
+        VStack(spacing: 12) {
+            ProgressView()
+                .tint(AdminSurface.primary)
+            Text(Language.get("POS_WholesaleLoadingRequests", alter: "جارٍ تحميل طلبات هذا الفرع…"))
+                .font(AdminType.subheadline)
+                .foregroundStyle(AdminSurface.secondaryText)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 42)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Language.get("POS_WholesaleLoadingRequests", alter: "جارٍ تحميل طلبات هذا الفرع…"))
+    }
+
+    private var branchLoadingState: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small).tint(AdminSurface.primary)
+            Text(Language.get("POS_WholesaleLoadingBranches", alter: "جارٍ تحميل الفروع المصرح بها…"))
+                .font(AdminType.subheadline)
+                .foregroundStyle(AdminSurface.secondaryText)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(rtl ? "طلبات العملاء بالجملة" : "Customer wholesale requests")
-                        .font(.title2.weight(.bold))
-                    Text(rtl
-                         ? "قبول الطلب لا يحجز مخزوناً ولا ينفذ عملية دفع. أكمل البيع من خلال نقطة البيع المعتادة."
-                         : "Accepting a request does not hold stock or collect payment. Complete the sale through regular POS.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !branches.isEmpty {
-                        Picker(rtl ? "الفرع" : "Branch", selection: $branchID) {
-                            ForEach(branches) { branch in
-                                Text(branch.name).tag(branch.id)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(darkInk)
-                        .accessibilityIdentifier("admin.pos.wholesale.branch")
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    heroHeader
 
-                if isLoading {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            if let errorText {
-                                Text(errorText).font(.subheadline).foregroundStyle(accent).padding(16)
-                            } else if requests.isEmpty {
-                                ContentUnavailableView(
-                                    rtl ? "لا توجد طلبات جملة" : "No wholesale requests",
-                                    systemImage: "shippingbox",
-                                    description: Text(rtl ? "طلبات الجملة الجديدة ستظهر هنا." : "New customer wholesale requests will appear here.")
-                                )
-                                .padding(.top, 70)
-                            } else {
-                                ForEach(requests) { request in requestCard(request) }
+                    if !branches.isEmpty {
+                        branchPicker
+                    } else if isLoadingBranches {
+                        branchLoadingState
+                    }
+
+                    if let branchError {
+                        noticePanel(
+                            title: Language.get("POS_WholesaleBranchLoadFailedTitle", alter: "تعذر تحميل الفروع"),
+                            message: branchError,
+                            symbol: "wifi.exclamationmark",
+                            tint: AdminSurface.danger,
+                            actionTitle: Language.get("POS_WholesaleRetry", alter: "إعادة المحاولة"),
+                            action: { Task { await loadBranches() } }
+                        )
+                    } else if !branchID.isEmpty {
+                        if let branchWarning {
+                            noticePanel(
+                                title: Language.get("POS_WholesaleBranchRefreshWarningTitle", alter: "قائمة الفروع غير محدثة"),
+                                message: branchWarning,
+                                symbol: "arrow.clockwise.circle",
+                                tint: AdminSurface.amber,
+                                actionTitle: Language.get("POS_WholesaleRetry", alter: "تحديث"),
+                                action: { Task { await loadBranches() } }
+                            )
+                        }
+
+                        summaryStrip
+                        filterBar
+                        searchField
+
+                        if let reviewError {
+                            noticePanel(
+                                title: Language.get("POS_WholesaleReviewFailedTitle", alter: "تعذر حفظ القرار"),
+                                message: reviewError,
+                                symbol: "exclamationmark.triangle",
+                                tint: AdminSurface.danger,
+                                actionTitle: failedDecision == nil ? nil : Language.get("POS_WholesaleRetryDecision", alter: "إعادة محاولة القرار"),
+                                action: {
+                                    if let failedDecision {
+                                        pendingDecision = failedDecision
+                                        self.reviewError = nil
+                                    }
+                                }
+                            )
+                        }
+
+                        if let reviewSuccess {
+                            Label(reviewSuccess, systemImage: "checkmark.circle.fill")
+                                .font(AdminType.subheadlineBold)
+                                .foregroundStyle(AdminSurface.emerald)
+                                .padding(14)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(AdminSurface.emerald.opacity(0.09), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        }
+
+                        if let requestError, !requests.isEmpty {
+                            noticePanel(
+                                title: Language.get("POS_WholesaleRequestsRefreshFailedTitle", alter: "تعذر تحديث الطلبات"),
+                                message: requestError,
+                                symbol: "arrow.clockwise.circle",
+                                tint: AdminSurface.amber,
+                                actionTitle: Language.get("POS_WholesaleRetry", alter: "إعادة المحاولة"),
+                                action: { Task { await loadRequests(for: branchID) } }
+                            )
+                        }
+
+                        if isLoadingRequests && requests.isEmpty {
+                            loadingState
+                        } else if let requestError, requests.isEmpty {
+                            noticePanel(
+                                title: Language.get("POS_WholesaleRequestsLoadFailedTitle", alter: "تعذر تحميل الطلبات"),
+                                message: requestError,
+                                symbol: "wifi.exclamationmark",
+                                tint: AdminSurface.danger,
+                                actionTitle: Language.get("POS_WholesaleRetry", alter: "إعادة المحاولة"),
+                                action: { Task { await loadRequests(for: branchID) } }
+                            )
+                        } else if visibleRequests.isEmpty {
+                            emptyState
+                        } else {
+                            LazyVStack(spacing: 12) {
+                                ForEach(visibleRequests) { request in
+                                    requestCard(request)
+                                }
                             }
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 28)
                     }
-                    .refreshable { loadRequests() }
                 }
+                .padding(.horizontal, 18)
+                .padding(.top, 12)
+                .padding(.bottom, 30)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle(rtl ? "مراجعة الجملة" : "Wholesale inbox")
+            .background(AdminSurface.background.ignoresSafeArea())
+            .refreshable { await loadBranches() }
+            .navigationTitle(Language.get("POS_WholesaleInboxTitle", alter: "مراجعة طلبات الجملة"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(rtl ? "إغلاق" : "Close") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text(Language.get("Close", alter: "إغلاق"))
+                    }
+                    .accessibilityLabel(Language.get("Close", alter: "إغلاق"))
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        if branches.isEmpty { loadBranches() } else { loadRequests() }
+                        Task { await loadBranches() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
-                    .disabled(isLoading || isReviewing)
-                    .accessibilityLabel(rtl ? "تحديث طلبات الجملة" : "Refresh wholesale requests")
+                    .disabled(isLoadingBranches || isLoadingRequests || isReviewing)
+                    .accessibilityLabel(Language.get("POS_WholesaleRefresh", alter: "تحديث طلبات الجملة"))
                 }
             }
-            .onAppear { loadBranches() }
-            .onChange(of: branchID) { _ in loadRequests() }
+            .task { await loadBranches() }
+            .onChange(of: branchID) { newValue in
+                requests = []
+                requestError = nil
+                reviewSuccess = nil
+                expandedRequestIDs.removeAll()
+                guard !newValue.isEmpty else {
+                    isLoadingRequests = false
+                    return
+                }
+                Task { await loadRequests(for: newValue) }
+            }
             .confirmationDialog(
-                rtl ? "تأكيد قرار مراجعة الجملة" : "Confirm wholesale review",
+                Language.get("POS_WholesaleDecisionConfirmTitle", alter: "تأكيد قرار مراجعة الطلب"),
                 isPresented: Binding(
                     get: { pendingDecision != nil },
                     set: { if !$0 { pendingDecision = nil } }
@@ -13226,19 +13888,22 @@ private struct POSWholesaleRequestsSheet: View {
                 if let review = pendingDecision {
                     Button(
                         review.action == "reject"
-                          ? (rtl ? "رفض الطلب" : "Reject request")
-                          : (rtl ? "قبول للمعالجة" : "Accept for processing"),
+                            ? Language.get("POS_WholesaleReject", alter: "رفض الطلب")
+                            : Language.get("POS_WholesaleAccept", alter: "قبول للمعالجة"),
                         role: review.action == "reject" ? .destructive : nil
                     ) {
                         pendingDecision = nil
-                        completeReview(review)
+                        Task { await completeReview(review) }
                     }
                 }
-                Button(rtl ? "إلغاء" : "Cancel", role: .cancel) {
+                Button(Language.get("Cancel", alter: "إلغاء"), role: .cancel) {
                     pendingDecision = nil
                 }
             } message: {
-                Text(rtl ? "لن يتم إنشاء إيصال بيع أو حجز مخزون." : "No sale, payment or inventory hold will be created.")
+                Text(Language.get(
+                    "POS_WholesaleDecisionConfirmMessage",
+                    alter: "هذا القرار يحدّث حالة الطلب فقط. لن يتم إنشاء إيصال بيع أو تحصيل دفعة أو حجز مخزون."
+                ))
             }
         }
     }

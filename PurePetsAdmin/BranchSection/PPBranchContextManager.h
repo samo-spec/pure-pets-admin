@@ -83,7 +83,10 @@ extern NSNotificationName const PPAvailableBranchesDidChangeNotification;
 /// Clears branch context on staff logout or session termination.
 - (void)clearContext;
 
-/// Reloads the branches list from Firestore and updates availableBranches.
+/// Reloads the branches list from Firestore and returns an explicit error when the refresh fails.
+- (void)reloadAvailableBranchesWithResult:(nullable void (^)(NSArray<PPBranchModel *> *branches, NSError * _Nullable error))completion;
+
+/// Compatibility wrapper for callers that only need the last available branch list.
 - (void)reloadAvailableBranchesWithCompletion:(nullable void(^)(NSArray<PPBranchModel *> *branches))completion;
 
 /// Promotes a newly selected system Main Branch (`isDefault == YES`) as the active working branch

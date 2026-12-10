@@ -2706,7 +2706,6 @@ struct PPInventoryListView: View {
     }()
 
     @FocusState private var isSearchFocused: Bool
-    @State private var keyboardHeight: CGFloat = 0
     @State private var showingBranchSwitcherSheet: Bool = false
     @State private var itemForDamage: PetAccessory? = nil
     /// Families the operator has expanded. Collapsed by default so the list
@@ -2863,18 +2862,6 @@ struct PPInventoryListView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .dismissKeyboardOnTapOutside()
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notification in
-            if let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect {
-                withAnimation(.easeOut(duration: 0.25)) {
-                    keyboardHeight = frame.height
-                }
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.25)) {
-                keyboardHeight = 0
-            }
-        }
         .sheet(isPresented: $showingBranchSwitcherSheet) {
             PPBranchSelectionGateView()
                 .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
@@ -4165,10 +4152,14 @@ struct PPInventoryListView: View {
         .shadow(color: Color.black.opacity(0.04), radius: 3, x: 0, y: 1)
         .frame(maxWidth: isRegular ? 640 : .infinity)
         .padding(.horizontal, AdminSpacing.screenMargin)
-        .padding(.bottom, keyboardHeight > 0 ? (keyboardHeight + 10) : max(safeBottom, 14))
+        // The inventory root already participates in SwiftUI's keyboard-safe-area
+        // resize. Manually adding the keyboard frame here applies a second offset,
+        // lifting the dock into the middle of the product rows when search gains focus.
+        // Keep only the device's bottom safe-area clearance; the dock now follows the
+        // keyboard edge through the native layout pass.
+        .padding(.bottom, max(safeBottom, 14))
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: isSearchFocused)
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: viewModel.searchText.isEmpty)
-        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: keyboardHeight)
     }
 
     // MARK: - Items List Section
