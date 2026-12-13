@@ -71,6 +71,10 @@ typedef void (^AccessoryCountBlock)(NSInteger count);
 /// Live observer for accessories of a given kind.
 - (id<FIRListenerRegistration>)observeAccessoriesOfKind:(AccessKindType)kind
                                                callback:(AccessoryArrayBlock)onChange;
+/// Live listener scoped to one canonical catalog owner and product kind.
+- (id<FIRListenerRegistration>)observeAccessoriesForOwnerID:(NSString *)ownerID
+                                                        kind:(AccessKindType)kind
+                                                    callback:(AccessoryArrayBlock)onChange;
 
 /// Fetch items for an owner, filtered by kind.
 - (void)fetchAccessoriesForOwnerID:(NSString *)ownerID

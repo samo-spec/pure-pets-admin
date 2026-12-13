@@ -1,0 +1,10 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "B",
+    "C"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Select one work area, then open its preview action. / Open the lead immediately or disclose the rest by title.",
+  "falsifier": "Compare access to the next pending payment under these conditions. Selecting a second urgent item takes two actions. An equally urgent order is hidden inside the disclosure."
+}

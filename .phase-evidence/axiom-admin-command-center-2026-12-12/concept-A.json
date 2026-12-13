@@ -1,0 +1,48 @@
+{
+  "id": "A",
+  "name": "Queue",
+  "round": 1,
+  "structuralSignature": {
+    "informationTopology": "One priority followed by directly routable signal rows",
+    "dominantRegion": "Highest priority action and expanded list",
+    "navigationFocusModel": "Open any pending module from its own short row.",
+    "disclosureStrategy": "One priority followed by directly routable signal rows",
+    "signatureInteraction": "Open any pending module from its own short row.",
+    "motionModel": "Preserve row identity and animate only local disclosure or selection changes.",
+    "stateRecoveryModel": "Inspect partial sources and retry through the existing header.",
+    "adaptationModel": "Place the remaining priorities beside the decision."
+  },
+  "invention": {
+    "hypothesis": "All pending work is visible without staging a choice.",
+    "counterfactual": "The POS action falls too far down under a full queue.",
+    "crossDomainTransfer": "Incident dispatch queue adapted to the existing branch-scoped route projection.",
+    "falsificationTest": "The POS action falls too far down under a full queue.",
+    "mechanisms": [
+      {
+        "id": "route-A",
+        "userBenefit": "All pending work is visible without staging a choice.",
+        "nativePrimitive": "SwiftUI Button list with a leading command",
+        "stateOwner": "AdminCommandCenterStore",
+        "navigationOwner": "AdminDashboardViewController",
+        "integrationSeam": "AdminCommandCenterScreenView uses the existing onRoute callback.",
+        "availability": "Use existing SwiftUI controls in the current Command Center target.",
+        "fallback": "Stack at compact width and with large text.",
+        "validation": "The POS action falls too far down under a full queue.",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "unverified",
+      "deploymentCompatibility": "No new platform API needed beyond existing SwiftUI components.",
+      "performance": "At most six route descriptors in memory for each snapshot.",
+      "stateAndConcurrency": "The main actor store remains authoritative for each refresh.",
+      "accessibilityAndRtl": "Logical leading alignment with vertical fallback and accessible button labels.",
+      "rollback": "Restore only the scoped presentation diff against the preserved local baseline."
+    }
+  }
+}

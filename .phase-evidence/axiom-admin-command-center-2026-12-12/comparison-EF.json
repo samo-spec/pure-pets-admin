@@ -1,0 +1,10 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "E",
+    "F"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Open the row directly from its severity and title. / Change the task filter and open a visible signal.",
+  "falsifier": "Compare access to the next pending payment under these conditions. Equal typographic weight hides which request to start with. Easy to miss an urgent operational item while selling."
+}

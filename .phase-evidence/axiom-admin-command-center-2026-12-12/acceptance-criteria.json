@@ -1,0 +1,13 @@
+[
+  "Distinct iPhone and iPad compositions with clear platform-specific hierarchy.",
+  "Every visible metric and status bound to a real existing data owner; unavailable data never rendered as zero.",
+  "All current route tags and permission gates preserved.",
+  "Operational priority is legible without opening the side panel on both form factors.",
+  "Arabic RTL, English LTR, Dynamic Type, dark/light, Reduce Motion, VoiceOver and narrow/wide iPad layouts remain source-safe.",
+  "Loading, all-clear, partial/degraded, denied and retry states remain reachable.",
+  "No duplicate listener or competing navigation/state owner introduced.",
+  "Xcode build/runtime/accessibility verification is handed back to the user unless separately authorized.",
+  "First actionable item routes in one tap. No zero-count fallback looks urgent.",
+  "No new listeners, changed route strings, or source of branch state.",
+  "Reduce Motion, accessibility sizes and compact widths retain every action."
+]

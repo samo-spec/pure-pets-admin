@@ -1,0 +1,11 @@
+{
+  "updatedAt": "2026-12-12T17:30:24.684Z",
+  "file": "/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+  "baseline": "c33666ac81b271ca9f70ca9a742e588fdd1f3f1307db88cd9d68c1a8636fbc42",
+  "local": "110b7f493b35ec09b7f2a50fe1a6cc206976548b5e5ffa0ee28c81e953a733cf",
+  "patch": "fe2609b23aedc4cac51927ff1d57b0d03774dbce506a358ceb4b654431e934a3",
+  "branch": "main",
+  "head": "6eda7048a157fe46c3eb807bced841bec270b30a",
+  "nativeExecution": "Not run. The user owns the Xcode session.",
+  "fullReview": "Unverified. The material review did not pass. See review-design.json."
+}

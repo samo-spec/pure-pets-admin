@@ -1,0 +1,48 @@
+{
+  "id": "B",
+  "name": "Inspector",
+  "round": 1,
+  "structuralSignature": {
+    "informationTopology": "A selected module controls a separate detail preview",
+    "dominantRegion": "Current module and its review preview",
+    "navigationFocusModel": "Select one work area, then open its preview action.",
+    "disclosureStrategy": "A selected module controls a separate detail preview",
+    "signatureInteraction": "Select one work area, then open its preview action.",
+    "motionModel": "Preserve row identity and animate only local disclosure or selection changes.",
+    "stateRecoveryModel": "Inspect partial sources and retry through the existing header.",
+    "adaptationModel": "Persistent sidebar selection drives an adjacent detail pane."
+  },
+  "invention": {
+    "hypothesis": "Preview exact scope before entering the selected module.",
+    "counterfactual": "Selecting a second urgent item takes two actions.",
+    "crossDomainTransfer": "Mail split view adapted to the existing branch-scoped route projection.",
+    "falsificationTest": "Selecting a second urgent item takes two actions.",
+    "mechanisms": [
+      {
+        "id": "route-B",
+        "userBenefit": "Preview exact scope before entering the selected module.",
+        "nativePrimitive": "SwiftUI Picker with a conditional preview",
+        "stateOwner": "AdminCommandCenterStore",
+        "navigationOwner": "AdminDashboardViewController",
+        "integrationSeam": "AdminCommandCenterScreenView uses the existing onRoute callback.",
+        "availability": "Use existing SwiftUI controls in the current Command Center target.",
+        "fallback": "Stack at compact width and with large text.",
+        "validation": "Selecting a second urgent item takes two actions.",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "unverified",
+      "deploymentCompatibility": "No new platform API needed beyond existing SwiftUI components.",
+      "performance": "At most six route descriptors in memory for each snapshot.",
+      "stateAndConcurrency": "The main actor store remains authoritative for each refresh.",
+      "accessibilityAndRtl": "Logical leading alignment with vertical fallback and accessible button labels.",
+      "rollback": "Restore only the scoped presentation diff against the preserved local baseline."
+    }
+  }
+}

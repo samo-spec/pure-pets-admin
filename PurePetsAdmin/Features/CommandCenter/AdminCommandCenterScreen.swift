@@ -406,20 +406,12 @@ enum CommandCorner {
 
 private enum AdminCommandMetric {
     static let pageMargin: CGFloat = 20
-    static let sectionSpacing: CGFloat = 24
     static let surfaceRadius: CGFloat = CommandCorner.container
-    static let heroRadius: CGFloat = CommandCorner.hero
-    static let tightRadius: CGFloat = CommandCorner.tile
     static let minimumActionHeight: CGFloat = 52
-    static let commandBarHeight: CGFloat = 58
-    static let commandBarRadius: CGFloat = CommandCorner.tile
-    static let spineHeight: CGFloat = 12
-    static let rowMinimumHeight: CGFloat = 76
     static let tabBarBottomInset: CGFloat = 124
 }
 
 private enum AdminCommandTypography {
-    static let loadValue = Font.custom("Beiruti-Bold", size: 54, relativeTo: .largeTitle)
     static let decisionTitle = Font.custom("Beiruti-Bold", size: 26, relativeTo: .title)
 }
 
@@ -509,90 +501,82 @@ private extension View {
     }
 }
 
-private struct AdminCommandSituation: Equatable {
-    let tone: AdminCommandTone
-    let title: String
-    let detail: String
-    let badge: String
-    let symbol: String
-    let showsProgress: Bool
-}
+// A descriptor can be a permitted destination with no work. Never count it as
+// a task. The dashboard already limits this projection to six destinations.
+private struct CommandPriorityQueue {
+    let work: [AdminCommandOrbitSignal]
+    let shortcuts: [AdminCommandOrbitSignal]
+    let status: CommandHeaderSourceStatus
+    let lastChecked: String?
+    private let failed: Set<String>
+    private let loading: Set<String>
 
-// MARK: - Screen Entrance Choreography
+    init(snapshot: AdminCommandOrbitSnapshot, readiness: AdminCommandOrbitReadiness,
+         status: CommandHeaderSourceStatus, lastChecked: String?) {
+        var seen = Set<String>()
+        let routes = snapshot.signals.filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
+        work = routes.filter(\.isAttentionBearing).sorted { lhs, rhs in
+            if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
+            if lhs.urgency != rhs.urgency { return lhs.urgency > rhs.urgency }
+            if lhs.count != rhs.count { return lhs.count > rhs.count }
+            return lhs.id < rhs.id
+        }
+        shortcuts = routes.filter { !$0.isAttentionBearing }
+        self.status = status
+        self.lastChecked = lastChecked
+        failed = Set(readiness.failedAreas)
+        loading = Set(readiness.loadingAreas)
+    }
 
-private struct CommandSectionEntranceModifier: ViewModifier {
-    let index: Int
-    let isAppeared: Bool
-    let reduceMotion: Bool
+    func context(for signal: AdminCommandOrbitSignal) -> String {
+        // Both low-stock signals come from the same inventory feed.
+        let area = signal.id == "pharmacy" ? "accessories" : signal.id
+        let severity = signal.tier.localizedLabel
+        if failed.contains(area) {
+            return [severity, Language.get("AdminCommandCenter_SourceIssue_Title", alter: nil)].joined(separator: " · ")
+        }
+        if loading.contains(area) {
+            return [severity, Language.get("AdminCommandCenter_LoadingSources", alter: nil)].joined(separator: " · ")
+        }
+        return severity
+    }
 
-    func body(content: Content) -> some View {
-        content
-            .opacity(isAppeared ? 1.0 : 0.0)
-            .offset(y: reduceMotion || isAppeared ? 0 : 28)
-            .scaleEffect(reduceMotion || isAppeared ? 1.0 : 0.968, anchor: .center)
-            .animation(
-                reduceMotion
-                    ? .easeOut(duration: 0.20)
-                    : .spring(response: 0.52, dampingFraction: 0.82)
-                        .delay(Double(index) * 0.055),
-                value: isAppeared
-            )
+    var summary: String {
+        if let first = work.first { return first.title }
+        if status == .noReportedIssues {
+            return Language.get("AdminCommandCenter_AllClear_Detail", alter: nil)
+        }
+        return status.title
     }
 }
 
-private struct CommandHeaderEntranceModifier: ViewModifier {
-    let isAppeared: Bool
-    let reduceMotion: Bool
+private extension AdminCommandOrbitSignal {
+    var destination: String { moduleTitle.isEmpty ? title : moduleTitle }
 
-    func body(content: Content) -> some View {
-        content
-            .opacity(isAppeared ? 1.0 : 0.0)
-            .offset(y: reduceMotion || isAppeared ? 0 : -12)
-            .animation(
-                reduceMotion
-                    ? .easeOut(duration: 0.20)
-                    : .spring(response: 0.48, dampingFraction: 0.84),
-                value: isAppeared
-            )
+    var actionLabel: String {
+        let template = Language.get("AdminCommandCenter_PrimaryAction_Format", alter: nil)
+        return String(format: template, "\u{2068}\(destination)\u{2069}")
     }
 }
 
-extension View {
-    fileprivate func commandSectionEntrance(
-        index: Int,
-        isAppeared: Bool,
-        reduceMotion: Bool
-    ) -> some View {
-        modifier(CommandSectionEntranceModifier(
-            index: index,
-            isAppeared: isAppeared,
-            reduceMotion: reduceMotion
-        ))
-    }
-
-    fileprivate func commandHeaderEntrance(
-        isAppeared: Bool,
-        reduceMotion: Bool
-    ) -> some View {
-        modifier(CommandHeaderEntranceModifier(
-            isAppeared: isAppeared,
-            reduceMotion: reduceMotion
-        ))
-    }
-}
-
-// SOV11: tablet layout policy is deliberately independent of phone layout.
-private struct SovereignTabletHomePolicy {
+// Use the usable column width, not the size of the physical iPad. AnyLayout
+// keeps the same child views and their state objects when a window resizes.
+private struct CommandTabletLayout {
     let width: CGFloat
-    let accessibilityText: Bool
-    let largeText: Bool
+    let typeSize: DynamicTypeSize
+    let gutter: CGFloat = 16
 
-    // A pair is only useful when both domains can retain their own readable canvas.
-    var pairsWorkspaces: Bool { width >= 960 && !largeText && !accessibilityText }
-    var usesRegularCards: Bool { width >= 700 && !accessibilityText && !largeText }
-    var boardGap: CGFloat { width >= 960 ? 24 : 18 }
-    var panelGap: CGFloat { 16 }
-    var headerInset: CGFloat { width >= 960 ? 18 : 12 }
+    var pairsDecision: Bool { width >= 880 && typeSize < .xxLarge }
+    var pairsModules: Bool { width >= 960 && typeSize < .xxLarge }
+    var decisionWidth: CGFloat { pairsDecision ? floor((width - gutter) * 0.52) : width }
+    var registerWidth: CGFloat { pairsDecision ? width - decisionWidth - gutter : width }
+    var moduleWidth: CGFloat { pairsModules ? floor((width - gutter) / 2) : width }
+    var gap: CGFloat { width >= 960 ? 24 : 18 }
+
+    func layout(paired: Bool) -> AnyLayout {
+        paired ? AnyLayout(HStackLayout(alignment: .top, spacing: gutter))
+               : AnyLayout(VStackLayout(alignment: .leading, spacing: gap))
+    }
 }
 
 struct AdminCommandCenterScreenView: View {
@@ -601,9 +585,7 @@ struct AdminCommandCenterScreenView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isShowingSourceIssueDetails = false
-    @State private var isReplacingBranchData = false
     @State private var isShowingBranchSelection = false
-    @State private var sectionsAppeared = true
     @State private var isShowingSidePanel = false
 
     private var isTabletHome: Bool { UIDevice.current.userInterfaceIdiom == .pad }
@@ -631,7 +613,6 @@ struct AdminCommandCenterScreenView: View {
 
     private var phase: AdminCommandOrbitPhase {
         let snapshot = store.snapshot
-        if isReplacingBranchData { return .loading }
         if !snapshot.isInitialized { return .connecting }
         if snapshot.roleName.isEmpty { return .denied }
         if !store.readiness.loadingAreas.isEmpty,
@@ -649,17 +630,15 @@ struct AdminCommandCenterScreenView: View {
     var body: some View {
         GeometryReader { geometry in
             let safeTop = max(geometry.safeAreaInsets.top, PPStatusBarHelper.statusBarHeight, 44)
-            let isRegular = geometry.size.width >= 760 && !dynamicTypeSize.isAccessibilitySize
+            let isRegular = geometry.size.width >= 760 && dynamicTypeSize < .xxLarge
             let isLandscape = geometry.size.width > geometry.size.height
             let ipadMaxWidth: CGFloat = 1160
             let heroInset = AdminCommandMetric.pageMargin
-            let contentAvailableWidth = isTabletHome
-                ? max(1, min(ipadMaxWidth, geometry.size.width - 2 * heroInset))
-                : max(min(geometry.size.width - 2 * heroInset, isRegular ? min(ipadMaxWidth, geometry.size.width - 2 * heroInset) : geometry.size.width - 2 * heroInset), 320)
+            let contentAvailableWidth = max(1, min(ipadMaxWidth, geometry.size.width - 2 * heroInset))
 
             // Large text and compact-height windows need the header to scroll
             // with the existing content, rather than consume its whole viewport.
-            let scrollsHeader = dynamicTypeSize >= .xxxLarge || geometry.size.height < 600
+            let scrollsHeader = dynamicTypeSize >= .xxLarge || geometry.size.height < 600
 
             ZStack(alignment: .trailing) {
                 VStack(spacing: 0) {
@@ -677,18 +656,15 @@ struct AdminCommandCenterScreenView: View {
                                 phaseContent(isRegular: isRegular, isLandscape: isLandscape, containerWidth: contentAvailableWidth)
                             }
                             .padding(.horizontal, AdminCommandMetric.pageMargin)
-                            .padding(.top, isTabletHome ? 16 : AdminSectionSpacing.navBarToFirstSection(isRegular: isRegular))
+                            .padding(.top, isTabletHome ? 16 : 12)
                             .padding(.bottom, isTabletHome ? max(136, geometry.safeAreaInsets.bottom + 104) : max(geometry.safeAreaInsets.bottom + 88, AdminCommandMetric.tabBarBottomInset))
-                            .frame(maxWidth: isTabletHome || isRegular ? min(ipadMaxWidth + (isTabletHome ? 2 * heroInset : 0), geometry.size.width) : .infinity)
+                            .frame(maxWidth: contentAvailableWidth + 2 * heroInset)
                             .frame(maxWidth: .infinity)
                         }
                     }
                     .clipped()
                     .scrollBounceBehavior(.always, axes: .vertical)
                     .refreshable {
-                        let impact = UIImpactFeedbackGenerator(style: .medium)
-                        impact.prepare()
-                        impact.impactOccurred()
                         refresh()
                         try? await Task.sleep(nanoseconds: 650_000_000)
                     }
@@ -716,6 +692,7 @@ struct AdminCommandCenterScreenView: View {
                         canSwitchBranch: canSwitchBranch,
                         readinessText: headerSourceStatus.title,
                         readinessTone: headerSourceStatus.tone,
+                        liveSystemModel: (phase == .ready || phase == .allClear) ? priorityQueue : nil,
                         currentLocaleCode: store.localeCode,
                         isRegular: isRegular,
                         safeAreaInsets: geometry.safeAreaInsets,
@@ -727,6 +704,7 @@ struct AdminCommandCenterScreenView: View {
                         onReadinessTap: headerSourceStatus.showsRecovery ? {
                             isShowingSourceIssueDetails = true
                         } : nil,
+                        onLiveSystemPrimary: openPriority,
                         onRoute: { tag in route(tag) }
                     )
                     .frame(width: min(max(geometry.size.width - 16, 1), dynamicTypeSize.isAccessibilitySize ? 440 : (isRegular ? 400 : 360)))
@@ -738,7 +716,7 @@ struct AdminCommandCenterScreenView: View {
                 }
             }
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(.container, edges: .vertical)
         .environment(\.layoutDirection, direction)
         .environment(\.locale, locale)
         .sheet(isPresented: $isShowingBranchSelection) {
@@ -756,18 +734,8 @@ struct AdminCommandCenterScreenView: View {
         .onChange(of: headerSourceStatus.showsRecovery) { _, showsRecovery in
             if !showsRecovery { isShowingSourceIssueDetails = false }
         }
-        .onAppear {
-            DispatchQueue.main.async {
-                refresh()
-                triggerEntranceAnimation()
-                NotificationCenter.default.post(name: NSNotification.Name("AdminCommandCenterHomeDidAppearNotification"), object: nil)
-            }
-        }
-        .onChange(of: phase) { newPhase in
-            if newPhase == .ready || newPhase == .allClear {
-                triggerEntranceAnimation()
-            }
-        }
+        // The shell and dashboard already refresh on appearance and on branch
+        // or permission changes. Only user-initiated refreshes go through this view.
         .onReceive(
             NotificationCenter.default
                 .publisher(for: Notification.Name("LanguageDidChangeNotification"))
@@ -776,32 +744,6 @@ struct AdminCommandCenterScreenView: View {
             DispatchQueue.main.async {
                 store.localeCode = Language.currentLanguageCode()
             }
-        }
-        .onReceive(
-            NotificationCenter.default
-                .publisher(for: NSNotification.Name.PPActiveBranchDidChange)
-                .receive(on: RunLoop.main)
-        ) { _ in
-            DispatchQueue.main.async {
-                refresh()
-            }
-        }
-        .onReceive(
-            NotificationCenter.default
-                .publisher(for: Notification.Name("PPAdminCommandAuthorizationDidChangeNotification"))
-                .receive(on: RunLoop.main)
-        ) { _ in
-            DispatchQueue.main.async {
-                refresh()
-            }
-        }
-    }
-
-    private func triggerEntranceAnimation() {
-        guard !sectionsAppeared else { return }
-        DispatchQueue.main.async {
-            guard !sectionsAppeared else { return }
-            sectionsAppeared = true
         }
     }
 
@@ -834,10 +776,9 @@ struct AdminCommandCenterScreenView: View {
         .padding(.horizontal, AdminCommandMetric.pageMargin)
         .padding(.top, safeTop)
         .padding(.bottom, 6)
-        .frame(maxWidth: isTabletHome ? containerWidth + 2 * AdminCommandMetric.pageMargin : (isRegular ? min(1160, containerWidth + 2 * AdminCommandMetric.pageMargin) : .infinity))
+        .frame(maxWidth: containerWidth + 2 * AdminCommandMetric.pageMargin)
         .frame(maxWidth: .infinity)
         .zIndex(100)
-        .commandHeaderEntrance(isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
     }
 
     @ViewBuilder
@@ -862,463 +803,195 @@ struct AdminCommandCenterScreenView: View {
     private func phaseContent(isRegular: Bool, isLandscape: Bool, containerWidth: CGFloat) -> some View {
         switch phase {
         case .connecting, .loading:
-            if isTabletHome {
-                CommandCenterSourcePanel(
-                    tone: situation.tone, title: situation.title, detail: situation.detail,
-                    sourceNames: localizedAreaNames(store.readiness.loadingAreas),
-                    showsProgress: true, actionTitle: nil, action: nil
-                )
-            } else {
-                EmptyView()
-            }
+            CommandCenterSourcePanel(
+                tone: .info,
+                title: L10n(phase == .connecting ? "AdminCommandCenter_Connecting" : "AdminCommandCenter_Confirming"),
+                detail: L10n(phase == .connecting ? "AdminCommandCenter_Connecting_Detail" : "AdminCommandCenter_Confirming_Detail"),
+                sourceNames: localizedAreaNames(store.readiness.loadingAreas),
+                showsProgress: true, actionTitle: nil, action: nil
+            )
         case .ready, .allClear:
             if isTabletHome {
                 tabletReadyContent(containerWidth: containerWidth, isLandscape: isLandscape)
             } else {
-                readyContent(isRegular: isRegular, isLandscape: isLandscape, containerWidth: containerWidth)
+                phoneReadyContent(containerWidth: containerWidth, isLandscape: isLandscape, isRegular: isRegular)
             }
         case .degradedEmpty:
             CommandCenterSourcePanel(
                 tone: .critical,
                 title: L10n("AdminCommandCenter_Offline_Title"),
-                detail: failedDetail,
+                detail: L10n("AdminCommandCenter_Degraded_Generic"),
                 sourceNames: localizedAreaNames(store.readiness.failedAreas),
-                showsProgress: false,
-                actionTitle: L10n("AdminCommandCenter_Retry"),
-                action: refresh
+                showsProgress: false, actionTitle: L10n("AdminCommandCenter_Retry"), action: refresh
             )
-            .commandSectionEntrance(index: 1, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
-            .onAppear {
-                triggerEntranceAnimation()
-            }
         case .denied:
-            EmptyView()
+            CommandCenterSourcePanel(
+                tone: .muted,
+                title: L10n("AdminCommandCenter_NoAccess_Title"),
+                detail: L10n("AdminCommandCenter_NoAccess_Detail"),
+                sourceNames: [], showsProgress: false, actionTitle: nil, action: nil
+            )
         }
     }
 
-    private func readyContent(isRegular: Bool, isLandscape: Bool, containerWidth: CGFloat) -> some View {
-        let hasHotel = store.canAccessHotel
-        return VStack(alignment: .leading, spacing: AdminSectionSpacing.interSection(isRegular: isRegular)) {
-            // Deck 0: Sovereign POS Console Station (Fast Sell & POS History)
-            CommandPOSDeck(
-                isRegular: isRegular,
-                isLandscape: isLandscape,
-                containerWidth: containerWidth,
-                canOpenWantedPets: store.canOpenWantedPets,
-                onRoute: { route($0) }
-            )
-            .commandSectionEntrance(index: 0, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
+    private var priorityQueue: CommandPriorityQueue {
+        CommandPriorityQueue(
+            snapshot: store.snapshot,
+            readiness: store.readiness,
+            status: headerSourceStatus,
+            lastChecked: store.readiness.updatedAt == nil ? nil : feedTimeText(formatKey: "AdminCommandCenter_SourceIssue_LastChecked_Format")
+        )
+    }
 
-            // Live system: compact by default, directly after POS.
-            CommandEscalationHero(
-                model: heroModel,
-                isRegular: isRegular,
-                onPrimary: { signal in route(signal.id) }
-            )
-            .transition(reduceMotion ? .identity : .opacity)
-            .commandSectionEntrance(index: 1, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
+    private var openPriority: (AdminCommandOrbitSignal) -> Void {
+        let displayedBranch = branchContext.activeBranch?.branchID
+        return { signal in
+            // Do not route a tap that began on a previous branch or an old request.
+            guard displayedBranch == branchContext.activeBranch?.branchID,
+                  phase == .ready, store.snapshot.signals.contains(signal) else { return }
+            route(signal.id)
+        }
+    }
 
-            // Deck 2: Sovereign Pets Hotel & Boarding Operations (Positioned below POS Deck)
-            if hasHotel {
-                CommandHotelDeck(
-                    isRegular: isRegular,
-                    onRoute: { route($0) },
-                    onOpenReception: {
-                        AdminPetsHotelViewModel.shared.selectedTab = .reservations
-                        route("hotel")
-                    },
-                    onOpenArrivals: {
-                        AdminPetsHotelViewModel.shared.selectedTab = .reservations
-                        route("hotel")
-                    },
-                    onOpenDepartures: {
-                        AdminPetsHotelViewModel.shared.selectedTab = .guests
-                        route("hotel")
-                    }
-                )
-                .commandSectionEntrance(index: 2, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
-            }
+    private func priorityBoard(paired: Bool) -> some View {
+        CommandPriorityBoard(queue: priorityQueue, tablet: isTabletHome, paired: paired,
+                             onOpen: openPriority, onRetry: refresh)
+    }
 
-            // Deck 3: Sovereign Stock & Catalog Horizon (Accessories, Food & Live Pets)
-            CommandStockDeck(
-                signals: store.snapshot.signals,
-                isRegular: isRegular,
-                isLandscape: isLandscape,
-                containerWidth: containerWidth,
-                onRoute: { route($0) }
-            )
-            .commandSectionEntrance(index: hasHotel ? 3 : 2, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
-
-            // Deck 4: Operations Launchpad & Quick Actions Matrix
+    private func phoneReadyContent(containerWidth: CGFloat, isLandscape: Bool, isRegular: Bool) -> some View {
+        VStack(alignment: .leading, spacing: isRegular ? 28 : 22) {
+            priorityBoard(paired: false)
+            register(width: containerWidth, regular: isRegular, landscape: isLandscape)
+            inventory(width: containerWidth, regular: isRegular, landscape: isLandscape)
+            accounting(regular: isRegular)
+            if store.canAccessHotel { boarding(regular: isRegular) }
+            veterinary(regular: isRegular)
             CommandQuickActionsDeck(
                 signals: store.snapshot.signals,
                 canOpenServices: store.canOpenServices,
                 isRegular: isRegular,
                 isLandscape: isLandscape,
                 containerWidth: containerWidth,
-                onRoute: { route($0) }
+                onRoute: route
             )
-            .commandSectionEntrance(index: hasHotel ? 4 : 3, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
-
-            // Deck 5: Sovereign Veterinary Care & Clinical Network Horizon
-            CommandVeterinaryDeck(
-                isRegular: isRegular,
-                onRoute: { route($0) },
-                onFilterClinics: {
-                    PPVeterinarianManagementStore.shared.activeFilter = .clinics
-                    route("vets")
-                },
-                onFilterDoctors: {
-                    PPVeterinarianManagementStore.shared.activeFilter = .doctors
-                    route("vets")
-                },
-                onQuickAdd: {
-                    PPVeterinarianManagementStore.shared.shouldPresentAddVet = true
-                    route("vets")
-                }
-            )
-            .commandSectionEntrance(index: hasHotel ? 5 : 4, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
-
-            // Deck 6: Financial & Treasury Horizon (Accounting)
-            VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: isRegular)) {
-                AdminSectionHeader(
-                    title: Language.get("AdminAccounting_SectionTitle", alter: "الخزينة والمالية"),
-                    subtitle: Language.get("AdminAccounting_SectionDetail", alter: "تتبع مباشر للإيرادات التشغيلية، المصروفات، وصافي الأرباح"),
-                    eyebrow: Language.get("AdminAccounting_SectionEyebrow", alter: "المؤشرات المالية"),
-                    symbol: "chart.line.uptrend.xyaxis",
-                    themeColor: Color(red: 0.05, green: 0.65, blue: 0.95),
-                    state: .normal,
-                    isRegular: isRegular
-                )
-
-                CommandAccountingSovereignCard(
-                    onRoute: { route("accounting") }
-                )
-            }
-            .commandSectionEntrance(index: hasHotel ? 6 : 5, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
-
         }
-        .onAppear {
-            triggerEntranceAnimation()
-        }
+        .accessibilityIdentifier("admin.command.home.iphone")
     }
 
-    // MARK: - Sovereign V12 tablet command board
-    // An adaptive canvas, not a scaled phone. Domain owners retain their own state.
-    // AnyLayout keeps identity across rotation and window resizing.
     private func tabletReadyContent(containerWidth: CGFloat, isLandscape: Bool) -> some View {
-        let policy = SovereignTabletHomePolicy(
-            width: containerWidth,
-            accessibilityText: dynamicTypeSize.isAccessibilitySize,
-            largeText: dynamicTypeSize >= .xxxLarge
-        )
-        let regular = policy.usesRegularCards
-        return VStack(alignment: .leading, spacing: policy.boardGap) {
-            // Give the register enough canvas to use its actual tablet composition.
-            CommandPOSDeck(
-                isRegular: regular, isLandscape: isLandscape,
-                containerWidth: containerWidth,
-                canOpenWantedPets: store.canOpenWantedPets,
-                onRoute: { route($0) }
-            )
-            .frame(maxWidth: .infinity, alignment: .leading)
+        let layout = CommandTabletLayout(width: containerWidth, typeSize: dynamicTypeSize)
+        let pairCare = layout.pairsModules && store.canAccessHotel
+        let wideCards = containerWidth >= 700 && dynamicTypeSize < .xxLarge
+        let wideCare = wideCards && !pairCare
+        let decisionLayout = layout.layout(paired: layout.pairsDecision)
+        let stockLayout = layout.layout(paired: layout.pairsModules)
+        let careLayout = layout.layout(paired: pairCare)
 
-            // The status instrument has a single existing escalation action.
-            TabletCommandOverview(model: heroModel, wide: policy.pairsWorkspaces,
-                                  onPrimary: { signal in route(signal.id) })
-
-            // Execution and financial oversight sit together on expansive windows.
-            tabletPair(paired: policy.pairsWorkspaces) {
-                CommandQuickActionsDeck(
-                    signals: store.snapshot.signals,
-                    canOpenServices: store.canOpenServices,
-                    isRegular: regular && !policy.pairsWorkspaces,
-                    isLandscape: isLandscape,
-                    containerWidth: policy.pairsWorkspaces ? (containerWidth - policy.panelGap) / 2 : containerWidth,
-                    onRoute: { route($0) }
-                )
-            } second: {
-                VStack(alignment: .leading, spacing: 12) {
-                    AdminSectionHeader(
-                        title: Language.get("AdminAccounting_SectionTitle", alter: "الخزينة والمالية"),
-                        subtitle: Language.get("AdminAccounting_SectionDetail", alter: "تتبع مباشر للإيرادات التشغيلية، المصروفات، وصافي الأرباح"),
-                        eyebrow: Language.get("AdminAccounting_SectionEyebrow", alter: "المؤشرات المالية"),
-                        symbol: "chart.line.uptrend.xyaxis",
-                        themeColor: Color(red: 0.05, green: 0.65, blue: 0.95),
-                        state: .normal,
-                        isRegular: regular && !policy.pairsWorkspaces
-                    )
-                    CommandAccountingSovereignCard(onRoute: { route("accounting") })
-                }
+        return VStack(alignment: .leading, spacing: layout.gap) {
+            decisionLayout {
+                priorityBoard(paired: layout.pairsDecision)
+                    .frame(width: layout.decisionWidth, alignment: .topLeading)
+                register(width: layout.registerWidth, regular: wideCards && !layout.pairsDecision, landscape: isLandscape)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
             }
 
-            CommandStockDeck(
-                signals: store.snapshot.signals,
-                isRegular: regular,
-                isLandscape: isLandscape,
-                containerWidth: containerWidth,
-                onRoute: { route($0) }
-            )
+            stockLayout {
+                inventory(width: layout.moduleWidth, regular: wideCards && !layout.pairsModules, landscape: isLandscape)
+                    .frame(width: layout.moduleWidth, alignment: .topLeading)
+                accounting(regular: wideCards && !layout.pairsModules)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
 
-            tabletPair(paired: policy.pairsWorkspaces && store.canAccessHotel, includesFirst: store.canAccessHotel) {
+            careLayout {
                 if store.canAccessHotel {
-                    CommandHotelDeck(
-                        isRegular: regular && !policy.pairsWorkspaces,
-                        onRoute: { route($0) },
-                        onOpenReception: {
-                            AdminPetsHotelViewModel.shared.selectedTab = .reservations
-                            route("hotel")
-                        },
-                        onOpenArrivals: {
-                            AdminPetsHotelViewModel.shared.selectedTab = .reservations
-                            route("hotel")
-                        },
-                        onOpenDepartures: {
-                            AdminPetsHotelViewModel.shared.selectedTab = .guests
-                            route("hotel")
-                        }
-                    )
+                    boarding(regular: wideCare)
+                        .frame(width: layout.moduleWidth, alignment: .topLeading)
                 }
-            } second: {
-                CommandVeterinaryDeck(
-                    isRegular: regular && !(policy.pairsWorkspaces && store.canAccessHotel),
-                    onRoute: { route($0) },
-                    onFilterClinics: {
-                        PPVeterinarianManagementStore.shared.activeFilter = .clinics
-                        route("vets")
-                    },
-                    onFilterDoctors: {
-                        PPVeterinarianManagementStore.shared.activeFilter = .doctors
-                        route("vets")
-                    },
-                    onQuickAdd: {
-                        PPVeterinarianManagementStore.shared.shouldPresentAddVet = true
-                        route("vets")
-                    }
-                )
+                veterinary(regular: wideCare)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
             }
+
+            CommandTabletQuickActionGrid(
+                signals: store.snapshot.signals,
+                canOpenServices: store.canOpenServices,
+                containerWidth: containerWidth,
+                onRoute: route
+            )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("admin.command.home.ipad")
-        .onAppear { triggerEntranceAnimation() }
     }
 
-    private func tabletPair<First: View, Second: View>(
-        paired: Bool,
-        includesFirst: Bool = true,
-        @ViewBuilder first: () -> First,
-        @ViewBuilder second: () -> Second
-    ) -> some View {
-        let layout = paired
-            ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: 22))
-        return layout {
-            if includesFirst {
-                first().frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            second().frame(maxWidth: .infinity, alignment: .topLeading)
-        }
-    }
-
-    private var situation: AdminCommandSituation {
-        switch phase {
-        case .connecting:
-            return AdminCommandSituation(
-                tone: .info,
-                title: L10n("AdminCommandCenter_Connecting"),
-                detail: L10n("AdminCommandCenter_Connecting_Detail"),
-                badge: L10n("AdminCommandOrbit_Connecting_Badge"),
-                symbol: "antenna.radiowaves.left.and.right",
-                showsProgress: true
-            )
-        case .loading:
-            return AdminCommandSituation(
-                tone: .info,
-                title: L10n("AdminCommandCenter_Confirming"),
-                detail: confirmingDetail,
-                badge: L10n("AdminCommandCenter_LoadingSources"),
-                symbol: "arrow.triangle.2.circlepath",
-                showsProgress: true
-            )
-        case .ready:
-            if totalAttentionCount > 0 {
-                return AdminCommandSituation(
-                    tone: highestTone,
-                    title: L10n("CommandCenter_Health_Attention"),
-                    detail: String(format: L10n("CommandCenter_Health_Attention_Format"), formattedCount(totalAttentionCount)),
-                    badge: L10n("AdminCommandCenter_LiveSystem"),
-                    symbol: highestTone.symbol,
-                    showsProgress: false
-                )
-            }
-            return AdminCommandSituation(
-                tone: .stable,
-                title: L10n("CommandCenter_Health_Stable"),
-                detail: L10n("CommandCenter_Health_Stable_Detail"),
-                badge: L10n("AdminCommandCenter_LiveSystem"),
-                symbol: "checkmark.shield.fill",
-                showsProgress: false
-            )
-        case .allClear:
-            return AdminCommandSituation(
-                tone: .stable,
-                title: L10n("AdminCommandCenter_AllClear_Title"),
-                detail: L10n("AdminCommandCenter_AllClear_Detail"),
-                badge: L10n("AdminCommandCenter_NoAttention"),
-                symbol: "checkmark.seal.fill",
-                showsProgress: false
-            )
-        case .degradedEmpty:
-            return AdminCommandSituation(
-                tone: .critical,
-                title: L10n("AdminCommandCenter_Offline_Title"),
-                detail: failedDetail,
-                badge: L10n("AdminCommandCenter_SourceIssue_Title"),
-                symbol: "wifi.exclamationmark",
-                showsProgress: false
-            )
-        case .denied:
-            return AdminCommandSituation(
-                tone: .muted,
-                title: L10n("AdminCommandCenter_NoAccess_Title"),
-                detail: L10n("AdminCommandCenter_NoAccess_Detail"),
-                badge: L10n("AdminCommandCenter_AccessScope"),
-                symbol: "lock.shield",
-                showsProgress: false
-            )
-        }
-    }
-
-    private var primarySignal: AdminCommandOrbitSignal? {
-        prioritizedSignals.first
-    }
-
-    /// Signals ordered by escalation priority: tier, then urgency, then load.
-    /// The hero spine, the tier legend, and the primary command all read from
-    /// this single ordering so the visual sequence matches the decision order.
-    private var prioritizedSignals: [AdminCommandOrbitSignal] {
-        store.snapshot.signals.sorted {
-            if $0.tier != $1.tier { return $0.tier < $1.tier }
-            if $0.urgency != $1.urgency { return $0.urgency > $1.urgency }
-            if $0.count != $1.count { return $0.count > $1.count }
-            return $0.id < $1.id
-        }
-    }
-
-    private var heroModel: CommandHeroModel {
-        let currentSituation = situation
-        let primary = primarySignal
-        return CommandHeroModel(
-            situation: currentSituation,
-            totalCountText: formattedCount(totalAttentionCount),
-            usesNumericLoad: !store.snapshot.signals.isEmpty || currentSituation.tone == .stable,
-            segments: loadSegments,
-            tierGroups: tierGroups,
-            stateClassLabel: stateClassLabel,
-            capabilityText: capabilityText,
-            updatedText: updatedText,
-            primarySignal: primary,
-            primaryActionTitle: primary.map(primaryActionTitle(for:)) ?? "",
-            primaryCountText: primary.flatMap { $0.count > 0 ? formattedCount($0.count) : nil },
-            hasLiveSignal: store.snapshot.signals.contains { $0.isLive },
-            loadAccessibilityValue: loadAccessibilityValue,
-            distributionAccessibilityValue: distributionAccessibilityValue
+    private func register(width: CGFloat, regular: Bool, landscape: Bool) -> some View {
+        CommandPOSDeck(
+            isRegular: regular, isLandscape: landscape, containerWidth: width,
+            canOpenWantedPets: store.canOpenWantedPets, onRoute: route
         )
     }
 
-    /// Only positive counted workload is drawn; zero-count routes remain available
-    /// in the authorized navigation and do not distort the distribution.
-    private var loadSegments: [CommandLoadSegment] {
-        prioritizedSignals.filter { signal in signal.count > 0 }.map { signal in
-            CommandLoadSegment(
-                id: signal.id,
-                weight: Double(signal.count),
-                accent: signal.tier.tone.accent
+    private func inventory(width: CGFloat, regular: Bool, landscape: Bool) -> some View {
+        CommandStockDeck(
+            signals: store.snapshot.signals, isRegular: regular,
+            isLandscape: landscape, containerWidth: width, onRoute: route
+        )
+    }
+
+    private func accounting(regular: Bool) -> some View {
+        VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: regular)) {
+            AdminSectionHeader(
+                title: L10n("AdminAccounting_SectionTitle"),
+                subtitle: L10n("AdminAccounting_SectionDetail"),
+                eyebrow: L10n("AdminAccounting_SectionEyebrow"),
+                symbol: "chart.line.uptrend.xyaxis",
+                themeColor: AdminSurface.primaryText,
+                state: .normal,
+                isRegular: regular
             )
+            CommandAccountingSovereignCard(onRoute: { route("accounting") })
         }
     }
 
-    private var tierGroups: [CommandTierGroup] {
-        var order: [AdminCommandPriorityTier] = []
-        var totals: [AdminCommandPriorityTier: Int] = [:]
-        for signal in prioritizedSignals {
-            if totals[signal.tier] == nil {
-                order.append(signal.tier)
-                totals[signal.tier] = 0
+    private func boarding(regular: Bool) -> some View {
+        CommandHotelDeck(
+            isRegular: regular, onRoute: route,
+            onOpenReception: openReservations,
+            onOpenArrivals: openReservations,
+            onOpenDepartures: {
+                AdminPetsHotelViewModel.shared.selectedTab = .guests
+                route("hotel")
             }
-            totals[signal.tier, default: 0] += max(signal.count, 0)
-        }
-        return order.map { tier in
-            let total = totals[tier] ?? 0
-            return CommandTierGroup(
-                id: tier.rawValue,
-                label: tier.localizedLabel,
-                countText: total > 0 ? formattedCount(total) : nil,
-                accent: tier.tone.accent
-            )
-        }
+        )
     }
 
-    /// Severity class for the operational-state ledger line. It reports the
-    /// class of the highest-priority authorized signal instead of repeating the
-    /// headline sentence, and stays absent while no class can be established.
-    private var stateClassLabel: String? {
-        switch phase {
-        case .connecting, .loading, .denied:
-            return nil
-        case .ready:
-            return (primarySignal?.tier ?? .ready).localizedLabel
-        case .allClear:
-            return AdminCommandPriorityTier.ready.localizedLabel
-        case .degradedEmpty:
-            return AdminCommandPriorityTier.elevated.localizedLabel
-        }
+    private func openReservations() {
+        AdminPetsHotelViewModel.shared.selectedTab = .reservations
+        route("hotel")
     }
 
-    private var loadAccessibilityValue: String {
-        let currentSituation = situation
-        if currentSituation.showsProgress || (store.snapshot.signals.isEmpty && currentSituation.tone != .stable) {
-            return currentSituation.title
-        }
-        return String(format: L10n("AdminCommandCenter_Count_Format"), formattedCount(totalAttentionCount))
-    }
-
-    private var distributionAccessibilityValue: String {
-        let groups = tierGroups
-        guard !groups.isEmpty else { return situation.title }
-        let template = L10n("AdminCommandCenter_TierCount_Format")
-        let parts = groups.map { group -> String in
-            guard let countText = group.countText else { return group.label }
-            return String(format: template, group.label, countText)
-        }
-        return localizedList(parts)
-    }
-
-    private func primaryActionTitle(for signal: AdminCommandOrbitSignal) -> String {
-        let module = signal.moduleTitle.isEmpty ? signal.title : signal.moduleTitle
-        return String(format: L10n("AdminCommandCenter_PrimaryAction_Format"), module)
-    }
-
-    private var totalAttentionCount: Int {
-        let attentionSignals = store.snapshot.signals.filter(\.isAttentionBearing)
-        let count = attentionSignals.reduce(0) { $0 + max($1.count, 0) }
-        return max(count, attentionSignals.isEmpty ? 0 : 1)
-    }
-
-    private var highestTone: AdminCommandTone {
-        primarySignal?.tier.tone ?? .stable
+    private func veterinary(regular: Bool) -> some View {
+        CommandVeterinaryDeck(
+            isRegular: regular, onRoute: route,
+            onFilterClinics: {
+                PPVeterinarianManagementStore.shared.activeFilter = .clinics
+                route("vets")
+            },
+            onFilterDoctors: {
+                PPVeterinarianManagementStore.shared.activeFilter = .doctors
+                route("vets")
+            },
+            onQuickAdd: {
+                PPVeterinarianManagementStore.shared.shouldPresentAddVet = true
+                route("vets")
+            }
+        )
     }
 
     private var roleDisplayName: String {
-        store.snapshot.roleName.isEmpty ? L10n("pp_role_admin") : store.snapshot.roleName
+        store.snapshot.roleName
     }
 
     private var capabilityText: String {
         String(format: L10n("AdminCommand_ModuleCount_Format"), store.snapshot.capabilityCount)
-    }
-
-    private var languageToggleTitle: String {
-        L10n(store.localeCode == "ar" ? "Language_English_Code" : "Language_Arabic_Code")
     }
 
     private var headerSourceStatus: CommandHeaderSourceStatus {
@@ -1336,14 +1009,6 @@ struct AdminCommandCenterScreenView: View {
         return readiness.updatedAt == nil ? .unconfirmed : .noReportedIssues
     }
 
-    private var confirmingDetail: String {
-        let areas = localizedAreaNames(store.readiness.loadingAreas)
-        guard !areas.isEmpty else {
-            return L10n("AdminCommandCenter_Confirming_Detail")
-        }
-        return String(format: L10n("AdminCommandCenter_Confirming_Format"), localizedList(areas))
-    }
-
     private var failedDetail: String {
         let areas = localizedAreaNames(store.readiness.failedAreas)
         guard !areas.isEmpty else {
@@ -1352,19 +1017,13 @@ struct AdminCommandCenterScreenView: View {
         return String(format: L10n("AdminCommandCenter_Degraded_Format"), localizedList(areas))
     }
 
-    private var updatedText: String {
-        feedTimeText(formatKey: "AdminCommandCenter_LastConfirmed_Format")
-    }
-
     private func feedTimeText(formatKey: String) -> String {
         guard let updatedAt = store.readiness.updatedAt else {
             return L10n("AdminCommandCenter_NotConfirmed")
         }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = locale
-        formatter.unitsStyle = .short
-        let relative = formatter.localizedString(for: updatedAt, relativeTo: Date())
-        return String(format: L10n(formatKey), relative)
+        let style = Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale)
+        let checked = updatedAt.formatted(style)
+        return String(format: L10n(formatKey), "\u{2068}\(checked)\u{2069}")
     }
 
     private func localizedAreaNames(_ areas: [String]) -> [String] {
@@ -1384,10 +1043,6 @@ struct AdminCommandCenterScreenView: View {
         let formatter = ListFormatter()
         formatter.locale = locale
         return formatter.string(from: values) ?? values.joined(separator: ", ")
-    }
-
-    private func formattedCount(_ value: Int) -> String {
-        value.formatted(.number.locale(locale))
     }
 
     private func L10n(_ key: String) -> String {
@@ -1434,6 +1089,7 @@ private struct AdminNextGenSidePanelNav: View {
     let canSwitchBranch: Bool
     let readinessText: String
     fileprivate let readinessTone: AdminCommandTone
+    let liveSystemModel: CommandPriorityQueue?
     let currentLocaleCode: String
     var isRegular: Bool = false
     var safeAreaInsets: EdgeInsets = EdgeInsets()
@@ -1444,6 +1100,7 @@ private struct AdminNextGenSidePanelNav: View {
     let onLogout: () -> Void
     let onSelectBranch: () -> Void
     let onReadinessTap: (() -> Void)?
+    let onLiveSystemPrimary: (AdminCommandOrbitSignal) -> Void
     let onRoute: (String) -> Void
 
     @Environment(\.layoutDirection) private var layoutDirection
@@ -1521,6 +1178,12 @@ private struct AdminNextGenSidePanelNav: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 24) {
                     identityContext
+                    if let liveSystemModel {
+                        CommandPriorityDisclosure(queue: liveSystemModel) { signal in
+                            dismiss()
+                            onLiveSystemPrimary(signal)
+                        }
+                    }
                     quickRoutesDeck
                     controlsDeck
                     logoutButton
@@ -2025,79 +1688,39 @@ private struct CommandCenterChrome: View {
 
     var body: some View {
         Group {
-            if tabletHome {
-                tabletChrome
+            if tabletHome && typeSize < .xxLarge {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) {
+                        branchControl.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 12)
+                        sourceControl.fixedSize(horizontal: true, vertical: false)
+                        Divider().frame(height: 30).accessibilityHidden(true)
+                        accountControl.fixedSize(horizontal: true, vertical: false)
+                        moreButton
+                    }
+                    compactHeader
+                }
             } else {
-                compactCommandRail
+                compactHeader
             }
         }
-        .padding(9)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline.opacity(contrast == .increased ? 1 : 0.48), lineWidth: 1 / max(displayScale, 1)).allowsHitTesting(false))
+        .padding(.vertical, 6)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(AdminSurface.hairline)
+                .frame(height: (contrast == .increased ? 2 : 1) / max(displayScale, 1))
+                .accessibilityHidden(true)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("admin.command.header")
     }
 
-    // SOV11: a compact branch command rail with a separate operational identity strip.
-    private var compactCommandRail: some View {
+    private var compactHeader: some View {
         VStack(alignment: .leading, spacing: 4) {
-            sovereignBranchIdentity
-            compactDetails
-                .padding(.horizontal, 8)
-                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-    }
-
-    @ViewBuilder
-    private var tabletChrome: some View {
-        if typeSize >= .xxxLarge {
-            tabletStackedChrome
-        } else {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 16) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "building.2")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(actionInk)
-                            .frame(width: 48, height: 48)
-                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
-                            .accessibilityHidden(true)
-                        branchControl.fixedSize(horizontal: true, vertical: false)
-                    }
-                    Spacer(minLength: 12)
-                    HStack(spacing: 12) {
-                        sourceControl.fixedSize(horizontal: true, vertical: false)
-                        Rectangle().fill(AdminSurface.hairline).frame(width: 1, height: 36)
-                            .accessibilityHidden(true)
-                        accountControl.fixedSize(horizontal: true, vertical: false)
-                        moreButton
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                tabletStackedChrome
+            HStack(alignment: .center, spacing: 12) {
+                branchControl.frame(maxWidth: .infinity, alignment: .leading)
+                moreButton
             }
-        }
-    }
-
-    private var tabletStackedChrome: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sovereignBranchIdentity
-            Divider().overlay(AdminSurface.hairline)
             compactDetails
-        }
-    }
-
-    private var sovereignBranchIdentity: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "building.2")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(actionInk)
-                .frame(width: 44, height: 44)
-                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 13))
-                .accessibilityHidden(true)
-            branchControl.frame(maxWidth: .infinity, alignment: .leading)
-            moreButton
         }
     }
 
@@ -2177,16 +1800,11 @@ private struct CommandCenterChrome: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
             captionLayout {
-                HStack(spacing: 6) {
-                    Capsule()
-                        .fill(actionInk)
-                        .frame(width: 14, height: 3)
-                    Text(Language.get("AdminCommandCenter_Header_WorkingBranch", alter: nil))
-                        .font(PPBrandFont.medium(size: 11, relativeTo: .caption))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .foregroundStyle(secondaryInk)
-                .layoutPriority(1)
+                Text(Language.get("AdminCommandCenter_Header_WorkingBranch", alter: nil))
+                    .font(AdminType.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(secondaryInk)
+                    .layoutPriority(1)
 
                 if let code = visibleBranchCode {
                     Text(verbatim: code)
@@ -2580,729 +2198,272 @@ private struct CommandSourceIssueSheet: View {
     }
 }
 
-// MARK: - Escalation Hero
+// MARK: - Branch priorities
 
-/// One proportional slice of the escalation spine. `weight` is the real item
-/// count reported for an authorized area, floored at one so an area that is
-/// flagged without a countable item still occupies legible width.
-private struct CommandLoadSegment: Identifiable, Equatable {
-    let id: String
-    let weight: Double
-    let accent: Color
-}
+/// A single decision followed by the remaining actionable routes. Request
+/// titles already include localized quantities from the dashboard. There is
+/// no meaningful grand total across payments, orders, deliveries and stock.
+private struct CommandPriorityBoard: View {
+    let queue: CommandPriorityQueue
+    let tablet: Bool
+    let paired: Bool
+    let onOpen: (AdminCommandOrbitSignal) -> Void
+    let onRetry: () -> Void
 
-/// Aggregate load for one priority class, used by the spine legend.
-/// `countText` is absent when the class carries no countable item.
-private struct CommandTierGroup: Identifiable, Equatable {
-    let id: Int
-    let label: String
-    let countText: String?
-    let accent: Color
-}
-
-/// Every value the hero renders. All of it is derived by the owning screen from
-/// the live store, so the hero never computes, invents, or caches operational
-/// figures and never decides routing on its own.
-private struct CommandHeroModel: Equatable {
-    let situation: AdminCommandSituation
-    let totalCountText: String
-    let usesNumericLoad: Bool
-    let segments: [CommandLoadSegment]
-    let tierGroups: [CommandTierGroup]
-    let stateClassLabel: String?
-    let capabilityText: String
-    let updatedText: String
-    let primarySignal: AdminCommandOrbitSignal?
-    let primaryActionTitle: String
-    let primaryCountText: String?
-    let hasLiveSignal: Bool
-    let loadAccessibilityValue: String
-    let distributionAccessibilityValue: String
-}
-
-/// Tablet-only status instrument; all values come from the existing hero model.
-private struct TabletCommandOverview: View {
-    let model: CommandHeroModel
-    let wide: Bool
-    let onPrimary: (AdminCommandOrbitSignal) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isExpanded = false
+
+    private var prefix: String { tablet ? "admin.command.home.ipad" : "admin.command.home.iphone" }
 
     var body: some View {
-        let layout = wide
-            ? AnyLayout(HStackLayout(alignment: .center, spacing: 24))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+        VStack(alignment: .leading, spacing: 0) {
+            if let first = queue.work.first {
+                decision(first)
+                    .id(first.id)
+                if queue.work.count > 1 {
+                    Text(Language.get("AdminCommandCenter_OtherPriorities", alter: nil))
+                        .font(AdminType.headline)
+                        .foregroundStyle(AdminCommandInk.secondary)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top, 20)
+                        .padding(.bottom, 6)
+                    ForEach(queue.work.dropFirst()) { signal in
+                        Divider().overlay(AdminSurface.hairline)
+                        CommandPriorityRow(signal: signal, context: queue.context(for: signal)) {
+                            onOpen(signal)
+                        }
+                        .accessibilityIdentifier("\(prefix).priority.\(signal.id)")
+                    }
+                }
+            } else {
+                standby
+                if paired && queue.status == .noReportedIssues && !queue.shortcuts.isEmpty {
+                    Text(Language.get("AdminCommand_Ready", alter: nil))
+                        .font(AdminType.headline)
+                        .foregroundStyle(AdminCommandInk.secondary)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top, 18)
+                        .padding(.bottom, 6)
+                    ForEach(queue.shortcuts.prefix(3)) { signal in
+                        Divider().overlay(AdminSurface.hairline)
+                        CommandPriorityRow(signal: signal, context: "") {
+                            onOpen(signal)
+                        }
+                        .accessibilityIdentifier("\(prefix).shortcut.\(signal.id)")
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, tablet ? 20 : 16)
+        .padding(.top, queue.work.isEmpty ? 14 : 18)
+        .padding(.bottom, queue.work.count > 1 ? 6 : (queue.work.isEmpty ? 14 : 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .commandSoftSurface(radius: CommandCorner.hero)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(tablet ? "admin.command.home.ipad.situation" : "admin.command.home.iphone.situation")
+        .transaction { transaction in
+            // Snapshot replacement must not slide one destination over another.
+            transaction.animation = nil
+        }
+    }
+
+    private func decision(_ signal: AdminCommandOrbitSignal) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Image(systemName: signal.tier.tone.symbol)
+                        .font(.system(.subheadline).weight(.semibold))
+                        .accessibilityHidden(true)
+                    Text(verbatim: queue.context(for: signal))
+                        .font(AdminType.headline)
+                }
+                .foregroundStyle(AdminCommandInk.secondary)
+                Text(verbatim: signal.title.isEmpty ? signal.destination : signal.title)
+                    .font(tablet ? AdminType.title : AdminCommandTypography.decisionTitle)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(reduceMotion ? .identity : .opacity)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: signal.title)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("\(prefix).decision")
+
+            Button { onOpen(signal) } label: {
+                HStack(spacing: 10) {
+                    Text(verbatim: signal.actionLabel)
+                        .font(AdminType.headline)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if !typeSize.isAccessibilitySize {
+                        Image(systemName: "arrow.forward")
+                            .font(.system(.body).weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                }
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: AdminCommandMetric.minimumActionHeight)
+                .background(AdminSurface.primaryPressed, in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(CommandHeaderPressStyle())
+            .accessibilityIdentifier(tablet ? "admin.command.home.ipad.primaryAction" : "admin.command.home.iphone.primaryAction")
+        }
+    }
+
+    private var standby: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return layout {
+            if queue.status == .checking || queue.status == .connecting {
+                ProgressView().accessibilityHidden(true)
+            } else {
+                Image(systemName: queue.status.symbol)
+                    .font(.system(.title3).weight(.medium))
+                    .foregroundStyle(AdminCommandInk.secondary)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: queue.summary)
+                    .font(AdminType.headline)
+                    .foregroundStyle(AdminSurface.primaryText)
+                if let checked = queue.lastChecked, queue.status != .checking {
+                    Text(verbatim: checked)
+                        .font(AdminType.subheadline)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if queue.status.showsRecovery || queue.status == .unconfirmed {
+                Button(action: onRetry) {
+                    Text(Language.get("AdminCommandCenter_Retry", alter: nil))
+                        .font(AdminType.headline)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .frame(minWidth: 48, minHeight: 48)
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
+                }
+                .accessibilityLabel(Language.get("AdminCommandCenter_Retry", alter: nil))
+                .buttonStyle(CommandHeaderPressStyle())
+            }
+        }
+    }
+}
+
+private struct CommandPriorityRow: View {
+    let signal: AdminCommandOrbitSignal
+    let context: String
+    let onOpen: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let labelLayout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        return Button(action: onOpen) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    labelLayout {
+                        Text(verbatim: signal.destination)
+                            .font(AdminType.headline)
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if signal.isAttentionBearing {
+                            Text(verbatim: context)
+                                .font(AdminType.footnote)
+                                .foregroundStyle(AdminCommandInk.secondary)
+                        }
+                    }
+                    if !signal.title.isEmpty && signal.title != signal.destination {
+                        Text(verbatim: signal.title)
+                            .font(AdminType.callout)
+                            .foregroundStyle(AdminCommandInk.secondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+                Image(systemName: "chevron.forward")
+                    .font(.system(.footnote).weight(.semibold))
+                    .foregroundStyle(AdminCommandInk.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CommandHeaderPressStyle())
+        .accessibilityLabel(signal.actionLabel)
+        .accessibilityValue([signal.title == signal.destination ? "" : signal.title, context]
+            .filter { !$0.isEmpty }.joined(separator: ". "))
+    }
+}
+
+/// Same branch snapshot as the home board, with ready shortcuts available
+/// separately in navigation. Expansion is local and owns no subscriptions.
+private struct CommandPriorityDisclosure: View {
+    let queue: CommandPriorityQueue
+    let onOpen: (AdminCommandOrbitSignal) -> Void
+    @State private var isExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                     isExpanded.toggle()
                 }
             } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: model.situation.symbol)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(model.situation.tone.accent)
-                        .frame(width: 38, height: 38)
-                        .background(model.situation.tone.softFill, in: RoundedRectangle(cornerRadius: 11))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("AdminCommandCenter_LiveSystem", alter: nil))
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Language.get("CommandCenter_Tab_Command", alter: nil))
                             .font(AdminType.headline)
                             .foregroundStyle(AdminSurface.primaryText)
-                        Text(model.situation.title)
-                            .font(AdminType.captionBold)
-                            .foregroundStyle(model.situation.tone.color)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: isExpanded ? queue.status.title : queue.summary)
+                            .font(AdminType.subheadline)
+                            .foregroundStyle(AdminCommandInk.secondary)
                     }
-                    Spacer(minLength: 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .foregroundStyle(AdminSurface.secondaryText)
+                        .font(.system(.footnote).weight(.semibold))
+                        .foregroundStyle(AdminCommandInk.secondary)
                         .accessibilityHidden(true)
                 }
-                .frame(minHeight: 44)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .padding(.vertical, 10)
+                .frame(minHeight: 56)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Language.get("AdminCommandCenter_LiveSystem", alter: nil))
-            .accessibilityValue(model.situation.title)
+            .buttonStyle(NextGenSideNavPressStyle())
             .accessibilityHint(Language.get(isExpanded ? "Collapse" : "Expand", alter: nil))
-            .accessibilityIdentifier("admin.home.liveSystem.disclosure")
+            .accessibilityIdentifier("admin.sidepanel.liveSystem.disclosure")
             if isExpanded {
-                Divider().padding(.horizontal, 16)
-                layout {
-                    situationPane
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    workPane
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(queue.work + queue.shortcuts) { signal in
+                    Divider()
+                    CommandPriorityRow(signal: signal, context: signal.isAttentionBearing ? queue.context(for: signal) : "") {
+                        onOpen(signal)
+                    }
                 }
-                .padding(wide ? 24 : 18)
-                .transition(reduceMotion ? .identity : .opacity)
+                if let checked = queue.lastChecked {
+                    Text(verbatim: checked)
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminCommandInk.secondary)
+                        .padding(.vertical, 10)
+                }
             }
         }
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(AdminSurface.hairline.opacity(0.6), lineWidth: 1)
-                .allowsHitTesting(false)
-        }
+        .padding(.horizontal, 14)
+        .commandSoftSurface()
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("admin.command.home.ipad.overview")
-    }
-
-    private var situationPane: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label(model.situation.badge, systemImage: model.situation.symbol)
-                .font(AdminType.captionBold)
-                .foregroundStyle(AdminSurface.primaryText)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(model.situation.tone.softFill, in: RoundedRectangle(cornerRadius: 9))
-            Text(model.situation.title)
-                .font(PPBrandFont.bold(30, relativeTo: .title))
-                .foregroundStyle(AdminSurface.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            Text(model.situation.detail)
-                .font(AdminType.callout)
-                .foregroundStyle(AdminSurface.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            if let signal = model.primarySignal {
-                Button {
-                    onPrimary(signal)
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: signal.symbolName)
-                            .accessibilityHidden(true)
-                        Text(model.primaryActionTitle)
-                            .font(AdminType.calloutBold)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.forward")
-                            .accessibilityHidden(true)
-                    }
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .padding(12)
-                    .frame(minHeight: 48)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("admin.command.home.ipad.primaryAction")
-            }
-        }
-    }
-
-    private var workPane: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(Language.get("AdminCommandCenter_ActiveLoad", alter: nil))
-                .font(AdminType.captionBold)
-                .foregroundStyle(AdminSurface.secondaryText)
-            if model.usesNumericLoad {
-                Text(model.totalCountText)
-                    .font(PPBrandFont.bold(44, relativeTo: .largeTitle))
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .monospacedDigit()
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(model.loadAccessibilityValue)
-            } else {
-                Text(model.situation.badge)
-                    .font(AdminType.headline)
-                    .foregroundStyle(AdminSurface.primaryText)
-            }
-            if !model.segments.isEmpty {
-                CommandLoadSpine(segments: model.segments, trackAccent: model.situation.tone.accent,
-                                 showsPlaceholder: model.situation.showsProgress, reduceMotion: reduceMotion)
-                    .accessibilityLabel(model.distributionAccessibilityValue)
-            }
-            ForEach(model.tierGroups) { group in
-                HStack(spacing: 8) {
-                    Circle().fill(group.accent).frame(width: 8, height: 8)
-                        .accessibilityHidden(true)
-                    Text(group.label).font(AdminType.caption)
-                    Spacer(minLength: 8)
-                    if let count = group.countText {
-                        Text(count).font(AdminType.captionBold).monospacedDigit()
-                    }
-                }
-                .foregroundStyle(AdminSurface.primaryText)
-                .accessibilityElement(children: .combine)
-            }
-            Divider()
-            Label(model.updatedText, systemImage: "clock.badge.checkmark")
-                .font(AdminType.caption)
-                .foregroundStyle(AdminSurface.secondaryText)
-            Label(model.capabilityText, systemImage: "shield.checkered")
-                .font(AdminType.caption)
-                .foregroundStyle(AdminSurface.secondaryText)
-        }
-        .padding(16)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16))
-    }
-}
-
-/// The dominant operational anchor of the command surface.
-/// Reimagined as the Sovereign Command Nucleus: high-density, low-vertical-footprint,
-/// multi-spectrum telemetry cockpit with integrated escalation catalyst.
-private struct CommandEscalationHero: View {
-    let model: CommandHeroModel
-    let isRegular: Bool
-    let onPrimary: (AdminCommandOrbitSignal) -> Void
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var isExpanded = false
-
-    private var isAccessibilityMode: Bool {
-        dynamicTypeSize.isAccessibilitySize
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            disclosureHeader
-            if isExpanded {
-                Divider()
-                    .overlay(AdminSurface.hairline.opacity(0.45))
-                    .padding(.horizontal, 12)
-                expandedContent
-                    .transition(reduceMotion ? .identity : .opacity)
-            }
-        }
-        .background(heroAtmosphere)
-        .overlay(heroGlassBorder)
-        .clipShape(RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
-        .accessibilityIdentifier("admin.home.liveSystem")
-    }
-
-    private var disclosureHeader: some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                isExpanded.toggle()
-            }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: model.situation.symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(model.situation.tone.accent)
-                    .frame(width: 34, height: 34)
-                    .background(model.situation.tone.softFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("AdminCommandCenter_LiveSystem", alter: nil))
-                        .font(AdminType.headline)
-                        .foregroundStyle(AdminSurface.primaryText)
-                    if !isExpanded {
-                        Text(model.situation.title)
-                            .font(AdminType.captionBold)
-                            .foregroundStyle(model.situation.tone.color)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 4)
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AdminSurface.secondaryText)
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: 44)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Language.get("AdminCommandCenter_LiveSystem", alter: nil))
-        .accessibilityValue(model.situation.title)
-        .accessibilityHint(Language.get(isExpanded ? "Collapse" : "Expand", alter: nil))
-        .accessibilityIdentifier("admin.home.liveSystem.disclosure")
-    }
-
-    @ViewBuilder
-    private var expandedContent: some View {
-        if let primary = model.primarySignal {
-            Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                onPrimary(primary)
-            } label: {
-                heroCardBody
-            }
-            .buttonStyle(CommandCardPressStyle(scale: 0.985, pressedOpacity: 0.95, cornerRadius: CommandCorner.container))
-            .accessibilityElement(children: .contain)
-        } else {
-            heroCardBody
-                .accessibilityElement(children: .contain)
-        }
-    }
-
-    private var heroCardBody: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            telemetryHorizon
-
-            compactIntelligenceCluster
-
-            if model.primarySignal != nil {
-                actionCatalyst
-            } else if model.situation.tone == .stable {
-                stableStatusRibbon
-            }
-        }
-        .padding(14)
-        .contentShape(Rectangle())
-    }
-
-    // MARK: - Atmospheric Canvas
-
-    private var heroAtmosphere: some View {
-        AdminSurface.surface
-    }
-
-    private var heroGlassBorder: some View {
-        RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
-            .strokeBorder(AdminSurface.hairline.opacity(0.45), lineWidth: 0.7)
-            .allowsHitTesting(false)
-    }
-
-    // MARK: - Telemetry Horizon (Top Filament)
-
-    @ViewBuilder
-    private var telemetryHorizon: some View {
-        if isAccessibilityMode {
-            telemetryHorizonVertical
-        } else {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 8) {
-                    HStack(spacing: 6) {
-                        liveStatusBadge
-                        if let stateClass = model.stateClassLabel {
-                            stateClassTag(stateClass)
-                        }
-                    }
-
-                    Spacer(minLength: 4)
-
-                    HStack(spacing: 6) {
-                        freshnessTag
-                        scopeTag
-                    }
-                }
-
-                telemetryHorizonVertical
-            }
-        }
-    }
-
-    private var telemetryHorizonVertical: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                liveStatusBadge
-                if let stateClass = model.stateClassLabel {
-                    stateClassTag(stateClass)
-                }
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { freshnessTag; scopeTag }
-                VStack(alignment: .leading, spacing: 4) { freshnessTag; scopeTag }
-            }
-        }
-    }
-
-    private var liveStatusBadge: some View {
-        HStack(spacing: 5) {
-            liveIndicator
-            Text(model.situation.badge)
-                .font(AdminType.captionBold)
-                .foregroundStyle(model.situation.tone.color)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(model.situation.tone.softFill, in: Capsule(style: .continuous))
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(model.situation.tone.accent.opacity(0.28), lineWidth: 0.75)
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(model.situation.badge)
-    }
-
-    private func stateClassTag(_ stateClass: String) -> some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(model.situation.tone.accent)
-                .frame(width: 5, height: 5)
-                .shadow(color: model.situation.tone.accent.opacity(0.6), radius: 2, x: 0, y: 0)
-            Text(stateClass)
-                .font(AdminType.caption1Bold)
-                .foregroundStyle(AdminSurface.primaryText)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3.5)
-        .background(Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.30 : 0.15), in: Capsule(style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Language.get("CommandCenter_Operational_State", alter: "Operational state"))
-        .accessibilityValue(stateClass)
-    }
-
-    private var freshnessTag: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "clock.badge.checkmark")
-                .font(.system(size: 10, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(AdminCommandInk.tertiary)
-            Text(model.updatedText)
-                .font(AdminType.caption2)
-                .foregroundStyle(AdminCommandInk.secondary)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.20 : 0.10), in: Capsule(style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Language.get("CommandCenter_Last_Updated", alter: nil))
-        .accessibilityValue(model.updatedText)
-    }
-
-    private var scopeTag: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "shield.checkered")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(AdminCommandInk.tertiary)
-            Text(model.capabilityText)
-                .font(AdminType.caption2)
-                .foregroundStyle(AdminCommandInk.secondary)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.20 : 0.10), in: Capsule(style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Language.get("AdminCommandCenter_AccessScope", alter: nil))
-        .accessibilityValue(model.capabilityText)
-    }
-
-    private var liveIndicator: some View {
-        Image(systemName: model.situation.symbol)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(model.situation.tone.accent)
-            .accessibilityHidden(true)
-    }
-
-    // MARK: - Compact Intelligence Cluster (iPhone)
-
-    private var compactIntelligenceCluster: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(model.situation.title)
-                .font(AdminType.headline)
-                .foregroundStyle(AdminSurface.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(model.situation.detail)
-                .font(AdminType.caption)
-                .foregroundStyle(AdminSurface.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            severityMatrix
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // SOV11: workload and distribution read as one instrument instead of isolated boxes.
-    private var severityMatrix: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            workloadPod
-            if !model.segments.isEmpty {
-                CommandLoadSpine(segments: model.segments, trackAccent: model.situation.tone.accent,
-                                 showsPlaceholder: model.situation.showsProgress, reduceMotion: reduceMotion)
-                    .accessibilityLabel(model.distributionAccessibilityValue)
-            }
-            tierLegendRow
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    // MARK: - Panoramic Intelligence Deck (iPad)
-
-    private var panoramicIntelligenceDeck: some View {
-        HStack(alignment: .center, spacing: 18) {
-            workloadPod
-                .frame(width: 100)
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(model.situation.title)
-                    .font(AdminType.title3)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .lineLimit(1)
-
-                Text(model.situation.detail)
-                    .font(AdminType.caption)
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .lineLimit(2)
-
-                CommandLoadSpine(
-                    segments: model.segments,
-                    trackAccent: model.situation.tone.accent,
-                    showsPlaceholder: model.situation.showsProgress,
-                    reduceMotion: reduceMotion
-                )
-
-                tierLegendRow
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    // MARK: - Workload Quantum Pod
-
-    private var workloadPod: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(Language.get("AdminCommandCenter_ActiveLoad", alter: "العبء التشغيلي"))
-                .font(PPBrandFont.medium(size: 10, relativeTo: .caption2))
-                .foregroundStyle(AdminCommandInk.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if model.situation.showsProgress {
-                ProgressView()
-                    .tint(model.situation.tone.color)
-                    .scaleEffect(0.9)
-                    .frame(height: 34)
-            } else if model.usesNumericLoad {
-                Text(model.totalCountText)
-                    .font(PPBrandFont.bold(size: 32, relativeTo: .title))
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .monospacedDigit()
-                    .commandNumericTransition()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            } else {
-                Image(systemName: model.situation.symbol)
-                    .font(.system(size: 22, weight: .semibold))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(model.situation.tone.accent)
-                    .frame(height: 34)
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 7)
-        .frame(minHeight: 58)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.clear)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Language.get("AdminCommandCenter_ActiveLoad", alter: nil))
-        .accessibilityValue(model.loadAccessibilityValue)
-    }
-
-    // MARK: - Tier Legend Row
-
-    @ViewBuilder
-    private var tierLegendRow: some View {
-        if !model.tierGroups.isEmpty {
-            HStack(spacing: 8) {
-                ForEach(model.tierGroups) { group in
-                    HStack(spacing: 3) {
-                        Circle()
-                            .fill(group.accent)
-                            .frame(width: 5, height: 5)
-                            .shadow(color: group.accent.opacity(0.5), radius: 1.5, x: 0, y: 0)
-                        Text(group.label)
-                            .font(AdminType.caption2)
-                            .foregroundStyle(AdminCommandInk.secondary)
-                            .lineLimit(1)
-                        if let countText = group.countText {
-                            Text(countText)
-                                .font(AdminType.caption2Bold)
-                                .foregroundStyle(AdminSurface.primaryText)
-                                .monospacedDigit()
-                                .lineLimit(1)
-                        }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(group.label)
-                    .commandAccessibilityValue(group.countText.map {
-                        String(format: Language.get("AdminCommandCenter_Count_Format", alter: nil), $0)
-                    })
-                }
-                Spacer(minLength: 0)
-            }
-        }
-    }
-
-    // MARK: - Sovereign Action Catalyst
-
-    private func actionCatalyst(for signal: AdminCommandOrbitSignal) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: signal.symbolName)
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(signal.tier.tone.accent)
-                .frame(width: 40, height: 40)
-                .background(signal.tier.tone.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                .accessibilityHidden(true)
-            Text(model.primaryActionTitle)
-                .font(AdminType.subheadlineBold)
-                .foregroundStyle(AdminSurface.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let countText = model.primaryCountText {
-                Text(countText)
-                    .font(AdminType.title3Bold)
-                    .monospacedDigit()
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .fixedSize()
-                    .accessibilityHidden(true)
-            }
-            Image(systemName: "chevron.forward")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(signal.tier.tone.accent)
-                .accessibilityHidden(true)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, minHeight: 54)
-        .background(signal.tier.tone.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous)
-            .strokeBorder(signal.tier.tone.accent.opacity(0.23), lineWidth: 0.8)
-            .allowsHitTesting(false))
-        .accessibilityLabel(model.primaryActionTitle)
-        .commandAccessibilityValue(model.primaryCountText.map {
-            String(format: Language.get("AdminCommandCenter_Count_Format", alter: nil), $0)
-        })
-        .accessibilityHint(Language.get("AdminCommandCenter_OpenHint", alter: nil))
-    }
-
-    @ViewBuilder
-    private var actionCatalyst: some View {
-        if let primary = model.primarySignal {
-            actionCatalyst(for: primary)
-        }
-    }
-
-    private var stableStatusRibbon: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark.shield.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color(uiColor: .ppSuccess))
-
-            Text(model.situation.detail)
-                .font(AdminType.captionBold)
-                .foregroundStyle(Color(uiColor: .ppSuccess))
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .ppSuccess).opacity(0.10), in: RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSuccess).opacity(0.25), lineWidth: 0.75)
-        )
-    }
-}
-
-// MARK: - Escalation Spine
-
-private struct CommandLoadSpine: View {
-    let segments: [CommandLoadSegment]
-    let trackAccent: Color
-    let showsPlaceholder: Bool
-    let reduceMotion: Bool
-
-    private let gap: CGFloat = 2.5
-
-    var body: some View {
-        GeometryReader { proxy in
-            let widths = segmentWidths(in: proxy.size.width)
-            HStack(spacing: gap) {
-                if showsPlaceholder || segments.isEmpty {
-                    Capsule(style: .continuous)
-                        .fill(trackAccent.opacity(0.24))
-                } else {
-                    ForEach(Array(segments.enumerated()), id: \.element.id) { index, segment in
-                        Capsule(style: .continuous)
-                            .fill(segment.accent)
-                            .frame(width: index < widths.count ? widths[index] : 0)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(reduceMotion ? nil : .spring(response: 0.46, dampingFraction: 0.88), value: layoutSignature)
-        }
-        .frame(height: 5)
-        .background(AdminSurface.control.opacity(0.5), in: Capsule(style: .continuous))
-    }
-
-    private var layoutSignature: String {
-        let base = segments.map { "\($0.id):\(Int($0.weight))" }.joined(separator: "|")
-        return showsPlaceholder ? base + "#pending" : base
-    }
-
-    /// Widths represent actual counted workload; no artificial minimum weight.
-    private func segmentWidths(in totalWidth: CGFloat) -> [CGFloat] {
-        guard !segments.isEmpty, totalWidth > 0 else { return [] }
-        let gaps = gap * CGFloat(max(segments.count - 1, 0))
-        let available = max(totalWidth - gaps, 0)
-        guard available > 0 else { return segments.map { _ in 0 } }
-        let totalWeight = max(segments.reduce(0) { $0 + $1.weight }, 1)
-        return segments.map { available * CGFloat($0.weight / totalWeight) }
-    }
-}
-
-private extension View {
-    @ViewBuilder
-    func commandNumericTransition() -> some View {
-        if #available(iOS 16.0, *) {
-            contentTransition(.numericText())
-        } else {
-            self
-        }
-    }
-
-    @ViewBuilder
-    func commandAccessibilityValue(_ value: String?) -> some View {
-        if let value = value {
-            accessibilityValue(value)
-        } else {
-            self
-        }
+        .accessibilityIdentifier("admin.sidepanel.liveSystem")
     }
 }
 
@@ -3672,6 +2833,7 @@ private struct CommandPOSDeck: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var measuredWidth: CGFloat = 0
     @State private var isTelemetryExpanded: Bool? = nil
+    @State private var isSupportingActionsExpanded = false
     @State private var showsQuickExpenseSheet = false
 
     private var currentBranchName: String {
@@ -3948,36 +3110,42 @@ private struct CommandPOSDeck: View {
             .accessibilityHidden(true)
     }
 
+    private func openReceipts() {
+        telemetryStore.markNeedsReloadOnAppearance()
+        onRoute("posHistory")
+    }
+
+    private func openProforma() {
+        telemetryStore.markNeedsReloadOnAppearance()
+        onRoute("proformaInvoices")
+    }
+
+    private func presentQuickExpense() {
+        telemetryStore.markNeedsReloadOnAppearance()
+        showsQuickExpenseSheet = true
+    }
+
     private var activeSupportingActions: [AnyView] {
         var actions: [AnyView] = []
         actions.append(AnyView(
             CommandPOSHomeAction(title: CommandPOSHomeCopy.text("Receipts"),
                                  detail: CommandPOSHomeCopy.text("ReceiptsDetail"),
-                                 symbol: "doc.text.magnifyingglass", identifier: "home.pos.receipts") {
-                telemetryStore.markNeedsReloadOnAppearance()
-                onRoute("posHistory")
-            }
-            .keyboardShortcut("h", modifiers: .command)
+                                 symbol: "doc.text.magnifyingglass", identifier: "home.pos.receipts",
+                                 action: openReceipts)
         ))
         if telemetryStore.canView || telemetryStore.canSell {
             actions.append(AnyView(
                 CommandPOSHomeAction(title: Language.get("Proforma_Title", alter: nil),
                                      detail: Language.get("Proforma_Subtitle", alter: nil),
-                                     symbol: "doc.text", identifier: "home.pos.proforma") {
-                    telemetryStore.markNeedsReloadOnAppearance()
-                    onRoute("proformaInvoices")
-                }
-                .keyboardShortcut("p", modifiers: [.command, .shift])
+                                     symbol: "doc.text", identifier: "home.pos.proforma",
+                                     action: openProforma)
             ))
         }
         actions.append(AnyView(
             CommandPOSHomeAction(title: CommandPOSHomeCopy.text("Expense"),
                                  detail: CommandPOSHomeCopy.text("ExpenseDetail"),
-                                 symbol: "plus.circle", identifier: "home.pos.expense") {
-                telemetryStore.markNeedsReloadOnAppearance()
-                showsQuickExpenseSheet = true
-            }
-            .keyboardShortcut("e", modifiers: .command)
+                                 symbol: "plus.circle", identifier: "home.pos.expense",
+                                 action: presentQuickExpense)
         ))
         if canOpenWantedPets {
             actions.append(AnyView(
@@ -3993,14 +3161,82 @@ private struct CommandPOSDeck: View {
         return actions
     }
 
+    // Keep the original hardware-keyboard shortcuts registered even while the
+    // visual action grid is collapsed and removed from the accessibility tree.
+    private var supportingActionKeyboardShortcuts: some View {
+        HStack(spacing: 0) {
+            Button(action: openReceipts) { Text(CommandPOSHomeCopy.text("Receipts")) }
+                .keyboardShortcut("h", modifiers: .command)
+            if telemetryStore.canView || telemetryStore.canSell {
+                Button(action: openProforma) { Text(Language.get("Proforma_Title", alter: nil)) }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+            }
+            Button(action: presentQuickExpense) { Text(CommandPOSHomeCopy.text("Expense")) }
+                .keyboardShortcut("e", modifiers: .command)
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+
     private var supportingActions: some View {
         let actions = activeSupportingActions
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
-            ForEach(0..<actions.count, id: \.self) { index in
-                actions[index]
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                let toggle = { isSupportingActionsExpanded.toggle() }
+                if reduceMotion {
+                    toggle()
+                } else {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88), toggle)
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Text(CommandPOSHomeCopy.text("MoreActions"))
+                        .font(AdminType.calloutBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    Text(String(format: CommandPOSHomeCopy.text("ActionsAvailableFormat"), actions.count))
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
+                    Image(systemName: isSupportingActionsExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(CommandPOSHomeShortcutTheme.accent)
+                        .frame(width: 24, height: 24)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(AdminSurface.hairline.opacity(contrast == .increased ? 1 : 0.55), lineWidth: contrast == .increased ? 1.25 : 0.7)
+                        .allowsHitTesting(false)
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
+            .buttonStyle(CommandPOSHomePressStyle())
+            .accessibilityLabel(CommandPOSHomeCopy.text("MoreActions"))
+            .accessibilityValue(String(format: CommandPOSHomeCopy.text("ActionsAvailableFormat"), actions.count) + ", " + CommandPOSHomeCopy.text(isSupportingActionsExpanded ? "Expanded" : "Collapsed"))
+            .accessibilityHint(CommandPOSHomeCopy.text("ActionsDisclosureHint"))
+            .accessibilityIdentifier("home.pos.supportingActionsDisclosure")
+
+            if isSupportingActionsExpanded {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
+                    ForEach(0..<actions.count, id: \.self) { index in
+                        actions[index]
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
+            }
+
+            supportingActionKeyboardShortcuts
         }
-        .accessibilityElement(children: .contain)
     }
 
     private var shiftSummary: some View {
@@ -4106,25 +3342,49 @@ private struct CommandPOSDeck: View {
             .buttonStyle(CommandPOSHomePressStyle())
             .accessibilityIdentifier("home.pos.retry")
         } else if telemetryStore.state == .zero {
-            statusText(CommandPOSHomeCopy.text("Empty"), symbol: "tray", isError: false)
-        }
-        if let updatedAt = telemetryStore.lastFetchDate {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    updatedLabel.fixedSize()
-                    updatedTime(updatedAt).fixedSize()
+            if let updatedAt = telemetryStore.lastFetchDate {
+                HStack(alignment: .center, spacing: 10) {
+                    statusText(CommandPOSHomeCopy.text("Empty"), symbol: "tray", isError: false)
+                    Spacer(minLength: 8)
+                    updatedMetadata(updatedAt)
                 }
-                VStack(alignment: .leading, spacing: 2) { updatedLabel; updatedTime(updatedAt) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            } else {
+                statusText(CommandPOSHomeCopy.text("Empty"), symbol: "tray", isError: false)
             }
-            .font(AdminType.caption)
-            .foregroundStyle(AdminSurface.secondaryText)
-            .accessibilityElement(children: .combine)
+        }
+
+        // Keep refresh/error metadata in its existing separate position. Only the
+        // zero-sales state shares its status row with the timestamp.
+        if let updatedAt = telemetryStore.lastFetchDate,
+           (!hasBranch || telemetryStore.isRefreshing || telemetryStore.state != .zero) {
+            updatedMetadata(updatedAt)
         }
     }
 
     private var updatedLabel: some View { Text(CommandPOSHomeCopy.text("Updated")) }
+
+    private func updatedMetadata(_ date: Date) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                updatedLabel.fixedSize()
+                updatedTime(date).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                updatedLabel
+                updatedTime(date)
+            }
+        }
+        .font(AdminType.caption)
+        .foregroundStyle(AdminSurface.secondaryText)
+        .accessibilityElement(children: .combine)
+    }
+
     private func updatedTime(_ date: Date) -> some View {
-        Text(date, style: .time).monospacedDigit().environment(\.layoutDirection, .leftToRight)
+        Text(date, style: .time)
+            .monospacedDigit()
+            .environment(\.layoutDirection, .leftToRight)
     }
 
     private func statusText(_ text: String, symbol: String, isError: Bool) -> some View {
@@ -5961,25 +5221,7 @@ private struct CommandPOSQuickExpenseSheet: View {
 
 // MARK: - Station 2 (iPad): Dedicated Add New Expense Console (Companion Card 2)
 
-// MARK: - Stock Deck Preference Keys
-
-private struct CommandStockStackedHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat { 0 }
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        let next = nextValue()
-        if next > 0 { value = next }
-    }
-}
-
-private struct CommandStockSectionWidthKey: PreferenceKey {
-    static var defaultValue: CGFloat { 0 }
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        let next = nextValue()
-        if next > 0 { value = next }
-    }
-}
-
-// MARK: - Stock Sovereign Horizon Deck (Deck 2)
+// MARK: - Inventory Living Catalog (Deck 2)
 
 private struct CommandStockDeck: View {
     let signals: [AdminCommandOrbitSignal]
@@ -5992,51 +5234,21 @@ private struct CommandStockDeck: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var arrowNudge: CGFloat = 0
-    @State private var stackedCardsHeight: CGFloat = 0
-    @State private var measuredSectionWidth: CGFloat = 0
-
-    private var effectiveWidth: CGFloat {
-        if containerWidth > 0 { return containerWidth }
-        if measuredSectionWidth > 0 { return measuredSectionWidth }
-        return 0
-    }
-
-    private var isLandscapeIPad: Bool {
-        isLandscape && effectiveWidth >= 950
-    }
-
-    private func columnWidths(spacing: CGFloat) -> (livePets: CGFloat?, stacked: CGFloat?) {
-        guard effectiveWidth > 0 else { return (nil, nil) }
-        let availableWidth = max(0, effectiveWidth - spacing)
-        let livePetsRatio: CGFloat = isLandscapeIPad ? 0.35 : 0.38
-        let livePets = floor(availableWidth * livePetsRatio)
-        let stacked = max(0, availableWidth - livePets)
-        return (livePets, stacked)
-    }
-
+    // The live signal projection exposes category-specific low-stock counts for
+    // accessories and pharmacy. Never reuse one category's count as another's.
     private var accessoriesSignal: AdminCommandOrbitSignal? {
-        signals.first { $0.id.contains("accessor") || $0.id.contains("stock") }
-    }
-
-    private var foodSignal: AdminCommandOrbitSignal? {
-        signals.first { $0.id.contains("food") || $0.id.contains("nutrition") }
-    }
-
-    private var livePetsSignal: AdminCommandOrbitSignal? {
-        signals.first { $0.id.contains("pet") || $0.id.contains("live") || $0.id.contains("animal") }
+        signals.first { $0.id.contains("accessor") }
     }
 
     private var medicinesSignal: AdminCommandOrbitSignal? {
-        signals.first { $0.id.contains("medicine") || $0.id.contains("pharmacy") || $0.id.contains("drug") }
+        signals.first {
+            $0.id.contains("medicine") || $0.id.contains("pharmacy") || $0.id.contains("drug")
+        }
     }
 
-    private var stockAlertCount: Int {
-        let acc = accessoriesSignal?.count ?? 0
-        let food = foodSignal?.count ?? 0
-        let pets = livePetsSignal?.count ?? 0
-        let meds = medicinesSignal?.count ?? 0
-        return acc + food + pets + meds
+    private func lowStockCount(_ signal: AdminCommandOrbitSignal?) -> Int? {
+        guard let count = signal?.count, count > 0 else { return nil }
+        return count
     }
 
     private var currentBranchName: String {
@@ -6044,895 +5256,397 @@ private struct CommandStockDeck: View {
         return !name.isEmpty ? name : Language.get("Branch_Scope_Active", alter: "الفرع الحالي")
     }
 
+    private var lowStockLabel: String {
+        Language.get("Stock_LowStock_Label", alter: "مخزون منخفض")
+    }
+
+    private var heroColumnWidth: CGFloat {
+        let proposed = containerWidth > 0 ? containerWidth * 0.34 : 232
+        return min(max(proposed, 232), isLandscape ? 300 : 268)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: isRegular)) {
             AdminSectionHeader(
-                title: Language.get("Stock_Section_Title", alter: "قطاع المخزون والمنتجات"),
-                subtitle: Language.get("Stock_Section_Subtitle", alter: "كتالوج المنتجات، الأغذية، الأدوية، والحيوانات الحية مع تتبع الكميات"),
+                title: Language.get("Stock_Section_Title", alter: "المخزون والكتالوج"),
+                subtitle: Language.get("Stock_Section_Subtitle", alter: "اختر القسم الذي تريد إدارته في هذا الفرع"),
                 eyebrow: Language.get("Stock_SectionEyebrow", alter: "المخزون والكتالوج"),
                 symbol: "shippingbox.fill",
-                themeColor: Color(red: 0.55, green: 0.36, blue: 0.96),
+                themeColor: AdminSurface.primary,
                 state: .normal,
                 isRegular: isRegular
             ) {
-                stockTelemetryPill
+                branchScopePill
             }
 
-            if isRegular {
-                ipadStockView
-            } else {
-                iphoneStockView
-            }
+            stockSurface
         }
         .frame(maxWidth: .infinity)
-        .onPreferenceChange(CommandStockStackedHeightKey.self) { newHeight in
-            if newHeight > 0 && abs(stackedCardsHeight - newHeight) > 0.5 {
-                DispatchQueue.main.async {
-                    stackedCardsHeight = newHeight
-                }
-            }
-        }
-        .onPreferenceChange(CommandStockSectionWidthKey.self) { newWidth in
-            if newWidth > 0 && abs(measuredSectionWidth - newWidth) > 0.5 {
-                DispatchQueue.main.async {
-                    measuredSectionWidth = newWidth
-                }
-            }
-        }
         .accessibilityElement(children: .contain)
     }
 
-    private var stockTelemetryPill: some View {
+    private var branchScopePill: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "building.2")
+                .font(.system(size: 10.5, weight: .semibold))
+                .accessibilityHidden(true)
+
+            Text(currentBranchName)
+                .font(Font.custom("Beiruti-Medium", size: 11, relativeTo: .caption))
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .foregroundStyle(AdminCommandInk.secondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: isRegular ? 190 : 142, alignment: .trailing)
+        .background(
+            Color(uiColor: .ppBackgroundSecondary),
+            in: Capsule(style: .continuous)
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.7), lineWidth: 0.6)
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(Language.get("Stock_Branch_Context", alter: "الفرع الحالي")))
+        .accessibilityValue(Text(currentBranchName))
+    }
+
+    private var stockSurface: some View {
         Group {
-            if stockAlertCount > 0 {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(Color(uiColor: .ppWarning))
-                        .frame(width: 6, height: 6)
-                    Text(String(format: Language.get("Stock_Alerts_Count_Format", alter: "%d تنبيهات بالمخزون"), stockAlertCount))
-                        .font(Font.custom("Beiruti-Bold", size: 11))
-                        .foregroundStyle(Color(uiColor: .ppWarning))
+            if isRegular {
+                HStack(alignment: .center, spacing: 14) {
+                    livePetsFeature(isRegular: true)
+                        .frame(width: heroColumnWidth)
+
+                    Rectangle()
+                        .fill(Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.8 : 0.72))
+                        .frame(width: 0.7)
+                        .padding(.vertical, 12)
+                        .accessibilityHidden(true)
+
+                    categoryIndex
+                        .frame(maxWidth: .infinity, minHeight: 344, alignment: .center)
+                        .padding(.vertical, 8)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Color(uiColor: .ppWarning).opacity(colorScheme == .dark ? 0.18 : 0.08), in: Capsule(style: .continuous))
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(Color(uiColor: .ppWarning).opacity(0.20), lineWidth: 0.5)
-                )
             } else {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(Color(red: 0.55, green: 0.36, blue: 0.96))
-                        .frame(width: 6, height: 6)
-                    Text(Language.get("Stock_Live_Sync_Active", alter: "مزامنة المخزون نشطة"))
-                        .font(Font.custom("Beiruti-Bold", size: 11))
-                        .foregroundStyle(Color(red: 0.55, green: 0.36, blue: 0.96))
+                VStack(spacing: 8) {
+                    livePetsFeature(isRegular: false)
+
+                    Rectangle()
+                        .fill(Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.8 : 0.72))
+                        .frame(height: 0.7)
+                        .padding(.horizontal, 12)
+                        .accessibilityHidden(true)
+
+                    categoryIndex
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Color(red: 0.55, green: 0.36, blue: 0.96).opacity(colorScheme == .dark ? 0.16 : 0.08), in: Capsule(style: .continuous))
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(Color(red: 0.55, green: 0.36, blue: 0.96).opacity(0.18), lineWidth: 0.5)
-                )
             }
         }
-    }
-
-    // Stock & Products Horizon: Left column has Live Pets (2-row height); Right column has Accessories + Food stacked; Bottom has Medicines spanning full width of the two columns
-    private var iphoneStockView: some View {
-        let spacing: CGFloat = 9
-        let widths = columnWidths(spacing: spacing)
-
-        return VStack(spacing: spacing) {
-            HStack(alignment: .top, spacing: spacing) {
-                CommandStockVaultCardTallLivePets(
-                    title: Language.get("Stock_LivePets_Title", alter: "الحيوانات الحية"),
-                    subtitle: Language.get("Stock_LivePets_Subtitle", alter: "الطيور، القطط، الكلاب، السجلات والشرائح"),
-                    iconName: "pawprint.fill",
-                    accent: AdminSurface.primary,
-                    badgeCount: livePetsSignal?.count,
-                    arrowNudge: arrowNudge,
-                    targetHeight: stackedCardsHeight > 0 ? stackedCardsHeight : nil,
-                    action: { onRoute("stockSector:livePets") }
-                )
-                .frame(width: widths.livePets)
-                .frame(maxWidth: widths.livePets == nil ? .infinity : nil)
-                .frame(height: stackedCardsHeight > 0 ? stackedCardsHeight : nil)
-
-                VStack(spacing: spacing) {
-                    CommandStockVaultCardCompactiPhone(
-                        title: Language.get("Stock_Accessories_Title", alter: "المخزون والإكسسوارات"),
-                        subtitle: Language.get("Stock_Accessories_Subtitle", alter: "الأطواق، الألعاب، ومستلزمات العناية والرعاية"),
-                        iconName: "archivebox.fill",
-                        accent: Color(red: 0.55, green: 0.36, blue: 0.96),
-                        badgeCount: accessoriesSignal?.count ?? (stockAlertCount > 0 ? stockAlertCount : nil),
-                        arrowNudge: arrowNudge,
-                        action: { onRoute("stockSector:accessories") }
-                    )
-                    .frame(maxWidth: .infinity)
-
-                    CommandStockVaultCardCompactiPhone(
-                        title: Language.get("Stock_Food_Title", alter: "الأغذية والتغذية"),
-                        subtitle: Language.get("Stock_Food_Subtitle", alter: "الأغذية الجافة، الرطبة، المكملات والمكافآت"),
-                        iconName: "bag.fill",
-                        accent: Color(red: 0.96, green: 0.55, blue: 0.12),
-                        badgeCount: foodSignal?.count,
-                        arrowNudge: arrowNudge,
-                        action: { onRoute("stockSector:food") }
-                    )
-                    .frame(maxWidth: .infinity)
-                }
-                .frame(width: widths.stacked)
-                .frame(maxWidth: widths.stacked == nil ? .infinity : nil)
-                .background(
-                    GeometryReader { geo in
-                        Color.clear.preference(
-                            key: CommandStockStackedHeightKey.self,
-                            value: geo.size.height
-                        )
-                    }
-                )
-            }
-
-            CommandStockVaultCardiPhone(
-                title: Language.get("Stock_Medicines_Title", alter: "الأدوية ومنتجات العناية"),
-                subtitle: Language.get("Stock_Medicines_Subtitle", alter: "الأدوية ومستحضرات العناية، الوصفات، والتشغيلات والصلاحية"),
-                iconName: "pills.fill",
-                accent: Color(red: 0.12, green: 0.74, blue: 0.58),
-                badgeCount: medicinesSignal?.count,
-                arrowNudge: arrowNudge,
-                isRegular: false,
-                action: { onRoute("stockSector:medicines") }
-            )
-            .frame(maxWidth: .infinity)
-        }
-        .frame(maxWidth: .infinity)
+        .padding(12)
         .background(
-            GeometryReader { geo in
-                Color.clear.preference(
-                    key: CommandStockSectionWidthKey.self,
-                    value: geo.size.width
-                )
-            }
+            Color(uiColor: .ppElevatedSurface),
+            in: RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
+                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.9 : 0.72), lineWidth: 0.75)
+        )
+        .frame(maxWidth: .infinity)
     }
 
-    // iPad: Panoramic Horizon Pavilion (Matching 2-Column + Full-Width Medicine Blueprint)
-    private var ipadStockView: some View {
-        let spacing: CGFloat = 14
-        let widths = columnWidths(spacing: spacing)
+    private func livePetsFeature(isRegular: Bool) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            onRoute("stockSector:livePets")
+        } label: {
+            Group {
+                if isRegular {
+                    VStack(alignment: .leading, spacing: 14) {
+                        livePetsAnimation
+                            .frame(width: 176, height: 176)
+                            .frame(maxWidth: .infinity)
 
-        return VStack(spacing: spacing) {
-            HStack(alignment: .top, spacing: spacing) {
-                CommandStockVaultCardTallLivePets(
-                    title: Language.get("Stock_LivePets_Title", alter: "الحيوانات الحية"),
-                    subtitle: Language.get("Stock_LivePets_Subtitle", alter: "الطيور، القطط، الكلاب، السجلات والشرائح"),
-                    iconName: "pawprint.fill",
-                    accent: AdminSurface.primary,
-                    badgeCount: livePetsSignal?.count,
-                    arrowNudge: arrowNudge,
-                    targetHeight: stackedCardsHeight > 0 ? stackedCardsHeight : nil,
-                    action: { onRoute("stockSector:livePets") }
-                )
-                .frame(width: widths.livePets)
-                .frame(maxWidth: widths.livePets == nil ? .infinity : nil)
-                .frame(height: stackedCardsHeight > 0 ? stackedCardsHeight : nil)
+                        livePetsCopy
 
-                VStack(spacing: spacing) {
-                    CommandStockVaultCardCompactiPhone(
-                        title: Language.get("Stock_Accessories_Title", alter: "المخزون والإكسسوارات"),
-                        subtitle: Language.get("Stock_Accessories_Subtitle", alter: "الأطواق، الألعاب، ومستلزمات العناية والرعاية"),
-                        iconName: "archivebox.fill",
-                        accent: Color(red: 0.55, green: 0.36, blue: 0.96),
-                        badgeCount: accessoriesSignal?.count ?? (stockAlertCount > 0 ? stockAlertCount : nil),
-                        arrowNudge: arrowNudge,
-                        action: { onRoute("stockSector:accessories") }
-                    )
-                    .frame(maxWidth: .infinity)
+                        Spacer(minLength: 4)
 
-                    CommandStockVaultCardCompactiPhone(
-                        title: Language.get("Stock_Food_Title", alter: "الأغذية والتغذية"),
-                        subtitle: Language.get("Stock_Food_Subtitle", alter: "الأغذية الجافة، الرطبة، المكملات والمكافآت"),
-                        iconName: "bag.fill",
-                        accent: Color(red: 0.96, green: 0.55, blue: 0.12),
-                        badgeCount: foodSignal?.count,
-                        arrowNudge: arrowNudge,
-                        action: { onRoute("stockSector:food") }
-                    )
-                    .frame(maxWidth: .infinity)
-                }
-                .frame(width: widths.stacked)
-                .frame(maxWidth: widths.stacked == nil ? .infinity : nil)
-                .background(
-                    GeometryReader { geo in
-                        Color.clear.preference(
-                            key: CommandStockStackedHeightKey.self,
-                            value: geo.size.height
-                        )
+                        HStack {
+                            Spacer(minLength: 0)
+                            Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(AdminSurface.primary)
+                        }
                     }
-                )
-            }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, minHeight: 344, alignment: .topLeading)
+                } else {
+                    HStack(spacing: 12) {
+                        livePetsAnimation
+                            .frame(width: 128, height: 128)
 
-            CommandStockVaultCardiPhone(
-                title: Language.get("Stock_Medicines_Title", alter: "الأدوية ومنتجات العناية"),
-                subtitle: Language.get("Stock_Medicines_Subtitle", alter: "الأدوية ومستحضرات العناية، الوصفات، والتشغيلات والصلاحية"),
-                iconName: "pills.fill",
-                accent: Color(red: 0.12, green: 0.74, blue: 0.58),
-                badgeCount: medicinesSignal?.count,
-                arrowNudge: arrowNudge,
-                isRegular: true,
-                action: { onRoute("stockSector:medicines") }
-            )
-            .frame(maxWidth: .infinity)
-        }
-        .frame(maxWidth: .infinity)
-        .background(
-            GeometryReader { geo in
-                Color.clear.preference(
-                    key: CommandStockSectionWidthKey.self,
-                    value: geo.size.width
-                )
-            }
-        )
-    }
-}
+                        livePetsCopy
+                            .frame(maxWidth: .infinity, alignment: .leading)
 
-// MARK: - Stock Vault Card Tall (Live Pets Column)
-
-private struct CommandStockVaultCardTallLivePets: View {
-    let title: String
-    let subtitle: String
-    let iconName: String
-    let accent: Color
-    let badgeCount: Int?
-    let arrowNudge: CGFloat
-    var targetHeight: CGFloat? = nil
-    let action: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var chevronPill: some View {
-        HStack(spacing: 2) {
-            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(accent)
-                .offset(x: (Language.isRTL() ? -1 : 1) * arrowNudge * 0.5)
-        }
-        .frame(width: 26, height: 26)
-        .background(accent.opacity(colorScheme == .dark ? 0.12 : 0.06), in: Circle())
-    }
-
-    private var topBar: some View {
-        HStack(alignment: .center, spacing: 4) {
-            Spacer(minLength: 4)
-
-            if let count = badgeCount, count > 0 {
-                HStack(spacing: 3) {
-                    Circle()
-                        .fill(Color(uiColor: .ppWarning))
-                        .frame(width: 4.5, height: 4.5)
-                    Text("\(count)")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AdminSurface.primary)
+                            .padding(.horizontal, 2)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 148)
                 }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2.5)
-                .background(Color(uiColor: .ppWarning), in: Capsule())
             }
-
-            chevronPill
-        }
-    }
-
-    /// Lottie cat animation loaded from Firebase Storage ("Loader cat.json") on a borderless circular plate.
-    /// Plate is circular, borderless, scaled and elevated to harmonize with the 2-row card height.
-    /// Lottie size is proportionally fitted with bottom anchor preserved at calm animation speed (0.35x).
-    private var lottieCatSection: some View {
-        GeometryReader { proxy in
-            let availW = proxy.size.width
-            let availH = proxy.size.height
-            // Sizing: base plate calculation harmonized for 2-row height
-            let maxFromH = availH > 0 ? (availH / 1.5) : 60
-            let maxFromW = availW > 0 ? (availW / 1.5) : 60
-            let cap: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 92 : 64
-            let baseSize = max(30, min(min(maxFromH, maxFromW), cap))
-            // Base Lottie view size
-            let baseLottieSize = (baseSize * 1.3) * 2.0
-            // Lottie size scaled with bottom anchor preserved
-            let lottieSize = baseLottieSize * 1.25
-            // Plate size preserved ((baseSize * 2.0) * 0.70)
-            let plateSize = (baseSize * 2.0) * 0.70
-            let plateOffset: CGFloat = availH < 130 ? -4 : -8
-
-            ZStack(alignment: .center) {
-                // Borderless circular plate: decreased by 30%, centered, faded from bottom
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            stops: [
-                                .init(color: accent.opacity(colorScheme == .dark ? 0.24 : 0.16), location: 0.0),
-                                .init(color: accent.opacity(colorScheme == .dark ? 0.13 : 0.08), location: 0.45),
-                                .init(color: accent.opacity(colorScheme == .dark ? 0.04 : 0.02), location: 0.78),
-                                .init(color: accent.opacity(0.0), location: 1.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .black, location: 0.0),
-                                .init(color: .black, location: 0.40),
-                                .init(color: .black.opacity(0.40), location: 0.75),
-                                .init(color: .clear, location: 1.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .frame(width: plateSize, height: plateSize)
-                    .offset(y: plateOffset)
-
-                // Lottie cat animation anchored at bottom, calm slow animation speed
-                PPLottieFirebaseView(
-                    fileName: "Loader cat",
-                    loop: true,
-                    speed: 0.35,
-                    contentMode: .scaleAspectFit
-                )
-                .frame(width: lottieSize, height: lottieSize)
-                .offset(y: plateOffset - ((lottieSize - baseLottieSize) / 3.0))
-                .allowsHitTesting(false)
-            }
-            .position(
-                x: availW / 2,
-                y: (availH / 2) + (UIDevice.current.userInterfaceIdiom == .pad ? -4 : 0)
-            )
-        }
-        .frame(maxWidth: .infinity, alignment: .center)
-        .frame(minHeight: 40, maxHeight: .infinity)
-    }
-
-    private var contentSection: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(accent)
-                    .frame(width: 4.5, height: 4.5)
-                Text(Language.get("Stock_Category_LivePets", alter: "حيوانات حية"))
-                    .font(Font.custom("Beiruti-Bold", size: 10, relativeTo: .caption2))
-                    .foregroundStyle(accent)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(accent.opacity(colorScheme == .dark ? 0.16 : 0.08), in: Capsule())
-
-            Text(title)
-                .font(Font.custom("Beiruti-Bold", size: 14.5, relativeTo: .headline))
-                .foregroundStyle(AdminSurface.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-
-            Text(subtitle)
-                .font(Font.custom("Beiruti-Regular", size: 10.5, relativeTo: .caption))
-                .foregroundStyle(AdminCommandInk.secondary)
-                .lineLimit(2)
-                .lineSpacing(1.1)
-                .multilineTextAlignment(.leading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    var body: some View {
-        Button(action: {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            action()
-        }) {
-            VStack(alignment: .leading, spacing: 0) {
-                topBar
-                Spacer(minLength: 2)
-                lottieCatSection
-                Spacer(minLength: 4)
-                contentSection
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(
-                RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                    .fill(colorScheme == .dark ? Color(white: 0.12) : Color.white)
+                AdminSurface.primary.opacity(colorScheme == .dark ? 0.14 : 0.065),
+                in: RoundedRectangle(cornerRadius: CommandCorner.hero, style: .continuous)
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                    .strokeBorder(accent.opacity(colorScheme == .dark ? 0.28 : 0.14), lineWidth: 0.75)
-            )
-            .shadow(color: accent.opacity(colorScheme == .dark ? 0.14 : 0.04), radius: 5, y: 2)
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.hero, style: .continuous))
         }
-        .buttonStyle(CommandStockCardPressStyle(cornerRadius: CommandCorner.tile))
-        .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
-        .frame(maxWidth: .infinity)
-        .frame(height: targetHeight)
-        .frame(maxHeight: targetHeight == nil ? .infinity : nil)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-    }
-}
-
-// MARK: - Stock Vault Card Compact (iPhone 2-Column Row)
-
-private struct CommandStockVaultCardCompactiPhone: View {
-    let title: String
-    let subtitle: String
-    let iconName: String
-    let accent: Color
-    let badgeCount: Int?
-    let arrowNudge: CGFloat
-    let action: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var iconGradient: LinearGradient {
-        let topOpacity: Double = colorScheme == .dark ? 0.25 : 0.14
-        let bottomOpacity: Double = colorScheme == .dark ? 0.08 : 0.04
-        return LinearGradient(
-            colors: [
-                accent.opacity(topOpacity),
-                accent.opacity(bottomOpacity)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
+        .buttonStyle(
+            CommandStockCardPressStyle(
+                cornerRadius: CommandCorner.hero,
+                reduceMotion: reduceMotion
+            )
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            Text(Language.get("Stock_LivePets_Title", alter: "الحيوانات الحية"))
+        )
+        .accessibilityValue(
+            Text(Language.get("Stock_LivePets_Subtitle", alter: "الطيور، القطط، الكلاب، السجلات والشرائح"))
+        )
+        .accessibilityHint(
+            Text(Language.get("Stock_OpenCategory_Hint", alter: "افتح قسم المخزون هذا"))
         )
     }
 
-    private var iconSquircle: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                .fill(iconGradient)
-
-            Image(systemName: iconName)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(accent)
-        }
-        .frame(width: 38, height: 38)
-        .overlay(
-            RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                .strokeBorder(accent.opacity(colorScheme == .dark ? 0.32 : 0.18), lineWidth: 0.75)
-        )
-    }
-
-    private var chevronPill: some View {
-        HStack(spacing: 2) {
-            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(accent)
-                .offset(x: (Language.isRTL() ? -1 : 1) * arrowNudge * 0.5)
-        }
-        .frame(width: 26, height: 26)
-        .background(accent.opacity(colorScheme == .dark ? 0.12 : 0.06), in: Circle())
-    }
-
-    private var topBar: some View {
-        HStack(alignment: .center, spacing: 4) {
-            iconSquircle
-
-            Spacer(minLength: 4)
-
-            if let count = badgeCount, count > 0 {
-                HStack(spacing: 3) {
-                    Circle()
-                        .fill(Color(uiColor: .ppWarning))
-                        .frame(width: 4.5, height: 4.5)
-                    Text("\(count)")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2.5)
-                .background(Color(uiColor: .ppWarning), in: Capsule())
-            }
-
-            chevronPill
-        }
-    }
-
-    private var titleAndSubtitle: some View {
-        VStack(alignment: .leading, spacing: 2.5) {
-            Text(title)
-                .font(Font.custom("Beiruti-Bold", size: 14.5, relativeTo: .subheadline))
-                .foregroundStyle(AdminSurface.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text(subtitle)
-                .font(Font.custom("Beiruti-Regular", size: 11, relativeTo: .caption))
-                .foregroundStyle(AdminCommandInk.secondary)
-                .lineLimit(2)
-                .lineSpacing(1.2)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    var body: some View {
-        Button(action: {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            action()
-        }) {
-            VStack(alignment: .leading, spacing: 9) {
-                topBar
-                titleAndSubtitle
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                    .fill(colorScheme == .dark ? Color(white: 0.12) : Color.white)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                    .strokeBorder(accent.opacity(colorScheme == .dark ? 0.28 : 0.14), lineWidth: 0.75)
-            )
-            .shadow(color: accent.opacity(colorScheme == .dark ? 0.14 : 0.04), radius: 5, y: 2)
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
-        }
-        .buttonStyle(CommandStockCardPressStyle(cornerRadius: CommandCorner.tile))
-        .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-    }
-}
-
-// MARK: - Stock Vault Card (iPhone)
-
-private struct CommandStockVaultCardiPhone: View {
-    let title: String
-    let subtitle: String
-    let iconName: String
-    let accent: Color
-    let badgeCount: Int?
-    let arrowNudge: CGFloat
-    var isRegular: Bool = false
-    let action: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var iconGradient: LinearGradient {
-        let topOpacity: Double = colorScheme == .dark ? 0.25 : 0.14
-        let bottomOpacity: Double = colorScheme == .dark ? 0.08 : 0.04
-        return LinearGradient(
-            colors: [
-                accent.opacity(topOpacity),
-                accent.opacity(bottomOpacity)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    private var iconSquircle: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                .fill(iconGradient)
-
-            Image(systemName: iconName)
-                .font(.system(size: isRegular ? 21 : 19, weight: .semibold))
-                .foregroundStyle(accent)
-        }
-        .frame(width: isRegular ? 52 : 48, height: isRegular ? 52 : 48)
-        .overlay(
-            RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                .strokeBorder(accent.opacity(colorScheme == .dark ? 0.32 : 0.18), lineWidth: 0.75)
-        )
-    }
-
-    private var titleAndDescription: some View {
-        VStack(alignment: .leading, spacing: 3.5) {
+    private var livePetsCopy: some View {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                Text(title)
-                    .font(Font.custom("Beiruti-Bold", size: isRegular ? 16 : 15, relativeTo: .subheadline))
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .lineLimit(1)
+                Circle()
+                    .fill(AdminSurface.primary)
+                    .frame(width: 5, height: 5)
 
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(accent)
-                        .frame(width: 4, height: 4)
-                    Text(Language.get("Stock_Category_Medicines", alter: "أدوية ومنتجات عناية"))
-                        .font(Font.custom("Beiruti-Bold", size: 9.5, relativeTo: .caption2))
-                        .foregroundStyle(accent)
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 1.5)
-                .background(accent.opacity(colorScheme == .dark ? 0.16 : 0.08), in: Capsule())
-
-                if let count = badgeCount, count > 0 {
-                    Text("\(count)")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
-                        .background(Color(uiColor: .ppWarning), in: Capsule())
-                }
+                Text(Language.get("Stock_Category_LivePets", alter: "حيوانات حية"))
+                    .font(Font.custom("Beiruti-Bold", size: 10.5, relativeTo: .caption2))
+                    .foregroundStyle(AdminSurface.primary)
             }
 
-            Text(subtitle)
-                .font(Font.custom("Beiruti-Regular", size: isRegular ? 12 : 11.5, relativeTo: .caption))
+            Text(Language.get("Stock_LivePets_Title", alter: "الحيوانات الحية"))
+                .font(Font.custom("Beiruti-Bold", size: 18, relativeTo: .headline))
+                .foregroundStyle(AdminSurface.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(Language.get("Stock_LivePets_Subtitle", alter: "الطيور، القطط، الكلاب، السجلات والشرائح"))
+                .font(Font.custom("Beiruti-Regular", size: 12.5, relativeTo: .subheadline))
                 .foregroundStyle(AdminCommandInk.secondary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var chevronPill: some View {
-        HStack(spacing: 3) {
-            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(accent)
-                .offset(x: (Language.isRTL() ? -1 : 1) * arrowNudge * 0.6)
+    /// Existing Loader cat Firebase Lottie, kept at its original loop and speed.
+    /// The static paw remains visible during remote loading or when Reduce Motion is enabled.
+    private var livePetsAnimation: some View {
+        GeometryReader { proxy in
+            let available = min(proxy.size.width, proxy.size.height)
+            let cap: CGFloat = isRegular ? 92 : 64
+            let baseSize = max(30, min(available / 1.5, cap))
+            let lottieSize = baseSize * 3.25
+
+            ZStack {
+                Circle()
+                    .fill(AdminSurface.primary.opacity(colorScheme == .dark ? 0.17 : 0.10))
+                    .frame(width: baseSize * 1.4, height: baseSize * 1.4)
+
+                Image(systemName: "pawprint.fill")
+                    .font(.system(size: max(25, baseSize * 0.58), weight: .semibold))
+                    .foregroundStyle(AdminSurface.primary.opacity(reduceMotion ? 0.82 : 0.18))
+
+                if !reduceMotion {
+                    PPLottieFirebaseView(
+                        fileName: "Loader cat",
+                        loop: true,
+                        speed: 0.35,
+                        contentMode: .scaleAspectFit
+                    )
+                    .frame(width: lottieSize, height: lottieSize)
+                    .offset(y: -4)
+                    .allowsHitTesting(false)
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
         }
-        .frame(width: isRegular ? 32 : 30, height: isRegular ? 32 : 30)
-        .background(accent.opacity(colorScheme == .dark ? 0.12 : 0.06), in: Circle())
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 
-    var body: some View {
-        Button(action: {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            action()
-        }) {
-            HStack(spacing: isRegular ? 15 : 13) {
-                iconSquircle
-                titleAndDescription
-                Spacer(minLength: 4)
-                chevronPill
+    private var categoryIndex: some View {
+        VStack(spacing: 0) {
+            categoryRow(
+                title: Language.get("Stock_Accessories_Title", alter: "المخزون والإكسسوارات"),
+                subtitle: Language.get("Stock_Accessories_Subtitle", alter: "الأطواق، الألعاب، ومستلزمات العناية والرعاية"),
+                symbol: "archivebox.fill",
+                lowStockCount: lowStockCount(accessoriesSignal),
+                route: "stockSector:accessories"
+            )
+
+            categoryDivider
+
+            categoryRow(
+                title: Language.get("Stock_Food_Title", alter: "الأغذية والتغذية"),
+                subtitle: Language.get("Stock_Food_Subtitle", alter: "الأغذية الجافة، الرطبة، المكملات والمكافآت"),
+                symbol: "leaf.fill",
+                lowStockCount: nil,
+                route: "stockSector:food"
+            )
+
+            categoryDivider
+
+            categoryRow(
+                title: Language.get("Stock_Medicines_Title", alter: "الأدوية ومنتجات العناية"),
+                subtitle: Language.get("Stock_Medicines_Subtitle", alter: "الأدوية ومستحضرات العناية، الوصفات، والتشغيلات والصلاحية"),
+                symbol: "cross.case.fill",
+                lowStockCount: lowStockCount(medicinesSignal),
+                route: "stockSector:medicines"
+            )
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var categoryDivider: some View {
+        Rectangle()
+            .fill(Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.78 : 0.66))
+            .frame(height: 0.65)
+            .padding(.leading, 58)
+            .padding(.vertical, 2)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func lowStockIndicator(_ count: Int?) -> some View {
+        if let count = count, count > 0 {
+            HStack(spacing: 4) {
+                Text(count.formatted(.number))
+                    .font(.caption2.weight(.bold).monospacedDigit())
+
+                Text(lowStockLabel)
+                    .font(Font.custom("Beiruti-Bold", size: 10.5, relativeTo: .caption2))
             }
-            .padding(.horizontal, isRegular ? 16 : 14)
-            .padding(.vertical, isRegular ? 16 : 14.5)
-            .frame(minHeight: isRegular ? 82 : 75)
+            .foregroundStyle(Color(uiColor: .ppWarning))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
             .background(
-                RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                    .fill(colorScheme == .dark ? Color(white: 0.12) : Color.white)
+                Color(uiColor: .ppWarning).opacity(colorScheme == .dark ? 0.16 : 0.10),
+                in: Capsule(style: .continuous)
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                    .strokeBorder(accent.opacity(colorScheme == .dark ? 0.28 : 0.14), lineWidth: 0.75)
-            )
-            .shadow(color: accent.opacity(colorScheme == .dark ? 0.14 : 0.04), radius: 5, y: 2)
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
+            .fixedSize()
         }
-        .buttonStyle(CommandStockCardPressStyle(cornerRadius: CommandCorner.tile))
-        .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-    }
-}
-
-// MARK: - Stock Vault Card (iPad)
-
-private struct CommandStockVaultCardiPad: View {
-    let title: String
-    let subtitle: String
-    let categoryBadge: String
-    let iconName: String
-    let accent: Color
-    let badgeCount: Int?
-    let arrowNudge: CGFloat
-    let action: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var iconGradient: LinearGradient {
-        let topOpacity: Double = colorScheme == .dark ? 0.24 : 0.14
-        let bottomOpacity: Double = colorScheme == .dark ? 0.08 : 0.04
-        return LinearGradient(
-            colors: [
-                accent.opacity(topOpacity),
-                accent.opacity(bottomOpacity)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
     }
 
-    private var topTagBar: some View {
-        HStack(alignment: .center, spacing: 6) {
-            Text(categoryBadge)
-                .font(Font.custom("Beiruti-Bold", size: 11.5, relativeTo: .caption2))
-                .foregroundStyle(accent)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3.5)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(accent.opacity(colorScheme == .dark ? 0.20 : 0.08))
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(accent.opacity(colorScheme == .dark ? 0.28 : 0.16), lineWidth: 0.6)
-                )
+    private func categoryRow(
+        title: String,
+        subtitle: String,
+        symbol: String,
+        lowStockCount: Int?,
+        route: String
+    ) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            onRoute(route)
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
+                        .fill(AdminSurface.primary.opacity(colorScheme == .dark ? 0.15 : 0.075))
 
-            Spacer(minLength: 4)
-
-            if let count = badgeCount, count > 0 {
-                HStack(spacing: 3.5) {
-                    Circle()
-                        .fill(Color(uiColor: .ppWarning))
-                        .frame(width: 5, height: 5)
-                    Text(count == 1 ? Language.get("Stock_Status_Alert_Singular", alter: "تنبيه نقص") : String(format: Language.get("Stock_Status_Alert_Plural", alter: "%d تنبيهات"), count))
-                        .font(Font.custom("Beiruti-Bold", size: 10.5, relativeTo: .caption2))
-                        .foregroundStyle(Color(uiColor: .ppWarning))
+                    Image(systemName: symbol)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(AdminSurface.primary)
+                        .symbolRenderingMode(.hierarchical)
                 }
-                .padding(.horizontal, 7.5)
-                .padding(.vertical, 3.5)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(Color(uiColor: .ppWarning).opacity(colorScheme == .dark ? 0.20 : 0.10))
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(Color(uiColor: .ppWarning).opacity(0.24), lineWidth: 0.6)
-                )
-            } else {
-                HStack(spacing: 3.5) {
-                    Circle()
-                        .fill(accent)
-                        .frame(width: 4.5, height: 4.5)
-                    Text(Language.get("Stock_Status_Active", alter: "متزامن"))
-                        .font(Font.custom("Beiruti-Bold", size: 10.5, relativeTo: .caption2))
-                        .foregroundStyle(accent)
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(title)
+                            .font(Font.custom("Beiruti-Bold", size: 15, relativeTo: .headline))
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .layoutPriority(1)
+
+                        Spacer(minLength: 0)
+
+                        lowStockIndicator(lowStockCount)
+                    }
+
+                    Text(subtitle)
+                        .font(Font.custom("Beiruti-Regular", size: 12, relativeTo: .caption))
+                        .foregroundStyle(AdminCommandInk.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 7.5)
-                .padding(.vertical, 3.5)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(accent.opacity(colorScheme == .dark ? 0.15 : 0.07))
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(accent.opacity(colorScheme == .dark ? 0.22 : 0.12), lineWidth: 0.5)
-                )
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var iconSquircle: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                .fill(iconGradient)
-
-            Image(systemName: iconName)
-                .font(.system(size: 23, weight: .semibold))
-                .foregroundStyle(accent)
-                .shadow(color: accent.opacity(colorScheme == .dark ? 0.40 : 0.18), radius: 4, y: 1.5)
-        }
-        .frame(width: 50, height: 50)
-        .overlay(
-            RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                .strokeBorder(accent.opacity(colorScheme == .dark ? 0.32 : 0.18), lineWidth: 0.8)
-        )
-    }
-
-    private var titlesView: some View {
-        VStack(alignment: .leading, spacing: 2.5) {
-            Text(title)
-                .font(Font.custom("Beiruti-Bold", size: 16, relativeTo: .headline))
-                .foregroundStyle(AdminSurface.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text(subtitle)
-                .font(Font.custom("Beiruti-Regular", size: 11.5, relativeTo: .caption))
-                .foregroundStyle(AdminCommandInk.secondary)
-                .lineLimit(2)
-                .lineSpacing(1.5)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var contentRow: some View {
-        HStack(alignment: .center, spacing: 12) {
-            iconSquircle
-            titlesView
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var actionPill: some View {
-        HStack(spacing: 5) {
-            Text(Language.get("Stock_Open_Catalog", alter: "فتح الكتالوج"))
-                .font(Font.custom("Beiruti-Bold", size: 12.5, relativeTo: .caption))
-                .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.92) : AdminSurface.primaryText)
-
-            Spacer()
-
-            Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                .font(.system(size: 9.5, weight: .bold))
-                .foregroundStyle(accent)
-                .offset(x: (Language.isRTL() ? -1 : 1) * arrowNudge * 0.7)
-        }
-        .padding(.horizontal, 11)
-        .frame(maxWidth: .infinity)
-        .frame(height: 33)
-        .background(
-            RoundedRectangle(cornerRadius: CommandCorner.chip, style: .continuous)
-                .fill(colorScheme == .dark ? Color.white.opacity(0.08) : Color(uiColor: .systemBackground))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: CommandCorner.chip, style: .continuous)
-                .strokeBorder(accent.opacity(colorScheme == .dark ? 0.28 : 0.18), lineWidth: 0.7)
-        )
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.12 : 0.03), radius: 2.5, y: 1)
-    }
-
-    var body: some View {
-        Button(action: {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            action()
-        }) {
-            VStack(alignment: .leading, spacing: 11) {
-                topTagBar
-                contentRow
-                Spacer(minLength: 2)
-                actionPill
+                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AdminCommandInk.secondary.opacity(0.72))
+                    .accessibilityHidden(true)
             }
-            .padding(13)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 154)
-            .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                        .fill(colorScheme == .dark ? Color(white: 0.13) : Color.white)
-
-                    RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    accent.opacity(colorScheme == .dark ? 0.06 : 0.025),
-                                    accent.opacity(colorScheme == .dark ? 0.01 : 0.003)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                }
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
-                    .strokeBorder(accent.opacity(colorScheme == .dark ? 0.26 : 0.14), lineWidth: 0.8)
-            )
-            .shadow(color: accent.opacity(colorScheme == .dark ? 0.18 : 0.05), radius: 6, y: 2.5)
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: isRegular ? 84 : 72)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(CommandStockCardPressStyle(cornerRadius: CommandCorner.tile))
-        .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
+        .buttonStyle(
+            CommandStockCardPressStyle(
+                cornerRadius: CommandCorner.tile,
+                reduceMotion: reduceMotion
+            )
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(
+            Text(
+                lowStockCount.map { $0.formatted(.number) + " " + lowStockLabel } ?? subtitle
+            )
+        )
+        .accessibilityHint(
+            Text(Language.get("Stock_OpenCategory_Hint", alter: "افتح قسم المخزون هذا"))
+        )
     }
 }
 
 private struct CommandStockCardPressStyle: ButtonStyle {
-    var scale: CGFloat = 0.982
-    var pressedOpacity: CGFloat = 0.94
-    var cornerRadius: CGFloat = CommandCorner.tile
+    let cornerRadius: CGFloat
+    let reduceMotion: Bool
+
     func makeBody(configuration: Configuration) -> some View {
-        let animatesScale = UIDevice.current.userInterfaceIdiom != .pad
-        return configuration.label
-            .scaleEffect(configuration.isPressed && animatesScale ? scale : 1.0)
-            .opacity(configuration.isPressed ? pressedOpacity : 1.0)
-            .animation(animatesScale ? (configuration.isPressed ? .easeOut(duration: 0.08) : .spring(response: 0.28, dampingFraction: 0.72)) : nil, value: configuration.isPressed)
-            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        configuration.label
+            .scaleEffect(
+                configuration.isPressed && !reduceMotion && UIDevice.current.userInterfaceIdiom != .pad
+                    ? 0.992
+                    : 1
+            )
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .background(
+                configuration.isPressed
+                    ? Color(uiColor: .ppPrimaryShiner).opacity(0.26)
+                    : Color.clear,
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
+            .animation(
+                reduceMotion ? nil : .easeOut(duration: 0.14),
+                value: configuration.isPressed
+            )
     }
+
 }
+
 
 // MARK: - Operations Launchpad (Deck 3)
 
@@ -7008,6 +5722,137 @@ private struct CommandQuickActionIcon: View {
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(accent)
         }
+    }
+}
+
+// MARK: - AXIOM OMEGA iPad operations grid
+
+private struct CommandTabletQuickActionTile: View {
+    let item: CommandQuickActionItem
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .center, spacing: 12) {
+                CommandQuickActionIcon(item: item, size: 21)
+                    .frame(width: 46, height: 46)
+                    .background(item.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title)
+                        .font(AdminType.calloutBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(item.subtitle)
+                        .font(AdminType.caption)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let count = item.badgeCount, count > 0 {
+                    Text(count.formatted())
+                        .font(AdminType.calloutBold)
+                        .monospacedDigit()
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .padding(.horizontal, 9)
+                        .frame(minWidth: 34, minHeight: 30)
+                        .background(item.accent.opacity(0.12), in: Capsule())
+                } else if item.isLive {
+                    Circle().fill(item.accent).frame(width: 8, height: 8)
+                        .accessibilityLabel(Language.get("AdminQuickActions_Live", alter: "Live"))
+                }
+                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 19, style: .continuous)
+                    .strokeBorder(AdminSurface.hairline.opacity(0.65), lineWidth: 0.75)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
+        }
+        .buttonStyle(CommandHeaderPressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.title)
+        .accessibilityValue(item.subtitle + (item.badgeCount.map { ", \($0)" } ?? ""))
+        .accessibilityHint(Language.get("AdminCommandCenter_OpenHint", alter: "Opens this workspace"))
+        .accessibilityIdentifier("admin.quickActions.ipad.\(item.id)")
+    }
+}
+
+private struct CommandTabletQuickActionGrid: View {
+    let signals: [AdminCommandOrbitSignal]
+    let canOpenServices: Bool
+    let containerWidth: CGFloat
+    let onRoute: (String) -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var items: [CommandQuickActionItem] {
+        let fulfillment = signals.first { $0.id.contains("fulfillment") }
+        let delivery = signals.first { $0.id.contains("delivery") }
+        let services = signals.first { $0.id == "services" }
+        let users = signals.first { $0.id.contains("user") }
+        return [
+            CommandQuickActionItem(id: "fulfillment", tag: "fulfillment",
+                title: Language.get("AdminQuickActions_Fulfillment", alter: "Fulfillment"),
+                subtitle: Language.get("AdminQuickActions_Fulfillment_Subtitle", alter: "Process and prepare"),
+                symbolName: "shippingbox.fill", accent: Color(red: 0.96, green: 0.55, blue: 0.12),
+                badgeCount: (fulfillment?.count ?? 0) > 0 ? fulfillment?.count : nil, isLive: fulfillment?.isLive ?? false),
+            CommandQuickActionItem(id: "delivery", tag: "delivery",
+                title: Language.get("AdminQuickActions_Delivery", alter: "Delivery"),
+                subtitle: Language.get("AdminQuickActions_Delivery_Subtitle", alter: "Assign and track"),
+                symbolName: "truck.box.fill", accent: Color(red: 0.14, green: 0.54, blue: 0.98),
+                badgeCount: (delivery?.count ?? 0) > 0 ? delivery?.count : nil, isLive: delivery?.isLive ?? false),
+            CommandQuickActionItem(id: "services", tag: "services",
+                title: Language.get("AdminQuickActions_Services", alter: "Services"),
+                subtitle: Language.get("AdminQuickActions_Services_Subtitle", alter: "Plans and offers"),
+                symbolName: "cross.case.fill", accent: Color(uiColor: .ppQuickActionServices),
+                badgeCount: (services?.count ?? 0) > 0 ? services?.count : nil, isLive: services?.isLive ?? false),
+            CommandQuickActionItem(id: "usersList", tag: "usersList",
+                title: Language.get("AdminQuickActions_Users", alter: "Customers"),
+                subtitle: Language.get("AdminQuickActions_Users_Subtitle", alter: "Accounts and access"),
+                symbolName: "person.2.fill", accent: Color(red: 0.05, green: 0.60, blue: 0.56),
+                badgeCount: (users?.count ?? 0) > 0 ? users?.count : nil, isLive: users?.isLive ?? false),
+            CommandQuickActionItem(id: "audit", tag: "audit",
+                title: Language.get("AdminQuickActions_Audit", alter: "Audit trail"),
+                subtitle: Language.get("AdminQuickActions_Audit_Subtitle", alter: "Oversight and security"),
+                symbolName: "lock.shield.fill", accent: Color(red: 0.35, green: 0.40, blue: 0.52),
+                badgeCount: nil, isLive: false)
+        ].filter { $0.tag != "services" || canOpenServices }
+    }
+
+    private var columns: [GridItem] {
+        let count = dynamicTypeSize.isAccessibilitySize ? 1 : (containerWidth >= 980 ? 3 : 2)
+        return Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: count)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            AdminSectionHeader(
+                title: Language.get("AdminQuickActions_SectionTitle", alter: "Field operations"),
+                subtitle: Language.get("AdminQuickActions_SectionDetail", alter: "Direct access to the teams and workflows that move the day forward."),
+                eyebrow: Language.get("AdminQuickActions_SectionEyebrow", alter: "OPERATIONS"),
+                symbol: "square.grid.2x2",
+                themeColor: AdminSurface.primary,
+                state: .normal,
+                isRegular: true
+            )
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(items) { item in
+                    CommandTabletQuickActionTile(item: item) { onRoute(item.tag) }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("admin.quickActions.ipad.grid")
     }
 }
 
@@ -7087,20 +5932,6 @@ private struct CommandQuickActionsDeck: View {
     }
 
 
-    // Sovereign V11: operational launchpad — execution first, administration second.
-    private var launchPriority: [CommandQuickActionItem] {
-        allDeckItems.filter { $0.tag == "fulfillment" || $0.tag == "delivery" }
-    }
-
-    private var managementItems: [CommandQuickActionItem] {
-        allDeckItems.filter { $0.tag != "fulfillment" && $0.tag != "delivery" }
-    }
-
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(minimum: 0), spacing: 10, alignment: .top),
-              count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: isRegular)) {
             AdminSectionHeader(
@@ -7119,57 +5950,53 @@ private struct CommandQuickActionsDeck: View {
                         .foregroundStyle(AdminSurface.primaryText)
                 }
             }
-            VStack(spacing: 10) {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                    ForEach(launchPriority) { item in
-                        CommandQuickActionCard(item: item, isRegular: isRegular) {
-                            onRoute(item.tag)
-                        }
+
+            // One continuous surface, one row grammar, one predictable action spine.
+            VStack(spacing: 0) {
+                ForEach(Array(allDeckItems.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 {
+                        Rectangle()
+                            .fill(AdminSurface.hairline.opacity(0.55))
+                            .frame(height: 0.5)
+                            .padding(.leading, 66)
+                            .accessibilityHidden(true)
+                    }
+                    CommandQuickActionCard(item: item, containerWidth: containerWidth) {
+                        onRoute(item.tag)
                     }
                 }
-                VStack(spacing: 0) {
-                    ForEach(managementItems) { item in
-                        if item.id != managementItems.first?.id {
-                            Rectangle()
-                                .fill(AdminSurface.hairline.opacity(0.45))
-                                .frame(height: 0.5)
-                                .padding(.horizontal, 14)
-                                .accessibilityHidden(true)
-                        }
-                        CommandQuickActionCard(item: item, isRegular: isRegular, compact: true) {
-                            onRoute(item.tag)
-                        }
-                    }
-                }
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 0.6)
-                    .allowsHitTesting(false))
             }
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(AdminSurface.hairline.opacity(0.55), lineWidth: 0.7)
+                    .allowsHitTesting(false)
+            }
+            .accessibilityIdentifier("admin.quickActions.fieldOperations")
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
     }
+
 }
 
 private struct CommandQuickActionCard: View {
     let item: CommandQuickActionItem
-    var isRegular: Bool = false
-    var compact: Bool = false
+    var containerWidth: CGFloat = 390
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var icon: some View {
-        CommandQuickActionIcon(item: item, size: compact ? 18 : 24)
-            .frame(width: compact ? 36 : 48, height: compact ? 36 : 48)
-            .background(item.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: compact ? 11 : 15, style: .continuous))
+        CommandQuickActionIcon(item: item, size: 20)
+            .frame(width: 42, height: 42)
+            .background(item.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             .accessibilityHidden(true)
     }
 
     private var titles: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(item.title)
-                .font(compact ? AdminType.calloutBold : AdminType.headline)
+                .font(AdminType.calloutBold)
                 .foregroundStyle(AdminSurface.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
             Text(item.subtitle)
@@ -7177,86 +6004,85 @@ private struct CommandQuickActionCard: View {
                 .foregroundStyle(AdminSurface.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var signal: some View {
         if let count = item.badgeCount, count > 0 {
             Text(count.formatted())
-                .font(compact ? AdminType.calloutBold : PPBrandFont.bold(30, relativeTo: .title))
+                .font(AdminType.calloutBold)
                 .monospacedDigit()
                 .foregroundStyle(AdminSurface.primaryText)
                 .fixedSize()
         } else if item.isLive {
-            Circle().fill(item.accent).frame(width: 7, height: 7)
-                .accessibilityLabel(Text(Language.get("AdminQuickActions_Live", alter: "مباشر")))
+            HStack(spacing: 5) {
+                Circle().fill(item.accent).frame(width: 7, height: 7)
+                Text(Language.get("AdminQuickActions_Live", alter: "مباشر"))
+                    .font(AdminType.caption2Bold)
+                    .foregroundStyle(AdminSurface.secondaryText)
+            }
+            .fixedSize()
         }
     }
 
-    private var arrow: some View {
+    private var forwardAction: some View {
         Image(systemName: "chevron.forward")
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(AdminSurface.secondaryText)
+            .frame(width: 24, height: 44)
             .accessibilityHidden(true)
     }
 
-    var body: some View {
-        Button(action: {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        }) {
-            if compact {
+    @ViewBuilder private var rowContent: some View {
+        if dynamicTypeSize >= .xxxLarge || containerWidth < 360 {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 11) {
                     icon
                     titles
-                    Spacer(minLength: 4)
+                }
+                HStack(spacing: 10) {
+                    Spacer(minLength: 0)
                     signal
-                    arrow
+                    forwardAction
                 }
-                .padding(.horizontal, 13)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                .contentShape(Rectangle())
-            } else {
-                VStack(alignment: .leading, spacing: 13) {
-                    HStack(alignment: .center, spacing: 8) {
-                        icon
-                        Spacer(minLength: 0)
-                        signal
-                    }
-                    HStack(alignment: .bottom, spacing: 5) {
-                        titles
-                        Spacer(minLength: 0)
-                        arrow
-                    }
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 44 : 115, alignment: .topLeading)
-                .background {
-                    RoundedRectangle(cornerRadius: 21, style: .continuous)
-                        .fill(AdminSurface.surface)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                .fill(LinearGradient(colors: [item.accent.opacity(0.10), item.accent.opacity(0.015), .clear], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        }
-                }
-                .overlay(alignment: .topLeading) {
-                    Capsule()
-                        .fill(item.accent.opacity(0.75))
-                        .frame(width: 25, height: 3)
-                        .padding(.leading, 16)
-                        .padding(.top, 1)
-                        .accessibilityHidden(true)
-                        .allowsHitTesting(false)
-                }
-                .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous)
-                    .strokeBorder(item.accent.opacity(0.13), lineWidth: 0.7)
-                    .allowsHitTesting(false))
-                .contentShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+            }
+        } else {
+            HStack(spacing: 11) {
+                icon
+                titles
+                signal
+                forwardAction
             }
         }
+    }
+
+    private var accessibilityValue: String {
+        var parts = [item.subtitle]
+        if let count = item.badgeCount, count > 0 {
+            parts.append(count.formatted())
+        } else if item.isLive {
+            parts.append(Language.get("AdminQuickActions_Live", alter: "مباشر"))
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            rowContent
+                .padding(.horizontal, 14)
+                .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 13 : 10)
+                .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 76 : 68, alignment: .leading)
+                .contentShape(Rectangle())
+        }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(item.title))
+        .accessibilityValue(Text(accessibilityValue))
         .accessibilityHint(Language.get("AdminCommandCenter_OpenHint", alter: "يفتح القسم"))
+        .accessibilityIdentifier("admin.quickActions.\(item.id)")
     }
 }
 
@@ -8206,7 +7032,7 @@ private struct CommandAccountingSovereignCard: View {
     }
 }
 
-// MARK: - NextGen V9: Unified Pets Hotel & Boarding Cockpit (Deck 2)
+// MARK: - AXIOM OMEGA: Compact Pets Hotel Operations Disclosure
 
 private struct CommandHotelUnifiedCard: View {
     let isRegular: Bool
@@ -8217,228 +7043,492 @@ private struct CommandHotelUnifiedCard: View {
 
     @ObservedObject private var viewModel = AdminPetsHotelViewModel.shared
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var accent: Color { .purple }
-    private var hotelMetricsAvailable: Bool {
-        viewModel.canViewHotel && !viewModel.requiresBranchSelection && !viewModel.isLoading &&
-        viewModel.errorMessage == nil && viewModel.commandCenterSnapshot != nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isExpanded = false
+
+    private var accent: Color {
+        Color(red: 0.58, green: 0.35, blue: 0.95)
     }
 
-    private func copy(_ ar: String, _ en: String) -> String { Language.isRTL() ? ar : en }
+    private var hotelMetricsAvailable: Bool {
+        viewModel.canViewHotel &&
+        !viewModel.requiresBranchSelection &&
+        !viewModel.isLoading &&
+        viewModel.errorMessage == nil &&
+        viewModel.commandCenterSnapshot != nil
+    }
 
-    // Sovereign V11: hospitality cockpit — state first, capacity second, daily flow third.
+    private var sectionTitle: String {
+        Language.get("AdminHotel_SectionTitle", alter: "فندق ورعاية الحيوانات")
+    }
+
+    private var sectionSubtitle: String {
+        Language.get(
+            "AdminHotel_SectionDetail",
+            alter: "الإشغال والنزلاء، الغرف والأجنحة، ومكتب الاستقبال الفندقي اليومي"
+        )
+    }
+
+    private var sectionEyebrow: String {
+        Language.get("AdminHotel_SectionEyebrow", alter: "الضيافة والرعاية الفندقية")
+    }
+
+    private func copy(_ ar: String, _ en: String) -> String {
+        Language.isRTL() ? ar : en
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button(action: onRoute) {
-                HStack(spacing: 11) {
-                    Image(systemName: "bed.double.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(accent)
-                        .frame(width: 43, height: 43)
-                        .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(Language.get("Hotel_Title", alter: "فندق ورعاية الحيوانات"))
-                            .font(AdminType.headline)
-                            .foregroundStyle(AdminSurface.primaryText)
-                        Text(copy("استعراض الغرف والنزلاء", "View rooms and guests"))
-                            .font(AdminType.caption)
-                            .foregroundStyle(AdminSurface.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.forward")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(accent)
-                        .frame(width: 32, height: 32)
-                        .background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                        .accessibilityHidden(true)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeader
+            overviewAndReception
 
-            occupancyPanel
-
-            hotelAction(copy("مكتب الاستقبال والتسكين", "Reception & Intake"),
-                        detail: copy("إدارة الحجز وتوزيع الغرف", "Reservations and room allocation"),
-                        symbol: "bell.badge", tint: accent, action: onOpenReception)
-
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
-                arrivalDeparture(copy("وصول اليوم", "Today's arrivals"), count: viewModel.arrivalsTodayCount,
-                                 symbol: "arrow.down.to.line", tint: .teal, action: onOpenArrivals)
-                arrivalDeparture(copy("مغادرة اليوم", "Today's departures"), count: viewModel.departuresTodayCount,
-                                 symbol: "arrow.up.to.line", tint: accent, action: onOpenDepartures)
+            if isExpanded {
+                expandedDetails
+                    .transition(
+                        reduceMotion
+                            ? .identity
+                            : .opacity.combined(with: .move(edge: .top))
+                    )
             }
         }
         .padding(12)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-            .strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 0.6)
-            .allowsHitTesting(false))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            AdminSurface.surface,
+            in: RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
+                .strokeBorder(AdminSurface.hairline.opacity(0.38), lineWidth: 0.7)
+                .allowsHitTesting(false)
+        }
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("admin.hotel.section")
+    }
+
+    private var sectionHeader: some View {
+        HStack(spacing: 8) {
+            Button(action: onRoute) {
+                HStack(spacing: 10) {
+                    Image(systemName: "bed.double.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(accent)
+                        .frame(width: 36, height: 36)
+                        .background(
+                            accent.opacity(0.10),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(sectionEyebrow)
+                            .font(AdminType.captionBold)
+                            .foregroundStyle(accent)
+                            .lineLimit(1)
+
+                        Text(sectionTitle)
+                            .font(AdminType.headline)
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.88)
+
+                        Text(sectionSubtitle)
+                            .font(AdminType.caption)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .lineSpacing(2)
+                    }
+
+                    Spacer(minLength: 2)
+
+                    Image(systemName: "chevron.forward")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(sectionTitle)
+            .accessibilityValue(sectionSubtitle)
+            .accessibilityHint(copy("فتح لوحة الفندق والغرف والنزلاء", "Open hotel dashboard, rooms and guests"))
+            .accessibilityIdentifier("admin.hotel.openDashboard")
+
+            Button(action: toggleExpansion) {
+                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 38, height: 38)
+                    .background(
+                        accent.opacity(0.09),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                copy(
+                    isExpanded ? "إخفاء التفاصيل" : "عرض التفاصيل",
+                    isExpanded ? "Hide details" : "Show details"
+                )
+            )
+            .accessibilityValue(copy(isExpanded ? "موسّع" : "مطوي", isExpanded ? "Expanded" : "Collapsed"))
+            .accessibilityHint(
+                copy(
+                    "إظهار أو إخفاء تفاصيل إشغال الغرف وحركة اليوم",
+                    "Show or hide room occupancy and today's guest flow"
+                )
+            )
+            .accessibilityIdentifier("admin.hotel.expandCollapse")
+        }
+    }
+
+    @ViewBuilder
+    private var overviewAndReception: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                occupancySummary
+                receptionButton
+                    .frame(maxWidth: .infinity)
+            }
+        } else {
+            HStack(spacing: 9) {
+                occupancySummary
+                Spacer(minLength: 0)
+                receptionButton
+            }
+        }
+    }
+
+    private var occupancySummary: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "bed.double.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(accent)
+                .frame(width: 30, height: 30)
+                .background(
+                    accent.opacity(0.09),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(copy("إشغال الغرف", "Room occupancy"))
+                    .font(AdminType.caption)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .lineLimit(1)
+
+                if hotelMetricsAvailable && viewModel.totalRoomsCount > 0 {
+                    HStack(spacing: 6) {
+                        Text(viewModel.occupancyPercentageString)
+                            .font(AdminType.calloutBold)
+                            .monospacedDigit()
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .lineLimit(1)
+
+                        Text("\(viewModel.occupiedRoomsCount.formatted()) / \(viewModel.totalRoomsCount.formatted())")
+                            .font(AdminType.captionBold)
+                            .monospacedDigit()
+                            .foregroundStyle(AdminSurface.secondaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                    }
+                } else if viewModel.isLoading {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(accent)
+                        Text(copy("جارٍ تحميل بيانات الفندق", "Loading hotel data"))
+                            .font(AdminType.captionBold)
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .lineLimit(1)
+                    }
+                } else {
+                    Text(
+                        hotelMetricsAvailable
+                            ? copy("لا توجد غرف مسجلة", "No registered rooms")
+                            : copy("بيانات الفندق غير مؤكدة", "Hotel data not verified")
+                    )
+                    .font(AdminType.captionBold)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            if hotelMetricsAvailable && viewModel.totalRoomsCount > 0 && !typeSize.isAccessibilitySize {
+                ProgressView(value: min(max(viewModel.occupancyRate, 0), 1))
+                    .tint(accent)
+                    .frame(width: 48)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(
+            AdminSurface.control,
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("admin.hotel.occupancySummary")
+    }
+
+    private var receptionButton: some View {
+        Button(action: onOpenReception) {
+            HStack(spacing: 7) {
+                Image(systemName: "bell.badge.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .accessibilityHidden(true)
+
+                Text(
+                    typeSize.isAccessibilitySize
+                        ? copy("مكتب الاستقبال والتسكين", "Reception & Intake")
+                        : copy("الاستقبال", "Reception")
+                )
+                .font(AdminType.captionBold)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            }
+            .foregroundStyle(accent)
+            .padding(.horizontal, 11)
+            .frame(minHeight: 42)
+            .background(
+                accent.opacity(0.10),
+                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(copy("مكتب الاستقبال والتسكين", "Reception and room assignment"))
+        .accessibilityHint(copy("فتح إدارة الحجوزات وتوزيع الغرف", "Open reservations and room allocation"))
+        .accessibilityIdentifier("admin.hotel.reception")
+    }
+
+    private var expandedDetails: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            LazyVGrid(columns: metricColumns, spacing: 7) {
+                statusTile(
+                    copy("مشغول", "Occupied"),
+                    viewModel.occupiedRoomsCount,
+                    symbol: "bed.double.fill",
+                    tint: accent,
+                    identifier: "occupied"
+                )
+                statusTile(
+                    copy("متاح", "Available"),
+                    viewModel.availableRoomsCount,
+                    symbol: "checkmark.circle",
+                    tint: .teal,
+                    identifier: "available"
+                )
+                statusTile(
+                    copy("التنظيف", "Cleaning"),
+                    viewModel.cleaningRoomsCount,
+                    symbol: "sparkles",
+                    tint: .blue,
+                    identifier: "cleaning"
+                )
+                statusTile(
+                    copy("صيانة أو محجوب", "Maintenance / blocked"),
+                    viewModel.maintenanceRoomsCount,
+                    symbol: "wrench.adjustable",
+                    tint: .orange,
+                    identifier: "maintenance"
+                )
+                statusTile(
+                    copy("النزلاء المقيمون", "In-house guests"),
+                    viewModel.inHouseGuestsCount,
+                    symbol: "pawprint.fill",
+                    tint: accent,
+                    identifier: "inHouseGuests"
+                )
+                statusTile(
+                    copy("إجمالي الغرف", "Total rooms"),
+                    viewModel.totalRoomsCount,
+                    symbol: "square.grid.2x2",
+                    tint: AdminSurface.secondaryText,
+                    identifier: "totalRooms"
+                )
+            }
+
+            if hotelMetricsAvailable && viewModel.attentionGuestsCount > 0 {
+                Label(
+                    copy("عناية خاصة", "Special care") + " · " + metric(viewModel.attentionGuestsCount),
+                    systemImage: "cross.case"
+                )
+                .font(AdminType.captionBold)
+                .foregroundStyle(AdminSurface.primaryText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    accent.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
+                .accessibilityIdentifier("admin.hotel.specialCare")
+            }
+
+            LazyVGrid(columns: actionColumns, spacing: 7) {
+                arrivalDeparture(
+                    copy("وصول اليوم", "Today's arrivals"),
+                    count: viewModel.arrivalsTodayCount,
+                    symbol: "arrow.down.to.line",
+                    tint: .teal,
+                    identifier: "arrivals",
+                    action: onOpenArrivals
+                )
+
+                arrivalDeparture(
+                    copy("مغادرة اليوم", "Today's departures"),
+                    count: viewModel.departuresTodayCount,
+                    symbol: "arrow.up.to.line",
+                    tint: accent,
+                    identifier: "departures",
+                    action: onOpenDepartures
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("admin.hotel.expandedDetails")
+    }
+
+    private var metricColumns: [GridItem] {
+        let count = typeSize.isAccessibilitySize ? 1 : (isRegular ? 3 : 2)
+        return Array(
+            repeating: GridItem(.flexible(minimum: 0), spacing: 7),
+            count: count
+        )
+    }
+
+    private var actionColumns: [GridItem] {
+        let count = typeSize.isAccessibilitySize ? 1 : 2
+        return Array(
+            repeating: GridItem(.flexible(minimum: 0), spacing: 7),
+            count: count
+        )
     }
 
     private func metric(_ count: Int) -> String {
         hotelMetricsAvailable ? count.formatted() : "—"
     }
 
-    private var occupancySignal: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(copy("إشغال الغرف", "Room occupancy"))
-                .font(AdminType.caption1Bold)
-                .foregroundStyle(AdminSurface.secondaryText)
-            if hotelMetricsAvailable && viewModel.totalRoomsCount > 0 {
-                Text(viewModel.occupancyPercentageString)
-                    .font(PPBrandFont.bold(34, relativeTo: .largeTitle))
-                    .monospacedDigit()
-                    .foregroundStyle(AdminSurface.primaryText)
-                ProgressView(value: min(max(viewModel.occupancyRate, 0), 1))
-                    .tint(accent)
-                    .accessibilityHidden(true)
-            } else if viewModel.isLoading {
-                HStack(spacing: 8) {
-                    ProgressView().tint(accent)
-                    Text(copy("جارٍ تحميل بيانات الفندق", "Loading hotel data"))
-                        .font(AdminType.calloutBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                }
-            } else {
-                HStack(spacing: 8) {
-                    Image(systemName: hotelMetricsAvailable ? "bed.double" : "exclamationmark.circle")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(accent)
-                        .accessibilityHidden(true)
-                    Text(hotelMetricsAvailable ? copy("لا توجد غرف مسجلة", "No registered rooms") : copy("بيانات الفندق غير مؤكدة", "Hotel data not verified"))
-                        .font(AdminType.calloutBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(13)
-        .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(LinearGradient(colors: [accent.opacity(0.14), accent.opacity(0.035)], startPoint: .topLeading, endPoint: .bottomTrailing))
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var occupancyPanel: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            occupancySignal
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 6), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 6) {
-                statusTile(copy("مشغول", "Occupied"), viewModel.occupiedRoomsCount, symbol: "bed.double.fill", tint: accent)
-                statusTile(copy("متاح", "Available"), viewModel.availableRoomsCount, symbol: "checkmark.circle", tint: .teal)
-                statusTile(copy("التنظيف", "Cleaning"), viewModel.cleaningRoomsCount, symbol: "sparkles", tint: .blue)
-                statusTile(copy("صيانة أو محجوب", "Maintenance / blocked"), viewModel.maintenanceRoomsCount, symbol: "wrench.adjustable", tint: .orange)
-                statusTile(copy("النزلاء المقيمون", "In-house guests"), viewModel.inHouseGuestsCount, symbol: "pawprint.fill", tint: accent)
-                statusTile(copy("إجمالي الغرف", "Total rooms"), viewModel.totalRoomsCount, symbol: "square.grid.2x2", tint: AdminSurface.secondaryText)
-            }
-            if hotelMetricsAvailable && viewModel.attentionGuestsCount > 0 {
-                Label(copy("عناية خاصة", "Special care") + " · " + metric(viewModel.attentionGuestsCount), systemImage: "cross.case")
-                    .font(AdminType.captionBold)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func statusTile(_ label: String, _ count: Int, symbol: String, tint: Color) -> some View {
-        HStack(alignment: .center, spacing: 8) {
+    private func statusTile(
+        _ label: String,
+        _ count: Int,
+        symbol: String,
+        tint: Color,
+        identifier: String
+    ) -> some View {
+        HStack(spacing: 8) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 27, height: 27)
-                .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                .frame(width: 26, height: 26)
+                .background(
+                    tint.opacity(0.10),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+
+            VStack(alignment: .leading, spacing: 1) {
                 Text(metric(count))
-                    .font(AdminType.title3Bold)
+                    .font(AdminType.calloutBold)
                     .monospacedDigit()
                     .foregroundStyle(AdminSurface.primaryText)
+
                 Text(label)
                     .font(AdminType.caption)
                     .foregroundStyle(AdminSurface.secondaryText)
+                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
             Spacer(minLength: 0)
         }
-        .padding(8)
-        .frame(maxWidth: .infinity, minHeight: 57, alignment: .leading)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+        .background(
+            AdminSurface.control,
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("admin.hotel.metric.\(identifier)")
     }
 
-    private func hotelAction(_ title: String, detail: String, symbol: String, tint: Color, action: @escaping () -> Void) -> some View {
+    private func arrivalDeparture(
+        _ title: String,
+        count: Int,
+        symbol: String,
+        tint: Color,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
                 Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(tint)
-                    .frame(width: 38, height: 38)
-                    .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+                    .frame(width: 28, height: 28)
+                    .background(
+                        tint.opacity(0.10),
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    )
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(AdminType.calloutBold).foregroundStyle(AdminSurface.primaryText)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(AdminType.captionBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(detail).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text(metric(count))
+                        .font(AdminType.calloutBold)
+                        .monospacedDigit()
+                        .foregroundStyle(AdminSurface.secondaryText)
                 }
+
                 Spacer(minLength: 0)
+
                 Image(systemName: "chevron.forward")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(tint)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AdminSurface.secondaryText)
                     .accessibilityHidden(true)
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-            .background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .contentShape(Rectangle())
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .background(
+                AdminSurface.control,
+                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("admin.hotel.\(identifier)")
     }
 
-    private func arrivalDeparture(_ title: String, count: Int, symbol: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 6) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(tint)
-                        .accessibilityHidden(true)
-                    Text(metric(count))
-                        .font(AdminType.title3Bold)
-                        .monospacedDigit()
-                        .foregroundStyle(AdminSurface.primaryText)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.forward")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .accessibilityHidden(true)
-                }
-                Text(title)
-                    .font(AdminType.calloutBold)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(11)
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .contentShape(Rectangle())
+    private func toggleExpansion() {
+        guard !reduceMotion else {
+            isExpanded.toggle()
+            return
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
+
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+            isExpanded.toggle()
+        }
     }
 }
 
-// MARK: - Command Hotel Deck (NextGen V9)
+// MARK: - Command Hotel Deck
 
 private struct CommandHotelDeck: View {
     let isRegular: Bool
@@ -8447,35 +7537,18 @@ private struct CommandHotelDeck: View {
     let onOpenArrivals: () -> Void
     let onOpenDepartures: () -> Void
 
-    @ObservedObject private var viewModel = AdminPetsHotelViewModel.shared
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: isRegular)) {
-            // Dedicated Section Header
-            AdminSectionHeader(
-                title: Language.get("AdminHotel_SectionTitle", alter: "فندق ورعاية الحيوانات"),
-                subtitle: Language.get("AdminHotel_SectionDetail", alter: "الإشغال والنزلاء، الغرف والأجنحة، ومكتب الاستقبال الفندقي اليومي"),
-                eyebrow: Language.get("AdminHotel_SectionEyebrow", alter: "الضيافة والرعاية الفندقية"),
-                symbol: "bed.double.fill",
-                themeColor: Color(red: 0.58, green: 0.35, blue: 0.95),
-                state: .normal,
-                isRegular: isRegular
-            )
-
-            // Single Unified Sovereign Cockpit Card
-            CommandHotelUnifiedCard(
-                isRegular: isRegular,
-                onRoute: { onRoute("hotel") },
-                onOpenReception: onOpenReception ?? {
-                    AdminPetsHotelViewModel.shared.selectedTab = .reservations
-                    onRoute("hotel")
-                },
-                onOpenArrivals: onOpenArrivals,
-                onOpenDepartures: onOpenDepartures
-            )
-        }
-        .background(Color.clear)
+        CommandHotelUnifiedCard(
+            isRegular: isRegular,
+            onRoute: { onRoute("hotel") },
+            onOpenReception: onOpenReception ?? {
+                AdminPetsHotelViewModel.shared.selectedTab = .reservations
+                onRoute("hotel")
+            },
+            onOpenArrivals: onOpenArrivals,
+            onOpenDepartures: onOpenDepartures
+        )
+        .frame(maxWidth: .infinity)
     }
 }
 

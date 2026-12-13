@@ -1,0 +1,360 @@
+--- captured-baseline/AdminCommandCenterScreen.swift
++++ candidate/AdminCommandCenterScreen.swift
+@@ -949,18 +949,7 @@
+             )
+             .commandSectionEntrance(index: hasHotel ? 3 : 2, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
+ 
+-            // Deck 4: Operations Launchpad & Quick Actions Matrix
+-            CommandQuickActionsDeck(
+-                signals: store.snapshot.signals,
+-                canOpenServices: store.canOpenServices,
+-                isRegular: isRegular,
+-                isLandscape: isLandscape,
+-                containerWidth: containerWidth,
+-                onRoute: { route($0) }
+-            )
+-            .commandSectionEntrance(index: hasHotel ? 4 : 3, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
+-
+-            // Deck 5: Sovereign Veterinary Care & Clinical Network Horizon
++            // Veterinary care & clinical network
+             CommandVeterinaryDeck(
+                 isRegular: isRegular,
+                 onRoute: { route($0) },
+@@ -977,9 +966,9 @@
+                     route("vets")
+                 }
+             )
+-            .commandSectionEntrance(index: hasHotel ? 5 : 4, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
+-
+-            // Deck 6: Financial & Treasury Horizon (Accounting)
++            .commandSectionEntrance(index: hasHotel ? 4 : 3, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
++
++            // Financial & treasury horizon (Accounting)
+             VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: isRegular)) {
+                 AdminSectionHeader(
+                     title: Language.get("AdminAccounting_SectionTitle", alter: "الخزينة والمالية"),
+@@ -995,6 +984,17 @@
+                     onRoute: { route("accounting") }
+                 )
+             }
++            .commandSectionEntrance(index: hasHotel ? 5 : 4, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
++
++            // Final home section: one unified Field Operations command surface.
++            CommandQuickActionsDeck(
++                signals: store.snapshot.signals,
++                canOpenServices: store.canOpenServices,
++                isRegular: isRegular,
++                isLandscape: isLandscape,
++                containerWidth: containerWidth,
++                onRoute: { route($0) }
++            )
+             .commandSectionEntrance(index: hasHotel ? 6 : 5, isAppeared: sectionsAppeared, reduceMotion: reduceMotion)
+ 
+         }
+@@ -1027,29 +1027,18 @@
+             TabletCommandOverview(model: heroModel, wide: policy.pairsWorkspaces,
+                                   onPrimary: { signal in route(signal.id) })
+ 
+-            // Execution and financial oversight sit together on expansive windows.
+-            tabletPair(paired: policy.pairsWorkspaces) {
+-                CommandQuickActionsDeck(
+-                    signals: store.snapshot.signals,
+-                    canOpenServices: store.canOpenServices,
+-                    isRegular: regular && !policy.pairsWorkspaces,
+-                    isLandscape: isLandscape,
+-                    containerWidth: policy.pairsWorkspaces ? (containerWidth - policy.panelGap) / 2 : containerWidth,
+-                    onRoute: { route($0) }
++            // Financial oversight remains in the main operational sequence.
++            VStack(alignment: .leading, spacing: 12) {
++                AdminSectionHeader(
++                    title: Language.get("AdminAccounting_SectionTitle", alter: "الخزينة والمالية"),
++                    subtitle: Language.get("AdminAccounting_SectionDetail", alter: "تتبع مباشر للإيرادات التشغيلية، المصروفات، وصافي الأرباح"),
++                    eyebrow: Language.get("AdminAccounting_SectionEyebrow", alter: "المؤشرات المالية"),
++                    symbol: "chart.line.uptrend.xyaxis",
++                    themeColor: Color(red: 0.05, green: 0.65, blue: 0.95),
++                    state: .normal,
++                    isRegular: regular
+                 )
+-            } second: {
+-                VStack(alignment: .leading, spacing: 12) {
+-                    AdminSectionHeader(
+-                        title: Language.get("AdminAccounting_SectionTitle", alter: "الخزينة والمالية"),
+-                        subtitle: Language.get("AdminAccounting_SectionDetail", alter: "تتبع مباشر للإيرادات التشغيلية، المصروفات، وصافي الأرباح"),
+-                        eyebrow: Language.get("AdminAccounting_SectionEyebrow", alter: "المؤشرات المالية"),
+-                        symbol: "chart.line.uptrend.xyaxis",
+-                        themeColor: Color(red: 0.05, green: 0.65, blue: 0.95),
+-                        state: .normal,
+-                        isRegular: regular && !policy.pairsWorkspaces
+-                    )
+-                    CommandAccountingSovereignCard(onRoute: { route("accounting") })
+-                }
++                CommandAccountingSovereignCard(onRoute: { route("accounting") })
+             }
+ 
+             CommandStockDeck(
+@@ -1097,6 +1086,16 @@
+                     }
+                 )
+             }
++
++            // Last in the iPad home reading order as well; no competing paired column.
++            CommandQuickActionsDeck(
++                signals: store.snapshot.signals,
++                canOpenServices: store.canOpenServices,
++                isRegular: regular,
++                isLandscape: isLandscape,
++                containerWidth: containerWidth,
++                onRoute: { route($0) }
++            )
+         }
+         .frame(maxWidth: .infinity, alignment: .leading)
+         .accessibilityIdentifier("admin.command.home.ipad")
+@@ -6640,20 +6639,6 @@
+     }
+ 
+ 
+-    // Sovereign V11: operational launchpad — execution first, administration second.
+-    private var launchPriority: [CommandQuickActionItem] {
+-        allDeckItems.filter { $0.tag == "fulfillment" || $0.tag == "delivery" }
+-    }
+-
+-    private var managementItems: [CommandQuickActionItem] {
+-        allDeckItems.filter { $0.tag != "fulfillment" && $0.tag != "delivery" }
+-    }
+-
+-    private var columns: [GridItem] {
+-        Array(repeating: GridItem(.flexible(minimum: 0), spacing: 10, alignment: .top),
+-              count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
+-    }
+-
+     var body: some View {
+         VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: isRegular)) {
+             AdminSectionHeader(
+@@ -6672,57 +6657,53 @@
+                         .foregroundStyle(AdminSurface.primaryText)
+                 }
+             }
+-            VStack(spacing: 10) {
+-                LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+-                    ForEach(launchPriority) { item in
+-                        CommandQuickActionCard(item: item, isRegular: isRegular) {
+-                            onRoute(item.tag)
+-                        }
++
++            // One continuous surface, one row grammar, one predictable action spine.
++            VStack(spacing: 0) {
++                ForEach(Array(allDeckItems.enumerated()), id: \.element.id) { index, item in
++                    if index > 0 {
++                        Rectangle()
++                            .fill(AdminSurface.hairline.opacity(0.55))
++                            .frame(height: 0.5)
++                            .padding(.leading, 66)
++                            .accessibilityHidden(true)
+                     }
+-                }
+-                VStack(spacing: 0) {
+-                    ForEach(managementItems) { item in
+-                        if item.id != managementItems.first?.id {
+-                            Rectangle()
+-                                .fill(AdminSurface.hairline.opacity(0.45))
+-                                .frame(height: 0.5)
+-                                .padding(.horizontal, 14)
+-                                .accessibilityHidden(true)
+-                        }
+-                        CommandQuickActionCard(item: item, isRegular: isRegular, compact: true) {
+-                            onRoute(item.tag)
+-                        }
++                    CommandQuickActionCard(item: item, containerWidth: containerWidth) {
++                        onRoute(item.tag)
+                     }
+                 }
+-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+-                    .strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 0.6)
+-                    .allowsHitTesting(false))
+-            }
++            }
++            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
++            .overlay {
++                RoundedRectangle(cornerRadius: 22, style: .continuous)
++                    .strokeBorder(AdminSurface.hairline.opacity(0.55), lineWidth: 0.7)
++                    .allowsHitTesting(false)
++            }
++            .accessibilityIdentifier("admin.quickActions.fieldOperations")
+         }
+         .frame(maxWidth: .infinity)
+         .accessibilityElement(children: .contain)
+     }
++
+ }
+ 
+ private struct CommandQuickActionCard: View {
+     let item: CommandQuickActionItem
+-    var isRegular: Bool = false
+-    var compact: Bool = false
++    var containerWidth: CGFloat = 390
+     let action: () -> Void
+     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 
+     private var icon: some View {
+-        CommandQuickActionIcon(item: item, size: compact ? 18 : 24)
+-            .frame(width: compact ? 36 : 48, height: compact ? 36 : 48)
+-            .background(item.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: compact ? 11 : 15, style: .continuous))
++        CommandQuickActionIcon(item: item, size: 20)
++            .frame(width: 42, height: 42)
++            .background(item.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+             .accessibilityHidden(true)
+     }
+ 
+     private var titles: some View {
+         VStack(alignment: .leading, spacing: 3) {
+             Text(item.title)
+-                .font(compact ? AdminType.calloutBold : AdminType.headline)
++                .font(AdminType.calloutBold)
+                 .foregroundStyle(AdminSurface.primaryText)
+                 .fixedSize(horizontal: false, vertical: true)
+             Text(item.subtitle)
+@@ -6730,86 +6711,85 @@
+                 .foregroundStyle(AdminSurface.secondaryText)
+                 .fixedSize(horizontal: false, vertical: true)
+         }
++        .frame(maxWidth: .infinity, alignment: .leading)
+     }
+ 
+     @ViewBuilder private var signal: some View {
+         if let count = item.badgeCount, count > 0 {
+             Text(count.formatted())
+-                .font(compact ? AdminType.calloutBold : PPBrandFont.bold(30, relativeTo: .title))
++                .font(AdminType.calloutBold)
+                 .monospacedDigit()
+                 .foregroundStyle(AdminSurface.primaryText)
+                 .fixedSize()
+         } else if item.isLive {
+-            Circle().fill(item.accent).frame(width: 7, height: 7)
+-                .accessibilityLabel(Text(Language.get("AdminQuickActions_Live", alter: "مباشر")))
+-        }
+-    }
+-
+-    private var arrow: some View {
++            HStack(spacing: 5) {
++                Circle().fill(item.accent).frame(width: 7, height: 7)
++                Text(Language.get("AdminQuickActions_Live", alter: "مباشر"))
++                    .font(AdminType.caption2Bold)
++                    .foregroundStyle(AdminSurface.secondaryText)
++            }
++            .fixedSize()
++        }
++    }
++
++    private var forwardAction: some View {
+         Image(systemName: "chevron.forward")
+-            .font(.system(size: 11, weight: .semibold))
++            .font(.system(size: 12, weight: .semibold))
+             .foregroundStyle(AdminSurface.secondaryText)
++            .frame(width: 24, height: 44)
+             .accessibilityHidden(true)
+     }
+ 
+-    var body: some View {
+-        Button(action: {
+-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+-            action()
+-        }) {
+-            if compact {
++    @ViewBuilder private var rowContent: some View {
++        if dynamicTypeSize >= .xxxLarge || containerWidth < 360 {
++            VStack(alignment: .leading, spacing: 8) {
+                 HStack(spacing: 11) {
+                     icon
+                     titles
+-                    Spacer(minLength: 4)
++                }
++                HStack(spacing: 10) {
++                    Spacer(minLength: 0)
+                     signal
+-                    arrow
+-                }
+-                .padding(.horizontal, 13)
+-                .padding(.vertical, 10)
+-                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
++                    forwardAction
++                }
++            }
++        } else {
++            HStack(spacing: 11) {
++                icon
++                titles
++                signal
++                forwardAction
++            }
++        }
++    }
++
++    private var accessibilityValue: String {
++        var parts = [item.subtitle]
++        if let count = item.badgeCount, count > 0 {
++            parts.append(count.formatted())
++        } else if item.isLive {
++            parts.append(Language.get("AdminQuickActions_Live", alter: "مباشر"))
++        }
++        return parts.joined(separator: ", ")
++    }
++
++    var body: some View {
++        Button {
++            UIImpactFeedbackGenerator(style: .light).impactOccurred()
++            action()
++        } label: {
++            rowContent
++                .padding(.horizontal, 14)
++                .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 13 : 10)
++                .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 76 : 68, alignment: .leading)
+                 .contentShape(Rectangle())
+-            } else {
+-                VStack(alignment: .leading, spacing: 13) {
+-                    HStack(alignment: .center, spacing: 8) {
+-                        icon
+-                        Spacer(minLength: 0)
+-                        signal
+-                    }
+-                    HStack(alignment: .bottom, spacing: 5) {
+-                        titles
+-                        Spacer(minLength: 0)
+-                        arrow
+-                    }
+-                }
+-                .padding(14)
+-                .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 44 : 115, alignment: .topLeading)
+-                .background {
+-                    RoundedRectangle(cornerRadius: 21, style: .continuous)
+-                        .fill(AdminSurface.surface)
+-                        .overlay {
+-                            RoundedRectangle(cornerRadius: 21, style: .continuous)
+-                                .fill(LinearGradient(colors: [item.accent.opacity(0.10), item.accent.opacity(0.015), .clear], startPoint: .topLeading, endPoint: .bottomTrailing))
+-                        }
+-                }
+-                .overlay(alignment: .topLeading) {
+-                    Capsule()
+-                        .fill(item.accent.opacity(0.75))
+-                        .frame(width: 25, height: 3)
+-                        .padding(.leading, 16)
+-                        .padding(.top, 1)
+-                        .accessibilityHidden(true)
+-                        .allowsHitTesting(false)
+-                }
+-                .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous)
+-                    .strokeBorder(item.accent.opacity(0.13), lineWidth: 0.7)
+-                    .allowsHitTesting(false))
+-                .contentShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+-            }
+         }
+         .buttonStyle(.plain)
+-        .accessibilityElement(children: .combine)
++        .accessibilityElement(children: .ignore)
++        .accessibilityLabel(Text(item.title))
++        .accessibilityValue(Text(accessibilityValue))
+         .accessibilityHint(Language.get("AdminCommandCenter_OpenHint", alter: "يفتح القسم"))
++        .accessibilityIdentifier("admin.quickActions.\(item.id)")
+     }
+ }
+ 

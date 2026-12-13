@@ -1,0 +1,10 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "A",
+    "B"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Open any pending module from its own short row. / Select one work area, then open its preview action.",
+  "falsifier": "Compare access to the next pending payment under these conditions. The POS action falls too far down under a full queue. Selecting a second urgent item takes two actions."
+}

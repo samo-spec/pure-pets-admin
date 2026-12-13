@@ -1,0 +1,22 @@
+{
+  "verified": [
+    "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+    "PurePetsAdmin/Features/CommandCenter/CommandCenterState.swift",
+    "PurePetsAdmin/Features/CommandCenter/CommandCenterModels.swift",
+    "PurePetsAdmin/Services/CommandCenter/PPAdminCommandCenterService.m",
+    "PurePetsAdmin/AdminDashboardViewController.m",
+    "PurePetsAdmin/App/AdminAppShell.swift",
+    "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+    "PurePetsAdmin/Features/Authentication/AdminLoginView.swift"
+  ],
+  "head": "6eda7048a157fe46c3eb807bced841bec270b30a",
+  "authority": "Existing Objective-C dashboard supplies up to six allow-listed descriptors. Fallback tags have count 0, urgency 20, isLive false. The screen must treat these as shortcuts, not work. Each real signal has its own localized title and may carry its count there.",
+  "entry": "AdminCommandCenterScreenView. The Swift store and hosting bridge own identity, selection, readiness and callbacks.",
+  "issues": [
+    "Empty phone loading and denied branches",
+    "Ready fallbacks can mask incomplete feeds",
+    "Cross-domain totals cannot establish a count of distinct tasks",
+    "Tablet uses split widths even when text needs more room."
+  ],
+  "scope": "UI only. Respect source-owned permission, branch and recovery behavior."
+}

@@ -1,0 +1,112 @@
+{
+  "checkpoint": {
+    "request": {
+      "platform": "ios",
+      "target": "Pure Pets Admin Command Center home screen on iPhone and iPad, with independently composed native phone and tablet command experiences",
+      "domain": "Authorized staff operations for the Pure Pets marketplace: fulfillment, payments, delivery, provider applications, catalog, veterinary and hotel operations, branch context, and staff navigation",
+      "purpose": "Give authorized staff an accurate operational picture and a fast, safe path to the next highest-value action",
+      "primaryOutcome": "Identify urgent work immediately, understand live operational health, and complete the correct permission-scoped action with minimal navigation",
+      "mode": "redesign",
+      "kind": "redesign",
+      "profile": "OMEGA",
+      "risk": "high",
+      "uncertainty": "high",
+      "budgetMinutes": 120,
+      "constraints": [
+        "Redesign the command center from first principles; do not inherit the existing visual composition.",
+        "iPhone and iPad must have distinct native information architectures, not one scaled layout.",
+        "Use existing AdminSurface semantic colors and Beiruti typography as the approved Admin brand foundation.",
+        "Use actual operational signals only; no invented totals, fabricated charts, or false global aggregates.",
+        "Keep the first screen decision-oriented with one dominant operational focal point and a clear reading path.",
+        "Respect Arabic RTL and English LTR, mixed-direction identifiers, Dynamic Type through accessibility sizes, and compact/regular window changes.",
+        "All actions must have discoverable native controls and preserve existing route identifiers.",
+        "No decorative motion, blur, gradients, glass, or persistent animation without a measurable interaction purpose.",
+        "No new Firebase collections, schema, listeners, permissions, or server mutation paths."
+      ],
+      "preservedContracts": [
+        "AdminCommandOrbitHostingController Objective-C bridge API and callback ownership",
+        "AdminDashboardViewController route resolution, existing dashboard action allow-list, and staff permission filtering",
+        "PPAdminCommandCenterService live signal aggregation and source authority",
+        "Existing fulfillment, delivery, payments, provider, stock, hotel, veterinary, accounting, user, staff, and branch module routes",
+        "Firebase Auth, App Check, staff_users RBAC, branch scope, and audited server-side mutation boundaries",
+        "Existing loading, refreshing, partial/degraded, all-clear, denied, and source-recovery states",
+        "Arabic/English localization and current semantic brand tokens"
+      ],
+      "sourceEvidenceIds": [
+        "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+        "PurePetsAdmin/Features/CommandCenter/CommandCenterState.swift",
+        "PurePetsAdmin/Features/CommandCenter/CommandCenterModels.swift",
+        "PurePetsAdmin/Services/CommandCenter/PPAdminCommandCenterService.m",
+        "PurePetsAdmin/AdminDashboardViewController.m",
+        "PurePetsAdmin/App/AdminAppShell.swift",
+        "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+        "PurePetsAdmin/Features/Authentication/AdminLoginView.swift"
+      ],
+      "capabilities": {
+        "modelReasoning": true,
+        "imageInspection": false,
+        "renderer": false,
+        "nativeBuild": false,
+        "deviceRuntime": false
+      }
+    },
+    "host": {
+      "independentAgents": false
+    },
+    "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+    "evidenceRoot": "/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/.phase-evidence/axiom-admin-command-center-2026-12-12",
+    "currentModelTier": "inspection",
+    "modelConfirmedByUser": true,
+    "records": [
+      {
+        "phase": "inspect",
+        "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+        "modelTier": "inspection",
+        "modelConfirmedByUser": true,
+        "artifacts": [
+          {
+            "role": "source-snapshot",
+            "path": "source-snapshot.json",
+            "sha256": "c9c02cf646d7d992947a1d4f62bf75fe79bc1d6eaf6b6a82aff58407aa66dcfd"
+          },
+          {
+            "role": "behavior-ledger",
+            "path": "behavior-ledger.json",
+            "sha256": "892b955c17df2086b989ca6fadc75b6d12e2f32ae26901d303568da7fc89bda7"
+          }
+        ]
+      }
+    ]
+  },
+  "result": {
+    "valid": true,
+    "status": "AWAIT_MODEL_SWITCH",
+    "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+    "requestDigest": "4e02cc2ca232c48678beaa16466603b290651dbcdad45a4a230b66b16bedb32d",
+    "verifiedRecords": 1,
+    "verifiedArtifacts": 2,
+    "candidateIds": [],
+    "conceptDigests": {},
+    "material": true,
+    "nextPhase": {
+      "id": "context",
+      "tier": "highest",
+      "purpose": "Validate inspection against the actual source; resolve missing critical contracts, first-principles task and acceptance criteria.",
+      "required": {
+        "context-validation": 1,
+        "acceptance-criteria": 1
+      },
+      "agent": false
+    },
+    "modelSwitchRequired": true,
+    "readyForImplementationReview": false,
+    "declaredAgentMode": "sequential",
+    "agentIndependenceVerified": false,
+    "modelIdentityVerified": false,
+    "targetCertified": false,
+    "implementationAuthorized": false,
+    "readOnly": true,
+    "errors": [],
+    "proofBoundary": "Current artifact hashes and structural workflow records only. Independent signed native proof and authorization remain separate."
+  }
+}

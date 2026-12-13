@@ -1,0 +1,48 @@
+{
+  "id": "D",
+  "name": "Departments",
+  "round": 2,
+  "structuralSignature": {
+    "informationTopology": "Operational groups with locally ranked routes",
+    "dominantRegion": "Grouped destinations by staff discipline",
+    "navigationFocusModel": "Enter a department to inspect its pending requests.",
+    "disclosureStrategy": "Operational groups with locally ranked routes",
+    "signatureInteraction": "Enter a department to inspect its pending requests.",
+    "motionModel": "Preserve row identity and animate only local disclosure or selection changes.",
+    "stateRecoveryModel": "Inspect partial sources and retry through the existing header.",
+    "adaptationModel": "Parallel department stacks fit in the wider workspace."
+  },
+  "invention": {
+    "hypothesis": "Staff can stay within their area on repeat visits.",
+    "counterfactual": "Department order masks the most urgent item in another group.",
+    "crossDomainTransfer": "Hospital department directory adapted to the existing branch-scoped route projection.",
+    "falsificationTest": "Department order masks the most urgent item in another group.",
+    "mechanisms": [
+      {
+        "id": "route-D",
+        "userBenefit": "Staff can stay within their area on repeat visits.",
+        "nativePrimitive": "SwiftUI Section with nested destinations",
+        "stateOwner": "AdminCommandCenterStore",
+        "navigationOwner": "AdminDashboardViewController",
+        "integrationSeam": "AdminCommandCenterScreenView uses the existing onRoute callback.",
+        "availability": "Use existing SwiftUI controls in the current Command Center target.",
+        "fallback": "Stack at compact width and with large text.",
+        "validation": "Department order masks the most urgent item in another group.",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "unverified",
+      "deploymentCompatibility": "No new platform API needed beyond existing SwiftUI components.",
+      "performance": "At most six route descriptors in memory for each snapshot.",
+      "stateAndConcurrency": "The main actor store remains authoritative for each refresh.",
+      "accessibilityAndRtl": "Logical leading alignment with vertical fallback and accessible button labels.",
+      "rollback": "Restore only the scoped presentation diff against the preserved local baseline."
+    }
+  }
+}

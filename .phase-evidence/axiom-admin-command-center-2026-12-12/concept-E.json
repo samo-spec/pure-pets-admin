@@ -1,0 +1,48 @@
+{
+  "id": "E",
+  "name": "Ledger",
+  "round": 3,
+  "structuralSignature": {
+    "informationTopology": "A compact ranked list ordered by escalation tier",
+    "dominantRegion": "Severity ordered request rows with a common edge",
+    "navigationFocusModel": "Open the row directly from its severity and title.",
+    "disclosureStrategy": "A compact ranked list ordered by escalation tier",
+    "signatureInteraction": "Open the row directly from its severity and title.",
+    "motionModel": "Preserve row identity and animate only local disclosure or selection changes.",
+    "stateRecoveryModel": "Inspect partial sources and retry through the existing header.",
+    "adaptationModel": "A shared tier column aligns related routes on the tablet."
+  },
+  "invention": {
+    "hypothesis": "Each issue takes one row with no intermediate menu.",
+    "counterfactual": "Equal typographic weight hides which request to start with.",
+    "crossDomainTransfer": "Transaction reconciliation journal adapted to the existing branch-scoped route projection.",
+    "falsificationTest": "Equal typographic weight hides which request to start with.",
+    "mechanisms": [
+      {
+        "id": "route-E",
+        "userBenefit": "Each issue takes one row with no intermediate menu.",
+        "nativePrimitive": "SwiftUI VStack with ranked Button labels",
+        "stateOwner": "AdminCommandCenterStore",
+        "navigationOwner": "AdminDashboardViewController",
+        "integrationSeam": "AdminCommandCenterScreenView uses the existing onRoute callback.",
+        "availability": "Use existing SwiftUI controls in the current Command Center target.",
+        "fallback": "Stack at compact width and with large text.",
+        "validation": "Equal typographic weight hides which request to start with.",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "unverified",
+      "deploymentCompatibility": "No new platform API needed beyond existing SwiftUI components.",
+      "performance": "At most six route descriptors in memory for each snapshot.",
+      "stateAndConcurrency": "The main actor store remains authoritative for each refresh.",
+      "accessibilityAndRtl": "Logical leading alignment with vertical fallback and accessible button labels.",
+      "rollback": "Restore only the scoped presentation diff against the preserved local baseline."
+    }
+  }
+}

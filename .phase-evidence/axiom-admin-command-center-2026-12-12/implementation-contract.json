@@ -1,0 +1,19 @@
+{
+  "target": "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+  "seams": [
+    "AdminCommandCenterScreenView",
+    "CommandCenterChrome",
+    "CommandPriorityBoard",
+    "AdminCommandCenterStore"
+  ],
+  "preserved": [
+    "AdminCommandOrbitHostingController Objective-C bridge API and callback ownership",
+    "AdminDashboardViewController route resolution, existing dashboard action allow-list, and staff permission filtering",
+    "PPAdminCommandCenterService live signal aggregation and source authority",
+    "Existing fulfillment, delivery, payments, provider, stock, hotel, veterinary, accounting, user, staff, and branch module routes",
+    "Firebase Auth, App Check, staff_users RBAC, branch scope, and audited server-side mutation boundaries",
+    "Existing loading, refreshing, partial/degraded, all-clear, denied, and source-recovery states",
+    "Arabic/English localization and current semantic brand tokens"
+  ],
+  "scope": "Presentation-only draft with no new data fetching. Preserve the local baseline, route families, gates and bridge. Keep certification separate from source work."
+}

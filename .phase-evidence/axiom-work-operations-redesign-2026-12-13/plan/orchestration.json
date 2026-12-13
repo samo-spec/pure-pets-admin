@@ -1,0 +1,202 @@
+{
+  "identity": "axiom",
+  "schemaVersion": 1,
+  "request": {
+    "target": "Pure Pets Admin iOS / Work tab / AdminWorkDeckView in PurePetsAdmin/App/AdminAppShell.swift",
+    "platform": "ios",
+    "mode": "redesign",
+    "kind": "redesign",
+    "profile": "OMEGA",
+    "domain": "Staff operations navigation for the Pure Pets Admin iOS Work screen",
+    "purpose": "Give staff a coherent, fast entry point to point-of-sale, order fulfillment, payment operations and inventory without fragmenting related work across competing cards.",
+    "primaryOutcome": "Open the correct POS, fulfillment/payment or inventory workflow immediately, with the POS history available inside the POS group and all existing permission boundaries intact.",
+    "risk": "high",
+    "uncertainty": "high",
+    "budgetMinutes": 60,
+    "constraints": [
+      "Redesign only the Pure Pets Admin iOS Work tab surface owned by AdminWorkDeckView.",
+      "Present POS and POS History together as one first-position POS & Sales group.",
+      "Present Fulfillment, Payment Management and Payment Basics together as one Payments & Fulfillment group.",
+      "Keep all current inventory destinations together inside one Inventory group.",
+      "Preserve Arabic RTL and English LTR with the existing Beiruti AdminType typography and AdminSurface semantic tokens.",
+      "Preserve branch context, staff identity, iPad shift context, current fulfillment count and existing command-health affordance where currently shown.",
+      "Preserve adaptive iPhone/iPad behavior, bottom dock clearance and the existing PPGlobalNavigationScrollShell.",
+      "Use existing Language.get localization keys or add matching Arabic and English strings; do not hardcode user-facing text.",
+      "Do not add dependencies, Firebase reads/writes, new routes, new permissions or new backend behavior.",
+      "No iOS build, test, install, launch or preview during this source-only phase."
+    ],
+    "preservedContracts": [
+      "AdminTab.work remains the selected tab and keeps its current route inventory.",
+      "AdminRoute.isAuthorized(for:) remains the source of truth for each independently visible action.",
+      "router.present(route, session:) remains the sole navigation action for every destination.",
+      "POS, POS History, Fulfillment, Payments and Payment Basics retain their existing AdminRoute identities and destination views.",
+      "Inventory routes remain accessories, food, livePets, pharmacy and wantedPets with independent route authorization.",
+      "Branch switching continues through BranchContextStore and PPBranchSelectionGateView.",
+      "Fulfillment pending status continues to read CommandCenterState.snapshot.operations.awaitingFulfillment without synthetic data.",
+      "The Admin shell remains the sole owner of selectedTab, router, session and dock clearance."
+    ],
+    "sourceEvidenceIds": [
+      "admin-work-shell",
+      "admin-work-tab",
+      "admin-route-auth",
+      "admin-route-destination",
+      "admin-localization-ar",
+      "admin-localization-en",
+      "admin-design-tokens"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": false,
+      "renderer": false,
+      "nativeBuild": false,
+      "deviceRuntime": false
+    }
+  },
+  "host": {
+    "independentAgents": false
+  },
+  "material": true,
+  "readOnlyMission": false,
+  "phases": [
+    {
+      "id": "inspect",
+      "tier": "inspection",
+      "purpose": "Capture source authority, target revision, owner chain and preserved behavior; extract facts without design decisions.",
+      "required": {
+        "source-snapshot": 1,
+        "behavior-ledger": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "context",
+      "tier": "highest",
+      "purpose": "Validate inspection against the actual source; resolve missing critical contracts, first-principles task and acceptance criteria.",
+      "required": {
+        "context-validation": 1,
+        "acceptance-criteria": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "explore",
+      "tier": "highest",
+      "purpose": "Generate genuinely different task architectures in isolated contexts, then run inherited adaptive invention rounds.",
+      "required": {
+        "concept": 6
+      },
+      "agent": true
+    },
+    {
+      "id": "art-direction",
+      "tier": "highest",
+      "purpose": "Explore product-specific visual language, optical hierarchy, expressive accessible typography and interaction mechanisms.",
+      "required": {
+        "art-direction": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "prototype",
+      "tier": "highest",
+      "purpose": "Render every competing concept at a common viewport; compare actual images before writing production source.",
+      "required": {
+        "prototype": 6
+      },
+      "agent": false
+    },
+    {
+      "id": "competition",
+      "tier": "highest",
+      "purpose": "Blind and adversarial comparison against usability, originality, accessibility, feasibility and contract vetoes.",
+      "required": {
+        "comparative-review": 1
+      },
+      "agent": true
+    },
+    {
+      "id": "synthesis",
+      "tier": "highest",
+      "purpose": "Select and synthesize the strongest coherent direction; record rejected alternatives and exact visual and motion specification.",
+      "required": {
+        "design-spec": 1,
+        "selection-record": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "architecture",
+      "tier": "highest",
+      "purpose": "Resolve real native ownership seams, states, motion, integration, performance and security constraints.",
+      "required": {
+        "implementation-contract": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "implementation",
+      "tier": "highest",
+      "purpose": "Implement only the selected authorized scope and preserve source/backend contracts.",
+      "required": {
+        "source-diff": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "execute",
+      "tier": "inspection",
+      "purpose": "Run the already-defined build, tests and runtime capture without making design or code decisions.",
+      "required": {
+        "build-log": 1,
+        "test-log": 1,
+        "runtime-capture": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "evaluate",
+      "tier": "highest",
+      "purpose": "Review actual native results independently against the acceptance criteria; log specific defects and uncertainty.",
+      "required": {
+        "independent-review": 1
+      },
+      "agent": true
+    },
+    {
+      "id": "refinement",
+      "tier": "highest",
+      "purpose": "Correct findings within the inherited correction budget; re-run affected gates for each new revision.",
+      "required": {
+        "correction-ledger": 1,
+        "current-test-log": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "handoff",
+      "tier": "highest",
+      "purpose": "Report evidence, unresolved gates and proof boundaries. Never turn a synthetic fixture or a model claim into target certification.",
+      "required": {
+        "handoff-report": 1
+      },
+      "agent": false
+    }
+  ],
+  "bounds": {
+    "minimumConcepts": 6,
+    "maximumConcepts": 6,
+    "minimumRounds": 3,
+    "maximumRounds": 3,
+    "maximumCorrectionPasses": 2
+  },
+  "valid": true,
+  "planDigest": "e6835bbb26723095d8db6885109f12c723ca30ec98fc2b714e81454d53683e4f",
+  "targetCertified": false,
+  "implementationAuthorized": false,
+  "readOnly": true,
+  "agentPolicy": "SEQUENTIAL_FALLBACK; no claim of independent execution or independent proof.",
+  "modelPolicy": "Manual user-confirmed switch between inspection and highest available model/reasoning. Mechanical collection only on inspection tier. Model declarations are not host attestation.",
+  "prototypePolicy": "Material work requires real, distinct, nonuniform PNG renders; unavailable renderer blocks the prototype checkpoint, not permission to fake evidence.",
+  "proofBoundary": "This plan and byte-bound checkpoints do not establish model identity, agent independence, aesthetic merit or target certification. Inherited signed proof remains mandatory.",
+  "errors": []
+}

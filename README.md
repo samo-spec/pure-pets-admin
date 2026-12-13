@@ -284,58 +284,22 @@ open PurePetsAdmin.xcworkspace
 | Setting | Value | Reason |
 |---------|-------|--------|
 | `SWIFT_INSTALL_OBJC_HEADER` | `NO` | Required by `FirebaseFirestore` for Xcode 16+ |
-| `EXCLUDED_ARCHS[sdk=iphonesimulator*]` | `arm64` | Prevents simulator build failures |
-| `CODE_SIGNING_ALLOWED` | `NO` (for CI) | Disable signing in CI environments |
+| iOS destination | Connected physical device only | All builds/tests run through Xcode GUI |
+| Code signing | Xcode-managed signing | Do not disable signing for the connected-device workflow |
 
 ---
 
-## Build
+## Build, Test & Run — Xcode GUI Only
 
-### Device Build
+1. Open `PurePetsAdmin.xcworkspace` in Xcode.
+2. Select the user's currently connected physical iPhone/iPad in Xcode's destination selector.
+3. Use Xcode's graphical Build, Run, and Archive controls.
+4. Execute unit/UI tests only through Xcode's Test Navigator on that same connected device.
+5. Inspect build and test diagnostics in Xcode's Issue and Report navigators.
 
-```bash
-xcodebuild -workspace 'PurePetsAdmin.xcworkspace' \
-  -scheme 'PurePetsAdmin' \
-  -configuration Debug \
-  -destination 'generic/platform=iOS' \
-  CODE_SIGNING_ALLOWED=NO build
-```
+**Forbidden:** Terminal or shell builds/tests, `xcodebuild`, `swiftc`, `xcrun`, `devicectl`, `simctl`, scripts, CI/cloud runners, simulators, generic destinations, or another device. If Xcode GUI cannot see the connected device or the operation fails, stop and report the blocker.
 
-### Simulator Build
-
-```bash
-xcodebuild -workspace 'PurePetsAdmin.xcworkspace' \
-  -scheme 'PurePetsAdmin' \
-  -configuration Debug \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.2' \
-  CODE_SIGNING_ALLOWED=NO build
-```
-
-### Clean Build
-
-```bash
-xcodebuild clean -workspace 'PurePetsAdmin.xcworkspace' -scheme 'PurePetsAdmin'
-```
-
----
-
-## Running
-
-### With Xcode
-
-Select the `PurePetsAdmin` scheme, choose a target device or simulator, and press **⌘R**.
-
-### Headless Build (CI)
-
-```bash
-xcodebuild -workspace 'PurePetsAdmin.xcworkspace' \
-  -scheme 'PurePetsAdmin' \
-  -configuration Debug \
-  -destination 'generic/platform=iOS' \
-  CODE_SIGNING_ALLOWED=NO build
-```
-
-> **Note:** Push notifications and Google Sign-In require a real device and valid code signing. Simulator builds will skip those features.
+Push notifications and Google Sign-In require a real device and valid code signing; verify them on the connected physical device.
 
 ---
 
@@ -809,12 +773,7 @@ pod 'GoogleSignIn', '~> 8.0.0'
 
 ### Run Tests
 
-```bash
-xcodebuild test \
-  -workspace 'PurePetsAdmin.xcworkspace' \
-  -scheme 'PurePetsAdmin' \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.2'
-```
+Run unit/UI tests only from Xcode's Test Navigator with the user's currently connected physical iPhone/iPad selected as the destination. Do not run tests from Terminal, `xcodebuild`, scripts, CI/cloud runners, or a simulator. If the test cannot execute on the connected device through Xcode GUI, record it as BLOCKED / NOT RUN.
 
 ---
 
@@ -822,7 +781,7 @@ xcodebuild test \
 
 1. **YYKit unmaintained** — Last updated 2018. Warning suppression applied. May cause App Store validation warnings.
 2. **FirebaseFirestore + Xcode 16** — Requires `SWIFT_INSTALL_OBJC_HEADER = NO` to avoid compilation errors.
-3. **Simulator arm64 exclusion** — `arm64` excluded on simulator; QIB-like framework constraints (not applicable here, but pattern inherited).
+3. **Simulator builds/tests** — Not supported by the current project policy. Use Xcode GUI with the user's currently connected physical device only.
 4. **No dependency injection** — All services are singletons (global mutable state). Testability is limited.
 5. **Significant commented-out dead code** — Several files contain large commented code blocks from previous iterations.
 6. **No offline persistence** — Firestore `cacheSettings` not configured. App fails without network.

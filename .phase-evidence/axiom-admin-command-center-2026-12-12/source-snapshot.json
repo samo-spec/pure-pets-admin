@@ -1,0 +1,68 @@
+{
+  "capturedAt": "2026-12-12T17:10:13.162Z",
+  "repository": "/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin",
+  "branch": "main",
+  "head": "6eda7048a157fe46c3eb807bced841bec270b30a",
+  "upstream": "## main...origin/main [ahead 2]\n M .cursorrules\n M AGENTS.md\n M CLAUDE.md\n M GEMINI.md\n M PurePetsAdmin/AccessorySection/AccessoriesListViewController.m\n M PurePetsAdmin/AccessorySection/AccessoryManager.h\n M PurePetsAdmin/AccessorySection/AccessoryManager.m\n M PurePetsAdmin/AccessorySection/PPInventoryListView.swift\n M PurePetsAdmin/BranchSection/PPBranchContextBridge.swift\n M PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift\n M PurePetsAdmin/Features/Inventory/InventoryView.swift\n M PurePetsAdmin/ar.lproj/Localizable.strings\n M PurePetsAdmin/en.lproj/Localizable.strings\n M README.md\n?? .phase-evidence/",
+  "preExistingDiffStat": ".cursorrules                                       |   24 +-\n AGENTS.md                                          |   21 +\n CLAUDE.md                                          |   23 +-\n GEMINI.md                                          |   23 +-\n .../AccessoriesListViewController.m                |    3 +-\n PurePetsAdmin/AccessorySection/AccessoryManager.h  |    4 +\n PurePetsAdmin/AccessorySection/AccessoryManager.m  |   18 +\n .../AccessorySection/PPInventoryListView.swift     |   13 +-\n .../BranchSection/PPBranchContextBridge.swift      |   23 +-\n .../CommandCenter/AdminCommandCenterScreen.swift   | 2868 ++++++++++----------\n .../Features/Inventory/InventoryView.swift         |    3 +-\n PurePetsAdmin/ar.lproj/Localizable.strings         |   10 +-\n PurePetsAdmin/en.lproj/Localizable.strings         |   10 +-\n README.md                                          |   65 +-\n 14 files changed, 1569 insertions(+), 1539 deletions(-)",
+  "source": [
+    {
+      "path": "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+      "sha256": "c33666ac81b271ca9f70ca9a742e588fdd1f3f1307db88cd9d68c1a8636fbc42",
+      "bytes": 365728,
+      "worktreeStatus": "M PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift"
+    },
+    {
+      "path": "PurePetsAdmin/Features/CommandCenter/CommandCenterState.swift",
+      "sha256": "b4be23bfc09a49b21fcc907519b5f843ca5af8e6b6fcf6a85e2c61a90fb8b5ce",
+      "bytes": 10087,
+      "worktreeStatus": "clean"
+    },
+    {
+      "path": "PurePetsAdmin/Features/CommandCenter/CommandCenterModels.swift",
+      "sha256": "86acdeae65194a7ce0159a15fdc516f8980bca120539d72eb34b1f8b38c7540d",
+      "bytes": 1947,
+      "worktreeStatus": "clean"
+    },
+    {
+      "path": "PurePetsAdmin/Services/CommandCenter/PPAdminCommandCenterService.m",
+      "sha256": "ebff5cd94996c08792d65890066204ae730e7dd4e32ed27f4f97b15382db6323",
+      "bytes": 32840,
+      "worktreeStatus": "clean"
+    },
+    {
+      "path": "PurePetsAdmin/AdminDashboardViewController.m",
+      "sha256": "166c28aed420a9537743494c2381998989008f89759a540f9ce136e3ead34253",
+      "bytes": 205067,
+      "worktreeStatus": "clean"
+    },
+    {
+      "path": "PurePetsAdmin/App/AdminAppShell.swift",
+      "sha256": "ba0b5e4a2ede701282ad6e5c99e408c600e85e59168f05dc4d1629ae321785e5",
+      "bytes": 242749,
+      "worktreeStatus": "clean"
+    },
+    {
+      "path": "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+      "sha256": "158c7526ef7ec859e2f3ae68245e6a358a3fa9ca5214f2ecaae31d0887a78307",
+      "bytes": 31829,
+      "worktreeStatus": "clean"
+    },
+    {
+      "path": "PurePetsAdmin/Features/Authentication/AdminLoginView.swift",
+      "sha256": "969d2abcc2d854637f19603c218ab9a9f810de815a464b8fa494be491e749d88",
+      "bytes": 21783,
+      "worktreeStatus": "clean"
+    }
+  ],
+  "policyFiles": [
+    "../docs/agent/governance/GOVERNANCE.md",
+    "../docs/agent/governance/IOS_XCODE_GUI_ONLY.md",
+    "AGENTS.md"
+  ],
+  "notes": [
+    "This is a source-only inspection snapshot. It preserves the current dirty worktree as the baseline.",
+    "AdminCommandCenterScreen.swift already has pre-existing local modifications and is not clean at capture time.",
+    "No source file was changed by this capture."
+  ]
+}

@@ -8,6 +8,17 @@
 import SwiftUI
 import Combine
 
+/// Keeps a UI completion actor-isolated while the Objective-C manager invokes
+/// its callback from an escaping block. The manager guarantees main-queue delivery.
+@MainActor
+private final class PPBranchReloadCompletionBox {
+    let completion: (([PPBranchModel], Error?) -> Void)?
+
+    init(_ completion: (([PPBranchModel], Error?) -> Void)?) {
+        self.completion = completion
+    }
+}
+
 // MARK: - Branch Session Model
 
 public struct PPBranchSession: Identifiable, Hashable, Sendable {
@@ -138,12 +149,16 @@ public final class BranchContextStore: ObservableObject {
     }
 
     public func reload(completion: (([PPBranchModel], Error?) -> Void)? = nil) {
-        PPBranchContextManager.shared().reloadAvailableBranchesWithResult { [weak self] branches, error in
-            DispatchQueue.main.async {
+        // The Objective-C manager delivers every result on the main queue.
+        // Capture an actor-isolated reference rather than transferring the
+        // non-Sendable completion closure into the manager's escaping block.
+        let completionBox = PPBranchReloadCompletionBox(completion)
+        PPBranchContextManager.shared().reloadAvailableBranches(result: { [weak self, completionBox] branches, error in
+            MainActor.assumeIsolated {
                 self?.syncFromManager()
-                completion?(branches, error)
+                completionBox.completion?(branches, error)
             }
-        }
+        })
     }
 
     public func applySystemDefaultBranchChange(_ branchID: String, completion: (@Sendable (Bool) -> Void)? = nil) {

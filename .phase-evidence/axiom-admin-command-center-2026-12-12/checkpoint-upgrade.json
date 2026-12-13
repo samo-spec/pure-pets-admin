@@ -1,0 +1,312 @@
+{
+  "checkpoint": {
+    "request": {
+      "platform": "ios",
+      "target": "Pure Pets Admin Command Center home screen on iPhone and iPad, with independently composed native phone and tablet command experiences",
+      "domain": "Authorized staff operations for the Pure Pets marketplace: fulfillment, payments, delivery, provider applications, catalog, veterinary and hotel operations, branch context, and staff navigation",
+      "purpose": "Give authorized staff an accurate operational picture and a fast, safe path to the next highest-value action",
+      "primaryOutcome": "Identify urgent work immediately, understand live operational health, and complete the correct permission-scoped action with minimal navigation",
+      "mode": "redesign",
+      "kind": "redesign",
+      "profile": "OMEGA",
+      "risk": "high",
+      "uncertainty": "high",
+      "budgetMinutes": 120,
+      "constraints": [
+        "Redesign the command center from first principles; do not inherit the existing visual composition.",
+        "iPhone and iPad must have distinct native information architectures, not one scaled layout.",
+        "Use existing AdminSurface semantic colors and Beiruti typography as the approved Admin brand foundation.",
+        "Use actual operational signals only; no invented totals, fabricated charts, or false global aggregates.",
+        "Keep the first screen decision-oriented with one dominant operational focal point and a clear reading path.",
+        "Respect Arabic RTL and English LTR, mixed-direction identifiers, Dynamic Type through accessibility sizes, and compact/regular window changes.",
+        "All actions must have discoverable native controls and preserve existing route identifiers.",
+        "No decorative motion, blur, gradients, glass, or persistent animation without a measurable interaction purpose.",
+        "No new Firebase collections, schema, listeners, permissions, or server mutation paths."
+      ],
+      "preservedContracts": [
+        "AdminCommandOrbitHostingController Objective-C bridge API and callback ownership",
+        "AdminDashboardViewController route resolution, existing dashboard action allow-list, and staff permission filtering",
+        "PPAdminCommandCenterService live signal aggregation and source authority",
+        "Existing fulfillment, delivery, payments, provider, stock, hotel, veterinary, accounting, user, staff, and branch module routes",
+        "Firebase Auth, App Check, staff_users RBAC, branch scope, and audited server-side mutation boundaries",
+        "Existing loading, refreshing, partial/degraded, all-clear, denied, and source-recovery states",
+        "Arabic/English localization and current semantic brand tokens"
+      ],
+      "sourceEvidenceIds": [
+        "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+        "PurePetsAdmin/Features/CommandCenter/CommandCenterState.swift",
+        "PurePetsAdmin/Features/CommandCenter/CommandCenterModels.swift",
+        "PurePetsAdmin/Services/CommandCenter/PPAdminCommandCenterService.m",
+        "PurePetsAdmin/AdminDashboardViewController.m",
+        "PurePetsAdmin/App/AdminAppShell.swift",
+        "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+        "PurePetsAdmin/Features/Authentication/AdminLoginView.swift"
+      ],
+      "capabilities": {
+        "modelReasoning": true,
+        "imageInspection": false,
+        "renderer": false,
+        "nativeBuild": false,
+        "deviceRuntime": false
+      }
+    },
+    "host": {
+      "independentAgents": false
+    },
+    "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+    "evidenceRoot": "/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/.phase-evidence/axiom-admin-command-center-2026-12-12",
+    "currentModelTier": "highest",
+    "modelConfirmedByUser": true,
+    "records": [
+      {
+        "phase": "inspect",
+        "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+        "modelTier": "inspection",
+        "modelConfirmedByUser": true,
+        "artifacts": [
+          {
+            "role": "source-snapshot",
+            "path": "source-snapshot.json",
+            "sha256": "c9c02cf646d7d992947a1d4f62bf75fe79bc1d6eaf6b6a82aff58407aa66dcfd"
+          },
+          {
+            "role": "behavior-ledger",
+            "path": "behavior-ledger.json",
+            "sha256": "892b955c17df2086b989ca6fadc75b6d12e2f32ae26901d303568da7fc89bda7"
+          }
+        ]
+      },
+      {
+        "phase": "context",
+        "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+        "modelTier": "highest",
+        "modelConfirmedByUser": true,
+        "artifacts": [
+          {
+            "role": "context-validation",
+            "path": "context-validation.json",
+            "sha256": "045db3322a73c883b9238f683fffa14118700f715d207d6143729c53d872b271"
+          },
+          {
+            "role": "acceptance-criteria",
+            "path": "acceptance-criteria.json",
+            "sha256": "fe5286727662dd7fe15ef5bb19be460c119dacc83782707e71142470a8a959e4"
+          }
+        ]
+      },
+      {
+        "phase": "explore",
+        "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+        "modelTier": "highest",
+        "modelConfirmedByUser": true,
+        "artifacts": [
+          {
+            "role": "concept",
+            "path": "concept-A.json",
+            "sha256": "e08790276310989069e787ad220c3aac309ffb88a19349a50d7c1492fca7c9d2",
+            "candidateId": "A"
+          },
+          {
+            "role": "concept",
+            "path": "concept-B.json",
+            "sha256": "e22d0b2d7f1dc13d2b1cb7cc79facd048d59a4418c07c8ccb2a42e1a3081cf3e",
+            "candidateId": "B"
+          },
+          {
+            "role": "concept",
+            "path": "concept-C.json",
+            "sha256": "4c58ba23ecc6da150140c4e55efcf17663e7a6de927292fe6e5f7df6df02b064",
+            "candidateId": "C"
+          },
+          {
+            "role": "concept",
+            "path": "concept-D.json",
+            "sha256": "2d89a61a2cdc05bea5030a96b4a4ae8279378d165d26b6dbcd0a8df8fe89a5cf",
+            "candidateId": "D"
+          },
+          {
+            "role": "concept",
+            "path": "concept-E.json",
+            "sha256": "8cff868dc5442d087349a9c0325ab5b54d1e88e9fe69cb6e35be4a60142805ba",
+            "candidateId": "E"
+          },
+          {
+            "role": "concept",
+            "path": "concept-F.json",
+            "sha256": "9739b96294e9c584a89dd05bbe96f9b19ce277b56e9eacbcbc20d009131835ca",
+            "candidateId": "F"
+          }
+        ],
+        "agentMode": "sequential",
+        "fallbackReason": "Continuing the original single-session checkpoint on a constrained usage budget. No independent execution or attestation claimed."
+      },
+      {
+        "phase": "art-direction",
+        "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+        "modelTier": "highest",
+        "modelConfirmedByUser": true,
+        "artifacts": [
+          {
+            "role": "art-direction",
+            "path": "art-direction.md",
+            "sha256": "c5de769021da6feabcb4c10a36cf6683cd97d8970d7104464bb4ce315899fe66"
+          }
+        ]
+      },
+      {
+        "phase": "prototype",
+        "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+        "modelTier": "highest",
+        "modelConfirmedByUser": true,
+        "artifacts": [
+          {
+            "role": "prototype",
+            "path": "layout-A.png",
+            "sha256": "0765a8065729ba214839ae9e192c9cfedc46514bbce6a82ae6581fa7ac754533",
+            "candidateId": "A"
+          },
+          {
+            "role": "prototype",
+            "path": "layout-B.png",
+            "sha256": "c89eedbaa8ceae94b2c6bf6036b131850a89d03fb6051ac1a39099e81395c976",
+            "candidateId": "B"
+          },
+          {
+            "role": "prototype",
+            "path": "layout-C.png",
+            "sha256": "fdcadd098e3eec21f05bccb6475a90a807af548e30a3684a1a8f55325994a13f",
+            "candidateId": "C"
+          },
+          {
+            "role": "prototype",
+            "path": "layout-D.png",
+            "sha256": "1d68f86cc81acab5fdd280a47f13ee9741abb8959ad0ca8515d78e712eec8e24",
+            "candidateId": "D"
+          },
+          {
+            "role": "prototype",
+            "path": "layout-E.png",
+            "sha256": "39f7c2ff4c1384c1cc1c304860b0bbd17cb62c7a42a130688cd69f54f5db3ee1",
+            "candidateId": "E"
+          },
+          {
+            "role": "prototype",
+            "path": "layout-F.png",
+            "sha256": "7224cc7e79c0a65eafde51451eeb57739e711d74346ed5d4ad54e3da25b1c032",
+            "candidateId": "F"
+          }
+        ]
+      },
+      {
+        "phase": "competition",
+        "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+        "modelTier": "highest",
+        "modelConfirmedByUser": true,
+        "artifacts": [
+          {
+            "role": "comparative-review",
+            "path": "comparison.json",
+            "sha256": "bb5b481ebd0ae0060c2b9f876565c09b4382ea196ef0ca11ef68e79e7e44803a"
+          }
+        ],
+        "agentMode": "sequential",
+        "fallbackReason": "Continuing the original single-session checkpoint on a constrained usage budget. No independent execution or attestation claimed."
+      },
+      {
+        "phase": "synthesis",
+        "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+        "modelTier": "highest",
+        "modelConfirmedByUser": true,
+        "artifacts": [
+          {
+            "role": "design-spec",
+            "path": "design-spec.json",
+            "sha256": "896af8add066aba2ab9b961fa03e362aec6c498d08f197219fbe9a01785c1550"
+          },
+          {
+            "role": "selection-record",
+            "path": "selection-record.json",
+            "sha256": "18a2cc75d75b23e9e494dea3bd5c31d8a1fc19b77f9050e5e940e0c7270cd0c4"
+          }
+        ]
+      },
+      {
+        "phase": "architecture",
+        "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+        "modelTier": "highest",
+        "modelConfirmedByUser": true,
+        "artifacts": [
+          {
+            "role": "implementation-contract",
+            "path": "implementation-contract.json",
+            "sha256": "4ad2aa1175295a6d5443dcb9a8f31e979bdf7267314f442551b96ff1d09056a9"
+          }
+        ]
+      },
+      {
+        "phase": "implementation",
+        "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+        "modelTier": "highest",
+        "modelConfirmedByUser": true,
+        "artifacts": [
+          {
+            "role": "source-diff",
+            "path": "admin-command-center.patch",
+            "sha256": "fe2609b23aedc4cac51927ff1d57b0d03774dbce506a358ceb4b654431e934a3"
+          },
+          {
+            "role": "source-diff",
+            "path": "layout-contracts.patch",
+            "sha256": "e14da4774169f1a049cda4329258eaf3eed9746edaf3f22af011a58f02df6b8c"
+          }
+        ]
+      }
+    ]
+  },
+  "result": {
+    "valid": true,
+    "status": "AWAIT_MODEL_SWITCH",
+    "planDigest": "a95e8a96a1e29a2cacc856e9bb65dc404d435b67abbd997a992125ec9fd73405",
+    "requestDigest": "4e02cc2ca232c48678beaa16466603b290651dbcdad45a4a230b66b16bedb32d",
+    "verifiedRecords": 9,
+    "verifiedArtifacts": 23,
+    "candidateIds": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F"
+    ],
+    "conceptDigests": {
+      "A": "f66df4a105809ab7f96fbcc47b29aed6a020b303f696302e15f05f8ef20aa319",
+      "B": "d7bed90244090f1c957c62fdbf564e342399ecd3687936ddb6700b614b1f02ff",
+      "C": "c406c44f9f5a433f9830a4e9432cc555e90cb1a1ffcc5d8ce6cd32e3f2eed7b1",
+      "D": "282a5c884044478a5ec2777ade2c4849fd7adf8e3e993008e959379a791a05ca",
+      "E": "576631fb8bc39248520dcd5cab0cf5ee6c0a3d71b02adfd923b0e4ec1e99fb85",
+      "F": "d695164f9389ccba3b6902c64a9ce3480e054db505fcd8ad61c53a68f03b2003"
+    },
+    "material": true,
+    "nextPhase": {
+      "id": "execute",
+      "tier": "inspection",
+      "purpose": "Run the already-defined build, tests and runtime capture without making design or code decisions.",
+      "required": {
+        "build-log": 1,
+        "test-log": 1,
+        "runtime-capture": 1
+      },
+      "agent": false
+    },
+    "modelSwitchRequired": true,
+    "readyForImplementationReview": false,
+    "declaredAgentMode": "sequential",
+    "agentIndependenceVerified": false,
+    "modelIdentityVerified": false,
+    "targetCertified": false,
+    "implementationAuthorized": false,
+    "readOnly": true,
+    "errors": [],
+    "proofBoundary": "Current artifact hashes and structural workflow records only. Independent signed native proof and authorization remain separate."
+  }
+}

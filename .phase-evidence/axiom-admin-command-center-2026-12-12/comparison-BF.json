@@ -1,0 +1,10 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "B",
+    "F"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Select one work area, then open its preview action. / Change the task filter and open a visible signal.",
+  "falsifier": "Compare access to the next pending payment under these conditions. Selecting a second urgent item takes two actions. Easy to miss an urgent operational item while selling."
+}

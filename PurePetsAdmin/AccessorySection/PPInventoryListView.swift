@@ -15,6 +15,14 @@ import FirebaseFunctions
 import FirebaseAuth
 import CoreImage
 
+// MARK: - Canonical Pure Pets Catalog Scope
+
+/// Admin inventory is the platform-owned catalog, never a mixed provider feed.
+/// Stock remains a separate branchInventory projection keyed by the selected branch.
+enum PPInventoryCatalogScope {
+    static let officialOwnerID = "PUIDPOFFICILAL20262214"
+}
+
 // MARK: - Sendable Conformance
 
 extension PetAccessory: @unchecked Sendable, Identifiable {
@@ -2132,7 +2140,10 @@ final class PPInventoryListViewModel: ObservableObject {
                 self.errorMessage = error.localizedDescription
             }
         }
-        listener = PPFirestoreListenerToken(AccessoryManager.shared().observeAccessories(of: currentKind) { [weak self] items, error in
+        listener = PPFirestoreListenerToken(AccessoryManager.shared().observeAccessories(
+            forOwnerID: PPInventoryCatalogScope.officialOwnerID,
+            kind: currentKind
+        ) { [weak self] items, error in
             DispatchQueue.main.async {
                 guard let self, self.listenerGeneration == generation else { return }
                 defer {

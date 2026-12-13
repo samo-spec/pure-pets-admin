@@ -200,7 +200,8 @@ final class InventoryViewModel: ObservableObject {
             .store(in: &cancellables)
 
         listener = AccessoryManager.shared().observeAccessories(
-            of: kind.accessKind
+            forOwnerID: PPInventoryCatalogScope.officialOwnerID,
+            kind: kind.accessKind
         ) { [weak self] items, error in
             Task { @MainActor in
                 guard let self else { return }

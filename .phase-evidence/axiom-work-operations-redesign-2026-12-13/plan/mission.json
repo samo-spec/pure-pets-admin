@@ -1,0 +1,144 @@
+{
+  "valid": true,
+  "schemaVersion": "9.0",
+  "strategy": {
+    "id": "7c8026f894d2dae8cd30a1f95fbd599c3e1b9993ecf369a4231ca076cc5c238a",
+    "tier": "SOVEREIGN",
+    "budgetStatus": "WITHIN_DECLARED_BUDGET",
+    "creativeLenses": [
+      "first-principles",
+      "category-invention",
+      "cross-domain-transfer",
+      "art-direction",
+      "optical-composition",
+      "typography",
+      "signature-interaction",
+      "native-craft",
+      "accessibility",
+      "adversarial-critique"
+    ],
+    "profile": "adaptive-invention",
+    "minimumConcepts": 6,
+    "maximumConcepts": 6,
+    "maximumRounds": 3,
+    "minimumRounds": 3,
+    "supremeRequired": true,
+    "maximumCorrectionPasses": 2,
+    "batchSize": 2,
+    "structuralDifferenceMinimum": 2,
+    "operators": [
+      "first-principles",
+      "counterfactual",
+      "cross-domain",
+      "spatial-behavioral",
+      "adversarial",
+      "synthesis"
+    ],
+    "hardGates": [
+      "usefulness",
+      "productSpecificity",
+      "discoverability",
+      "accessibilityAndRtl",
+      "implementationFeasibility",
+      "preservedContracts",
+      "recovery",
+      "meaningfulMotion"
+    ],
+    "stopPolicy": "Challenge the first viable direction against distinct task mechanisms and the creative lenses. Converge only with substantive comparative tradeoffs and diminished value; report unresolved gates at budget bounds."
+  },
+  "modelExecution": "HOST_MODEL_REQUIRED",
+  "capabilityGaps": [
+    "imageInspection",
+    "renderer",
+    "nativeBuild",
+    "deviceRuntime"
+  ],
+  "capabilityBoundary": "Capabilities are caller declarations used for planning; availability and execution require live host observation.",
+  "targetCertified": false,
+  "errors": [],
+  "request": {
+    "target": "Pure Pets Admin iOS / Work tab / AdminWorkDeckView in PurePetsAdmin/App/AdminAppShell.swift",
+    "platform": "ios",
+    "mode": "redesign",
+    "kind": "redesign",
+    "profile": "OMEGA",
+    "domain": "Staff operations navigation for the Pure Pets Admin iOS Work screen",
+    "purpose": "Give staff a coherent, fast entry point to point-of-sale, order fulfillment, payment operations and inventory without fragmenting related work across competing cards.",
+    "primaryOutcome": "Open the correct POS, fulfillment/payment or inventory workflow immediately, with the POS history available inside the POS group and all existing permission boundaries intact.",
+    "risk": "high",
+    "uncertainty": "high",
+    "budgetMinutes": 60,
+    "constraints": [
+      "Redesign only the Pure Pets Admin iOS Work tab surface owned by AdminWorkDeckView.",
+      "Present POS and POS History together as one first-position POS & Sales group.",
+      "Present Fulfillment, Payment Management and Payment Basics together as one Payments & Fulfillment group.",
+      "Keep all current inventory destinations together inside one Inventory group.",
+      "Preserve Arabic RTL and English LTR with the existing Beiruti AdminType typography and AdminSurface semantic tokens.",
+      "Preserve branch context, staff identity, iPad shift context, current fulfillment count and existing command-health affordance where currently shown.",
+      "Preserve adaptive iPhone/iPad behavior, bottom dock clearance and the existing PPGlobalNavigationScrollShell.",
+      "Use existing Language.get localization keys or add matching Arabic and English strings; do not hardcode user-facing text.",
+      "Do not add dependencies, Firebase reads/writes, new routes, new permissions or new backend behavior.",
+      "No iOS build, test, install, launch or preview during this source-only phase."
+    ],
+    "preservedContracts": [
+      "AdminTab.work remains the selected tab and keeps its current route inventory.",
+      "AdminRoute.isAuthorized(for:) remains the source of truth for each independently visible action.",
+      "router.present(route, session:) remains the sole navigation action for every destination.",
+      "POS, POS History, Fulfillment, Payments and Payment Basics retain their existing AdminRoute identities and destination views.",
+      "Inventory routes remain accessories, food, livePets, pharmacy and wantedPets with independent route authorization.",
+      "Branch switching continues through BranchContextStore and PPBranchSelectionGateView.",
+      "Fulfillment pending status continues to read CommandCenterState.snapshot.operations.awaitingFulfillment without synthetic data.",
+      "The Admin shell remains the sole owner of selectedTab, router, session and dock clearance."
+    ],
+    "sourceEvidenceIds": [
+      "admin-work-shell",
+      "admin-work-tab",
+      "admin-route-auth",
+      "admin-route-destination",
+      "admin-localization-ar",
+      "admin-localization-en",
+      "admin-design-tokens"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": false,
+      "renderer": false,
+      "nativeBuild": false,
+      "deviceRuntime": false
+    }
+  },
+  "engines": [
+    "creative",
+    "invention",
+    "art",
+    "optical",
+    "typography",
+    "human",
+    "ios",
+    "android",
+    "motion",
+    "performance",
+    "brand",
+    "adaptive",
+    "accessibility",
+    "adversarial",
+    "evidence",
+    "evolution"
+  ],
+  "qualityTarget": {
+    "points": 100000,
+    "perDimension": 100,
+    "independentEvidenceRequired": true
+  },
+  "craftDirectives": [
+    "Identify existing task and every source-owned action before layout exploration.",
+    "Challenge at least one radically simplified interaction and one alternative task architecture.",
+    "Use source-backed product identity, meaningful data and a falsifiable signature mechanism.",
+    "Reject duplicated controls, hidden primary actions and decorative chrome that crowds actual task content.",
+    "Inspect compact and large text layouts in Arabic RTL, English LTR, light and dark.",
+    "Use current native renders and an independent reviewer; never convert declared craft checks into an artistic score."
+  ],
+  "mode": "OMEGA",
+  "extensionPolicy": "New capability modules require scoped tests and explicit versioned contracts; never self-install.",
+  "readOnly": true
+}

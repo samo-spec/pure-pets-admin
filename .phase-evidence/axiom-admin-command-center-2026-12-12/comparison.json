@@ -1,0 +1,195 @@
+{
+  "selected": "A",
+  "method": "One independent visual critique of the six schematic layouts and a source-owner review. No native app renders or independent runtime verification.",
+  "findings": {
+    "A": "The largest text names the decision, one primary button opens it, and every other issue has a visible row. Keep severity explicit for equal-priority work.",
+    "B": "Tabs add a choice before the task and compete for space with longer Arabic labels.",
+    "C": "The fold obscures the second critical request and adds a tap to review it.",
+    "D": "Department grouping separates related priorities and requires scanning captions for severity.",
+    "E": "Severity is easy to scan but two critical rows have equal emphasis and no clear starting point.",
+    "F": "POS and filtering occupy the first view before the urgent operational decision."
+  },
+  "tablet": "Place priorities beside POS when both fit. Use logical leading placement and stack at larger text.",
+  "pairs": [
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "A",
+        "B"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Open any pending module from its own short row. / Select one work area, then open its preview action.",
+      "falsifier": "Compare access to the next pending payment under these conditions. The POS action falls too far down under a full queue. Selecting a second urgent item takes two actions.",
+      "artifactPath": "comparison-AB.json",
+      "artifactSha256": "3a388ddcab2881001afb96af1718404356f7021aa3720c5c3d3b283e3d90491b"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "A",
+        "C"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Open any pending module from its own short row. / Open the lead immediately or disclose the rest by title.",
+      "falsifier": "Compare access to the next pending payment under these conditions. The POS action falls too far down under a full queue. An equally urgent order is hidden inside the disclosure.",
+      "artifactPath": "comparison-AC.json",
+      "artifactSha256": "3064564b8f74c8972c99012296d6221ec14f4a03b32f3e0cc49319bdbc99e9ae"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "A",
+        "D"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Open any pending module from its own short row. / Enter a department to inspect its pending requests.",
+      "falsifier": "Compare access to the next pending payment under these conditions. The POS action falls too far down under a full queue. Department order masks the most urgent item in another group.",
+      "artifactPath": "comparison-AD.json",
+      "artifactSha256": "d42f336176749f002b65bb1513909ca80ebc4e4114c077500e6b22a727a7764e"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "A",
+        "E"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Open any pending module from its own short row. / Open the row directly from its severity and title.",
+      "falsifier": "Compare access to the next pending payment under these conditions. The POS action falls too far down under a full queue. Equal typographic weight hides which request to start with.",
+      "artifactPath": "comparison-AE.json",
+      "artifactSha256": "d6c67c8754af2618027cd1981d911733671164273ece6a35b07ab1f73dad9d8f"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "A",
+        "F"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Open any pending module from its own short row. / Change the task filter and open a visible signal.",
+      "falsifier": "Compare access to the next pending payment under these conditions. The POS action falls too far down under a full queue. Easy to miss an urgent operational item while selling.",
+      "artifactPath": "comparison-AF.json",
+      "artifactSha256": "13ef1e22bc22dc4d505bdc6121328b74afcac3368950443eda7adfdd94184d5f"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "B",
+        "C"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Select one work area, then open its preview action. / Open the lead immediately or disclose the rest by title.",
+      "falsifier": "Compare access to the next pending payment under these conditions. Selecting a second urgent item takes two actions. An equally urgent order is hidden inside the disclosure.",
+      "artifactPath": "comparison-BC.json",
+      "artifactSha256": "2a198727df79d2b6ddd956e6a62edccd7e3cdb3e52d3100871117b1a19d1866a"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "B",
+        "D"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Select one work area, then open its preview action. / Enter a department to inspect its pending requests.",
+      "falsifier": "Compare access to the next pending payment under these conditions. Selecting a second urgent item takes two actions. Department order masks the most urgent item in another group.",
+      "artifactPath": "comparison-BD.json",
+      "artifactSha256": "faac439ee6ab63d8288175b24843980ca2101dd69f578e59036e09ee052f35e7"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "B",
+        "E"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Select one work area, then open its preview action. / Open the row directly from its severity and title.",
+      "falsifier": "Compare access to the next pending payment under these conditions. Selecting a second urgent item takes two actions. Equal typographic weight hides which request to start with.",
+      "artifactPath": "comparison-BE.json",
+      "artifactSha256": "a6e1231bc990a1066aa06d122ee30c70d8bb7c1b782bff92fe0ba4875b8470cc"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "B",
+        "F"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Select one work area, then open its preview action. / Change the task filter and open a visible signal.",
+      "falsifier": "Compare access to the next pending payment under these conditions. Selecting a second urgent item takes two actions. Easy to miss an urgent operational item while selling.",
+      "artifactPath": "comparison-BF.json",
+      "artifactSha256": "b6dfe7e4fa8c2686ffb40b40b9be7cd84fbb841e50153d1a7bbfe8d0d6004336"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "C",
+        "D"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Open the lead immediately or disclose the rest by title. / Enter a department to inspect its pending requests.",
+      "falsifier": "Compare access to the next pending payment under these conditions. An equally urgent order is hidden inside the disclosure. Department order masks the most urgent item in another group.",
+      "artifactPath": "comparison-CD.json",
+      "artifactSha256": "de4d2947b4b52697520a9f0f03de38f6f9bfb7335dd79a2d7e0b52f9a181449f"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "C",
+        "E"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Open the lead immediately or disclose the rest by title. / Open the row directly from its severity and title.",
+      "falsifier": "Compare access to the next pending payment under these conditions. An equally urgent order is hidden inside the disclosure. Equal typographic weight hides which request to start with.",
+      "artifactPath": "comparison-CE.json",
+      "artifactSha256": "c259f1041a73a4e7a44312b3588a70da669455ffe75628b5e197e1b57ba63f32"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "C",
+        "F"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Open the lead immediately or disclose the rest by title. / Change the task filter and open a visible signal.",
+      "falsifier": "Compare access to the next pending payment under these conditions. An equally urgent order is hidden inside the disclosure. Easy to miss an urgent operational item while selling.",
+      "artifactPath": "comparison-CF.json",
+      "artifactSha256": "5ab8fd857ba753d763e86328b8233b1000550c7875f593f092a3b5ebdff99027"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "D",
+        "E"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Enter a department to inspect its pending requests. / Open the row directly from its severity and title.",
+      "falsifier": "Compare access to the next pending payment under these conditions. Department order masks the most urgent item in another group. Equal typographic weight hides which request to start with.",
+      "artifactPath": "comparison-DE.json",
+      "artifactSha256": "012a7314ebbe693cc0755094d1404d33bb4a8def242ee5de86766fcc6e52d96e"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "D",
+        "F"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Enter a department to inspect its pending requests. / Change the task filter and open a visible signal.",
+      "falsifier": "Compare access to the next pending payment under these conditions. Department order masks the most urgent item in another group. Easy to miss an urgent operational item while selling.",
+      "artifactPath": "comparison-DF.json",
+      "artifactSha256": "0d7dd12f5d1a7707ad81529c0fe2a1311dd6f5ae112284c2653ead46baee3451"
+    },
+    {
+      "kind": "mechanism-comparison",
+      "conceptIds": [
+        "E",
+        "F"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Open the row directly from its severity and title. / Change the task filter and open a visible signal.",
+      "falsifier": "Compare access to the next pending payment under these conditions. Equal typographic weight hides which request to start with. Easy to miss an urgent operational item while selling.",
+      "artifactPath": "comparison-EF.json",
+      "artifactSha256": "a6c10dc96ddfeca606003cbd6acc2352e3fdbc79f4a4695d97ae8203260cb3c0"
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "targetRevision": "6eda7048a157fe46c3eb807bced841bec270b30a",
+  "target": "AdminWorkDeckView",
+  "platform": "ios",
+  "mode": "redesign",
+  "scope": "Work tab navigation presentation only",
+  "facts": [
+    {
+      "id": "branch-context",
+      "sourceEvidenceIds": [
+        "admin-work-shell"
+      ],
+      "observation": "iPhone layout shows AdminNextGenBranchHorizonBar with branch switcher sheet; iPad layout shows branch, staff identity and shift context in iPadOperationsHorizonBar."
+    },
+    {
+      "id": "pos-route",
+      "sourceEvidenceIds": [
+        "admin-work-shell",
+        "admin-route-auth",
+        "admin-route-destination"
+      ],
+      "observation": "Quick Sale uses .pointOfSale and POS History uses .pointOfSaleHistory; both are independently gated by canPOS and canPOSHistory."
+    },
+    {
+      "id": "pos-history",
+      "sourceEvidenceIds": [
+        "admin-work-shell",
+        "admin-route-auth"
+      ],
+      "observation": "POS History has its own action/card in the current layout and requires pos.view, pos.sell and pos.history."
+    },
+    {
+      "id": "fulfillment-route",
+      "sourceEvidenceIds": [
+        "admin-work-shell",
+        "admin-route-auth",
+        "admin-route-destination"
+      ],
+      "observation": "Fulfillment routes to .fulfillment and remains independently gated; current pending count comes from CommandCenterState.snapshot.operations.awaitingFulfillment."
+    },
+    {
+      "id": "payments-route",
+      "sourceEvidenceIds": [
+        "admin-work-shell",
+        "admin-route-auth",
+        "admin-route-destination"
+      ],
+      "observation": "Payment Management routes to .payments; Payment Basics routes to .paymentSettings and has its own payments.manage authorization."
+    },
+    {
+      "id": "inventory-routes",
+      "sourceEvidenceIds": [
+        "admin-work-shell",
+        "admin-work-tab",
+        "admin-route-auth",
+        "admin-route-destination"
+      ],
+      "observation": "Inventory contains Accessories, Food, Live Pets, Pharmacy and Wanted Pets entries; each remains separately gated and routes to its existing destination."
+    },
+    {
+      "id": "responsive-layout",
+      "sourceEvidenceIds": [
+        "admin-work-shell"
+      ],
+      "observation": "The current view has distinct iPhone and iPad layout branches; the iPad branch also exposes Command Center health when its tab is authorized."
+    },
+    {
+      "id": "design-system",
+      "sourceEvidenceIds": [
+        "admin-design-tokens",
+        "admin-localization-ar",
+        "admin-localization-en"
+      ],
+      "observation": "The surface uses AdminSurface semantic color roles, AdminType Beiruti typography and Language.get localization."
+    },
+    {
+      "id": "shell-ownership",
+      "sourceEvidenceIds": [
+        "admin-work-shell",
+        "admin-work-tab"
+      ],
+      "observation": "AdminAppShell owns tab selection, session, router and dock clearance; Work screen must remain a presentation child."
+    }
+  ],
+  "userApprovedChanges": [
+    "POS History moves to the top and becomes part of the POS group.",
+    "Fulfillment, Payment Management and Payment Basics become one unified group.",
+    "Inventory entries remain one unified group.",
+    "Redesign the Work screen from scratch."
+  ],
+  "notAuthorized": [
+    "Changing route identifiers or route destination implementations.",
+    "Changing permission requirements or combining permission gates.",
+    "Changing Firestore, Storage, Cloud Functions, QIB, payment or fulfillment lifecycle behavior.",
+    "Changing AdminTab selection ownership or global shell navigation."
+  ],
+  "unverified": [
+    "Current rendered baseline pixels are unavailable in this session.",
+    "VoiceOver, Dynamic Type AX5, live Reduce Motion and device interaction remain runtime checks.",
+    "Xcode build/test/device runtime are reserved for the user."
+  ]
+}

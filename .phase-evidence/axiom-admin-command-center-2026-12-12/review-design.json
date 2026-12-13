@@ -1,0 +1,2531 @@
+{
+  "scope": "Design bounds for the new priority module only. Static targets, not measurements of SwiftUI or predictions of actual wrapping. Full retained actions are recorded in behavior-ledger.json.",
+  "reviewStatus": "BLOCKED/UNVERIFIED",
+  "craft": {
+    "valid": true,
+    "errors": [],
+    "metrics": [
+      {
+        "id": "panel-375-light-ltr-1",
+        "contentFraction": 0.8136986301369863,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-375-light-ltr-2",
+        "contentFraction": 0.8136986301369863,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-375-light-rtl-1",
+        "contentFraction": 0.8136986301369863,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-375-light-rtl-2",
+        "contentFraction": 0.8136986301369863,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-375-dark-ltr-1",
+        "contentFraction": 0.8136986301369863,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-375-dark-ltr-2",
+        "contentFraction": 0.8136986301369863,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-375-dark-rtl-1",
+        "contentFraction": 0.8136986301369863,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-375-dark-rtl-2",
+        "contentFraction": 0.8136986301369863,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-1024-light-ltr-1",
+        "contentFraction": 0.8556263269639066,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-1024-light-ltr-2",
+        "contentFraction": 0.8556263269639066,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-1024-light-rtl-1",
+        "contentFraction": 0.8556263269639066,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-1024-light-rtl-2",
+        "contentFraction": 0.8556263269639066,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-1024-dark-ltr-1",
+        "contentFraction": 0.8556263269639066,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-1024-dark-ltr-2",
+        "contentFraction": 0.8556263269639066,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-1024-dark-rtl-1",
+        "contentFraction": 0.8556263269639066,
+        "inlineControls": 2,
+        "declaredActions": 2
+      },
+      {
+        "id": "panel-1024-dark-rtl-2",
+        "contentFraction": 0.8556263269639066,
+        "inlineControls": 2,
+        "declaredActions": 2
+      }
+    ],
+    "targetCertified": false,
+    "renderedQualityVerified": false,
+    "sourceEvidenceResolved": false,
+    "status": "DECLARED_CRAFT_READY"
+  },
+  "qualityPacket": {
+    "journeys": [
+      {
+        "conceptId": "A",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "nodes": [
+          {
+            "id": "queue",
+            "role": "queue"
+          },
+          {
+            "id": "route",
+            "role": "route"
+          }
+        ],
+        "edges": [
+          {
+            "from": "queue",
+            "to": "route",
+            "type": "progress"
+          }
+        ]
+      },
+      {
+        "conceptId": "B",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "nodes": [
+          {
+            "id": "select",
+            "role": "select"
+          },
+          {
+            "id": "preview",
+            "role": "preview"
+          },
+          {
+            "id": "route",
+            "role": "route"
+          }
+        ],
+        "edges": [
+          {
+            "from": "select",
+            "to": "preview",
+            "type": "progress"
+          },
+          {
+            "from": "preview",
+            "to": "route",
+            "type": "progress"
+          }
+        ]
+      },
+      {
+        "conceptId": "C",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "nodes": [
+          {
+            "id": "disclose",
+            "role": "disclose"
+          },
+          {
+            "id": "queue",
+            "role": "queue"
+          },
+          {
+            "id": "route",
+            "role": "route"
+          }
+        ],
+        "edges": [
+          {
+            "from": "disclose",
+            "to": "queue",
+            "type": "progress"
+          },
+          {
+            "from": "queue",
+            "to": "route",
+            "type": "progress"
+          }
+        ]
+      },
+      {
+        "conceptId": "D",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "nodes": [
+          {
+            "id": "group",
+            "role": "group"
+          },
+          {
+            "id": "route",
+            "role": "route"
+          }
+        ],
+        "edges": [
+          {
+            "from": "group",
+            "to": "route",
+            "type": "progress"
+          }
+        ]
+      },
+      {
+        "conceptId": "E",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "nodes": [
+          {
+            "id": "tier",
+            "role": "tier"
+          },
+          {
+            "id": "queue",
+            "role": "queue"
+          },
+          {
+            "id": "route",
+            "role": "route"
+          }
+        ],
+        "edges": [
+          {
+            "from": "tier",
+            "to": "queue",
+            "type": "progress"
+          },
+          {
+            "from": "queue",
+            "to": "route",
+            "type": "progress"
+          }
+        ]
+      },
+      {
+        "conceptId": "F",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "nodes": [
+          {
+            "id": "filter",
+            "role": "filter"
+          },
+          {
+            "id": "queue",
+            "role": "queue"
+          },
+          {
+            "id": "route",
+            "role": "route"
+          }
+        ],
+        "edges": [
+          {
+            "from": "filter",
+            "to": "queue",
+            "type": "progress"
+          },
+          {
+            "from": "queue",
+            "to": "route",
+            "type": "progress"
+          }
+        ]
+      }
+    ]
+  },
+  "issue": [
+    "Packet required",
+    "Inherited invention and composition gates must pass"
+  ],
+  "gateStatus": "BLOCKED/UNVERIFIED",
+  "gateErrors": [
+    "Packet required",
+    "portfolio has not converged on an eligible implementation direction"
+  ],
+  "selection": {
+    "creativeAuthorId": "primary-author",
+    "assessmentReviewerId": "design_critic",
+    "implementationOwnerId": "primary-author",
+    "criteriaFrozenBeforeConcepts": true,
+    "selectedConceptId": "A",
+    "rejectedConcepts": [
+      {
+        "conceptId": "B",
+        "rationale": "Tabs add a choice before the task and compete for space with longer Arabic labels."
+      },
+      {
+        "conceptId": "C",
+        "rationale": "The fold obscures the second critical request and adds a tap to review it."
+      },
+      {
+        "conceptId": "D",
+        "rationale": "Department grouping separates related priorities and requires scanning captions for severity."
+      },
+      {
+        "conceptId": "E",
+        "rationale": "Severity is easy to scan but two critical rows have equal emphasis and no clear starting point."
+      },
+      {
+        "conceptId": "F",
+        "rationale": "POS and filtering occupy the first view before the urgent operational decision."
+      }
+    ],
+    "rationale": "The largest text names the decision, one primary button opens it, and every other issue has a visible row. Keep severity explicit for equal-priority work.",
+    "assessments": [
+      {
+        "conceptId": "A",
+        "dimensions": {
+          "taskClarity": {
+            "status": "pass",
+            "observation": "The largest text names the decision, one primary button opens it, and every other issue has a visible row. Keep severity explicit for equal-priority work.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "observation": "productDnaFit was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "informationArchitecture": {
+            "status": "pass",
+            "observation": "The largest text names the decision, one primary button opens it, and every other issue has a visible row. Keep severity explicit for equal-priority work.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "visualHierarchy": {
+            "status": "pass",
+            "observation": "The largest text names the decision, one primary button opens it, and every other issue has a visible row. Keep severity explicit for equal-priority work.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "observation": "typographyCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "observation": "colorMaterialIconography was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "observation": "nativeAppleBehavior was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "observation": "interactionDelight was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "observation": "accessibilityRtlResilience was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "observation": "reachableStateCompleteness was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "observation": "motionMeaning was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "observation": "animationCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "observation": "performanceFeasibility was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "observation": "migrationSafety was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "observation": "antiGenericity was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "observation": "longTermProductLeverage was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        }
+      },
+      {
+        "conceptId": "B",
+        "dimensions": {
+          "taskClarity": {
+            "status": "fail",
+            "observation": "Tabs add a choice before the task and compete for space with longer Arabic labels.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "observation": "productDnaFit was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "informationArchitecture": {
+            "status": "fail",
+            "observation": "Tabs add a choice before the task and compete for space with longer Arabic labels.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "visualHierarchy": {
+            "status": "fail",
+            "observation": "Tabs add a choice before the task and compete for space with longer Arabic labels.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "observation": "typographyCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "observation": "colorMaterialIconography was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "observation": "nativeAppleBehavior was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "observation": "interactionDelight was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "observation": "accessibilityRtlResilience was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "observation": "reachableStateCompleteness was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "observation": "motionMeaning was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "observation": "animationCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "observation": "performanceFeasibility was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "observation": "migrationSafety was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "observation": "antiGenericity was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "observation": "longTermProductLeverage was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        }
+      },
+      {
+        "conceptId": "C",
+        "dimensions": {
+          "taskClarity": {
+            "status": "fail",
+            "observation": "The fold obscures the second critical request and adds a tap to review it.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "observation": "productDnaFit was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "informationArchitecture": {
+            "status": "fail",
+            "observation": "The fold obscures the second critical request and adds a tap to review it.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "visualHierarchy": {
+            "status": "fail",
+            "observation": "The fold obscures the second critical request and adds a tap to review it.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "observation": "typographyCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "observation": "colorMaterialIconography was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "observation": "nativeAppleBehavior was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "observation": "interactionDelight was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "observation": "accessibilityRtlResilience was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "observation": "reachableStateCompleteness was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "observation": "motionMeaning was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "observation": "animationCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "observation": "performanceFeasibility was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "observation": "migrationSafety was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "observation": "antiGenericity was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "observation": "longTermProductLeverage was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        }
+      },
+      {
+        "conceptId": "D",
+        "dimensions": {
+          "taskClarity": {
+            "status": "fail",
+            "observation": "Department grouping separates related priorities and requires scanning captions for severity.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "observation": "productDnaFit was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "informationArchitecture": {
+            "status": "fail",
+            "observation": "Department grouping separates related priorities and requires scanning captions for severity.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "visualHierarchy": {
+            "status": "fail",
+            "observation": "Department grouping separates related priorities and requires scanning captions for severity.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "observation": "typographyCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "observation": "colorMaterialIconography was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "observation": "nativeAppleBehavior was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "observation": "interactionDelight was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "observation": "accessibilityRtlResilience was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "observation": "reachableStateCompleteness was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "observation": "motionMeaning was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "observation": "animationCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "observation": "performanceFeasibility was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "observation": "migrationSafety was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "observation": "antiGenericity was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "observation": "longTermProductLeverage was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        }
+      },
+      {
+        "conceptId": "E",
+        "dimensions": {
+          "taskClarity": {
+            "status": "fail",
+            "observation": "Severity is easy to scan but two critical rows have equal emphasis and no clear starting point.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "observation": "productDnaFit was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "informationArchitecture": {
+            "status": "fail",
+            "observation": "Severity is easy to scan but two critical rows have equal emphasis and no clear starting point.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "visualHierarchy": {
+            "status": "fail",
+            "observation": "Severity is easy to scan but two critical rows have equal emphasis and no clear starting point.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "observation": "typographyCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "observation": "colorMaterialIconography was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "observation": "nativeAppleBehavior was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "observation": "interactionDelight was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "observation": "accessibilityRtlResilience was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "observation": "reachableStateCompleteness was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "observation": "motionMeaning was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "observation": "animationCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "observation": "performanceFeasibility was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "observation": "migrationSafety was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "observation": "antiGenericity was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "observation": "longTermProductLeverage was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        }
+      },
+      {
+        "conceptId": "F",
+        "dimensions": {
+          "taskClarity": {
+            "status": "fail",
+            "observation": "POS and filtering occupy the first view before the urgent operational decision.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "observation": "productDnaFit was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "informationArchitecture": {
+            "status": "fail",
+            "observation": "POS and filtering occupy the first view before the urgent operational decision.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "visualHierarchy": {
+            "status": "fail",
+            "observation": "POS and filtering occupy the first view before the urgent operational decision.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "observation": "typographyCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "observation": "colorMaterialIconography was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "observation": "nativeAppleBehavior was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "observation": "interactionDelight was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "observation": "accessibilityRtlResilience was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "observation": "reachableStateCompleteness was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "observation": "motionMeaning was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "observation": "animationCraft was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "observation": "performanceFeasibility was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "observation": "migrationSafety was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "observation": "antiGenericity was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "observation": "longTermProductLeverage was outside the independent layout critique. No native measurements supplied.",
+            "evidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "explorationLog": [
+    {
+      "round": 1,
+      "conceptIds": [
+        "A",
+        "B"
+      ],
+      "marginalValue": "high",
+      "rationale": "We compared immediate opening to selecting a module and reading its preview first.",
+      "unresolvedQuestions": [
+        "How should the competing task appear on a small screen?"
+      ]
+    },
+    {
+      "round": 2,
+      "conceptIds": [
+        "C",
+        "D"
+      ],
+      "marginalValue": "high",
+      "rationale": "We reviewed the cost of collapsing or grouping equally urgent tasks.",
+      "unresolvedQuestions": [
+        "How should the competing task appear on a small screen?"
+      ]
+    },
+    {
+      "round": 3,
+      "conceptIds": [
+        "E",
+        "F"
+      ],
+      "marginalValue": "low",
+      "rationale": "List and sales-first options lost the prominent decision. Another permutation would not resolve device fidelity.",
+      "unresolvedQuestions": []
+    }
+  ],
+  "axiomCraft": {
+    "screenType": "dashboard",
+    "signature": {
+      "mechanism": "Open the highest priority permitted module directly from the leading action and other pending routes from labelled rows.",
+      "benefit": "No category selection required to reach the next order.",
+      "falsifier": "A lower urgency item outranks a critical signal, or a fallback shortcut occupies the main action.",
+      "sourceEvidenceIds": [
+        "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+        "PurePetsAdmin/AdminDashboardViewController.m"
+      ]
+    },
+    "actions": [
+      {
+        "id": "primary-route",
+        "semanticKey": "primary-route",
+        "primary": true,
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ]
+      },
+      {
+        "id": "secondary-route",
+        "semanticKey": "secondary-route",
+        "primary": false,
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "id": "panel-375-light-ltr-1",
+        "direction": "ltr",
+        "theme": "light",
+        "fontScale": 1,
+        "viewport": {
+          "width": 375,
+          "height": 812
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 375,
+          "height": 730
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 335,
+          "height": 594
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 274,
+            "width": 299,
+            "height": 52
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 382,
+            "width": 299,
+            "height": 52
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 26,
+            "lineHeight": 32,
+            "foreground": "#2A1D21",
+            "background": "#FFFFFF"
+          },
+          {
+            "id": "cta",
+            "fontSize": 17,
+            "lineHeight": 22,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-375-light-ltr-2",
+        "direction": "ltr",
+        "theme": "light",
+        "fontScale": 2,
+        "viewport": {
+          "width": 375,
+          "height": 812
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 375,
+          "height": 730
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 335,
+          "height": 594
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 378,
+            "width": 299,
+            "height": 84
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 574,
+            "width": 299,
+            "height": 84
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 52,
+            "lineHeight": 64,
+            "foreground": "#2A1D21",
+            "background": "#FFFFFF"
+          },
+          {
+            "id": "cta",
+            "fontSize": 34,
+            "lineHeight": 44,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-375-light-rtl-1",
+        "direction": "rtl",
+        "theme": "light",
+        "fontScale": 1,
+        "viewport": {
+          "width": 375,
+          "height": 812
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 375,
+          "height": 730
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 335,
+          "height": 594
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 274,
+            "width": 299,
+            "height": 52
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 382,
+            "width": 299,
+            "height": 52
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 26,
+            "lineHeight": 32,
+            "foreground": "#2A1D21",
+            "background": "#FFFFFF"
+          },
+          {
+            "id": "cta",
+            "fontSize": 17,
+            "lineHeight": 22,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-375-light-rtl-2",
+        "direction": "rtl",
+        "theme": "light",
+        "fontScale": 2,
+        "viewport": {
+          "width": 375,
+          "height": 812
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 375,
+          "height": 730
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 335,
+          "height": 594
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 378,
+            "width": 299,
+            "height": 84
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 574,
+            "width": 299,
+            "height": 84
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 52,
+            "lineHeight": 64,
+            "foreground": "#2A1D21",
+            "background": "#FFFFFF"
+          },
+          {
+            "id": "cta",
+            "fontSize": 34,
+            "lineHeight": 44,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-375-dark-ltr-1",
+        "direction": "ltr",
+        "theme": "dark",
+        "fontScale": 1,
+        "viewport": {
+          "width": 375,
+          "height": 812
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 375,
+          "height": 730
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 335,
+          "height": 594
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 274,
+            "width": 299,
+            "height": 52
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 382,
+            "width": 299,
+            "height": 52
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 26,
+            "lineHeight": 32,
+            "foreground": "#F4F4F6",
+            "background": "#141416"
+          },
+          {
+            "id": "cta",
+            "fontSize": 17,
+            "lineHeight": 22,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-375-dark-ltr-2",
+        "direction": "ltr",
+        "theme": "dark",
+        "fontScale": 2,
+        "viewport": {
+          "width": 375,
+          "height": 812
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 375,
+          "height": 730
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 335,
+          "height": 594
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 378,
+            "width": 299,
+            "height": 84
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 574,
+            "width": 299,
+            "height": 84
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 52,
+            "lineHeight": 64,
+            "foreground": "#F4F4F6",
+            "background": "#141416"
+          },
+          {
+            "id": "cta",
+            "fontSize": 34,
+            "lineHeight": 44,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-375-dark-rtl-1",
+        "direction": "rtl",
+        "theme": "dark",
+        "fontScale": 1,
+        "viewport": {
+          "width": 375,
+          "height": 812
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 375,
+          "height": 730
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 335,
+          "height": 594
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 274,
+            "width": 299,
+            "height": 52
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 382,
+            "width": 299,
+            "height": 52
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 26,
+            "lineHeight": 32,
+            "foreground": "#F4F4F6",
+            "background": "#141416"
+          },
+          {
+            "id": "cta",
+            "fontSize": 17,
+            "lineHeight": 22,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-375-dark-rtl-2",
+        "direction": "rtl",
+        "theme": "dark",
+        "fontScale": 2,
+        "viewport": {
+          "width": 375,
+          "height": 812
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 375,
+          "height": 730
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 335,
+          "height": 594
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 378,
+            "width": 299,
+            "height": 84
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 574,
+            "width": 299,
+            "height": 84
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 52,
+            "lineHeight": 64,
+            "foreground": "#F4F4F6",
+            "background": "#141416"
+          },
+          {
+            "id": "cta",
+            "fontSize": 34,
+            "lineHeight": 44,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-1024-light-ltr-1",
+        "direction": "ltr",
+        "theme": "light",
+        "fontScale": 1,
+        "viewport": {
+          "width": 1024,
+          "height": 1024
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 1024,
+          "height": 942
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 984,
+          "height": 806
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 274,
+            "width": 467.36,
+            "height": 52
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 382,
+            "width": 467.36,
+            "height": 52
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 26,
+            "lineHeight": 32,
+            "foreground": "#2A1D21",
+            "background": "#FFFFFF"
+          },
+          {
+            "id": "cta",
+            "fontSize": 17,
+            "lineHeight": 22,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-1024-light-ltr-2",
+        "direction": "ltr",
+        "theme": "light",
+        "fontScale": 2,
+        "viewport": {
+          "width": 1024,
+          "height": 1024
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 1024,
+          "height": 942
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 984,
+          "height": 806
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 378,
+            "width": 948,
+            "height": 84
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 574,
+            "width": 948,
+            "height": 84
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 52,
+            "lineHeight": 64,
+            "foreground": "#2A1D21",
+            "background": "#FFFFFF"
+          },
+          {
+            "id": "cta",
+            "fontSize": 34,
+            "lineHeight": 44,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-1024-light-rtl-1",
+        "direction": "rtl",
+        "theme": "light",
+        "fontScale": 1,
+        "viewport": {
+          "width": 1024,
+          "height": 1024
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 1024,
+          "height": 942
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 984,
+          "height": 806
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 518.64,
+            "y": 274,
+            "width": 467.36,
+            "height": 52
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 518.64,
+            "y": 382,
+            "width": 467.36,
+            "height": 52
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 26,
+            "lineHeight": 32,
+            "foreground": "#2A1D21",
+            "background": "#FFFFFF"
+          },
+          {
+            "id": "cta",
+            "fontSize": 17,
+            "lineHeight": 22,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-1024-light-rtl-2",
+        "direction": "rtl",
+        "theme": "light",
+        "fontScale": 2,
+        "viewport": {
+          "width": 1024,
+          "height": 1024
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 1024,
+          "height": 942
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 984,
+          "height": 806
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 378,
+            "width": 948,
+            "height": 84
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 574,
+            "width": 948,
+            "height": 84
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 52,
+            "lineHeight": 64,
+            "foreground": "#2A1D21",
+            "background": "#FFFFFF"
+          },
+          {
+            "id": "cta",
+            "fontSize": 34,
+            "lineHeight": 44,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-1024-dark-ltr-1",
+        "direction": "ltr",
+        "theme": "dark",
+        "fontScale": 1,
+        "viewport": {
+          "width": 1024,
+          "height": 1024
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 1024,
+          "height": 942
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 984,
+          "height": 806
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 274,
+            "width": 467.36,
+            "height": 52
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 382,
+            "width": 467.36,
+            "height": 52
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 26,
+            "lineHeight": 32,
+            "foreground": "#F4F4F6",
+            "background": "#141416"
+          },
+          {
+            "id": "cta",
+            "fontSize": 17,
+            "lineHeight": 22,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-1024-dark-ltr-2",
+        "direction": "ltr",
+        "theme": "dark",
+        "fontScale": 2,
+        "viewport": {
+          "width": 1024,
+          "height": 1024
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 1024,
+          "height": 942
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 984,
+          "height": 806
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 378,
+            "width": 948,
+            "height": 84
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 574,
+            "width": 948,
+            "height": 84
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 52,
+            "lineHeight": 64,
+            "foreground": "#F4F4F6",
+            "background": "#141416"
+          },
+          {
+            "id": "cta",
+            "fontSize": 34,
+            "lineHeight": 44,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-1024-dark-rtl-1",
+        "direction": "rtl",
+        "theme": "dark",
+        "fontScale": 1,
+        "viewport": {
+          "width": 1024,
+          "height": 1024
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 1024,
+          "height": 942
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 984,
+          "height": 806
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 518.64,
+            "y": 274,
+            "width": 467.36,
+            "height": 52
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 518.64,
+            "y": 382,
+            "width": 467.36,
+            "height": 52
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 26,
+            "lineHeight": 32,
+            "foreground": "#F4F4F6",
+            "background": "#141416"
+          },
+          {
+            "id": "cta",
+            "fontSize": 17,
+            "lineHeight": 22,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      },
+      {
+        "id": "panel-1024-dark-rtl-2",
+        "direction": "rtl",
+        "theme": "dark",
+        "fontScale": 2,
+        "viewport": {
+          "width": 1024,
+          "height": 1024
+        },
+        "safeArea": {
+          "x": 0,
+          "y": 48,
+          "width": 1024,
+          "height": 942
+        },
+        "content": {
+          "x": 20,
+          "y": 152,
+          "width": 984,
+          "height": 806
+        },
+        "controls": [
+          {
+            "id": "cta-primary-route",
+            "actionId": "primary-route",
+            "x": 38,
+            "y": 378,
+            "width": 948,
+            "height": 84
+          },
+          {
+            "id": "cta-secondary-route",
+            "actionId": "secondary-route",
+            "x": 38,
+            "y": 574,
+            "width": 948,
+            "height": 84
+          }
+        ],
+        "data": [
+          {
+            "id": "title",
+            "semanticKey": "title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "module-title",
+            "semanticKey": "module-title",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          },
+          {
+            "id": "urgency",
+            "semanticKey": "urgency",
+            "sourceEvidenceIds": [
+              "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+              "PurePetsAdmin/AdminDashboardViewController.m"
+            ]
+          }
+        ],
+        "text": [
+          {
+            "id": "decision",
+            "fontSize": 52,
+            "lineHeight": 64,
+            "foreground": "#F4F4F6",
+            "background": "#141416"
+          },
+          {
+            "id": "cta",
+            "fontSize": 34,
+            "lineHeight": 44,
+            "foreground": "#FFFFFF",
+            "background": "#A91E46"
+          }
+        ]
+      }
+    ],
+    "scope": "Design bounds for the new priority module only. Static targets, not measurements of SwiftUI or predictions of actual wrapping. Full retained actions are recorded in behavior-ledger.json."
+  },
+  "synthesis": {
+    "baseConceptId": "A",
+    "contributions": [
+      {
+        "conceptId": "A",
+        "mechanismId": "route-A",
+        "compatibility": "The existing store supplies both the priority buttons and checkout controls without any secondary selection or navigation owner."
+      }
+    ],
+    "coherenceReview": {
+      "status": "unverified",
+      "observation": "Place priorities beside POS when both fit. Use logical leading placement and stack at larger text.",
+      "reviewerId": "design_critic"
+    }
+  }
+}

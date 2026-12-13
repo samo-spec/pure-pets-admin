@@ -101,7 +101,8 @@
 
 - (void)startListeningForAccessories {
     __weak typeof(self) weakSelf = self;
-    self.listener = [[AccessoryManager shared] observeAccessoriesOfKind:self.listKind callback:^(NSArray<PetAccessory *> * _Nullable items, NSError * _Nullable error) {
+    self.listener = [[AccessoryManager shared] observeAccessoriesForOwnerID:@"PUIDPOFFICILAL20262214"
+        kind:self.listKind callback:^(NSArray<PetAccessory *> * _Nullable items, NSError * _Nullable error) {
         if (error) {
             DLog(@"[AccessoriesList] listen error: %@", error.localizedDescription);
             return;

@@ -1,0 +1,10 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "C",
+    "D"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Open the lead immediately or disclose the rest by title. / Enter a department to inspect its pending requests.",
+  "falsifier": "Compare access to the next pending payment under these conditions. An equally urgent order is hidden inside the disclosure. Department order masks the most urgent item in another group."
+}

@@ -1,0 +1,10 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "D",
+    "E"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Enter a department to inspect its pending requests. / Open the row directly from its severity and title.",
+  "falsifier": "Compare access to the next pending payment under these conditions. Department order masks the most urgent item in another group. Equal typographic weight hides which request to start with."
+}

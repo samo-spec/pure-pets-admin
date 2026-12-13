@@ -1,0 +1,64 @@
+{
+  "review": "Read-only source comparison. No iOS execution or test scripts.",
+  "verifiedAt": "2026-12-12T17:33:38.014Z",
+  "localizedKeyCount": 48,
+  "missing": {
+    "ar": [],
+    "en": []
+  },
+  "missedIDs": [],
+  "viewSites": {
+    "CommandPOSDeck": 1,
+    "CommandStockDeck": 1,
+    "CommandHotelDeck": 1,
+    "CommandVeterinaryDeck": 1,
+    "CommandAccountingSovereignCard": 1,
+    "CommandTabletQuickActionGrid": 1,
+    "CommandQuickActionsDeck": 1
+  },
+  "screenHash": "110b7f493b35ec09b7f2a50fe1a6cc206976548b5e5ffa0ee28c81e953a733cf",
+  "priorChangesPreserved": true,
+  "earlierSourceUnchanged": [
+    "PurePetsAdmin/Features/CommandCenter/CommandCenterState.swift",
+    "PurePetsAdmin/Features/CommandCenter/CommandCenterModels.swift",
+    "PurePetsAdmin/Services/CommandCenter/PPAdminCommandCenterService.m",
+    "PurePetsAdmin/AdminDashboardViewController.m",
+    "PurePetsAdmin/App/AdminAppShell.swift",
+    "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+    "PurePetsAdmin/Features/Authentication/AdminLoginView.swift"
+  ],
+  "changedPaths": {
+    "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift": "110b7f493b35ec09b7f2a50fe1a6cc206976548b5e5ffa0ee28c81e953a733cf",
+    "scripts/admin_home_attention_sov11_contract_test.py": "aa3f28387ec9a5455a146c09b8d7368ee98d1312f24ad9c7d985dfd64426cd54",
+    "scripts/admin_home_live_system_disclosure_test.py": "26cc36d46ed3c2d40078aac1d6ce3259fe1ca1b0f7362167e63fafa4c9a4a80d",
+    "scripts/admin_home_removed_sections_contract_test.py": "49cc050135e33c678d3d7afc48bd3da0d9cb39c8e99eaea279d6afe74e5a4bca",
+    "scripts/admin_ipad_home_sov11_contract_test.py": "07253b1b55ba9e51961ff55fecb5b82801aec4246cca2a1bbd79386034178a9b",
+    "scripts/admin_ipad_home_sov12_contract_test.py": "c306388295372014ef8647d0c645b34dc3a9afda961f1927df782adae06918e1",
+    "scripts/admin_home_sov11_operational_contract_test.py": "c4dba3d0a2b3fba2ee5bd8365f1d6c3af30462628d8cc535543a2da51247ebfa",
+    "scripts/admin_home_register_command_contract_test.py": "a8bca9aa9a6731ae1cfebe97157d9e4d7674c76cc8485b31545ad4fb56d3d38a"
+  },
+  "sourcePatches": [
+    {
+      "role": "source-diff",
+      "path": "admin-command-center.patch",
+      "sha256": "fe2609b23aedc4cac51927ff1d57b0d03774dbce506a358ceb4b654431e934a3"
+    },
+    {
+      "role": "source-diff",
+      "path": "layout-contracts.patch",
+      "sha256": "e14da4774169f1a049cda4329258eaf3eed9746edaf3f22af011a58f02df6b8c"
+    }
+  ],
+  "checks": [
+    "Whitespace and reverse applicability of both patches",
+    "Bridge and post-layout module implementations preserved",
+    "Appearance, branch and staff refresh events still owned by AdminAppShell, AdminDashboardViewController and the hosting controller",
+    "One visual reviewer compared six schematic phone layouts. Device appearance is unverified."
+  ],
+  "pending": [
+    "No Xcode build or tests. Source expectations were updated but not executed.",
+    "Check priority routing, branch changes, all-clear, source recovery and denied access with real staff permissions.",
+    "Check iPhone and iPad (full width and split), Arabic and English, accessibility sizes, VoiceOver, Reduce Motion and dark mode.",
+    "Full material review incomplete. No certification or release."
+  ]
+}

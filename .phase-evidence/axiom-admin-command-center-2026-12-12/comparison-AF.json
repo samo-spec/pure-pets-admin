@@ -1,0 +1,10 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "A",
+    "F"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Open any pending module from its own short row. / Change the task filter and open a visible signal.",
+  "falsifier": "Compare access to the next pending payment under these conditions. The POS action falls too far down under a full queue. Easy to miss an urgent operational item while selling."
+}

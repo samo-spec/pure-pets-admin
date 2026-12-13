@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "targetRevision": "6eda7048a157fe46c3eb807bced841bec270b30a",
+  "branch": "main",
+  "targetWorktreeStatus": [
+    " M PurePetsAdmin/ar.lproj/Localizable.strings",
+    " M PurePetsAdmin/en.lproj/Localizable.strings"
+  ],
+  "sources": [
+    {
+      "evidenceId": "admin-work-shell",
+      "path": "PurePetsAdmin/App/AdminAppShell.swift",
+      "sha256": "ba0b5e4a2ede701282ad6e5c99e408c600e85e59168f05dc4d1629ae321785e5",
+      "bytes": 242749,
+      "observation": "AdminWorkDeckView lines 1065-2313; branch horizon, POS, fulfillment, payments, inventory, iPad context and system health."
+    },
+    {
+      "evidenceId": "admin-work-tab",
+      "path": "PurePetsAdmin/App/AdminTab.swift",
+      "sha256": "8a354a3110587df9b3b31d0e15883a39a4f8632594027a297257cf1ef3209d8d",
+      "bytes": 4522,
+      "observation": "AdminTab.work route inventory and tab visibility contract."
+    },
+    {
+      "evidenceId": "admin-route-auth",
+      "path": "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+      "sha256": "158c7526ef7ec859e2f3ae68245e6a358a3fa9ca5214f2ecaae31d0887a78307",
+      "bytes": 31829,
+      "observation": "Required permissions and route identifiers for POS, history, fulfillment, payments, payment basics and inventory."
+    },
+    {
+      "evidenceId": "admin-route-destination",
+      "path": "PurePetsAdmin/App/AdminRouteDestinationView.swift",
+      "sha256": "ab66da3f3cd4bd05ab30a0a64c6b4cbf7b4b426ba302ebc381ac169c8a6a5203",
+      "bytes": 5865,
+      "observation": "Existing route destination ownership for every Work action."
+    },
+    {
+      "evidenceId": "admin-localization-ar",
+      "path": "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "sha256": "b5492132b27e1bd0fd0bd89a27adae493a017229e29ea79df5bdb098a4654503",
+      "bytes": 1001619,
+      "observation": "Arabic UI labels for POS, POS history, fulfillment, payment management/basics and inventory."
+    },
+    {
+      "evidenceId": "admin-localization-en",
+      "path": "PurePetsAdmin/en.lproj/Localizable.strings",
+      "sha256": "076ec17c31bb057c9331e5421cbe200f99122d0638153023cbf3f8f6508ceff7",
+      "bytes": 794790,
+      "observation": "English UI labels for POS, POS history, fulfillment, payment management/basics and inventory."
+    },
+    {
+      "evidenceId": "admin-design-tokens",
+      "path": "PurePetsAdmin/Features/Authentication/AdminLoginView.swift",
+      "sha256": "969d2abcc2d854637f19603c218ab9a9f810de815a464b8fa494be491e749d88",
+      "bytes": 21783,
+      "observation": "AdminSurface semantic colors and AdminType Beiruti typography tokens."
+    }
+  ]
+}

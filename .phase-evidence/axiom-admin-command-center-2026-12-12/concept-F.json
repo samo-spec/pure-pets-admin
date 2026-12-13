@@ -1,0 +1,48 @@
+{
+  "id": "F",
+  "name": "Shift",
+  "round": 3,
+  "structuralSignature": {
+    "informationTopology": "Sales actions pinned ahead of a filtered work inbox",
+    "dominantRegion": "Always available point of sale controls",
+    "navigationFocusModel": "Change the task filter and open a visible signal.",
+    "disclosureStrategy": "Sales actions pinned ahead of a filtered work inbox",
+    "signatureInteraction": "Change the task filter and open a visible signal.",
+    "motionModel": "Preserve row identity and animate only local disclosure or selection changes.",
+    "stateRecoveryModel": "Inspect partial sources and retry through the existing header.",
+    "adaptationModel": "A sales pane sits alongside the filterable inbox."
+  },
+  "invention": {
+    "hypothesis": "Keep the frequent counter transaction near the thumb.",
+    "counterfactual": "Easy to miss an urgent operational item while selling.",
+    "crossDomainTransfer": "Retail till and exception inbox adapted to the existing branch-scoped route projection.",
+    "falsificationTest": "Easy to miss an urgent operational item while selling.",
+    "mechanisms": [
+      {
+        "id": "route-F",
+        "userBenefit": "Keep the frequent counter transaction near the thumb.",
+        "nativePrimitive": "SwiftUI Picker above filtered route buttons",
+        "stateOwner": "AdminCommandCenterStore",
+        "navigationOwner": "AdminDashboardViewController",
+        "integrationSeam": "AdminCommandCenterScreenView uses the existing onRoute callback.",
+        "availability": "Use existing SwiftUI controls in the current Command Center target.",
+        "fallback": "Stack at compact width and with large text.",
+        "validation": "Easy to miss an urgent operational item while selling.",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "unverified",
+      "deploymentCompatibility": "No new platform API needed beyond existing SwiftUI components.",
+      "performance": "At most six route descriptors in memory for each snapshot.",
+      "stateAndConcurrency": "The main actor store remains authoritative for each refresh.",
+      "accessibilityAndRtl": "Logical leading alignment with vertical fallback and accessible button labels.",
+      "rollback": "Restore only the scoped presentation diff against the preserved local baseline."
+    }
+  }
+}

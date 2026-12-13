@@ -1,0 +1,277 @@
+{
+  "schema": "axiom-behavior-ledger-v1",
+  "target": "Pure Pets Admin Command Center home on iPhone and iPad",
+  "mode": "redesign",
+  "sourceBound": true,
+  "activeEntryAndPresentationOwner": {
+    "entry": "AdminAppShell selectedTab == .command -> AdminCommandOrbitDashboard UIViewControllerRepresentable -> AdminCommandOrbitContainerController -> PPAdminCreateCommandSpineDashboardController factory -> command-spine dashboard controller.",
+    "bridge": "AdminDashboardViewController.pp_installCommandOrbitIfNeeded embeds AdminCommandOrbitHostingController; the hosting controller owns UIHostingController<AdminCommandCenterScreenView>.",
+    "presentation": "AdminCommandCenterScreenView renders from AdminCommandOrbitStore. The Objective-C bridge callback signatures and descriptor field names are frozen.",
+    "evidence": [
+      {
+        "path": "PurePetsAdmin/App/AdminAppShell.swift",
+        "lines": "55-66, 415-500"
+      },
+      {
+        "path": "PurePetsAdmin/AdminDashboardViewController.m",
+        "lines": "1359-1417, 2531-2597"
+      },
+      {
+        "path": "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+        "lines": "18-30, 120-145, 219-380, 598-820"
+      }
+    ]
+  },
+  "stateAndDataOwnership": [
+    {
+      "owner": "AdminDashboardViewController",
+      "responsibility": "Owns the primary command-spine priority feed registrations, permission-filtered dashboard item allow-list, live signal derivation, feed readiness, generation invalidation and route callback.",
+      "evidence": [
+        {
+          "path": "PurePetsAdmin/AdminDashboardViewController.m",
+          "lines": "2599-2670"
+        },
+        {
+          "path": "PurePetsAdmin/AdminDashboardViewController.m",
+          "lines": "2671-2879"
+        },
+        {
+          "path": "PurePetsAdmin/AdminDashboardViewController.m",
+          "lines": "2888-3078"
+        }
+      ]
+    },
+    {
+      "owner": "AdminCommandCenterStore",
+      "responsibility": "Presentation-only state. Maps Objective-C descriptors into SwiftUI signals, identity, role, capabilities, readiness, and permission affordances. It must not become a second Firebase listener owner.",
+      "evidence": [
+        {
+          "path": "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "lines": "120-215"
+        }
+      ]
+    },
+    {
+      "owner": "CommandCenterState and PPAdminCommandCenterService",
+      "responsibility": "Separate shared operational snapshot used by the SwiftUI shell's Work/Operations/People/More surfaces. It is not the primary AdminCommandOrbit screen's live feed owner; preserve this separation and do not merge listeners or invent a competing aggregate.",
+      "evidence": [
+        {
+          "path": "PurePetsAdmin/App/AdminAppShell.swift",
+          "lines": "10-31, 55-110"
+        },
+        {
+          "path": "PurePetsAdmin/Features/CommandCenter/CommandCenterState.swift",
+          "lines": "6-112"
+        },
+        {
+          "path": "PurePetsAdmin/Services/CommandCenter/PPAdminCommandCenterService.m",
+          "lines": "310-593"
+        }
+      ]
+    }
+  ],
+  "realOperationalSignalSources": [
+    {
+      "id": "fulfillment",
+      "source": "PPFulfillmentService live observeFulfillments listener",
+      "derivation": "New requests or active non-terminal fulfillment records",
+      "urgency": "100 for new requests; 84 for active work",
+      "route": "fulfillment",
+      "evidence": "AdminDashboardViewController.m:2674-2700, 2943-2965"
+    },
+    {
+      "id": "delivery",
+      "source": "PPDeliveryService fetchCommandCenter callable projection",
+      "derivation": "New requests or active non-terminal delivery records",
+      "urgency": "97 for new requests; 82 for active work",
+      "route": "delivery",
+      "evidence": "AdminDashboardViewController.m:2703-2729, 2990-3008"
+    },
+    {
+      "id": "payments",
+      "source": "PPPaymentManagementService fetchOrdersWithFilters pageSize 40",
+      "derivation": "Maximum of records with open requests and actionable workflow statuses",
+      "urgency": "96 when open requests exist; otherwise 90",
+      "route": "payments",
+      "evidence": "AdminDashboardViewController.m:2732-2758, 3011-3057"
+    },
+    {
+      "id": "accessories",
+      "source": "AccessoryManager live observeAllAccessories listener",
+      "derivation": "Active, not deleted/blocked/disabled accessory records with no stock or quantity <= 3",
+      "urgency": "92 when at least five low-stock items; otherwise 86",
+      "route": "accessories",
+      "evidence": "AdminDashboardViewController.m:2760-2776, 2966-2988"
+    },
+    {
+      "id": "pharmacy",
+      "source": "Same authorized inventory observation",
+      "derivation": "Active medicine records with no stock or quantity <= 3",
+      "urgency": "91 when at least five low-stock items; otherwise 85",
+      "route": "pharmacy",
+      "evidence": "AdminDashboardViewController.m:2779-2804"
+    }
+  ],
+  "signalProjection": {
+    "order": "Live signals sorted by descending urgency; permitted dashboard modules are appended as Ready fallbacks until six entries are available; final descriptor list is capped at six.",
+    "fields": [
+      "identifier/tag",
+      "moduleTitle",
+      "title",
+      "detail",
+      "symbolName",
+      "urgency",
+      "count",
+      "isLive"
+    ],
+    "evidence": [
+      {
+        "path": "PurePetsAdmin/AdminDashboardViewController.m",
+        "lines": "2806-2879"
+      },
+      {
+        "path": "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+        "lines": "34-52, 120-153"
+      }
+    ]
+  },
+  "permissionAndRouting": {
+    "authority": "Dashboard action allow-list is built from existing dashboardSections; tag availability is permission-filtered before presentation. The Objective-C route handler remains the final navigation/permission integration point.",
+    "routes": "Existing tags and AdminRoute identifiers must remain unchanged. No UI-only permission check may replace server authorization.",
+    "sensitivePaths": [
+      "payments",
+      "fulfillment",
+      "delivery",
+      "provider applications",
+      "stock/catalog",
+      "hotel",
+      "veterinary",
+      "accounting",
+      "staff",
+      "users",
+      "notifications",
+      "moderation",
+      "branch management"
+    ],
+    "evidence": [
+      {
+        "path": "PurePetsAdmin/AdminDashboardViewController.m",
+        "lines": "2599-2630, 3580-3615"
+      },
+      {
+        "path": "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+        "lines": "1-300"
+      }
+    ]
+  },
+  "existingActionInventory": [
+    {
+      "surface": "Command header",
+      "actions": [
+        "select branch when allowed",
+        "open account",
+        "inspect feed readiness/recovery",
+        "open navigation side panel"
+      ]
+    },
+    {
+      "surface": "Navigation side panel",
+      "actions": [
+        "open permission-allowed modules",
+        "refresh live feeds",
+        "switch Arabic/English",
+        "open account",
+        "review source failures",
+        "logout"
+      ]
+    },
+    {
+      "surface": "iPhone home body",
+      "actions": [
+        "POS/register",
+        "POS history and invoices",
+        "Wanted Pets when allowed",
+        "Pets Hotel when allowed",
+        "catalog/stock",
+        "veterinary",
+        "accounting",
+        "field quick actions"
+      ]
+    },
+    {
+      "surface": "iPad home body",
+      "actions": [
+        "operational situation primary action",
+        "POS/register",
+        "accounting",
+        "catalog/stock",
+        "Pets Hotel when allowed",
+        "veterinary",
+        "permission-aware quick-action grid"
+      ]
+    }
+  ],
+  "currentLayoutDiagnosis": {
+    "iphone": "The ready state begins with the POS deck, followed by optional hotel, stock, veterinary, accounting, and field quick actions. The live operational situation and signal breakdown are currently disclosed in the navigation side panel rather than leading the phone home body.",
+    "ipad": "A separate tablet composition exists: operational situation stage, POS/accounting split, stock, hotel/veterinary split, and tablet quick-action grid.",
+    "keyOpportunity": "Give iPhone a compact operational focal point and priority-first action without shrinking the iPad's wider situational workspace. Keep each platform's hierarchy intentionally different.",
+    "evidence": [
+      {
+        "path": "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+        "lines": "868-1112, 1130-1198"
+      },
+      {
+        "path": "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+        "lines": "2603-2752, 2791-3610"
+      }
+    ]
+  },
+  "statesAndRecovery": [
+    "connecting",
+    "loading",
+    "ready",
+    "allClear",
+    "degradedEmpty",
+    "denied",
+    "source failure review sheet",
+    "retry/refresh",
+    "branch-change refresh",
+    "authorization-change feed teardown and rebuild",
+    "stale callback rejection through generation/request IDs",
+    "retained data where owned by existing service state"
+  ],
+  "localizationAccessibilityMotion": [
+    "AdminSurface semantic colors are the approved surface/action/status token layer.",
+    "Beiruti Regular/Medium/Bold is the existing Arabic/English brand type family.",
+    "AdminCommandCenterScreenView applies Arabic RTL or English LTR from the current locale.",
+    "Dynamic Type and accessibility text layouts are already represented in the current source.",
+    "Reduce Motion gates the current SwiftUI entrance/disclosure transitions.",
+    "Keep native Button semantics, accessibility identifiers, 44pt minimum interaction targets, and non-gesture alternatives.",
+    "Keep IDs/order/identifiers/codes LTR-isolated when embedded in Arabic text.",
+    "No continuous decorative animation or unbounded blur should be introduced."
+  ],
+  "exclusions": [
+    "Do not edit pre-existing unrelated changes in AccessorySection, Inventory, BranchContext, localization outside command-center keys, or project agent instructions.",
+    "Do not replace or rename Firebase collections, callable functions, permissions, indexes, or server contracts.",
+    "Do not deploy, publish, push, or change production data.",
+    "Do not run Xcode Build/Test/Run/Archive or compile-triggering previews; repository policy reserves the Xcode GUI slot for the user."
+  ],
+  "acceptanceTargets": [
+    "Distinct iPhone and iPad compositions with clear platform-specific hierarchy.",
+    "Every visible metric and status bound to a real existing data owner; unavailable data never rendered as zero.",
+    "All current route tags and permission gates preserved.",
+    "Operational priority is legible without opening the side panel on both form factors.",
+    "Arabic RTL, English LTR, Dynamic Type, dark/light, Reduce Motion, VoiceOver and narrow/wide iPad layouts remain source-safe.",
+    "Loading, all-clear, partial/degraded, denied and retry states remain reachable.",
+    "No duplicate listener or competing navigation/state owner introduced.",
+    "Xcode build/runtime/accessibility verification is handed back to the user unless separately authorized."
+  ],
+  "observedCapabilityLimits": {
+    "independentAgents": false,
+    "nativeRenderer": false,
+    "imageInspection": false,
+    "nativeBuild": false,
+    "deviceRuntimeCapture": false,
+    "note": "The connected Mac can be inspected and edited. AXIOM's independent multi-agent execution, native prototype renderer, screenshot capture, and Xcode execution are not currently available to this task."
+  }
+}

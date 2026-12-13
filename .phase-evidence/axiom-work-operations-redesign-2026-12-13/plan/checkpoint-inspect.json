@@ -1,0 +1,31 @@
+{
+  "valid": true,
+  "status": "AWAIT_MODEL_SWITCH",
+  "planDigest": "e6835bbb26723095d8db6885109f12c723ca30ec98fc2b714e81454d53683e4f",
+  "requestDigest": "7c8026f894d2dae8cd30a1f95fbd599c3e1b9993ecf369a4231ca076cc5c238a",
+  "verifiedRecords": 1,
+  "verifiedArtifacts": 2,
+  "candidateIds": [],
+  "conceptDigests": {},
+  "material": true,
+  "nextPhase": {
+    "id": "context",
+    "tier": "highest",
+    "purpose": "Validate inspection against the actual source; resolve missing critical contracts, first-principles task and acceptance criteria.",
+    "required": {
+      "context-validation": 1,
+      "acceptance-criteria": 1
+    },
+    "agent": false
+  },
+  "modelSwitchRequired": true,
+  "readyForImplementationReview": false,
+  "declaredAgentMode": "sequential",
+  "agentIndependenceVerified": false,
+  "modelIdentityVerified": false,
+  "targetCertified": false,
+  "implementationAuthorized": false,
+  "readOnly": true,
+  "errors": [],
+  "proofBoundary": "Current artifact hashes and structural workflow records only. Independent signed native proof and authorization remain separate."
+}

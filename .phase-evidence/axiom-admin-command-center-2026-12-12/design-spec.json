@@ -1,0 +1,22 @@
+{
+  "phone": "Branch controls, then one source-ranked decision, directly actionable secondary queue, POS, inventory, accounting, optional hotel, veterinary and field operations.",
+  "tablet": "A leading priority workspace beside POS. Pair stock and finance below, then optionally pair hotel with veterinary. Retain one view per deck when widths change. Stack at compact widths or large text.",
+  "geometry": "20 pt page inset, 16 pt column gap, 24 pt main radius, and minimum 48 pt route hit area. At 880 pt available width pair the decision with POS. At 960 pt allow additional pairs. Switch to vertical layouts for large content sizes.",
+  "type": "AdminType Beiruti, title for lead, headline for next routes and body for their request. No clipped or scaled task labels.",
+  "color": "AdminSurface.surface, primaryText, secondaryText. White on ppPressedAction for one action. Native hairline separators. Text names urgency.",
+  "motion": "Keep stable route IDs and a press response. Do not animate branch replacements or shuffle a new route under a touch. Respect Reduce Motion.",
+  "recovery": "Never classify fallback descriptors as live work. Never announce all clear during source failure, unconfirmed data or refresh. Preserve details and retry when available.",
+  "validation": [
+    "Distinct iPhone and iPad compositions with clear platform-specific hierarchy.",
+    "Every visible metric and status bound to a real existing data owner; unavailable data never rendered as zero.",
+    "All current route tags and permission gates preserved.",
+    "Operational priority is legible without opening the side panel on both form factors.",
+    "Arabic RTL, English LTR, Dynamic Type, dark/light, Reduce Motion, VoiceOver and narrow/wide iPad layouts remain source-safe.",
+    "Loading, all-clear, partial/degraded, denied and retry states remain reachable.",
+    "No duplicate listener or competing navigation/state owner introduced.",
+    "Xcode build/runtime/accessibility verification is handed back to the user unless separately authorized.",
+    "First actionable item routes in one tap. No zero-count fallback looks urgent.",
+    "No new listeners, changed route strings, or source of branch state.",
+    "Reduce Motion, accessibility sizes and compact widths retain every action."
+  ]
+}

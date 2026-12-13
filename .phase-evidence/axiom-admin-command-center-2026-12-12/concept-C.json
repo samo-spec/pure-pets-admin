@@ -1,0 +1,48 @@
+{
+  "id": "C",
+  "name": "Briefing",
+  "round": 2,
+  "structuralSignature": {
+    "informationTopology": "One leading priority with a folded remainder",
+    "dominantRegion": "Next request with one compact disclosure",
+    "navigationFocusModel": "Open the lead immediately or disclose the rest by title.",
+    "disclosureStrategy": "One leading priority with a folded remainder",
+    "signatureInteraction": "Open the lead immediately or disclose the rest by title.",
+    "motionModel": "Preserve row identity and animate only local disclosure or selection changes.",
+    "stateRecoveryModel": "Inspect partial sources and retry through the existing header.",
+    "adaptationModel": "Expose every secondary row next to the leading priority."
+  },
+  "invention": {
+    "hypothesis": "Protect access to the sales tools during heavy operation.",
+    "counterfactual": "An equally urgent order is hidden inside the disclosure.",
+    "crossDomainTransfer": "Shift handover briefing adapted to the existing branch-scoped route projection.",
+    "falsificationTest": "An equally urgent order is hidden inside the disclosure.",
+    "mechanisms": [
+      {
+        "id": "route-C",
+        "userBenefit": "Protect access to the sales tools during heavy operation.",
+        "nativePrimitive": "SwiftUI DisclosureGroup and direct Buttons",
+        "stateOwner": "AdminCommandCenterStore",
+        "navigationOwner": "AdminDashboardViewController",
+        "integrationSeam": "AdminCommandCenterScreenView uses the existing onRoute callback.",
+        "availability": "Use existing SwiftUI controls in the current Command Center target.",
+        "fallback": "Stack at compact width and with large text.",
+        "validation": "An equally urgent order is hidden inside the disclosure.",
+        "sourceEvidenceIds": [
+          "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+          "PurePetsAdmin/AdminDashboardViewController.m"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "unverified",
+      "deploymentCompatibility": "No new platform API needed beyond existing SwiftUI components.",
+      "performance": "At most six route descriptors in memory for each snapshot.",
+      "stateAndConcurrency": "The main actor store remains authoritative for each refresh.",
+      "accessibilityAndRtl": "Logical leading alignment with vertical fallback and accessible button labels.",
+      "rollback": "Restore only the scoped presentation diff against the preserved local baseline."
+    }
+  }
+}

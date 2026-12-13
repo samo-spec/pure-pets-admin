@@ -1,0 +1,10 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "A",
+    "D"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Open any pending module from its own short row. / Enter a department to inspect its pending requests.",
+  "falsifier": "Compare access to the next pending payment under these conditions. The POS action falls too far down under a full queue. Department order masks the most urgent item in another group."
+}

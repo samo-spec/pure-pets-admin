@@ -1,0 +1,16 @@
+{
+  "schemaVersion":"1.0",
+  "target":"Pure Pets Admin iOS/iPadOS CommandQuickActionsDeck",
+  "selectedDirection":"Field Operations Ledger",
+  "decision":"Replace the split two-card operational grid plus separate management list with one continuous shared surface containing five equal-anatomy action rows beneath the existing localized section header. Preserve the current priority order: Fulfillment, Delivery Fleet, Services, Users, Audit Trail. The rows share one interaction grammar: restrained accent icon well, title/subtitle, live count or live indicator, and semantic forward affordance.",
+  "exploration":"Six structurally different directions compared: single vertical ledger, horizontal action rail, 2x3 command matrix, urgency-sorted live queue, command-search palette, and two-tier shared list. The ledger wins because it keeps destinations spatially stable, avoids hidden or offscreen actions, and removes the original split without adding interaction memory or search cost. Horizontal rail and matrix have width/reachability risks; urgency sorting moves targets; search adds an unnecessary step; two-tier list preserves the old hierarchy split.",
+  "signatureMechanism":"One operational spine where the same row anatomy applies to execution and administration. Live signal data enriches a destination without changing its location or making navigation depend on urgency.",
+  "phoneOrder":"POS -> escalation -> optional Hotel -> Stock -> Veterinary -> Accounting -> Field Operations (last). Entrance indices remain sequential for both Hotel-present and Hotel-absent states.",
+  "ipadOrder":"POS -> command overview -> Accounting -> Stock -> optional Hotel/Veterinary adaptive pair -> Field Operations (last). The Field Operations panel is no longer paired beside Accounting.",
+  "interaction":"Each entire row is a native Button; original haptic and onRoute(item.tag) behavior retained. Explicit VoiceOver label/value/hint and stable row identifiers. No new gesture or local navigation state.",
+  "adaptation":"Horizontal row for normal text and widths >=360pt; stacked row for Dynamic Type xxxLarge through AX5 or compact widths under 360pt. The action remains one full-width hit target, with the count/forward affordance on a second line in stacked mode.",
+  "visualSystem":"Existing AdminSurface surface/hairline/primaryText, AdminType typography and existing per-domain semantic accent colors. No new palette, dependencies or localization keys.",
+  "preserved":"Five action tags, services canOpenServices filter, signal count/live derivation, route ownership, haptic feedback, localized content, existing home section owners, backend, permissions and route factories.",
+  "rejected":"Do not preserve the two hero tiles, do not introduce a carousel, search field, urgency sorting, or additional disclosure state.",
+  "verificationBoundary":"Source audit returned no lexical hints; Dynamic Type model found the explicit stacked layout has no modeled width/touch-target hazards through AX5, while the regular horizontal row is limited to non-accessibility categories. Static checks, diff whitespace and localization plist checks pass. No Xcode build, device install/launch, screenshot, VoiceOver session, or rendered RTL/theme verification was run because this request did not grant the separately governed build/runtime authorization."
+}

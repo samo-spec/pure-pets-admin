@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0",
+  "target": "Pure Pets Admin iOS/iPadOS Command Center Field Operations Quick Actions",
+  "files": [
+    {
+      "role": "source-candidate",
+      "path": "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+      "bytes": 357325,
+      "sha256": "9a5bf1bdb7c2842e6e1394309385bd412ff08c8dd0b62c361b9a7a6071af4c22"
+    },
+    {
+      "role": "source-patch",
+      "path": "implementation/quick-actions-task.patch",
+      "bytes": 16452,
+      "sha256": "2608bdc55e914ec2c0cd97607acdfd84f8a9498de3888b1853e36ee665ca8f83"
+    },
+    {
+      "role": "decision-record",
+      "path": "analysis/decision-record.json",
+      "bytes": 3355,
+      "sha256": "d80dc6cc62566b387a9e00f568a1896a2f91c5fe54c142faa4d8254daa8374b7"
+    },
+    {
+      "role": "source-evidence",
+      "path": "inspection/source-evidence.json",
+      "bytes": 1701,
+      "sha256": "cbf5589d9b8fd38f619ee9e4c7d4742eb233406c5d4e362998a41155a84293b6"
+    }
+  ],
+  "verification": {
+    "sourceAudit": "pass_no_static_hints",
+    "dynamicTypeModel": "pass_declared_stacked_layout_no_hazards_through_AX5",
+    "diffCheck": "pass",
+    "localizationPlist": "pass",
+    "xcodeBuild": "not_run_policy_authorization_not_granted",
+    "deviceRuntime": "unverified",
+    "visualRender": "unverified",
+    "voiceOver": "unverified"
+  }
+}

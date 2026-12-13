@@ -7953,8 +7953,8 @@
 "AdminPOS_AwaitingFirstSale" = "Awaiting first transaction of the shift";
 "AdminPOS_ViewOnly_Notice" = "POS Terminal (View Only)";
 "AdminPOS_TerminalSubtitle_Short" = "Instant scan • Smart cart • Direct pay";
-"Stock_Section_Title" = "Stock & Products Horizon";
-"Stock_Section_Subtitle" = "Products catalog, food, medicines, and live pets with real-time stock sync";
+"Stock_Section_Title" = "Inventory & Catalog";
+"Stock_Section_Subtitle" = "Choose the inventory area you need for this branch";
 "Stock_Alerts_Count_Format" = "%d Stock Alerts";
 "Stock_Live_Sync_Active" = "Stock Sync Active";
 "Stock_Accessories_Title" = "Accessories & General Stock";
@@ -7965,6 +7965,9 @@
 "Stock_Medicines_Subtitle" = "Veterinary medicines, care products, prescriptions, lots and expiry";
 "Stock_LivePets_Title" = "Live Animals & Pets";
 "Stock_LivePets_Subtitle" = "Birds, cats, dogs, microchips and veterinary certificates";
+"Stock_Branch_Context" = "Current branch";
+"Stock_OpenCategory_Hint" = "Open this inventory category";
+"Stock_LowStock_Label" = "Low stock";
 "Stock_Category_General" = "General Stock";
 "Stock_Category_Nutrition" = "Nutrition & Diet";
 "Stock_Category_Medicines" = "Medicines & Care Products";
@@ -11211,6 +11214,9 @@
 "AdminPOS_Home_Browse" = "Open point of sale";
 "AdminPOS_Home_BrowseDetail" = "Review the catalog with your current access.";
 "AdminPOS_Home_QuickScan" = "Quick scan";
+"AdminPOS_Home_MoreActions" = "More POS actions";
+"AdminPOS_Home_ActionsAvailableFormat" = "%d available";
+"AdminPOS_Home_ActionsDisclosureHint" = "Show or hide additional point-of-sale actions.";
 "AdminPOS_Home_Receipts" = "Invoices & receipts";
 "AdminPOS_Home_ReceiptsDetail" = "Review sales, payments, and returns.";
 "AdminPOS_Home_Expense" = "Add an expense";

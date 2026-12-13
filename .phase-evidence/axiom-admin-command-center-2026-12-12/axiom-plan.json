@@ -1,0 +1,143 @@
+{
+  "valid": true,
+  "schemaVersion": "9.0",
+  "strategy": {
+    "id": "4e02cc2ca232c48678beaa16466603b290651dbcdad45a4a230b66b16bedb32d",
+    "tier": "SOVEREIGN",
+    "budgetStatus": "WITHIN_DECLARED_BUDGET",
+    "creativeLenses": [
+      "first-principles",
+      "category-invention",
+      "cross-domain-transfer",
+      "art-direction",
+      "optical-composition",
+      "typography",
+      "signature-interaction",
+      "native-craft",
+      "accessibility",
+      "adversarial-critique"
+    ],
+    "profile": "adaptive-invention",
+    "minimumConcepts": 6,
+    "maximumConcepts": 12,
+    "maximumRounds": 6,
+    "minimumRounds": 3,
+    "supremeRequired": true,
+    "maximumCorrectionPasses": 4,
+    "batchSize": 2,
+    "structuralDifferenceMinimum": 2,
+    "operators": [
+      "first-principles",
+      "counterfactual",
+      "cross-domain",
+      "spatial-behavioral",
+      "adversarial",
+      "synthesis"
+    ],
+    "hardGates": [
+      "usefulness",
+      "productSpecificity",
+      "discoverability",
+      "accessibilityAndRtl",
+      "implementationFeasibility",
+      "preservedContracts",
+      "recovery",
+      "meaningfulMotion"
+    ],
+    "stopPolicy": "Challenge the first viable direction against distinct task mechanisms and the creative lenses. Converge only with substantive comparative tradeoffs and diminished value; report unresolved gates at budget bounds."
+  },
+  "modelExecution": "HOST_MODEL_REQUIRED",
+  "capabilityGaps": [
+    "imageInspection",
+    "renderer",
+    "nativeBuild",
+    "deviceRuntime"
+  ],
+  "capabilityBoundary": "Capabilities are caller declarations used for planning; availability and execution require live host observation.",
+  "targetCertified": false,
+  "errors": [],
+  "request": {
+    "platform": "ios",
+    "target": "Pure Pets Admin Command Center home screen on iPhone and iPad, with independently composed native phone and tablet command experiences",
+    "domain": "Authorized staff operations for the Pure Pets marketplace: fulfillment, payments, delivery, provider applications, catalog, veterinary and hotel operations, branch context, and staff navigation",
+    "purpose": "Give authorized staff an accurate operational picture and a fast, safe path to the next highest-value action",
+    "primaryOutcome": "Identify urgent work immediately, understand live operational health, and complete the correct permission-scoped action with minimal navigation",
+    "mode": "redesign",
+    "kind": "redesign",
+    "profile": "OMEGA",
+    "risk": "high",
+    "uncertainty": "high",
+    "budgetMinutes": 120,
+    "constraints": [
+      "Redesign the command center from first principles; do not inherit the existing visual composition.",
+      "iPhone and iPad must have distinct native information architectures, not one scaled layout.",
+      "Use existing AdminSurface semantic colors and Beiruti typography as the approved Admin brand foundation.",
+      "Use actual operational signals only; no invented totals, fabricated charts, or false global aggregates.",
+      "Keep the first screen decision-oriented with one dominant operational focal point and a clear reading path.",
+      "Respect Arabic RTL and English LTR, mixed-direction identifiers, Dynamic Type through accessibility sizes, and compact/regular window changes.",
+      "All actions must have discoverable native controls and preserve existing route identifiers.",
+      "No decorative motion, blur, gradients, glass, or persistent animation without a measurable interaction purpose.",
+      "No new Firebase collections, schema, listeners, permissions, or server mutation paths."
+    ],
+    "preservedContracts": [
+      "AdminCommandOrbitHostingController Objective-C bridge API and callback ownership",
+      "AdminDashboardViewController route resolution, existing dashboard action allow-list, and staff permission filtering",
+      "PPAdminCommandCenterService live signal aggregation and source authority",
+      "Existing fulfillment, delivery, payments, provider, stock, hotel, veterinary, accounting, user, staff, and branch module routes",
+      "Firebase Auth, App Check, staff_users RBAC, branch scope, and audited server-side mutation boundaries",
+      "Existing loading, refreshing, partial/degraded, all-clear, denied, and source-recovery states",
+      "Arabic/English localization and current semantic brand tokens"
+    ],
+    "sourceEvidenceIds": [
+      "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+      "PurePetsAdmin/Features/CommandCenter/CommandCenterState.swift",
+      "PurePetsAdmin/Features/CommandCenter/CommandCenterModels.swift",
+      "PurePetsAdmin/Services/CommandCenter/PPAdminCommandCenterService.m",
+      "PurePetsAdmin/AdminDashboardViewController.m",
+      "PurePetsAdmin/App/AdminAppShell.swift",
+      "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+      "PurePetsAdmin/Features/Authentication/AdminLoginView.swift"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": false,
+      "renderer": false,
+      "nativeBuild": false,
+      "deviceRuntime": false
+    }
+  },
+  "engines": [
+    "creative",
+    "invention",
+    "art",
+    "optical",
+    "typography",
+    "human",
+    "ios",
+    "android",
+    "motion",
+    "performance",
+    "brand",
+    "adaptive",
+    "accessibility",
+    "adversarial",
+    "evidence",
+    "evolution"
+  ],
+  "qualityTarget": {
+    "points": 100000,
+    "perDimension": 100,
+    "independentEvidenceRequired": true
+  },
+  "craftDirectives": [
+    "Identify existing task and every source-owned action before layout exploration.",
+    "Challenge at least one radically simplified interaction and one alternative task architecture.",
+    "Use source-backed product identity, meaningful data and a falsifiable signature mechanism.",
+    "Reject duplicated controls, hidden primary actions and decorative chrome that crowds actual task content.",
+    "Inspect compact and large text layouts in Arabic RTL, English LTR, light and dark.",
+    "Use current native renders and an independent reviewer; never convert declared craft checks into an artistic score."
+  ],
+  "mode": "OMEGA",
+  "extensionPolicy": "New capability modules require scoped tests and explicit versioned contracts; never self-install.",
+  "readOnly": true
+}

@@ -8012,8 +8012,8 @@
 "AdminPOS_AwaitingFirstSale" = "بانتظار أول عملية بيع اليوم لبدء تحليل المقبوضات";
 "AdminPOS_ViewOnly_Notice" = "نقطة البيع (للمعاينة فقط)";
 "AdminPOS_TerminalSubtitle_Short" = "مسح فوري • إضافة للسلة • دفع مباشر";
-"Stock_Section_Title" = "قطاع المخزون والمنتجات";
-"Stock_Section_Subtitle" = "كتالوج المنتجات، الأغذية، الأدوية، والحيوانات الحية مع تتبع الكميات";
+"Stock_Section_Title" = "المخزون والكتالوج";
+"Stock_Section_Subtitle" = "اختر القسم الذي تريد إدارته في هذا الفرع";
 "Stock_Alerts_Count_Format" = "%d تنبيهات بالمخزون";
 "Stock_Live_Sync_Active" = "مزامنة المخزون نشطة";
 "Stock_Accessories_Title" = "المخزون والإكسسوارات";
@@ -8024,6 +8024,9 @@
 "Stock_Medicines_Subtitle" = "الأدوية ومستحضرات العناية، الوصفات، والتشغيلات والصلاحية";
 "Stock_LivePets_Title" = "الحيوانات الحية";
 "Stock_LivePets_Subtitle" = "الطيور، القطط، الكلاب، السجلات والشرائح";
+"Stock_Branch_Context" = "الفرع الحالي";
+"Stock_OpenCategory_Hint" = "افتح قسم المخزون هذا";
+"Stock_LowStock_Label" = "مخزون منخفض";
 "Stock_Category_General" = "مستلزمات عامة";
 "Stock_Category_Nutrition" = "تغذية ومكملات";
 "Stock_Category_Medicines" = "أدوية ومنتجات عناية";
@@ -11279,6 +11282,9 @@
 "AdminPOS_Home_Browse" = "افتح نقطة البيع";
 "AdminPOS_Home_BrowseDetail" = "تصفّح الكتالوج حسب صلاحياتك الحالية.";
 "AdminPOS_Home_QuickScan" = "مسح سريع";
+"AdminPOS_Home_MoreActions" = "المزيد من إجراءات نقطة البيع";
+"AdminPOS_Home_ActionsAvailableFormat" = "%d إجراءات متاحة";
+"AdminPOS_Home_ActionsDisclosureHint" = "إظهار أو إخفاء إجراءات نقطة البيع الإضافية.";
 "AdminPOS_Home_Receipts" = "الفواتير والإيصالات";
 "AdminPOS_Home_ReceiptsDetail" = "راجع المبيعات والمدفوعات والمرتجعات.";
 "AdminPOS_Home_Expense" = "سجّل مصروفًا";

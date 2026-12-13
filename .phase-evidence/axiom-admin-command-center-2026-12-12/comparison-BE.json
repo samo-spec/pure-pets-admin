@@ -1,0 +1,10 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "B",
+    "E"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Select one work area, then open its preview action. / Open the row directly from its severity and title.",
+  "falsifier": "Compare access to the next pending payment under these conditions. Selecting a second urgent item takes two actions. Equal typographic weight hides which request to start with."
+}

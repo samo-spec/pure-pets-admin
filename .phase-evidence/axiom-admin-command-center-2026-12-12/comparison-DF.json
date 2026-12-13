@@ -1,0 +1,10 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "D",
+    "F"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Enter a department to inspect its pending requests. / Change the task filter and open a visible signal.",
+  "falsifier": "Compare access to the next pending payment under these conditions. Department order masks the most urgent item in another group. Easy to miss an urgent operational item while selling."
+}

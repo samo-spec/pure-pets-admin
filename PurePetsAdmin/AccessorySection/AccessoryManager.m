@@ -266,6 +266,24 @@ static NSError *PPAccessoryError(NSInteger code, NSString *message) {
     }];
 }
 
+- (id<FIRListenerRegistration>)observeAccessoriesForOwnerID:(NSString *)ownerID
+                                                        kind:(AccessKindType)kind
+                                                    callback:(AccessoryArrayBlock)onChange {
+    NSString *normalizedOwnerID = [ownerID stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (normalizedOwnerID.length == 0) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (onChange) onChange(nil, PPAccessoryError(400, @"A catalog owner is required."));
+        });
+        return nil;
+    }
+    FIRQuery *query = [[self _queryForKind:kind] queryWhereField:kFieldOwnerID isEqualTo:normalizedOwnerID];
+    FIRQuery *boundedQuery = [query queryLimitedTo:kInventoryLivePageLimit];
+    return [boundedQuery addSnapshotListener:^(FIRQuerySnapshot * _Nullable snap, NSError * _Nullable error) {
+        if (!onChange) return;
+        onChange(error ? nil : [self _mapDocs:snap.documents], error);
+    }];
+}
+
 - (void)fetchAccessoriesForOwnerID:(NSString *)ownerID completion:(AccessoryArrayBlock)completion {
     [[[self col] queryWhereField:kFieldOwnerID isEqualTo:ownerID ?: @""]
      getDocumentsWithCompletion:^(FIRQuerySnapshot * _Nullable snap, NSError * _Nullable error) {

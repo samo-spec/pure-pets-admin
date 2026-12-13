@@ -1,0 +1,13 @@
+{
+  "selected": "A",
+  "method": "One independent visual critique of the six schematic layouts and a source-owner review. No native app renders or independent runtime verification.",
+  "findings": {
+    "A": "The largest text names the decision, one primary button opens it, and every other issue has a visible row. Keep severity explicit for equal-priority work.",
+    "B": "Tabs add a choice before the task and compete for space with longer Arabic labels.",
+    "C": "The fold obscures the second critical request and adds a tap to review it.",
+    "D": "Department grouping separates related priorities and requires scanning captions for severity.",
+    "E": "Severity is easy to scan but two critical rows have equal emphasis and no clear starting point.",
+    "F": "POS and filtering occupy the first view before the urgent operational decision."
+  },
+  "tablet": "Place priorities beside POS when both fit. Use logical leading placement and stack at larger text."
+}
