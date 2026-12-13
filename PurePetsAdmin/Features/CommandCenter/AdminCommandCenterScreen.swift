@@ -2203,6 +2203,42 @@ private struct CommandSourceIssueSheet: View {
 /// A single decision followed by the remaining actionable routes. Request
 /// titles already include localized quantities from the dashboard. There is
 /// no meaningful grand total across payments, orders, deliveries and stock.
+private enum CommandPulseFilter: String, CaseIterable, Identifiable {
+    case all
+    case critical
+    case elevated
+    case watch
+
+    var id: String { rawValue }
+
+    func title(isArabic: Bool) -> String {
+        switch self {
+        case .all: return isArabic ? "الكل" : "All"
+        case .critical: return isArabic ? "حرج" : "Critical"
+        case .elevated: return isArabic ? "مرتفع" : "Elevated"
+        case .watch: return isArabic ? "متابعة" : "Watch"
+        }
+    }
+
+    func matches(_ signal: AdminCommandOrbitSignal) -> Bool {
+        switch self {
+        case .all: return true
+        case .critical: return signal.tier == .critical
+        case .elevated: return signal.tier == .elevated
+        case .watch: return signal.tier == .watch
+        }
+    }
+
+    var accent: Color {
+        switch self {
+        case .all: return AdminSurface.primary
+        case .critical: return Color(uiColor: .ppPressedAction)
+        case .elevated: return Color(uiColor: .ppWarning)
+        case .watch: return AdminSurface.primaryPressed
+        }
+    }
+}
+
 private struct CommandPriorityBoard: View {
     let queue: CommandPriorityQueue
     let tablet: Bool
@@ -2212,22 +2248,34 @@ private struct CommandPriorityBoard: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
+    @State private var selectedFilter: CommandPulseFilter = .all
+    @Namespace private var filterSelection
 
     private var prefix: String { tablet ? "admin.command.home.ipad" : "admin.command.home.iphone" }
+    private var isArabic: Bool { Language.currentLanguageCode() == "ar" }
+    private var filteredWork: [AdminCommandOrbitSignal] {
+        queue.work.filter { selectedFilter.matches($0) }
+    }
+    private var selectedPrimary: AdminCommandOrbitSignal? { filteredWork.first }
+
+    private func count(for filter: CommandPulseFilter) -> Int {
+        filter == .all ? queue.work.count : queue.work.filter { filter.matches($0) }.count
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let first = queue.work.first {
+        VStack(alignment: .leading, spacing: tablet ? 18 : 14) {
+            pulseHeader
+            filterRail
+
+            if let first = selectedPrimary {
                 decision(first)
                     .id(first.id)
-                if queue.work.count > 1 {
-                    Text(Language.get("AdminCommandCenter_OtherPriorities", alter: nil))
-                        .font(AdminType.headline)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.top, 20)
-                        .padding(.bottom, 6)
-                    ForEach(queue.work.dropFirst()) { signal in
+                    .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
+
+                if filteredWork.count > 1 {
+                    sectionLabel(isArabic ? "بعد ذلك" : "NEXT IN QUEUE")
+                    ForEach(filteredWork.dropFirst()) { signal in
                         Divider().overlay(AdminSurface.hairline)
                         CommandPriorityRow(signal: signal, context: queue.context(for: signal)) {
                             onOpen(signal)
@@ -2235,15 +2283,10 @@ private struct CommandPriorityBoard: View {
                         .accessibilityIdentifier("\(prefix).priority.\(signal.id)")
                     }
                 }
-            } else {
+            } else if queue.work.isEmpty {
                 standby
                 if paired && queue.status == .noReportedIssues && !queue.shortcuts.isEmpty {
-                    Text(Language.get("AdminCommand_Ready", alter: nil))
-                        .font(AdminType.headline)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.top, 18)
-                        .padding(.bottom, 6)
+                    sectionLabel(Language.get("AdminCommand_Ready", alter: nil))
                     ForEach(queue.shortcuts.prefix(3)) { signal in
                         Divider().overlay(AdminSurface.hairline)
                         CommandPriorityRow(signal: signal, context: "") {
@@ -2252,42 +2295,181 @@ private struct CommandPriorityBoard: View {
                         .accessibilityIdentifier("\(prefix).shortcut.\(signal.id)")
                     }
                 }
+            } else {
+                emptyFilterState
+                    .transition(reduceMotion ? .identity : .opacity)
+            }
+
+            if let checked = queue.lastChecked, queue.status != .checking {
+                HStack(spacing: 6) {
+                    Image(systemName: "clock")
+                        .accessibilityHidden(true)
+                    Text(verbatim: checked)
+                }
+                .font(AdminType.footnote)
+                .foregroundStyle(AdminCommandInk.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 4)
             }
         }
         .padding(.horizontal, tablet ? 20 : 16)
-        .padding(.top, queue.work.isEmpty ? 14 : 18)
-        .padding(.bottom, queue.work.count > 1 ? 6 : (queue.work.isEmpty ? 14 : 16))
+        .padding(.top, tablet ? 20 : 16)
+        .padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .commandSoftSurface(radius: CommandCorner.hero)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(tablet ? "admin.command.home.ipad.situation" : "admin.command.home.iphone.situation")
-        .transaction { transaction in
-            // Snapshot replacement must not slide one destination over another.
-            transaction.animation = nil
+        .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: selectedFilter)
+    }
+
+    private var pulseHeader: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(isArabic ? "نبض العمليات" : "OPERATIONAL PULSE")
+                    .font(AdminType.footnote.weight(.bold))
+                    .tracking(isArabic ? 0 : 1.1)
+                    .foregroundStyle(AdminCommandInk.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                Text(verbatim: queue.work.isEmpty ? queue.summary : (isArabic ? "ما يحتاج انتباهك الآن" : "What needs your attention now"))
+                    .font(tablet ? AdminType.title : AdminType.headline)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(queue.status.tone.accent)
+                    .frame(width: 7, height: 7)
+                Text(verbatim: queue.status.title)
+                    .font(AdminType.footnote.weight(.semibold))
+                    .foregroundStyle(AdminCommandInk.secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(queue.status.tone.softFill.opacity(0.72), in: Capsule())
+            .accessibilityElement(children: .combine)
         }
+    }
+
+    private var filterRail: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 7) {
+                ForEach(CommandPulseFilter.allCases) { filter in
+                    filterButton(filter)
+                }
+            }
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 7) {
+                    filterButton(.all)
+                    filterButton(.critical)
+                }
+                HStack(spacing: 7) {
+                    filterButton(.elevated)
+                    filterButton(.watch)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityIdentifier("\(prefix).pulse.filters")
+    }
+
+    private func filterButton(_ filter: CommandPulseFilter) -> some View {
+        let isSelected = selectedFilter == filter
+        let value = count(for: filter)
+        return Button {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+                selectedFilter = filter
+            }
+        } label: {
+            HStack(spacing: 7) {
+                if isSelected {
+                    Circle()
+                        .fill(filter.accent)
+                        .frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
+                }
+                Text(filter.title(isArabic: isArabic))
+                    .font(AdminType.footnote.weight(isSelected ? .bold : .medium))
+                    .lineLimit(1)
+                Text(value.formatted(.number.locale(Locale(identifier: isArabic ? "ar" : "en"))))
+                    .font(AdminType.footnote.weight(.bold).monospacedDigit())
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+            }
+            .foregroundStyle(isSelected ? AdminSurface.primaryText : AdminCommandInk.secondary)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 40)
+            .background {
+                if isSelected {
+                    Capsule()
+                        .fill(AdminSurface.control)
+                        .matchedGeometryEffect(id: "command.pulse.filter", in: filterSelection)
+                } else {
+                    Capsule().fill(Color.clear)
+                }
+            }
+            .overlay(Capsule().strokeBorder(isSelected ? filter.accent.opacity(0.28) : AdminSurface.hairline.opacity(0.65), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(CommandHeaderPressStyle())
+        .disabled(value == 0 && !isSelected)
+        .accessibilityLabel(filter.title(isArabic: isArabic))
+        .accessibilityValue("\(value)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("\(prefix).pulse.filter.\(filter.rawValue)")
+    }
+
+    private func sectionLabel(_ title: String) -> some View {
+        Text(title)
+            .font(AdminType.footnote.weight(.bold))
+            .foregroundStyle(AdminCommandInk.secondary)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, 2)
+            .padding(.bottom, 1)
     }
 
     private func decision(_ signal: AdminCommandOrbitSignal) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Image(systemName: signal.tier.tone.symbol)
-                        .font(.system(.subheadline).weight(.semibold))
-                        .accessibilityHidden(true)
+            HStack(alignment: .center, spacing: 8) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(signal.tier.tone.accent)
+                    .frame(width: 4, height: 34)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: queue.context(for: signal))
-                        .font(AdminType.headline)
+                        .font(AdminType.footnote.weight(.semibold))
+                        .foregroundStyle(signal.tier.tone.color)
+                    Text(verbatim: signal.destination)
+                        .font(AdminType.subheadline.weight(.semibold))
+                        .foregroundStyle(AdminCommandInk.secondary)
                 }
-                .foregroundStyle(AdminCommandInk.secondary)
-                Text(verbatim: signal.title.isEmpty ? signal.destination : signal.title)
-                    .font(tablet ? AdminType.title : AdminCommandTypography.decisionTitle)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(reduceMotion ? .identity : .opacity)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: signal.title)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Text(signal.count.formatted(.number.locale(Locale(identifier: isArabic ? "ar" : "en"))))
+                    .font(AdminType.title.monospacedDigit())
+                    .foregroundStyle(signal.tier.tone.color)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .accessibilityLabel(isArabic ? "العدد" : "Count")
+                    .accessibilityValue("\(signal.count)")
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("\(prefix).decision")
+
+            Text(verbatim: signal.title.isEmpty ? signal.destination : signal.title)
+                .font(tablet ? AdminType.title : AdminCommandTypography.decisionTitle)
+                .foregroundStyle(AdminSurface.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(reduceMotion ? .identity : .opacity)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("\(prefix).decision")
+
+            if !signal.detail.isEmpty {
+                Text(verbatim: signal.detail)
+                    .font(AdminType.callout)
+                    .foregroundStyle(AdminCommandInk.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Button { onOpen(signal) } label: {
                 HStack(spacing: 10) {
@@ -2299,6 +2481,7 @@ private struct CommandPriorityBoard: View {
                     if !typeSize.isAccessibilitySize {
                         Image(systemName: "arrow.forward")
                             .font(.system(.body).weight(.semibold))
+                            .flipsForRightToLeftLayoutDirection(true)
                             .accessibilityHidden(true)
                     }
                 }
@@ -2306,12 +2489,32 @@ private struct CommandPriorityBoard: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: AdminCommandMetric.minimumActionHeight)
-                .background(AdminSurface.primaryPressed, in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
+                .background(signal.tier.tone.actionFill, in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(CommandHeaderPressStyle())
             .accessibilityIdentifier(tablet ? "admin.command.home.ipad.primaryAction" : "admin.command.home.iphone.primaryAction")
         }
+        .padding(14)
+        .background(AdminSurface.control.opacity(0.48), in: RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
+                .strokeBorder(signal.tier.tone.accent.opacity(0.24), lineWidth: 1)
+        }
+    }
+
+    private var emptyFilterState: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(isArabic ? "لا توجد عناصر في هذا المستوى" : "Nothing in this priority")
+                .font(AdminType.headline)
+                .foregroundStyle(AdminSurface.primaryText)
+            Text(isArabic ? "اختر مستوى آخر لعرض بقية عناصر المتابعة." : "Choose another filter to see the remaining work.")
+                .font(AdminType.subheadline)
+                .foregroundStyle(AdminCommandInk.secondary)
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private var standby: some View {
