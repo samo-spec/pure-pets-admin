@@ -1,0 +1,32 @@
+{
+  "evidenceId": "user-supplied-people-more-settings-screenshots",
+  "title": "User-provided target screen references",
+  "references": [
+    {
+      "name": "Screenshot 2026-12-13 at 22.09.57.png",
+      "screen": "People",
+      "sha256": "c9db8234143828770238dab7e166a92797b3e30a93fbc9cc741e7368871b6972",
+      "width": 1050,
+      "height": 2048
+    },
+    {
+      "name": "Screenshot 2026-12-13 at 22.10.15.png",
+      "screen": "More",
+      "sha256": "45664d0cef541525d088b220bc00bdc1764f87323b66469bc649a1d2c9b42d99",
+      "width": 1050,
+      "height": 2048
+    },
+    {
+      "name": "Screenshot 2026-12-13 at 22.10.27.png",
+      "screen": "Settings",
+      "sha256": "cf07fc5e9ab09e81dfc3c3a7803f3619b7062d17fb14061946201a5e0f3940d0",
+      "width": 1050,
+      "height": 2048
+    }
+  ],
+  "observations": [
+    "The screenshots establish the screen content and workflow context, not a requirement to preserve the card-heavy visual treatment.",
+    "The displayed customer count and account identity are examples from the screenshot; production values must come from the existing data owners.",
+    "The screenshots are Arabic RTL and show a persistent five-item bottom tab bar on People and More."
+  ]
+}

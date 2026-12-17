@@ -1,0 +1,29 @@
+{
+  "schema": "axiom.edited-files/1",
+  "files": [
+    {
+      "path": "PurePetsAdmin/Features/Payments/PaymentDetailView.swift",
+      "sha256": "dc70ef4d128aac1d14412faba720e555078881c47464fc075fe67a6b6a0b5c27",
+      "bytes": 97980,
+      "changedFromPreImplementation": true
+    },
+    {
+      "path": "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+      "sha256": "98e43acc131c4a553cf0bab24ac6fc5d737965f41daa61fede4a49374226608e",
+      "bytes": 113940,
+      "changedFromPreImplementation": true
+    },
+    {
+      "path": "PurePetsAdmin/en.lproj/Localizable.strings",
+      "sha256": "dfe36cd1cf8fdee673ba773ff01081ec9735deac25d48c1606bbcd73a47d2028",
+      "bytes": 800762,
+      "changedFromPreImplementation": true
+    },
+    {
+      "path": "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "sha256": "a0ace20d79abe85891a1e69737268147eb21e7f1a350fd52ccc80b9f4863b42c",
+      "bytes": 1008915,
+      "changedFromPreImplementation": true
+    }
+  ]
+}

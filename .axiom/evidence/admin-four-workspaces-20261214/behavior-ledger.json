@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "target": "Pure Pets Admin iOS — People, Work, Operations, and More workspace screens",
+  "sourceRevision": "db184dc6f59bbe712f66eac9586f1381986f33c1",
+  "authority": "Current Admin source and repo instructions",
+  "owners": {
+    "navigation": "AdminAppShell/AdminRouter/AdminRoute",
+    "permissions": "AdminRoute.isAuthorized(for:session)",
+    "branch": "BranchContextStore.shared",
+    "metrics": "CommandCenterState.currentSnapshot",
+    "identity": "AdminSession",
+    "sharedHeader": "PPGlobalNavigationScrollShell",
+    "tabBar": "V6GlobalTabBar"
+  },
+  "screens": {
+    "people": {
+      "owner": "AdminPeopleDeckView",
+      "routes": [
+        {
+          "route": ".users",
+          "action": "Open customer/user directory",
+          "permission": "AdminRoute.users.isAuthorized(for:session)"
+        },
+        {
+          "route": ".customerManagement",
+          "action": "Open POS customer picker / customer creation",
+          "permission": "AdminRoute.customerManagement.isAuthorized(for:session)"
+        },
+        {
+          "route": ".staff",
+          "action": "Open staff management and access",
+          "permission": "AdminRoute.staff.isAuthorized(for:session)"
+        },
+        {
+          "route": ".chats",
+          "action": "Open customer support conversations",
+          "permission": "AdminRoute.chats.isAuthorized(for:session)"
+        }
+      ]
+    },
+    "work": {
+      "owner": "AdminWorkDeckView",
+      "routes": [
+        {
+          "route": ".pointOfSale",
+          "action": "Start a POS sale / invoice / barcode scan",
+          "permission": "AdminRoute.pointOfSale.isAuthorized(for:session)"
+        },
+        {
+          "route": ".fulfillment",
+          "action": "Open fulfillment orders",
+          "permission": "AdminRoute.fulfillment.isAuthorized(for:session)"
+        },
+        {
+          "route": ".pointOfSaleHistory",
+          "action": "Open receipts, refunds and cancellations",
+          "permission": "AdminRoute.pointOfSaleHistory.isAuthorized(for:session)"
+        },
+        {
+          "route": ".payments",
+          "action": "Open payment operations",
+          "permission": "AdminRoute.payments.isAuthorized(for:session)"
+        },
+        {
+          "route": ".paymentSettings",
+          "action": "Open payment configuration",
+          "permission": "AdminRoute.paymentSettings.isAuthorized(for:session)"
+        },
+        {
+          "route": ".accessories",
+          "action": "Manage accessories inventory",
+          "permission": "AdminRoute.accessories.isAuthorized(for:session)"
+        },
+        {
+          "route": ".food",
+          "action": "Manage food inventory",
+          "permission": "AdminRoute.food.isAuthorized(for:session)"
+        },
+        {
+          "route": ".livePets",
+          "action": "Manage live-pet inventory",
+          "permission": "AdminRoute.livePets.isAuthorized(for:session)"
+        },
+        {
+          "route": ".pharmacy",
+          "action": "Manage pharmacy inventory",
+          "permission": "AdminRoute.pharmacy.isAuthorized(for:session)"
+        },
+        {
+          "route": ".wantedPets",
+          "action": "Manage wanted-pet requests",
+          "permission": "AdminRoute.wantedPets.isAuthorized(for:session)"
+        }
+      ],
+      "observedDiscrepancy": "AdminWorkDeckView exposes canWantedPets, but AdminTab.routes(for:) currently omits .wantedPets from the Work tab availability list."
+    },
+    "operations": {
+      "owner": "AdminOperationsDeckView",
+      "routes": [
+        {
+          "route": ".delivery",
+          "action": "Open delivery fleet and logistics",
+          "permission": "AdminRoute.delivery.isAuthorized(for:session)"
+        },
+        {
+          "route": ".driverWorkspace",
+          "action": "Open driver workspace when authorized",
+          "permission": "AdminRoute.driverWorkspace.isAuthorized(for:session)"
+        },
+        {
+          "route": ".providerApplications",
+          "action": "Review provider applications",
+          "permission": "AdminRoute.providerApplications.isAuthorized(for:session)"
+        },
+        {
+          "route": ".providerPlans",
+          "action": "Manage provider plans",
+          "permission": "AdminRoute.providerPlans.isAuthorized(for:session)"
+        },
+        {
+          "route": ".providerFeatures",
+          "action": "Manage provider feature matrix",
+          "permission": "AdminRoute.providerFeatures.isAuthorized(for:session)"
+        },
+        {
+          "route": ".providerAccounting",
+          "action": "Provider accounting",
+          "permission": "AdminRoute.providerAccounting.isAuthorized(for:session)"
+        },
+        {
+          "route": ".branches",
+          "action": "Manage branches and distribution centers",
+          "permission": "AdminRoute.branches.isAuthorized(for:session)"
+        },
+        {
+          "route": ".agents",
+          "action": "Manage agents and representatives",
+          "permission": "AdminRoute.agents.isAuthorized(for:session)"
+        },
+        {
+          "route": ".homeControl",
+          "action": "Manage home experience",
+          "permission": "AdminRoute.homeControl.isAuthorized(for:session)"
+        },
+        {
+          "route": ".services",
+          "action": "Manage services",
+          "permission": "AdminRoute.services.isAuthorized(for:session)"
+        },
+        {
+          "route": ".veterinarians",
+          "action": "Manage veterinary network",
+          "permission": "AdminRoute.veterinarians.isAuthorized(for:session)"
+        },
+        {
+          "route": ".moderation",
+          "action": "Moderate content",
+          "permission": "AdminRoute.moderation.isAuthorized(for:session)"
+        },
+        {
+          "route": ".community",
+          "action": "Manage community operations",
+          "permission": "AdminRoute.community.isAuthorized(for:session)"
+        },
+        {
+          "route": ".adoptionManager",
+          "action": "Manage adoption",
+          "permission": "AdminRoute.adoptionManager.isAuthorized(for:session)"
+        },
+        {
+          "route": ".hotel",
+          "action": "Manage pet hotel",
+          "permission": "AdminRoute.hotel.isAuthorized(for:session)"
+        }
+      ]
+    },
+    "more": {
+      "owner": "AdminMoreView",
+      "routes": [
+        {
+          "route": ".account",
+          "action": "Open profile",
+          "permission": "AdminRoute.account.isAuthorized(for:session)"
+        },
+        {
+          "route": ".settings",
+          "action": "Open UIKit settings controller",
+          "permission": "AdminRoute.settings.isAuthorized(for:session)"
+        },
+        {
+          "route": ".notificationComposer",
+          "action": "Compose and send push notification",
+          "permission": "AdminRoute.notificationComposer.isAuthorized(for:session)"
+        },
+        {
+          "route": ".notifications",
+          "action": "Open notifications inbox",
+          "permission": "AdminRoute.notifications.isAuthorized(for:session)"
+        },
+        {
+          "route": ".notificationSettings",
+          "action": "Configure notification channels",
+          "permission": "AdminRoute.notificationSettings.isAuthorized(for:session)"
+        },
+        {
+          "route": ".accounting",
+          "action": "Open accounting",
+          "permission": "AdminRoute.accounting.isAuthorized(for:session)"
+        },
+        {
+          "route": ".audit",
+          "action": "Open audit log",
+          "permission": "AdminRoute.audit.isAuthorized(for:session)"
+        },
+        {
+          "route": ".categories",
+          "action": "Manage categories",
+          "permission": "AdminRoute.categories.isAuthorized(for:session)"
+        },
+        {
+          "route": ".banners",
+          "action": "Manage banners",
+          "permission": "AdminRoute.banners.isAuthorized(for:session)"
+        },
+        {
+          "route": ".listings",
+          "action": "Manage listings",
+          "permission": "AdminRoute.listings.isAuthorized(for:session)"
+        },
+        {
+          "route": ".adoptionManager",
+          "action": "Manage adoption",
+          "permission": "AdminRoute.adoptionManager.isAuthorized(for:session)"
+        },
+        {
+          "route": "command-tab",
+          "action": "Open command center when AdminTab.command is authorized",
+          "permission": "AdminTab.command.isAuthorized(for:session)"
+        },
+        {
+          "route": "language-toggle",
+          "action": "Switch Arabic/English via Language.userSelectedLanguage",
+          "permission": "session-local"
+        },
+        {
+          "route": "logout",
+          "action": "Prompt logout confirmation and call existing logout owner",
+          "permission": "session-local"
+        }
+      ]
+    }
+  },
+  "nonVisualBehavior": [
+    "Branch switcher presents PPBranchSelectionGateView.",
+    "All route actions call existing router.present(route, session: session) or existing command-tab callback.",
+    "More logout remains disabled while signing out.",
+    "No screen may fabricate counts or success/live indicators."
+  ],
+  "verificationRequired": [
+    "Permission matrix across admin, restricted staff and empty-route sessions.",
+    "Current count retained during refresh and recoverable failure.",
+    "Fulfillment metric retained during refresh and unavailable/error state truthful.",
+    "Branch switch and return preserve selected workspace and scroll position.",
+    "Arabic RTL, English LTR, mixed-script identifiers, Dynamic Type AX5 and VoiceOver.",
+    "iPhone compact, iPad portrait, iPad landscape, keyboard and safe-area adaptation.",
+    "No route action or destructive/session action becomes unreachable."
+  ]
+}

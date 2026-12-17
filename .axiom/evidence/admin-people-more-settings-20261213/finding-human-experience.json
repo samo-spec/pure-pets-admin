@@ -1,0 +1,18 @@
+{
+  "division": "human-experience",
+  "status": "pass",
+  "title": "Task clarity and recovery design",
+  "observation": "People, More, and Settings each have one dominant anchor and one primary action. Customer count, Firestore checks, cache operations, language, haptics, logout, and permission-filtered routes retain explicit loading, unavailable, failure, retry, confirmation, and success paths.",
+  "evidenceIds": [
+    "admin-app-shell-source",
+    "admin-route-permission-contracts",
+    "admin-settings-uikit-owner",
+    "admin-brand-theme-authority",
+    "user-supplied-people-more-settings-screenshots"
+  ],
+  "artifacts": [
+    "behavior-ledger.json",
+    "design-spec.json",
+    "concept-c1.json"
+  ]
+}

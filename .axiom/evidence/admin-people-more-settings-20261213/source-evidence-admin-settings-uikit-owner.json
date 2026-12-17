@@ -1,0 +1,15 @@
+{
+  "evidenceId": "admin-settings-uikit-owner",
+  "title": "Settings UIKit owner and action inventory",
+  "files": [
+    "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.m",
+    "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.h",
+    "PurePetsAdmin/Shared/Routing/PPAdminRouteFactory.m"
+  ],
+  "observations": [
+    "PPSettingsViewController owns profile display, permissions inspector, security vault, Firestore connectivity check, appearance, language, haptics, cache, portals, help, and logout.",
+    "Firestore connectivity check uses a server-source read of staff_users/{uid} and revalidates the authenticated UID.",
+    "App Check and Cloud Functions are not verified by the current screen and must remain explicitly unverified.",
+    "The email fallback to admin@pure-pets.net is not a safe substitute for a missing current-user email."
+  ]
+}

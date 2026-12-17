@@ -7,28 +7,25 @@ Invariants:
 - Objective-C UIKit MVC architecture.
 - App Check + Firebase Auth + `staff_users` RBAC.
 - Preserved callable mutation boundaries and mandatory audit logging.
-- All iOS builds/tests: Xcode GUI only on the user's currently connected physical iPhone/iPad. Never CLI, scripts, simulators, or external runners.
+- Use the approved CLI runner only for the six named Pure Pets Debug run shortcuts; other iOS builds/tests retain the Xcode GUI policy.
 - Arabic primary (RTL) localization.
 - Never ingest secrets.
 
+## Native Build/Run Routing — User-approved CLI shortcuts
 
-## Mandatory iOS Build & Test Authority — Xcode GUI + Connected Device Only
+**This section is authoritative and supersedes any earlier blanket Xcode-GUI-only prohibition, but only for the six named Pure Pets Debug rebuild/install/launch workflows.** An agent may execute a build only when the user explicitly invokes one of these shortcut names in the current turn. Do not open Xcode.app or Android Studio for these actions.
 
-For every iOS/iPadOS build, rebuild, clean build, unit test, UI test, archive, signing/export, install, launch, or runtime-verification workflow, use **Apple Xcode's graphical interface only** and the user's **currently connected physical iPhone or iPad** as the destination.
+- `run ios users` → `$HOME/bin/run-ios-users`
+- `ios admin` → `$HOME/bin/ios-admin`
+- `ios pro` → `$HOME/bin/ios-pro`
+- `android pro` → `$HOME/bin/android-pro`
+- `android users` → `$HOME/bin/android-users`
+- `android admin` → `$HOME/bin/android-admin`
 
-- Open the app's existing `.xcworkspace` in Xcode and select the currently connected physical device in Xcode's destination selector.
-- Build, run, archive, install, launch, and execute XCTest/UI tests only through Xcode GUI controls, menus, toolbar, and Test Navigator.
-- **Never use Terminal, shell commands, scripts, or external runners for iOS builds/tests or their install/launch.** Forbidden: `xcodebuild`, `swiftc`, `swift test`, `xcrun`, `simctl`, `devicectl`, Fastlane, shell wrappers, CI/cloud/remote builds, and alternative IDE/build systems.
-- Never use a simulator, generic destination, or another device.
-- If the connected device is not visible in Xcode, Xcode GUI is unavailable, or a build/test fails, stop and report the blocker. Do not fall back to another route.
-- If a test cannot run on the connected device through Xcode GUI, mark it **BLOCKED / NOT RUN**.
-- Source inspection/code review is allowed but is not a build/test pass.
+Run the matching wrapper; do not reconstruct commands manually. The shared dispatcher uses `xcodebuild` + `devicectl` for iOS and Gradle + ADB for Android. Use the matching `.agents/skills/<shortcut>/SKILL.md` for the exact project target. `--dry-run` is non-executing; `--build-only` skips install/launch.
 
-This applies to every local iOS/iPadOS project, all local agents, and all delegated agents. It overrides conflicting repository examples. Android, web, and backend workflows are unaffected.
+**Authorization boundary:** This covers Debug rebuild, install, and launch only. It does not authorize XCTest/UI tests, Android tests, archives, release signing/export, publishing, backend deployment, Firebase changes, or source edits. Generic requests to fix, audit, review, verify, or finish code do not automatically trigger a build.
 
+**Execution safety:** Use a paired physical iPhone/iPad or authorized ADB device. If the device is unavailable or a command fails, report the blocker and preserve the log; never claim a build/install/launch step succeeded without its actual success result. Run one native build at a time. Do not clean, delete DerivedData/Gradle caches, or remove build databases. Apple provisioning updates require separate authorization.
 
-## Xcode Build/Test Concurrency — User-Owned Exclusive Session
-
-Default: agents do not build or test iOS apps. During implementation, review, audit, or delegation, remain source-only. Do not trigger Xcode Build, Test, Run, Archive, install, launch, or compile-triggering previews through GUI, MCP/IDE integrations, plugins, background tasks, scripts, or subagents. Generic requests to fix, audit, review, verify, or reach production-ready do not authorize a native build/test. Finish edits and report "Xcode build/test: NOT RUN — reserved for the user."
-
-Only take the exclusive Xcode GUI slot after the user directly asks in the current turn for an agent-run iOS build/test, all source/delegated work is complete, and the user confirms Xcode is idle and may be taken over. One primary agent only; no parallel/subagent builds or second Xcode session. Never use CLI, simulator, other device, or external runner. Never clean/delete DerivedData or build.db/-wal/-shm to resolve a lock. If a lock appears, stop, do not retry/clean/delete, and return control to the user. See docs/agent/governance/IOS_XCODE_GUI_ONLY.md.
+All other iOS/iPadOS targets and workflows retain the existing Xcode GUI policy unless the user explicitly changes it.

@@ -1,0 +1,114 @@
+{
+  "schemaVersion": "8.0",
+  "mode": "redesign",
+  "decision": "none",
+  "sourceEvidence": [
+    {
+      "id": "admin-app-shell-source",
+      "locator": "PurePetsAdmin/App/AdminAppShell.swift:2370-2580",
+      "sha256": "ba0b5e4a2ede701282ad6e5c99e408c600e85e59168f05dc4d1629ae321785e5",
+      "observation": "The selected SwiftUI screen owners use native buttons and navigation; the design does not add a custom animation owner or motion loop."
+    },
+    {
+      "id": "admin-settings-uikit-owner",
+      "locator": "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.m:442-1180",
+      "sha256": "7b18a486b30bd4bfb23029c936a696d7e5562a6be7ddc28cbe93eabc0fad0580",
+      "observation": "The UIKit Settings owner uses native controls and a source-owned theme preference; no custom animation sequence is needed for the selected segmented control."
+    },
+    {
+      "id": "admin-brand-theme-authority",
+      "locator": "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.m:1-180",
+      "sha256": "e558a86ddec41410d88230a74f6213baa1447d63653f0ba193dda1646400ea80",
+      "observation": "The semantic theme system already provides appearance states; state changes can be applied directly without custom animated material transitions."
+    }
+  ],
+  "intent": {
+    "purpose": "none",
+    "userBenefit": "No custom motion is necessary for the three administrative screens; native control feedback and system navigation already communicate the user's action without delaying task completion.",
+    "causalStory": "A user selects a route, changes a theme, or checks Firestore. The owning state changes immediately and the platform presents its standard transition or progress indicator; no custom animation is required to explain the result.",
+    "attentionCost": "none",
+    "attentionCostRationale": "The screens prioritize administrative work and verified status, so additional motion would compete with the single reading path rather than improve comprehension.",
+    "spatial": false,
+    "decorative": false
+  },
+  "trigger": {
+    "event": "No custom motion trigger is introduced; native navigation and standard control feedback remain system-owned.",
+    "modality": "none",
+    "frequency": "not-applicable",
+    "estimatedUsesPerDay": 0,
+    "userInitiated": false
+  },
+  "phases": [],
+  "ownership": {
+    "stateOwner": "Existing owners: AdminRoute/AdminRouter, CommandCenterState, BranchContextStore, AdminSession, and PPSettingsViewController.",
+    "animationOwner": "UIKit and SwiftUI system navigation/control feedback; no application-owned animation engine.",
+    "singleOwner": true
+  },
+  "interaction": {
+    "interruptible": true,
+    "reversible": true,
+    "interruptionBehavior": "There is no custom animation to interrupt; native system navigation remains interruptible by standard platform behavior.",
+    "reversalBehavior": "The user can return to the prior route or select another theme; the state changes directly without an interpolated intermediate state.",
+    "cancellationBehavior": "No animation task or display link is created; leaving the screen cancels only the existing owner-scoped asynchronous work.",
+    "completionState": "The selected route or theme is reflected by the source-owned state and the control's selected value.",
+    "interactionDuringMotion": "No custom motion blocks input; native controls retain normal platform interaction."
+  },
+  "lifecycle": {
+    "startsWhen": "No custom motion is started by the selected design.",
+    "stopsWhen": "Not applicable; only platform-owned navigation and control feedback occur.",
+    "stopsOnDisappear": true,
+    "stopsOnBackground": true,
+    "staticAlternative": "All state changes are immediate and remain visible through text, selected control values, and native status feedback."
+  },
+  "accessibility": {
+    "reduceMotionStrategy": "static",
+    "equivalentMeaning": "No information or action depends on motion; the same route, selected theme, and status values are visible without animation.",
+    "liveChangeHandling": "Asynchronous Firestore results update the status value and accessible label directly; they are not communicated only through animated color or movement.",
+    "haptics": {
+      "used": false,
+      "purpose": "No additional haptic cue is introduced; existing system control feedback remains available.",
+      "meaningIndependent": true,
+      "fallback": "Visible selection state and VoiceOver value announcements communicate the result."
+    },
+    "audioCues": {
+      "used": false,
+      "purpose": "No audio cue is introduced for navigation, theme selection, or connectivity status.",
+      "meaningIndependent": true,
+      "fallback": "Textual state and native accessibility announcements communicate every result."
+    }
+  },
+  "mechanics": {
+    "mechanism": "none",
+    "valueScope": [],
+    "broadImplicitAnimation": false,
+    "loop": "none",
+    "timingHypothesis": {
+      "kind": "none",
+      "durationMs": null,
+      "rationale": "No custom animation duration is declared because the selected screens rely on platform-owned transitions and direct state updates."
+    },
+    "easingHypothesis": {
+      "family": "none",
+      "parameters": "No custom easing or interpolation is used.",
+      "rationale": "The design does not animate application-owned values or introduce a custom easing curve."
+    },
+    "springHypothesis": {
+      "used": false,
+      "parameters": null,
+      "rationale": "No spring animation is required for task-first navigation, settings selection, or platform status feedback."
+    },
+    "identityHypothesis": {
+      "stable": true,
+      "key": "No animated identity is introduced; existing AdminRoute identifiers and SwiftUI row identities remain stable.",
+      "rationale": "The selected design changes layout composition only and does not use matched geometry or custom transitions."
+    },
+    "performanceHypothesis": {
+      "animatedProperties": [],
+      "continuousWork": false,
+      "lifecycleBound": true,
+      "expectedFrameBudget": "No application-owned animation or continuous rendering work is introduced.",
+      "measurementPlan": "Verify the native screens during the user-owned Xcode run; no Instruments profile is claimed by this structural contract.",
+      "expensiveEffects": []
+    }
+  }
+}

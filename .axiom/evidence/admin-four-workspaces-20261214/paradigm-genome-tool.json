@@ -1,0 +1,270 @@
+{
+  "valid": true,
+  "domain": "Pure Pets Admin Arabic-first branch-aware workspaces",
+  "pairs": [
+    {
+      "conceptA": "AXO-C01",
+      "conceptB": "AXO-C02",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C01",
+      "conceptB": "AXO-C03",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C01",
+      "conceptB": "AXO-C04",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C01",
+      "conceptB": "AXO-C05",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C01",
+      "conceptB": "AXO-C06",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C02",
+      "conceptB": "AXO-C03",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C02",
+      "conceptB": "AXO-C04",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C02",
+      "conceptB": "AXO-C05",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C02",
+      "conceptB": "AXO-C06",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C03",
+      "conceptB": "AXO-C04",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C03",
+      "conceptB": "AXO-C05",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C03",
+      "conceptB": "AXO-C06",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C04",
+      "conceptB": "AXO-C05",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C04",
+      "conceptB": "AXO-C06",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    },
+    {
+      "conceptA": "AXO-C05",
+      "conceptB": "AXO-C06",
+      "changedFields": [
+        "informationTopology",
+        "dominantRegion",
+        "navigationFocusModel",
+        "disclosureStrategy",
+        "signatureInteraction",
+        "motionModel",
+        "stateRecoveryModel",
+        "adaptationModel"
+      ],
+      "sharedMechanisms": [],
+      "distinct": true,
+      "reason": "STRUCTURALLY_DIVERGENT"
+    }
+  ],
+  "structuralDiversitySatisfied": true,
+  "marketNoveltyVerified": false,
+  "limitations": [
+    "Comparisons are between supplied concepts, not against market products or art history.",
+    "Synonymic or paraphrased descriptions can evade textual matching; independent semantic and rendered review is required."
+  ],
+  "targetCertified": false,
+  "errors": [],
+  "readOnly": true
+}

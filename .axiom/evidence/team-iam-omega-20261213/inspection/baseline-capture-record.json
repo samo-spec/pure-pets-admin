@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "screenshots": [
+    {
+      "screen": "Team Members",
+      "filename": "Screenshot 2026-12-13 at 21.19.42.png",
+      "width": 1050,
+      "height": 2048,
+      "sha256": "74630dc30cbcae815e03004a36d1da6c908c2d4552bf5f97dfa15dc14b5e21a3"
+    },
+    {
+      "screen": "IAM Role Management",
+      "filename": "Screenshot 2026-12-13 at 21.20.06.png",
+      "width": 1050,
+      "height": 2048,
+      "sha256": "31a8bf949171a6f3263c65e4b37def97f6939ae6473b100366caf782f93f64dd"
+    }
+  ],
+  "interpretation": "Baseline captures supplied by the user. They match the inspected Team Members and IAM source composition. These are not candidate renders."
+}

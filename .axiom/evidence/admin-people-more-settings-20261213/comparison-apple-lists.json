@@ -1,0 +1,7 @@
+{
+  "reference": "Apple Human Interface Guidelines — Lists and tables",
+  "url": "https://developer.apple.com/design/human-interface-guidelines/lists-and-tables",
+  "citation": "turn604258search0",
+  "observation": "Apple describes lists as a way to express information hierarchy, recommends succinct row text, and explains grouped list styling and feedback for navigation. This supports the Native Ledger mechanism, but the Pure Pets design retains a product-specific customer metric and branch context.",
+  "differentiator": "Pure Pets uses a single customer-directory task anchor before its grouped list, rather than treating all administrative destinations as an undifferentiated settings hierarchy."
+}

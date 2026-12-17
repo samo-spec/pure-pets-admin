@@ -1,0 +1,133 @@
+{
+  "valid": true,
+  "schemaVersion": "9.0",
+  "strategy": {
+    "id": "a40e25b7440157fa9fcda41fd3dec3d1a99b05a5250fad41da91e06bc5a27205",
+    "tier": "SOVEREIGN",
+    "budgetStatus": "WITHIN_DECLARED_BUDGET",
+    "creativeLenses": [
+      "first-principles",
+      "category-invention",
+      "cross-domain-transfer",
+      "art-direction",
+      "optical-composition",
+      "typography",
+      "signature-interaction",
+      "native-craft",
+      "accessibility",
+      "adversarial-critique"
+    ],
+    "profile": "adaptive-invention",
+    "minimumConcepts": 6,
+    "maximumConcepts": 12,
+    "maximumRounds": 6,
+    "minimumRounds": 3,
+    "supremeRequired": true,
+    "maximumCorrectionPasses": 4,
+    "batchSize": 2,
+    "structuralDifferenceMinimum": 2,
+    "operators": [
+      "first-principles",
+      "counterfactual",
+      "cross-domain",
+      "spatial-behavioral",
+      "adversarial",
+      "synthesis"
+    ],
+    "hardGates": [
+      "usefulness",
+      "productSpecificity",
+      "discoverability",
+      "accessibilityAndRtl",
+      "implementationFeasibility",
+      "preservedContracts",
+      "recovery",
+      "meaningfulMotion"
+    ],
+    "stopPolicy": "Challenge the first viable direction against distinct task mechanisms and the creative lenses. Converge only with substantive comparative tradeoffs and diminished value; report unresolved gates at budget bounds."
+  },
+  "modelExecution": "HOST_MODEL_REQUIRED",
+  "capabilityGaps": [
+    "nativeBuild",
+    "deviceRuntime"
+  ],
+  "capabilityBoundary": "Capabilities are caller declarations used for planning; availability and execution require live host observation.",
+  "targetCertified": false,
+  "errors": [],
+  "request": {
+    "platform": "ios",
+    "profile": "OMEGA",
+    "mode": "redesign",
+    "kind": "redesign",
+    "target": "Pure Pets Admin iOS — Home POS Register Card (CommandPOSDeck registerLedger + registerActions assembly in PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift)",
+    "domain": "Pure Pets Admin retail point-of-sale register summary and checkout launchpad",
+    "purpose": "Transform the Today's Gross Sales card (registerLedger) and Start a Sale CTA (registerActions) into a unified physical-tactile register assembly where the sales slip sits slightly narrower than the CTA, removes its bottom corner radii, and connects seamlessly onto the top edge of the Start a Sale CTA so it reads and behaves as a live receipt/sales slip emerging from the POS terminal.",
+    "primaryOutcome": "Operators immediately scan today's live gross sales and receipt count on the emerging sales slip, expand shift figures inline without breaking the slip-to-terminal seam, and launch a new sale in one tap from the anchoring burgundy POS CTA.",
+    "risk": "medium",
+    "uncertainty": "low",
+    "budgetMinutes": 120,
+    "constraints": [
+      "SwiftUI inside CommandPOSDeck in PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+      "Remove bottom corner radii on the Today's Gross Sales card (registerLedger), slightly decrease its horizontal width relative to the Start a Sale CTA, and connect it directly (zero vertical gap) to the CTA below so it visually emerges/slides from the CTA",
+      "Preserve all existing states: zero-sales, populated sales, expanded shift figures (CommandPOSHomeFigures), loading/refreshing, missing branch, error + retry + retained figures, canSell vs canView vs restricted CTA copy",
+      "Preserve all existing identifiers, routes, shortcuts, and contract tokens: registerLedger, shiftSummary, registerActions, home.pos.salesDisclosure, home.pos.startSale, admin.command.pos.card, home.pos.quickScan, supportingActions, onRoute('pos'/'posHistory'/'proformaInvoices'/'wantedPets')",
+      "Arabic RTL and English LTR, Light and Dark mode, Increased Contrast, VoiceOver, AX1-AX5 reflow, Reduce Motion, iPhone single-column and iPad regular-width two-column layouts",
+      "Zero repeatForever animations; spring/ease transitions gated by accessibilityReduceMotion",
+      "User-owned Xcode GUI build/test policy: source-only edits, no xcodebuild/simulator execution"
+    ],
+    "preservedContracts": [
+      "admin_home_register_command_contract_test.py",
+      "admin_home_removed_sections_contract_test.py",
+      "admin_ipad_home_sov11_contract_test.py",
+      "admin_home_payments_delivery_grid_contract_test.py",
+      "Zero backend/Firestore/service contract modifications"
+    ],
+    "sourceEvidenceIds": [
+      "command-pos-deck-source",
+      "pos-register-contract-test",
+      "admin-surface-tokens",
+      "baseline-pos-screenshot"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": true,
+      "renderer": true,
+      "nativeBuild": false,
+      "deviceRuntime": false
+    }
+  },
+  "engines": [
+    "creative",
+    "invention",
+    "art",
+    "optical",
+    "typography",
+    "human",
+    "ios",
+    "android",
+    "motion",
+    "performance",
+    "brand",
+    "adaptive",
+    "accessibility",
+    "adversarial",
+    "evidence",
+    "evolution"
+  ],
+  "qualityTarget": {
+    "points": 100000,
+    "perDimension": 100,
+    "independentEvidenceRequired": true
+  },
+  "craftDirectives": [
+    "Identify existing task and every source-owned action before layout exploration.",
+    "Challenge at least one radically simplified interaction and one alternative task architecture.",
+    "Use source-backed product identity, meaningful data and a falsifiable signature mechanism.",
+    "Reject duplicated controls, hidden primary actions and decorative chrome that crowds actual task content.",
+    "Inspect compact and large text layouts in Arabic RTL, English LTR, light and dark.",
+    "Use current native renders and an independent reviewer; never convert declared craft checks into an artistic score."
+  ],
+  "mode": "OMEGA",
+  "extensionPolicy": "New capability modules require scoped tests and explicit versioned contracts; never self-install.",
+  "readOnly": true
+}

@@ -1,0 +1,18 @@
+{
+  "division": "correction",
+  "status": "pass",
+  "title": "Verified source defects and bounded corrections",
+  "observation": "The design explicitly corrects the theme preference key mismatch and scene reapplication, stale customer count disappearance, static green governance dot, static Live broadcast badge, misleading fallback email, unverified App Check green icon, and fixed-height non-Dynamic-Type Settings labels.",
+  "evidenceIds": [
+    "admin-app-shell-source",
+    "admin-route-permission-contracts",
+    "admin-settings-uikit-owner",
+    "admin-brand-theme-authority",
+    "user-supplied-people-more-settings-screenshots"
+  ],
+  "artifacts": [
+    "context-validation.json",
+    "behavior-ledger.json",
+    "design-spec.json"
+  ]
+}

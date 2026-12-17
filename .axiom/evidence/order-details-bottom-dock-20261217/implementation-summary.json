@@ -1,0 +1,16 @@
+{
+  "screen": "Payment Details \u2192 Order Details",
+  "changedFiles": [
+    "PurePetsAdmin/Features/Payments/PaymentDetailView.swift"
+  ],
+  "preservedFiles": [
+    "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+    "PurePetsAdmin/en.lproj/Localizable.strings",
+    "PurePetsAdmin/ar.lproj/Localizable.strings"
+  ],
+  "qaPassed": 25,
+  "qaFailed": 0,
+  "sourceSha256": "824a125268e33183d9cfd7cd4f34eb2a3b748a43eaed81c0c746bc8e213d3280",
+  "handoff": ".axiom/evidence/order-details-20261217/AXO-HANDOFF.md",
+  "handoffSha256": "0c38508248b2846852fa642d09d8dd5010912d0b30ce9622189820b0367dc397"
+}

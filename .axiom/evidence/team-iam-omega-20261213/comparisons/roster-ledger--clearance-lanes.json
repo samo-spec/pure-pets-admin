@@ -1,0 +1,27 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "roster-ledger",
+    "clearance-lanes"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Roster Ledger centers A flat people-first register with one list and local status/search scopes; no role grouping or secondary data source. while Clearance Lanes centers Roles are partitioned into four clearance-tier sections with each tier acting as the first-level navigation.; the dominant region and disclosure path change, not merely the styling.",
+  "falsifier": "If the Clearance Lanes mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Roster Ledger preference is falsified; if it hides source facts or makes the task slower, reject Clearance Lanes.",
+  "sourceEvidenceIds": [
+    "staff-management-source",
+    "iam-role-source",
+    "admin-service-contract",
+    "generated-iam-catalog",
+    "pure-pets-brand-tokens"
+  ],
+  "structuralFieldsChanged": [
+    "informationTopology",
+    "dominantRegion",
+    "navigationFocusModel",
+    "disclosureStrategy",
+    "signatureInteraction",
+    "motionModel",
+    "stateRecoveryModel",
+    "adaptationModel"
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "rounds": [
+    {
+      "round": 1,
+      "conceptIds": [
+        "roster-ledger",
+        "role-clusters"
+      ],
+      "marginalValue": "high",
+      "unresolvedQuestions": [
+        "Does role grouping reduce repeated scanning or make a named person harder to find?",
+        "Which role/contact facts remain legible at compact width and AX5?"
+      ],
+      "rationale": "Round 1 diverged between a flat people-first register and role-grouped staffing. They change the first decision and disclosure topology, not the color treatment."
+    },
+    {
+      "round": 2,
+      "conceptIds": [
+        "clearance-lanes",
+        "permission-atlas"
+      ],
+      "marginalValue": "high",
+      "unresolvedQuestions": [
+        "Can four-tier grouping stay truthful for custom roles in the Team Members surface without adding a second role data owner?",
+        "Does a permission matrix remain usable at iPhone width and with VoiceOver row/column navigation?"
+      ],
+      "rationale": "Round 2 challenged the directory-first assumptions by moving authority boundaries and permission domains to the dominant region. Both mechanisms expose meaningful governance information but increase task cost for person lookup."
+    },
+    {
+      "round": 3,
+      "conceptIds": [
+        "split-inspector",
+        "authority-spine"
+      ],
+      "marginalValue": "low",
+      "unresolvedQuestions": [
+        "Render all six concepts at one viewport and same content before final selection.",
+        "Validate RTL/LTR, Dynamic Type AX5, dark mode, VoiceOver, menu discoverability, interruption and physical-device performance in the user-owned Xcode GUI."
+      ],
+      "rationale": "Round 3 compared persistent context with a rank-anchored register. Authority Spine has the cleanest current-source seam; Split Inspector introduces a new selection state and risks nested navigation. The remaining uncertainty is visual and runtime evidence, so convergence is intentionally withheld."
+    }
+  ],
+  "concepts": [
+    {
+      "id": "roster-ledger",
+      "name": "Roster Ledger",
+      "round": 1,
+      "feasibility": "feasible",
+      "primaryMechanism": "semantic-roster-row"
+    },
+    {
+      "id": "role-clusters",
+      "name": "Role Clusters",
+      "round": 1,
+      "feasibility": "feasible",
+      "primaryMechanism": "local-role-groups"
+    },
+    {
+      "id": "clearance-lanes",
+      "name": "Clearance Lanes",
+      "round": 2,
+      "feasibility": "risky",
+      "primaryMechanism": "tier-first-role-lanes"
+    },
+    {
+      "id": "permission-atlas",
+      "name": "Permission Atlas",
+      "round": 2,
+      "feasibility": "risky",
+      "primaryMechanism": "role-permission-domain-grid"
+    },
+    {
+      "id": "split-inspector",
+      "name": "Split Inspector",
+      "round": 3,
+      "feasibility": "risky",
+      "primaryMechanism": "persistent-entity-inspector"
+    },
+    {
+      "id": "authority-spine",
+      "name": "Authority Spine",
+      "round": 3,
+      "feasibility": "feasible",
+      "primaryMechanism": "rank-spine-role-register"
+    }
+  ],
+  "provisionalDirection": {
+    "teamMembers": "Roster Ledger",
+    "iam": "Authority Spine",
+    "status": "provisional only; rendered comparison not complete"
+  },
+  "agentMode": "sequential",
+  "agentFallback": "No independent agent dispatch tool is available in the observed host context. Separate structured creation, critique and adversarial passes were performed by the same host model; independence is not claimed.",
+  "renderStatus": "BLOCKED/UNVERIFIED — no native renderer/capture path is available without user-owned Xcode GUI."
+}

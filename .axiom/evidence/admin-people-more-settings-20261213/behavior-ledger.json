@@ -1,0 +1,341 @@
+{
+  "schemaVersion": 1,
+  "target": "Pure Pets Admin iOS — People, More, and Settings",
+  "revision": "db184dc6f59bbe712f66eac9586f1381986f33c1",
+  "flows": [
+    {
+      "id": "people.branch-switch",
+      "screen": "People",
+      "owner": "BranchContextStore.shared",
+      "entry": "AdminNextGenBranchHorizonBar",
+      "trigger": "Tap branch context",
+      "result": "Present PPBranchSelectionGateView",
+      "state": [
+        "currentBranchDisplayName",
+        "activeBranch.code"
+      ],
+      "recovery": "Dismiss sheet; active branch remains owned by BranchContextStore."
+    },
+    {
+      "id": "people.customer-directory",
+      "screen": "People",
+      "owner": "AdminPeopleDeckView",
+      "permission": "AdminRoute.users.isAuthorized(for:session)",
+      "route": ".users",
+      "action": "router.present(.users, session:session)",
+      "state": [
+        "CommandCenterState.snapshot?.business.users",
+        "CommandCenterState.isRefreshing"
+      ],
+      "recovery": "Show loading only while refreshing; do not invent a count when snapshot is absent; preserve AdminEmptyRoutesView when no authorized routes."
+    },
+    {
+      "id": "people.customer-management",
+      "screen": "People",
+      "owner": "AdminPeopleDeckView",
+      "permission": "AdminRoute.customerManagement.isAuthorized(for:session)",
+      "route": ".customerManagement",
+      "action": "router.present(.customerManagement, session:session)",
+      "destination": "AdminRouteDestinationView.swift case .customerManagement -> POSCustomerPickerSheet(canCreateCustomer: session.hasPermission('pos.sell'), onDismiss: ...)",
+      "recovery": "Keep existing permission gate and destination; do not merge with users directory.",
+      "routeFactory": "Not used for this route; preserve the direct SwiftUI destination."
+    },
+    {
+      "id": "people.staff-access",
+      "screen": "People",
+      "owner": "AdminPeopleDeckView",
+      "permission": "AdminRoute.staff.isAuthorized(for:session)",
+      "route": ".staff",
+      "action": "router.present(.staff, session:session)",
+      "recovery": "Keep current staff management destination and permission gate."
+    },
+    {
+      "id": "people.conversations",
+      "screen": "People",
+      "owner": "AdminPeopleDeckView",
+      "permission": "AdminRoute.chats.isAuthorized(for:session)",
+      "route": ".chats",
+      "action": "router.present(.chats, session:session)",
+      "recovery": "Keep existing support access gate."
+    },
+    {
+      "id": "people.security-sentinel",
+      "screen": "People",
+      "owner": "AdminPeopleDeckView",
+      "permission": "canStaff || canUsers",
+      "action": "Open .staff when canStaff, otherwise .users",
+      "defect": "Green status dot is static and has no source-backed governance state; remove or replace with neutral explanatory metadata."
+    },
+    {
+      "id": "more.branch-switch",
+      "screen": "More",
+      "owner": "BranchContextStore.shared",
+      "entry": "AdminNextGenBranchHorizonBar",
+      "trigger": "Tap branch context",
+      "result": "Present PPBranchSelectionGateView",
+      "recovery": "Dismiss sheet; no duplicate branch state."
+    },
+    {
+      "id": "more.account",
+      "screen": "More",
+      "owner": "AdminMoreView",
+      "permission": "AdminRoute.account.isAuthorized(for:session)",
+      "route": ".account",
+      "action": "router.present(.account, session:session)",
+      "state": [
+        "AdminSession.displayName",
+        "localizedRoleName",
+        "email",
+        "monogram"
+      ]
+    },
+    {
+      "id": "more.command-center",
+      "screen": "More",
+      "owner": "AdminMoreView",
+      "permission": "AdminTab.command.isAuthorized(for:session)",
+      "action": "onOpenCommand()",
+      "state": [
+        "CommandCenterState.currentSnapshot.health",
+        "pulseHealthTitle",
+        "pulseHealthColor",
+        "pulseHealthSymbol"
+      ],
+      "availability": "Currently shown as an iPhone action; iPad command center uses the main tab."
+    },
+    {
+      "id": "more.settings",
+      "screen": "More",
+      "owner": "AdminMoreView",
+      "permission": "AdminRoute.settings.isAuthorized(for:session)",
+      "route": ".settings",
+      "action": "router.present(.settings, session:session)",
+      "destination": "PPAdminRouteFactory.viewController(routeIdentifier:'settings') -> PPSettingsViewController"
+    },
+    {
+      "id": "more.broadcast-compose",
+      "screen": "More",
+      "owner": "AdminMoreView",
+      "permission": "AdminRoute.notificationComposer.isAuthorized(for:session)",
+      "route": ".notificationComposer",
+      "action": "router.present(.notificationComposer, session:session)"
+    },
+    {
+      "id": "more.notifications-inbox",
+      "screen": "More",
+      "owner": "AdminMoreView",
+      "permission": "AdminRoute.notifications.isAuthorized(for:session)",
+      "route": ".notifications",
+      "action": "router.present(.notifications, session:session)"
+    },
+    {
+      "id": "more.notification-settings",
+      "screen": "More",
+      "owner": "AdminMoreView",
+      "permission": "AdminRoute.notificationSettings.isAuthorized(for:session)",
+      "route": ".notificationSettings",
+      "action": "router.present(.notificationSettings, session:session)"
+    },
+    {
+      "id": "more.accounting",
+      "screen": "More",
+      "owner": "AdminMoreView",
+      "permission": "AdminRoute.accounting.isAuthorized(for:session)",
+      "route": ".accounting",
+      "action": "router.present(.accounting, session:session)"
+    },
+    {
+      "id": "more.audit",
+      "screen": "More",
+      "owner": "AdminMoreView",
+      "permission": "AdminRoute.audit.isAuthorized(for:session)",
+      "route": ".audit",
+      "action": "router.present(.audit, session:session)"
+    },
+    {
+      "id": "more.commercial",
+      "screen": "More",
+      "owner": "AdminMoreView",
+      "permissions": [
+        "categories",
+        "banners",
+        "listings",
+        "adoptionManager"
+      ],
+      "action": "Open only the routes authorized by AdminRoute.isAuthorized(for:session)."
+    },
+    {
+      "id": "more.language",
+      "screen": "More",
+      "owner": "Language",
+      "trigger": "Toggle Arabic/English",
+      "action": "Language.userSelectedLanguage(next)",
+      "recovery": "Update environment language and preserve logical layout direction."
+    },
+    {
+      "id": "more.logout",
+      "screen": "More",
+      "owner": "AdminMoreView",
+      "trigger": "Tap logout",
+      "action": "onLogout()",
+      "state": [
+        "isSigningOut"
+      ],
+      "recovery": "Disable duplicate sign-out while isSigningOut."
+    },
+    {
+      "id": "settings.profile",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "dataOwner": "UserManager.shared.currentUser and PPStaffAuth.checkCurrentUserIsStaff",
+      "action": "Display name, canonical role label, email, photo URL or monogram.",
+      "recovery": "Use placeholder/monogram if image is missing; async image completion must not overwrite a reused identity."
+    },
+    {
+      "id": "settings.permissions",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "action": "Open PPAdminPermissionsInspectorSheet with current user."
+    },
+    {
+      "id": "settings.security-vault",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "action": "Open PPAdminSecurityVaultSheet with current user."
+    },
+    {
+      "id": "settings.telemetry",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "state": [
+        "Firestore: Not checked",
+        "Cloud Functions: Not checked",
+        "App Check: Not verified here",
+        "Build version and build number"
+      ],
+      "contract": "Do not present static labels as live verification."
+    },
+    {
+      "id": "settings.firestore-check",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "action": "Read staff_users/{uid} with FIRFirestoreSourceServer",
+      "state": [
+        "idle",
+        "loading",
+        "success with latency",
+        "error or missing document",
+        "session changed"
+      ],
+      "recovery": "Disable button while checking; spinner; revalidate auth UID after callback; show server-read result only."
+    },
+    {
+      "id": "settings.appearance",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "action": "Select Light, Dark, or System; write integer PPAdminThemeStylePreference and apply to current window.",
+      "defect": "AppDelegate reads string themePreference; SceneDelegate creates active window without applying the selected style."
+    },
+    {
+      "id": "settings.language",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "action": "Confirmation then Language.userSelectedLanguage; rebuild navigation labels."
+    },
+    {
+      "id": "settings.haptics",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "state": [
+        "NSUserDefaults PPAdminHapticsEnabled"
+      ],
+      "action": "Persist UISwitch state and play tap only when enabled."
+    },
+    {
+      "id": "settings.cache",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "action": "Read PPAdminImageLoader disk-cache size; confirm before clearing; show progress and success; refresh size.",
+      "recovery": "Keep cancellation safe; never purge without confirmation."
+    },
+    {
+      "id": "settings.portals",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "actions": [
+        "Notifications settings",
+        "Accounting",
+        "Audit log",
+        "Permissions inspector"
+      ],
+      "recovery": "Preserve existing push/presentation destinations."
+    },
+    {
+      "id": "settings.session",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "actions": [
+        "Help information",
+        "Security vault",
+        "Logout confirmation"
+      ],
+      "recovery": "Logout remains explicit and calls UsrMgr signOutWithCompletion:nil only after confirmation."
+    },
+    {
+      "id": "people.customer-count-recovery",
+      "screen": "People",
+      "owner": "CommandCenterState",
+      "state": [
+        "phase",
+        "currentSnapshot",
+        "isRefreshing"
+      ],
+      "defect": "The hero reads snapshot instead of currentSnapshot, so a refresh or recoverable failure can hide a still-valid count.",
+      "expected": "Retain currentSnapshot count; if absent show loading, unavailable, or retry state based on the owning phase."
+    },
+    {
+      "id": "settings.email-fallback",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController.updateProfileData",
+      "defect": "A missing user email is displayed as admin@pure-pets.net, which can misidentify the current account.",
+      "expected": "Display an explicit unavailable value; keep email LTR and never invent an address."
+    },
+    {
+      "id": "settings.appcheck-state",
+      "screen": "Settings",
+      "owner": "PPSettingsViewController.pp_createTelemetryCard",
+      "defect": "App Check icon is green while the value explicitly says not verified here.",
+      "expected": "Use neutral styling until a real verified state exists."
+    },
+    {
+      "id": "more.broadcast-live-state",
+      "screen": "More",
+      "owner": "AdminMoreView.broadcastStudioDesk",
+      "defect": "Static Live badge and blue/cyan gradient imply a live status that the source does not establish.",
+      "expected": "Present it as the send-notification action; brand color is action-only, not a live indicator."
+    }
+  ],
+  "shellContracts": [
+    "AdminTab IDs and availability filtering remain unchanged.",
+    "PPGlobalNavigationScrollShell remains the single navigation and safe-area owner for People and More.",
+    "V6GlobalTabBar and adminDockClearance remain the single tab dock owner.",
+    "AdminRouteGroup and AdminRouteRow preserve accessibility semantics and route IDs.",
+    "People and More content remains scrollable above the persistent tab dock.",
+    "Settings remains a pushed UIKit controller through the existing route factory.",
+    "Arabic uses logical leading/trailing alignment; English uses LTR; email and build identifiers remain LTR.",
+    "Dynamic Type, VoiceOver, Reduce Motion, and safe-area behavior must be retained."
+  ],
+  "preexistingLocalChanges": [
+    "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+    "PurePetsAdmin/ar.lproj/Localizable.strings",
+    "PurePetsAdmin/en.lproj/Localizable.strings",
+    ".axiom/ pre-existing evidence"
+  ],
+  "verificationBoundary": {
+    "sourceReview": "Allowed",
+    "staticAudits": "Allowed",
+    "nativeBuild": "Blocked pending user-owned Xcode GUI",
+    "simulatorOrDevice": "Not run",
+    "independentAgentProof": "Unavailable; sequential fallback only"
+  }
+}

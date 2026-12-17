@@ -1,0 +1,271 @@
+{
+  "concepts": [
+    {
+      "id": "AXO-C03",
+      "round": 2,
+      "name": "Exception-First Radar",
+      "structuralSignature": {
+        "informationTopology": "A source-backed operational health summary precedes the task routes; exceptions and stable states share one explicit status grammar.",
+        "dominantRegion": "A compact health strip or attention summary is the first visual region, with the workspace task action immediately beneath it.",
+        "navigationFocusModel": "Focus begins at the verified status summary only when it is available and actionable; otherwise focus begins at the primary task.",
+        "disclosureStrategy": "The summary is collapsed to one line unless the source state requires attention; routes remain visible below.",
+        "signatureInteraction": "A real attention or partial health state links to the existing Command Center; no route-level exception queue is invented.",
+        "motionModel": "State text and icon update directly from CommandCenterState; no pulse, shimmer or alert animation.",
+        "stateRecoveryModel": "Only currentSnapshot.health is shown; initial loading, no snapshot and stale data remain distinct; route data is not inferred.",
+        "adaptationModel": "Inline status strip on iPhone, wider health rail on iPad; removed entirely if command center is not authorized or state is unavailable."
+      },
+      "invention": {
+        "hypothesis": "A small, trustworthy attention signal can help administrators decide whether to handle an exception before opening a routine route.",
+        "counterfactual": "Instead of making every workspace equally task-first, let verified system attention reorder the first reading stop when an actual attention or partial state exists.",
+        "crossDomainTransfer": "Borrow the exception-first rule from incident response consoles. Stop before copying queues or severity counts because this source only exposes a summary health enum.",
+        "falsificationTest": "Compare stable, attention, partial and no-snapshot states. Reject if the strip implies route-specific work, creates a false urgency, duplicates Command Center, or pushes the primary action below the first screen.",
+        "mechanisms": [
+          {
+            "id": "verified-health-strip",
+            "userBenefit": "Makes genuine operational attention visible without fabricating per-route workload.",
+            "nativePrimitive": "SwiftUI Label, Text, Button and semantic PP warning/success tokens.",
+            "integrationSeam": "Read CommandCenterState.currentSnapshot.health and existing onOpenCommand callback.",
+            "stateOwner": "CommandCenterState.",
+            "navigationOwner": "AdminAppShell selectedTab callback to existing Command Center.",
+            "availability": "Available in existing SwiftUI deployment target.",
+            "fallback": "Omit strip when no snapshot or command center permission; primary task remains first.",
+            "validation": "Stable/attention/partial/no-snapshot, RTL/LTR, VoiceOver and reduced motion.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "exception-first-ordering",
+            "userBenefit": "Allows genuine attention to precede routine task navigation.",
+            "nativePrimitive": "Conditional VStack composition driven by existing health enum.",
+            "integrationSeam": "Conditional order only; route availability remains unchanged.",
+            "stateOwner": "CommandCenterState.",
+            "navigationOwner": "AdminRouter for route actions; selectedTab only for Command Center.",
+            "availability": "Available in existing SwiftUI deployment target.",
+            "fallback": "Return to task-first order when state is stable or unavailable.",
+            "validation": "Check no task becomes unreachable and scroll position remains stable.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "feasible",
+          "deploymentCompatibility": "Uses existing state and command-center callback; no backend change.",
+          "performance": "Negligible; no polling or animation loop.",
+          "stateAndConcurrency": "One existing observable state owner.",
+          "accessibilityAndRtl": "Status is text-first and exposed as a combined accessibility element.",
+          "rollback": "Remove the summary strip and restore task-first order."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Verified operational health summary, then customer directory.",
+          "primaryAction": "استعراض دليل العملاء",
+          "secondaryActions": [
+            "إدارة العملاء",
+            "الفريق",
+            "المحادثات"
+          ]
+        },
+        "work": {
+          "anchor": "Verified attention summary, then POS terminal.",
+          "primaryAction": "بدء البيع الآن",
+          "secondaryActions": [
+            "التنفيذ",
+            "المبيعات",
+            "المدفوعات",
+            "المخزون"
+          ]
+        },
+        "operations": {
+          "anchor": "Health summary can precede delivery dispatch when attention/partial.",
+          "primaryAction": "دخول مركز التوصيل الميداني",
+          "secondaryActions": [
+            "المزودون",
+            "الرعاية",
+            "الفروع",
+            "المنصة"
+          ]
+        },
+        "more": {
+          "anchor": "Only show global health when the user can open Command Center; otherwise identity and settings.",
+          "primaryAction": "إعدادات النظام والتطبيق",
+          "secondaryActions": [
+            "التواصل",
+            "المالية",
+            "التدقيق",
+            "الكتالوج"
+          ]
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Uses the exact CommandCenterState health enum and currentSnapshot.",
+          "Uses AdminTab.command authorization and existing onOpenCommand callback.",
+          "No invented route-level queues, counts or connectivity."
+        ],
+        "transplantTest": "The design depends on a single existing Pure Pets operational health projection and the current command-center route; another admin app may not expose this same source state."
+      },
+      "composition": "One thin health strip with a direct command-center destination; the workspace primary task remains the next content anchor.",
+      "artDirection": "Text-led status, semantic icon and color; no glowing status dot or animated pulse.",
+      "interaction": "Status strip is tappable only when Command Center is authorized; status itself remains readable without color.",
+      "colorMaterial": "PP semantic success/warning/primary roles only when the underlying health enum provides them."
+    },
+    {
+      "id": "AXO-C04",
+      "round": 2,
+      "name": "Capability Atlas",
+      "structuralSignature": {
+        "informationTopology": "Each workspace is represented as a map of permission-filtered capability clusters rather than a task hierarchy or route ledger.",
+        "dominantRegion": "A compact multi-column capability field fills the first viewport; each cluster has a label and several direct route nodes.",
+        "navigationFocusModel": "Focus moves by capability cluster, then through the routes inside that cluster; a persistent category index provides spatial orientation.",
+        "disclosureStrategy": "Cluster summaries are visible and route nodes expand on selection; unavailable permissions are absent, not disabled.",
+        "signatureInteraction": "Selecting a capability cluster isolates its route set and highlights related capabilities without opening a second navigation stack.",
+        "motionModel": "Only selection highlighting changes; no animated graph edges or spatial orbit.",
+        "stateRecoveryModel": "Authorization is evaluated by AdminRoute; empty clusters disappear and no permission is inferred from role name.",
+        "adaptationModel": "Two-column cluster grid on iPhone, three-column or side-index map on iPad; large text reflows to a vertical list."
+      },
+      "invention": {
+        "hypothesis": "A role-aware capability map may reduce the search cost of large operational sections by making related controls visible as coherent groups.",
+        "counterfactual": "Remove the idea of one primary task and let the user choose a capability cluster first, then the exact route.",
+        "crossDomainTransfer": "Borrow the map legend and grouping of a technical operations console. Stop before creating a graph because route relationships are semantic, not measured dependencies.",
+        "falsificationTest": "Test the longest Arabic route labels, a restricted role with one route and an administrator with every route. Reject if labels truncate, the grid becomes a wall of icons, or the user cannot predict the destination.",
+        "mechanisms": [
+          {
+            "id": "permission-capability-clusters",
+            "userBenefit": "Groups only the routes the signed-in session can actually open.",
+            "nativePrimitive": "SwiftUI LazyVGrid, Section and Button.",
+            "integrationSeam": "Use the existing canRoute booleans derived from AdminRoute.isAuthorized.",
+            "stateOwner": "AdminSession and AdminRoute.",
+            "navigationOwner": "Existing AdminRouter route closures.",
+            "availability": "Available in existing SwiftUI deployment target.",
+            "fallback": "At large text or narrow widths, fall back to a one-column native list.",
+            "validation": "Admin, restricted and empty-route sessions; long RTL titles; VoiceOver traversal.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "cluster-isolation",
+            "userBenefit": "Reduces the number of simultaneous choices by focusing one cluster.",
+            "nativePrimitive": "SwiftUI Picker or segmented control plus Section.",
+            "integrationSeam": "Selection affects local presentation only, not tab or route identity.",
+            "stateOwner": "View-local @State for selected cluster only.",
+            "navigationOwner": "Existing AdminRouter.",
+            "availability": "Available in existing SwiftUI deployment target.",
+            "fallback": "All clusters remain discoverable through visible labels and reset to all.",
+            "validation": "No hidden route, focus trap or lost selection on locale change.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "risky",
+          "deploymentCompatibility": "Buildable with SwiftUI but would introduce a second category navigation layer inside every workspace.",
+          "performance": "Grid is lightweight; large lists should use LazyVGrid.",
+          "stateAndConcurrency": "No new domain state; selected cluster is view-local.",
+          "accessibilityAndRtl": "Long Arabic labels and dynamic type may collapse the grid into a list; focus order must be tested.",
+          "rollback": "Restore the task anchor and grouped route ledger."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Capability clusters: customers, team, support.",
+          "primaryAction": "No single primary action; cluster selection comes first.",
+          "secondaryActions": [
+            "دليل العملاء",
+            "إدارة العملاء",
+            "إدارة الفريق",
+            "المحادثات"
+          ]
+        },
+        "work": {
+          "anchor": "Capability clusters: sell, fulfill, settle, stock.",
+          "primaryAction": "No single primary action; cluster selection comes first.",
+          "secondaryActions": [
+            "نقطة البيع",
+            "التنفيذ",
+            "المبيعات",
+            "المدفوعات",
+            "المخزون"
+          ]
+        },
+        "operations": {
+          "anchor": "Capability clusters: logistics, providers, care, field network, platform.",
+          "primaryAction": "No single primary action; cluster selection comes first.",
+          "secondaryActions": [
+            "التوصيل",
+            "المزودون",
+            "الرعاية",
+            "الفروع",
+            "حوكمة المنصة"
+          ]
+        },
+        "more": {
+          "anchor": "Capability clusters: identity, communication, governance, catalog.",
+          "primaryAction": "No single primary action; cluster selection comes first.",
+          "secondaryActions": [
+            "الملف الشخصي",
+            "الإشعارات",
+            "المحاسبة والتدقيق",
+            "الكتالوج"
+          ]
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Clusters map to the existing People, Work, Operations and More route taxonomy.",
+          "Only routes authorized by AdminRoute appear.",
+          "More and Operations preserve their current duplicate adoption route only where source already exposes it."
+        ],
+        "transplantTest": "The atlas only makes sense with this app specific permission-filtered route taxonomy; a generic grid would lose its semantic grouping."
+      },
+      "composition": "A compact capability grid replaces the first-action hierarchy and route ledger.",
+      "artDirection": "Minimal glyphs, label-first clusters and clear selection; no ornamental icons or tile decoration.",
+      "interaction": "Tap a capability to reveal route nodes; all route actions remain explicit.",
+      "colorMaterial": "Neutral surfaces with one crimson selected cluster; no per-category rainbow."
+    }
+  ]
+}

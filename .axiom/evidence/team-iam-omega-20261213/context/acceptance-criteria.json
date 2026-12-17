@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-13T19:37:50.900Z",
+  "target": "Team Members and IAM Role Management screens only",
+  "criteria": [
+    {
+      "id": "scope",
+      "requirement": "Only the two target screen surfaces and their directly owned UI components may change. Preserve all other screens and existing uncommitted work.",
+      "verification": "Git diff path audit"
+    },
+    {
+      "id": "staff-source",
+      "requirement": "Staff list remains sourced by PPStaffAuth.listenAllStaff and AdminStaffManagementViewModel.",
+      "verification": "Source diff and existing behavior"
+    },
+    {
+      "id": "staff-filter",
+      "requirement": "All/Active/Disabled filters and search by display name, email and role remain functional.",
+      "verification": "State-path review and UI interaction tests"
+    },
+    {
+      "id": "staff-identity",
+      "requirement": "Each member still shows available identity/contact, verified status, active/disabled status, role/rank, permission count and global/branch scope.",
+      "verification": "Source and rendered-state review"
+    },
+    {
+      "id": "staff-actions",
+      "requirement": "Create, edit, disable, downgrade and role-matrix navigation preserve current visibility and authorization rules.",
+      "verification": "Source diff against baseline and callable payload review"
+    },
+    {
+      "id": "role-catalog",
+      "requirement": "All canonical built-in roles, custom roles and built-in overrides remain merged and rank-sorted.",
+      "verification": "ViewModel source unchanged"
+    },
+    {
+      "id": "role-filters",
+      "requirement": "All tiers, each of four tiers, custom-only, and search by title/description/rank/permission remain functional.",
+      "verification": "State-path review and UI interaction tests"
+    },
+    {
+      "id": "role-facts",
+      "requirement": "Role rank, security tier, system/custom/modified provenance, assigned staff count, description and permission coverage remain truthful.",
+      "verification": "Source and rendered-state review"
+    },
+    {
+      "id": "role-actions",
+      "requirement": "Permission matrix, assigned staff, clone, edit, reset built-in override and delete custom role remain reachable. Deletion with assignees remains blocked.",
+      "verification": "Source diff and action-path review"
+    },
+    {
+      "id": "security",
+      "requirement": "No new permission grant, callable, data field, direct Firestore write, authorization shortcut or backend change.",
+      "verification": "Diff audit against source contracts"
+    },
+    {
+      "id": "states",
+      "requirement": "Loading, refresh, listener error/retry, empty roster, no search results, empty role results, success and failure feedback remain supported.",
+      "verification": "State inventory and UI tests"
+    },
+    {
+      "id": "brand",
+      "requirement": "Use existing PP semantic tokens and Beiruti fonts. Avoid new palette authority, decorative gradients, unnecessary shadows and nested card walls.",
+      "verification": "Brand source audit"
+    },
+    {
+      "id": "rtl-ltr",
+      "requirement": "Arabic RTL and English LTR maintain logical order; email/phone/permission keys remain directionally isolated.",
+      "verification": "Source audit plus paired physical-device captures"
+    },
+    {
+      "id": "accessibility",
+      "requirement": "Semantic controls, VoiceOver labels/order, 44pt hit targets, Dynamic Type reflow, non-color cues and Reduce Motion equivalence.",
+      "verification": "Source review; runtime evidence remains pending"
+    },
+    {
+      "id": "motion",
+      "requirement": "Motion only communicates filter replacement, selected-state transition, disclosure and navigation continuity; interruption/cancellation cannot alter committed state.",
+      "verification": "Motion contract and physical-device capture"
+    },
+    {
+      "id": "adaptation",
+      "requirement": "Readable iPhone and iPad compositions without clipped actions, forced truncation of critical labels or unstable row identity.",
+      "verification": "Paired device captures"
+    },
+    {
+      "id": "performance",
+      "requirement": "Lazy lists, stable IDs, no repeated expensive role/member scans inside row bodies, no unbounded animation or offscreen-heavy material.",
+      "verification": "Source review and device profiling"
+    },
+    {
+      "id": "build",
+      "requirement": "Native app builds and target tests pass in user-owned Xcode GUI.",
+      "verification": "Pending explicit Xcode GUI execution/capture"
+    },
+    {
+      "id": "qa",
+      "requirement": "All changed paths reviewed, no unrelated diff, rollback seam documented, no production deploy.",
+      "verification": "Final git diff and handoff"
+    }
+  ],
+  "nonGoals": [
+    "Backend changes",
+    "Firebase rules or storage rules changes",
+    "Cloud Functions changes",
+    "IAM schema/catalog regeneration",
+    "Users app changes",
+    "Admin Command Center changes",
+    "Production deployment"
+  ]
+}

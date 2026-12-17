@@ -1478,7 +1478,7 @@
 "Perm_ManageBanners_Desc" = "السماح بإنشاء وتعديل البنرات الرئيسية.";
 
 /* ===================== Payment Management ===================== */
-"PaymentMgmt_Title_List" = "إدارة المدفوعات";
+"PaymentMgmt_Title_List" = "إدارة الطلبات";
 "PaymentMgmt_Title_Details" = "تفاصيل الدفع";
 "PaymentDetail_Context" = "ملف قرار الدفع";
 "PaymentDetail_NextAction" = "الإجراء التالي";
@@ -1495,7 +1495,7 @@
 "PaymentDetail_Field_Name" = "الاسم";
 "PaymentDetail_LabelValue_Accessibility_Format" = "%1$@: %2$@";
 "PaymentDetail_Quantity_Format" = "الكمية: %@";
-"PaymentMgmt_Dashboard_Title" = "إدارة المدفوعات";
+"PaymentMgmt_Dashboard_Title" = "إدارة الطلبات";
 "PaymentMgmt_Dashboard_Subtitle" = "مراجعة الطلبات والاسترجاعات والإرجاعات وسجل الدفع";
 "PaymentMgmt_Dashboard_Settings_Title" = "أساسيات الدفع";
 "PaymentMgmt_Dashboard_Settings_Subtitle" = "التحكم في رسوم التوصيل وطرق الدفع المتاحة في الدفع النهائي";
@@ -1872,7 +1872,7 @@
 "PaymentMgmt_Success_OrderCollectPayment" = "تم حفظ عملية تحصيل الدفع.";
 "PaymentMgmt_Error_OrderCollectPaymentTransition" = "يمكن تحصيل الدفع النقدي فقط بعد تسليم الطلب.";
 "PaymentMgmt_Notification_NewOrder_Title" = "طلب جديد";
-"PaymentMgmt_Notification_NewOrder_Body_Format" = "افتح %@ داخل إدارة المدفوعات.";
+"PaymentMgmt_Notification_NewOrder_Body_Format" = "افتح %@ داخل إدارة الطلبات.";
 "PaymentMgmt_Notification_PaymentPaid_Title" = "تم تأكيد الدفع";
 "PaymentMgmt_Notification_PaymentPaid_Body_Format" = "تم تأكيد الدفع للطلب %@.";
 "PaymentMgmt_Notification_CashCollected_Title" = "تم تحصيل النقد";
@@ -3576,6 +3576,8 @@
 "SupportChats_MessageOfficial" = "دعم بيور بتس الرسمي";
 "SupportChats_MessageCustomer" = "العميل";
 "SupportChats_MessageImage" = "رسالة صورة";
+"SupportChats_MessageSticker" = "ملصق";
+"SupportChats_MessageUnsent" = "تم سحب الرسالة";
 "SupportChats_MessageAudio" = "رسالة صوتية";
 "SupportChats_MessageVideo" = "رسالة فيديو";
 "SupportChats_MessageFile" = "رسالة ملف";
@@ -7272,14 +7274,14 @@
 "ClearanceTier_SupportAgent" = "خدمة العملاء • Tier 3";
 "ClearanceTier_Viewer" = "اطلاع ومراقبة • Tier 4";
 "Staff_Link_Existing" = "تعيين عضو فريق";
-"Staff_Security_Badge" = "بروتوكول IAM المعتمد • سحابي";
+"Staff_Security_Badge" = "تُحفظ التغييرات من الشريط السفلي";
 "Staff_Member_Default" = "عضو الفريق";
 "Staff_Member_Joined_Prefix" = "انضم: ";
 "Staff_Scope_Unset" = "غير محدد";
 "Staff_Operational_Status" = "الحالة التشغيلية";
-"Staff_Authorized_Ops" = "الصلاحيات";
+"Staff_Authorized_Ops" = "منح الدور المحمّلة";
 "Inspect" = "فحص";
-"Staff_Role_Selection_Title" = "رتبة الدور والمستوى الأمني";
+"Staff_Role_Selection_Title" = "الدور ومستوى الصلاحية";
 "Tap_To_Switch" = "اختر الدور لتحديث الصلاحيات";
 "Staff_Status_Active_Auth" = "نشط ومفوّض";
 "Staff_Status_Disabled_Susp" = "معطّل";
@@ -7560,7 +7562,9 @@
 "POS_Channel_Wholesale" = "جملة";
 
 /* Flagship Item Master Detail Dossier */
-"InspectSpecimen" = "معاينة صورة الصنف";
+"InspectSpecimen" = "معاينة وسائط الصنف";
+"CatalogIntake_PreviewVideo" = "معاينة فيديو الصنف";
+"CatalogIntake_VideoLabel" = "فيديو";
 "LivePetSpecimen" = "حيوان حي";
 "AccessorySpecimen" = "مستلزم حيوانات";
 "VisibleInCatalog" = "معروض";
@@ -7927,11 +7931,11 @@
 "Providers_TotalCount_Format" = "%@ طلب مسجل";
 
 /* NextGen V6 Sovereign IAM v2 Keys */
-"Staff_Role_Selection_Title" = "رتبة الدور ومستوى الأمان السيادي";
-"Staff_Role_Matrix_Subtitle" = "حدد رتبة الصلاحية أو افحص مصفوفة الـ 45 صلاحية المعتمدة";
-"Staff_Perms_Coverage_Format" = "%d / %d صلاحية";
+"Staff_Role_Selection_Title" = "الدور ومستوى الصلاحية";
+"Staff_Role_Matrix_Subtitle" = "اختر الدور ثم استعرض المنح المسجلة له في لقطة التطبيق";
+"Staff_Perms_Coverage_Format" = "%d / %d صلاحية في لقطة التطبيق";
 "Staff_Coverage" = "تغطية";
-"RoleRank_Inspect_Permissions_Matrix" = "فحص مصفوفة الـ 45 صلاحية المعتمدة لهذا الدور";
+"RoleRank_Inspect_Permissions_Matrix" = "استعرض منح هذا الدور";
 "RoleRank_Modified_Badge" = "مُعدّل";
 "RoleRank_Reset_Btn" = "استعادة الافتراضي";
 "RoleRank_Reset_Confirm_Title" = "استعادة الإعدادات الافتراضية للدور";
@@ -14260,3 +14264,96 @@
 "POS_WholesaleRefresh" = "تحديث طلبات الجملة";
 "POS_WholesaleDecisionConfirmTitle" = "تأكيد قرار مراجعة الطلب";
 "POS_WholesaleDecisionConfirmMessage" = "هذا القرار يحدّث حالة الطلب فقط. لن يتم إنشاء إيصال بيع أو تحصيل دفعة أو حجز مخزون.";
+"AdminCommandCenter_Pulse_Count" = "العدد";
+"AdminCommandCenter_Pulse_Eyebrow" = "نبض العمليات";
+"AdminCommandCenter_Pulse_Subtitle" = "ما يحتاج انتباهك الآن";
+"AdminCommandCenter_Pulse_Next" = "بعد ذلك";
+"AdminCommandCenter_Pulse_EmptyTitle" = "لا توجد عناصر في هذا المستوى";
+"AdminCommandCenter_Pulse_EmptyDetail" = "اختر مستوى آخر لعرض بقية عناصر المتابعة.";
+"AdminCommandCenter_Pulse_Filter_All" = "الكل";
+"AdminCommandCenter_Pulse_Filter_Critical" = "حرج";
+"AdminCommandCenter_Pulse_Filter_Elevated" = "مرتفع";
+"AdminCommandCenter_Pulse_Filter_Watch" = "متابعة";
+
+"Staff_Permission_Matrix_Title" = "مصفوفة صلاحيات الدور";
+"Staff_Permission_Filter_All" = "الكل";
+"Staff_Permission_Filter_Granted" = "ممنوحة";
+"Staff_Permission_Filter_Not_Granted" = "غير ممنوحة";
+"Staff_Permission_Snapshot_Title" = "لقطة الصلاحيات المثبّتة";
+"Staff_Permission_Snapshot_Notice" = "نسخة التطبيق المثبّتة وليست مرجع السياسة الحي؛ هذا العرض لا يمنح أو يلغي أي صلاحية.";
+"Staff_Permission_Additional_Grants" = "منح إضافية خارج اللقطة المحلية";
+"Staff_Permission_No_Results" = "لا توجد صلاحيات تطابق البحث";
+"Staff_Permission_Clear_Search" = "مسح البحث";
+"Staff_Permission_Granted_State" = "ممنوحة";
+"Staff_Permission_Not_Granted_State" = "غير ممنوحة";
+"Staff_Permission_Protected" = "محمي";
+"Staff_Permission_Loaded_Grants" = "منح محمّلة";
+"Staff_Permission_Catalog_Entries" = "مفاتيح معروفة في لقطة التطبيق";
+"Staff_Permission_Search_Placeholder" = "ابحث باسم الصلاحية أو مفتاحها";
+"Staff_Permission_Catalog_Unavailable" = "تعذر تحميل لقطة الصلاحيات المحلية";
+"Staff_Permission_Retry" = "إعادة المحاولة";
+"Staff_Role_Select_Hint" = "اختر هذا الدور";
+"Staff_Status_Toggle_Hint" = "تغيير حالة عضو الفريق";
+"Staff_Role_Grant_Snapshot_Format" = "%d منح محمّلة · %d مفتاحًا في اللقطة";
+"Staff_Permission_Snapshot_Mismatch" = "توجد مفاتيح لا تتطابق مع مجموعات الصلاحيات المعروضة: %d";
+"Staff_Permission_Raw_Grants_Fallback" = "تظل المنح المحمّلة ظاهرة أدناه كمفاتيح خام؛ لا يمكن تأكيد اكتمال لقطة التطبيق.";
+/* Customer support topics */
+"SupportTopic_Category" = "دعم عام";
+"SupportTopic_General" = "استفسار عام";
+"SupportTopic_Account" = "حساب العميل";
+"SupportTopic_App" = "استخدام التطبيق";
+"SupportTopic_Feedback" = "اقتراح أو ملاحظة";
+"SupportTopic_Hub" = "مركز الدعم";
+"SupportTopic_Label" = "الموضوع";
+"SupportTopic_NoOrder" = "بدون طلب مرتبط";
+
+"Inventory_VideoPersistenceNotConfirmed" = "تم حفظ بيانات الصنف، لكن خدمة الكتالوج لم تؤكد حفظ بيانات الفيديو. تم الاحتفاظ بالفيديو المرفوع. لا ترفع الفيديو مرة أخرى. بعد تحديث خدمة الكتالوج، اضغط حفظ لمزامنة الفيديو.";
+
+// AXO Admin Work / People / More surfaces
+"AXO_Work_Eyebrow" = "عمليات البيع";
+"AXO_Work_Metric" = "طلبات بانتظار التنفيذ";
+"AXO_Work_Quick" = "إجراءات سريعة";
+"AXO_People_Eyebrow" = "مجتمع بيور بيتس";
+"AXO_People_Management" = "إدارة العملاء";
+"AXO_People_Quick" = "الفريق والدعم";
+"AXO_More_Settings_Description" = "التفضيلات وإدارة النظام";
+"AdminCommandCenter_Launchpad_Title" = "المدفوعات والتوصيل";
+"AdminCommandCenter_Launchpad_Detail" = "إدارة الطلبات وشركات التوصيل وتجهيزها من مكان واحد.";
+"AdminCommandCenter_Launchpad_Eyebrow" = "الإدارة";
+"AdminCommandCenter_Launchpad_DeliveryCompanies" = "شركات التوصيل";
+"AdminCommandCenter_Launchpad_DeliveryCompanies_Subtitle" = "طلبات شركات التوصيل وتعيين السائقين";
+"AdminCommandCenter_Launchpad_Fulfillment_Subtitle" = "تجهيز الطلبات وإدارة تنفيذها";
+
+/* Order Details — compact order identity and item manifest */
+"OrderDetails_Title" = "تفاصيل الطلب";
+"OrderDetails_Subtitle" = "سجل الطلب والدفع";
+"OrderDetails_Items_Title" = "العناصر";
+"OrderDetails_Items_Count" = "العناصر (%d)";
+"OrderDetails_Items_ShowAll" = "عرض كل العناصر (%d)";
+"OrderDetails_Items_ShowFewer" = "عرض عناصر أقل";
+"OrderDetails_Items_ToggleHint" = "توسيع قائمة عناصر الطلب أو طيّها.";
+"OrderDetails_Items_EmptyTitle" = "لا توجد عناصر مسجلة";
+"OrderDetails_Items_EmptySubtitle" = "لا يحتوي هذا الطلب على تفاصيل أصناف محفوظة.";
+
+/* Order Details — accessible slide-to-confirm actions */
+"PaymentMgmt_ActionAuditNote_Title" = "ملاحظة التدقيق (اختيارية)";
+"PaymentMgmt_ActionAuditNote_Placeholder" = "أضف ملاحظة (اختياري)";
+"PaymentMgmt_ActionAuditNote_Hint" = "اتركها فارغة لاستخدام ملاحظة التدقيق التلقائية. يجب ألا تقل الملاحظة عن 3 أحرف.";
+"PaymentMgmt_SlideAction_Prompt" = "اسحب للتأكيد";
+"PaymentMgmt_SlideAction_Release" = "اترك للتأكيد";
+"PaymentMgmt_SlideAction_Progress" = "جارٍ تحديث الطلب...";
+"PaymentMgmt_SlideAction_A11yHint" = "انقر مرتين لتأكيد إجراء الطلب.";
+"PaymentMgmt_OfficialFulfillment_PickupStoreSelected" = "تم اختيار متجر الاستلام. اسحب مرة أخرى لطلب التوصيل.";
+"PaymentMgmt_OfficialFulfillment_ChangePickupStore" = "تغيير متجر الاستلام";
+"PaymentMgmt_OfficialFulfillment_PickupStoreMissing" = "اختر متجر الاستلام قبل طلب التوصيل.";
+/* Request-delivery pickup prerequisite */
+"PaymentMgmt_SlideAction_ChoosePickupStore" = "اسحب لاختيار متجر الاستلام";
+"PaymentMgmt_SlideAction_ReleaseChoosePickupStore" = "اترك لاختيار متجر الاستلام";
+"PaymentMgmt_SlideAction_RequestDelivery" = "اسحب لطلب التوصيل";
+"PaymentMgmt_SlideAction_ReleaseRequestDelivery" = "اترك لطلب التوصيل";
+"PaymentMgmt_OfficialFulfillment_PickupStoreRequired" = "اختر متجر الاستلام أولاً، ثم اسحب مرة أخرى لطلب التوصيل.";
+
+
+/* Pickup-store assistive technology guidance */
+"PaymentMgmt_SlideAction_A11yHint_ChoosePickupStore" = "انقر مرتين لاختيار متجر الاستلام قبل طلب التوصيل.";
+"PaymentMgmt_SlideAction_A11yHint_RequestDelivery" = "انقر مرتين لطلب التوصيل باستخدام متجر الاستلام المحدد.";

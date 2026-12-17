@@ -1,0 +1,70 @@
+{
+  "specialistId": "axiom-proof",
+  "requestSha256": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+  "criteria": [
+    {
+      "id": "artifact-integrity",
+      "passed": true,
+      "observation": "Source evidence, comparison artifacts, and prototype PNG hashes were verified by the local artifact verifier.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "target-binding",
+      "passed": true,
+      "observation": "The packet is bound to the Pure Pets Admin iOS target and the captured source baseline.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "attester-independence",
+      "passed": false,
+      "observation": "All reviews are sequential in the same GPT-6.2 host context; no independent reviewer or agent is available.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "freshness",
+      "passed": true,
+      "observation": "The source snapshot and prototype artifacts were captured during this task and carry hashes.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "zero-open-defects",
+      "passed": false,
+      "observation": "Known source defects are identified and have not yet been corrected in the native source.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    }
+  ],
+  "openDefects": [
+    "attester-independence",
+    "zero-open-defects"
+  ]
+}

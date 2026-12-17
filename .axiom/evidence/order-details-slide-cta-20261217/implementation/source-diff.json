@@ -1,0 +1,78 @@
+{
+  "schema": "axiom.source-diff/1",
+  "baselineCommit": "db184dc6f59bbe712f66eac9586f1381986f33c1",
+  "scope": "Order Details state-action confirmation UI and one reusable Admin SwiftUI component only.",
+  "taskSourceDelta": [
+    {
+      "path": "PurePetsAdmin/Features/Payments/PaymentDetailView.swift",
+      "sha256": "dc70ef4d128aac1d14412faba720e555078881c47464fc075fe67a6b6a0b5c27",
+      "bytes": 97980,
+      "changedFromPreImplementation": true
+    },
+    {
+      "path": "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+      "sha256": "98e43acc131c4a553cf0bab24ac6fc5d737965f41daa61fede4a49374226608e",
+      "bytes": 113940,
+      "changedFromPreImplementation": true
+    },
+    {
+      "path": "PurePetsAdmin/en.lproj/Localizable.strings",
+      "sha256": "dfe36cd1cf8fdee673ba773ff01081ec9735deac25d48c1606bbcd73a47d2028",
+      "bytes": 800762,
+      "changedFromPreImplementation": true
+    },
+    {
+      "path": "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "sha256": "a0ace20d79abe85891a1e69737268147eb21e7f1a350fd52ccc80b9f4863b42c",
+      "bytes": 1008915,
+      "changedFromPreImplementation": true
+    }
+  ],
+  "preserved": {
+    "posFastSellViewByteIdentical": true,
+    "backendAndFirestore": "No files changed by this task.",
+    "modelsAndPermissions": "No files changed by this task.",
+    "companyDeliveryNavigation": "Existing PaymentDetailActionButton and deliveryHandoff route retained.",
+    "serviceContracts": "Existing legacy perform, official transitionOfficialFulfillment, initializeOfficialFulfillment and pickup-store controller calls retained."
+  },
+  "currentRepositoryStatus": [
+    "M .cursorrules",
+    " M AGENTS.md",
+    " M CLAUDE.md",
+    " M GEMINI.md",
+    " M PurePetsAdmin.xcodeproj/project.pbxproj",
+    " M PurePetsAdmin.xcworkspace/xcuserdata/mohammedahmed.xcuserdatad/WorkspaceSettings.xcsettings",
+    " M PurePetsAdmin/AccessorySection/PPAccessoryEditorView.swift",
+    " M PurePetsAdmin/AccessorySection/PPInventoryCommandService.swift",
+    " M PurePetsAdmin/AccessorySection/PPInventoryListView.swift",
+    " M PurePetsAdmin/AdminDashboardViewController.m",
+    " M PurePetsAdmin/App/AdminAppShell.swift",
+    " M PurePetsAdmin/AppDelegate.m",
+    " M PurePetsAdmin/BasicClasses/PetAccessory.m",
+    " M PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+    " M PurePetsAdmin/Features/Customers/AdminRoleRankSecurityLevelsView.swift",
+    " M PurePetsAdmin/Features/Customers/ChatsView.swift",
+    " M PurePetsAdmin/Features/Customers/StaffManagementView.swift",
+    " M PurePetsAdmin/Features/Payments/PaymentDetailView.swift",
+    " M PurePetsAdmin/Features/Payments/PaymentListView.swift",
+    " M PurePetsAdmin/Features/Providers/ProvidersView.swift",
+    " M PurePetsAdmin/NotificationsSection/PPNotificationsManager.m",
+    " M PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+    " M PurePetsAdmin/ar.lproj/Localizable.strings",
+    " M PurePetsAdmin/en.lproj/Localizable.strings",
+    " M README.md",
+    "?? .agents/",
+    "?? .axiom/",
+    "?? .claude/",
+    "?? .codex/skills/",
+    "?? .cursor/",
+    "?? .gemini/",
+    "?? .opencode/",
+    "?? DesignArtifacts/",
+    "?? PurePetsAdmin/admin-notification.caf",
+    "?? docs/superpowers/specs/",
+    "?? scripts/admin_home_payments_delivery_grid_contract_test.py",
+    "?? scripts/admin_payment_list_axo_contract_test.py"
+  ],
+  "note": "Current repository status may include pre-existing user work from before this task; taskSourceDelta is computed against the task pre-implementation snapshots."
+}

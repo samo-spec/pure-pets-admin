@@ -1,0 +1,13 @@
+{
+  "round": 1,
+  "conceptIds": [
+    "AXO-C01",
+    "AXO-C02"
+  ],
+  "marginalValue": "high",
+  "unresolvedQuestions": [
+    "Can independent routes remain directly discoverable without a second category-navigation layer?",
+    "How should iPad portrait differ from iPhone without forcing a wide split workbench?"
+  ],
+  "rationale": "The first pair compares a direct task anchor plus visible route ledger against a sequence-led workflow. The second may reduce conceptual switching but risks imposing false lifecycle order and extra disclosure."
+}

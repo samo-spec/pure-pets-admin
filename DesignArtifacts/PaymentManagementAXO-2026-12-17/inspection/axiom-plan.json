@@ -1,0 +1,135 @@
+{
+  "valid": true,
+  "schemaVersion": "9.0",
+  "strategy": {
+    "id": "5f7e9beeb7424e3575eafd8ad2fe9c9ca970818bb30139e21d489e7b47a3c5f9",
+    "tier": "SOVEREIGN",
+    "budgetStatus": "WITHIN_DECLARED_BUDGET",
+    "creativeLenses": [
+      "first-principles",
+      "category-invention",
+      "cross-domain-transfer",
+      "art-direction",
+      "optical-composition",
+      "typography",
+      "signature-interaction",
+      "native-craft",
+      "accessibility",
+      "adversarial-critique"
+    ],
+    "profile": "adaptive-invention",
+    "minimumConcepts": 6,
+    "maximumConcepts": 12,
+    "maximumRounds": 9,
+    "minimumRounds": 3,
+    "supremeRequired": true,
+    "maximumCorrectionPasses": 7,
+    "batchSize": 2,
+    "structuralDifferenceMinimum": 2,
+    "operators": [
+      "first-principles",
+      "counterfactual",
+      "cross-domain",
+      "spatial-behavioral",
+      "adversarial",
+      "synthesis"
+    ],
+    "hardGates": [
+      "usefulness",
+      "productSpecificity",
+      "discoverability",
+      "accessibilityAndRtl",
+      "implementationFeasibility",
+      "preservedContracts",
+      "recovery",
+      "meaningfulMotion"
+    ],
+    "stopPolicy": "Challenge the first viable direction against distinct task mechanisms and the creative lenses. Converge only with substantive comparative tradeoffs and diminished value; report unresolved gates at budget bounds."
+  },
+  "modelExecution": "HOST_MODEL_REQUIRED",
+  "capabilityGaps": [
+    "nativeBuild",
+    "deviceRuntime"
+  ],
+  "capabilityBoundary": "Capabilities are caller declarations used for planning; availability and execution require live host observation.",
+  "targetCertified": false,
+  "errors": [],
+  "request": {
+    "platform": "ios",
+    "profile": "OMEGA",
+    "mode": "redesign",
+    "kind": "redesign",
+    "target": "Pure Pets Admin iOS — Payment Management Workspace (AdminPaymentListView in PurePetsAdmin/Features/Payments/PaymentListView.swift)",
+    "domain": "Pure Pets Admin financial operations, order settlement triage, and payment audit ledger",
+    "purpose": "Reinvent the Payment Management list workspace from first principles so operators immediately see loaded order count, live triage pressure (Pending, Processing, Issues/Requests), filter by status/date/search with zero wasted chrome, scan payment method + amount + workflow status + open-request signals at a glance across 3+ orders above the fold, and open any order dossier in one tap.",
+    "primaryOutcome": "Triage pending/processing/flagged payment orders rapidly, filter cleanly by status/date/search without stale-response races, and open the authoritative order dossier.",
+    "risk": "high",
+    "uncertainty": "low",
+    "budgetMinutes": 180,
+    "constraints": [
+      "SwiftUI inside PurePetsAdmin/Features/Payments/PaymentListView.swift preserving AdminPaymentListView initializer, PaymentListHostingController ObjC bridge, and AdminPaymentDetailView push navigation",
+      "Preserve exact backend contract: PPPaymentManagementService.shared().fetchOrders(with:pageSize:startAfter:), requestGeneration stale-response fencing, !isRefreshing pagination guard, cursor deduplication",
+      "Preserve all 9 quickStatusFilterKeys ('all' -> nil, statusFilterKeys, selectedStatusFilter ?? 'all', PaymentMgmt_Filter_AllStatuses) and all 5 PPPaymentAdminDateRange options",
+      "Display strictly model-derived facts from PPPaymentAdminRecord: displayOrderReference, totalAmount, currency, paymentMethodId/PPPaymentAdminDisplayTitleForPaymentMethod, workflowStatusKey, userDisplayName/userEmail, items, createdAt, hasOpenRequests, hasRefundSignal/hasReturnSignal",
+      "Zero fabricated totals or unseen server aggregates (stats reflect loaded page accurately and honestly)",
+      "Pure Pets Admin design tokens (AdminSurface, AdminType / Beiruti, AdminSovereignNavigationBar, AdminSearchField, AdminStatusBadge, AdminEmptyStateView, AdminErrorBanner)",
+      "Arabic RTL and English LTR, Light and Dark mode, Increased Contrast, VoiceOver accessibility, AX1-AX5 reflow, Reduce Motion, cached NumberFormatter/RelativeDateTimeFormatter for smooth scroll",
+      "User-owned Xcode GUI build/test policy: source-only edits, no xcodebuild/simulator execution"
+    ],
+    "preservedContracts": [
+      "admin_payment_workspace_contract_test.py: requestGeneration fences, !isRefreshing, key == 'all' ? nil, selectedStatusFilter ?? 'all', PaymentMgmt_Filter_AllStatuses",
+      "AdminPaymentListView(session:onDismiss:) and PaymentListHostingController ObjC bridge",
+      "AdminPaymentDetailView(orderID:session:) navigation seam",
+      "No server writes or direct Firestore mutations from the list screen"
+    ],
+    "sourceEvidenceIds": [
+      "payment-list-view",
+      "payment-models-header",
+      "admin-shared-components",
+      "admin-surface-tokens",
+      "payment-workspace-contract-test",
+      "baseline-screenshot"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": true,
+      "renderer": true,
+      "nativeBuild": false,
+      "deviceRuntime": false
+    }
+  },
+  "engines": [
+    "creative",
+    "invention",
+    "art",
+    "optical",
+    "typography",
+    "human",
+    "ios",
+    "android",
+    "motion",
+    "performance",
+    "brand",
+    "adaptive",
+    "accessibility",
+    "adversarial",
+    "evidence",
+    "evolution"
+  ],
+  "qualityTarget": {
+    "points": 100000,
+    "perDimension": 100,
+    "independentEvidenceRequired": true
+  },
+  "craftDirectives": [
+    "Identify existing task and every source-owned action before layout exploration.",
+    "Challenge at least one radically simplified interaction and one alternative task architecture.",
+    "Use source-backed product identity, meaningful data and a falsifiable signature mechanism.",
+    "Reject duplicated controls, hidden primary actions and decorative chrome that crowds actual task content.",
+    "Inspect compact and large text layouts in Arabic RTL, English LTR, light and dark.",
+    "Use current native renders and an independent reviewer; never convert declared craft checks into an artistic score."
+  ],
+  "mode": "OMEGA",
+  "extensionPolicy": "New capability modules require scoped tests and explicit versioned contracts; never self-install.",
+  "readOnly": true
+}

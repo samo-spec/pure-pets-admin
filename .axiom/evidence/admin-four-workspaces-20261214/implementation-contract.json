@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "target": "Pure Pets Admin iOS",
+  "selectedDirection": "Branch-aware Task Spine / Adaptive Workbench",
+  "implementationPolicy": "SOURCE_ONLY_UNTIL_USER_OWNED_XCODE_BUILD_COMPLETES",
+  "sourceRevision": "db184dc6f59bbe712f66eac9586f1381986f33c1",
+  "sourceFiles": [
+    {
+      "path": "PurePetsAdmin/App/AdminAppShell.swift",
+      "owner": "AdminPeopleDeckView, AdminWorkDeckView, AdminOperationsDeckView, AdminMoreView",
+      "changes": [
+        "Replace four iPhone compositions with task-first anchor and grouped route ledger.",
+        "Add reusable native workspace row, task anchor and section group primitives within existing source ownership.",
+        "Use currentSnapshot for People/Work metrics and truthful loading/error states.",
+        "Remove static People governance, Operations active-shift and More Live indicators.",
+        "Add conditional Operations health attention only from currentSnapshot.health and authorized Command Center callback.",
+        "Use iPad regular-width section index/content pane; collapse at compact width and AX5.",
+        "Keep existing branch selector, top-level dock and route closures."
+      ]
+    },
+    {
+      "path": "PurePetsAdmin/App/AdminTab.swift",
+      "owner": "AdminTab.routes(for:)",
+      "changes": [
+        "Add .wantedPets to the Work route availability list to match the existing Work screen and AdminRoute permission. No AdminRoute permission change."
+      ]
+    },
+    {
+      "path": "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "owner": "Arabic localization",
+      "changes": [
+        "Append only new labels for scope, state and section-index copy if no existing key fits."
+      ]
+    },
+    {
+      "path": "PurePetsAdmin/en.lproj/Localizable.strings",
+      "owner": "English localization",
+      "changes": [
+        "Append only matching English keys."
+      ]
+    }
+  ],
+  "preservedContracts": [
+    "AdminRoute identifiers and requiredPermissions unchanged.",
+    "AdminRoute.isAuthorized(for:session) remains the only authorization source.",
+    "AdminRouter and AdminRouteDestinationView remain the only destination owners.",
+    "BranchContextStore.shared remains the only branch owner.",
+    "CommandCenterState remains the only metric/health owner.",
+    "AdminSession remains the identity and permission owner.",
+    "AdminTab persisted raw values and global dock order remain unchanged.",
+    "Settings remains the existing UIKit destination.",
+    "No backend, Firebase, API, database or security-rule changes."
+  ],
+  "knownSourceDefectsToCorrect": [
+    "People and Work metrics use snapshot rather than currentSnapshot in the current composition.",
+    "People governance card includes a static green indicator.",
+    "Operations iPad horizon includes a static active-shift indicator without a shift state.",
+    "More broadcast action includes a static Live badge and blue/cyan gradient.",
+    "Work screen exposes wanted-pet management but AdminTab.routes(for:) omits .wantedPets.",
+    "Current iPad layout dispatch is landscape-only; iPad portrait falls back to iPhone layout."
+  ],
+  "implementationUnits": [
+    {
+      "id": "WS-01",
+      "name": "Shared task spine primitives",
+      "doneWhen": [
+        "One primary action per screen.",
+        "Rows are native, stable-identity and 44pt+ target.",
+        "No duplicated route shortcuts."
+      ]
+    },
+    {
+      "id": "WS-02",
+      "name": "People and Work state correctness",
+      "doneWhen": [
+        "currentSnapshot retains count during refresh/failure.",
+        "Loading/unavailable/error/retry are distinct.",
+        "All routes preserved."
+      ]
+    },
+    {
+      "id": "WS-03",
+      "name": "Operations and More truth",
+      "doneWhen": [
+        "No fabricated shift/live/governance state.",
+        "Conditional health cue only from existing source.",
+        "All route groups and logout/language actions preserved."
+      ]
+    },
+    {
+      "id": "WS-04",
+      "name": "Adaptive iPad workbench",
+      "doneWhen": [
+        "iPad portrait and landscape show index/content panes.",
+        "Compact widths and AX5 collapse to a single column.",
+        "Global bottom dock and route router unchanged."
+      ]
+    },
+    {
+      "id": "WS-05",
+      "name": "Tab availability parity",
+      "doneWhen": [
+        ".wantedPets added to Work tab route inventory.",
+        "AdminRoute permission remains unchanged."
+      ]
+    }
+  ],
+  "testMatrix": [
+    "People count: loading, retained during refresh, unavailable, failure/retry.",
+    "Work POS: direct route; fulfillment/history/payment/settings; all inventory routes.",
+    "Operations: every provider/care/territory/platform route; stable/attention/partial/no-snapshot.",
+    "More: profile fallback, settings route, notification composer/inbox/settings, accounting/audit/catalog, language, logout.",
+    "Admin, restricted staff, single-route and no-authorized-route sessions.",
+    "Branch switch and return to same tab/scroll.",
+    "iPhone compact, iPad portrait, iPad landscape, multitasking width, rotation.",
+    "Arabic RTL, English LTR, mixed #AMD, AX5, VoiceOver, keyboard, dark and increased contrast.",
+    "Reduce Motion and interruption of section selection."
+  ],
+  "validationBoundary": {
+    "allowed": [
+      "Source inspection and source edits after user approves the design.",
+      "Static source-contract validation and diff checks.",
+      "Concept-prototype review."
+    ],
+    "prohibited": [
+      "No xcodebuild, swiftc, simulator, device install/launch, preview build or deployment from agent.",
+      "No Firebase/backend changes.",
+      "No git reset or overwriting pre-existing dirty files."
+    ],
+    "pendingUserOwnedEvidence": [
+      "Xcode GUI build and test result.",
+      "iPhone simulator/device captures if user runs them.",
+      "iPad portrait and landscape captures.",
+      "VoiceOver and AX5 verification.",
+      "Dark mode and increased-contrast captures.",
+      "Motion interruption and device performance evidence."
+    ]
+  },
+  "rollback": {
+    "strategy": "Restore only the four edited deck compositions and AdminTab route list from the captured pre-change source snapshot; remove only appended localization keys.",
+    "protectedPreexistingWork": [
+      "DesignArtifacts/ServiceDetailsViewer/AXIOM-OMEGA-1.3.0/*",
+      "Command Center dirty changes",
+      "Staff/role/security dirty changes",
+      "Pre-existing localization changes"
+    ]
+  }
+}

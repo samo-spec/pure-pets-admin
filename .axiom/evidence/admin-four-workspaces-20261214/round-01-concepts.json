@@ -1,0 +1,323 @@
+{
+  "concepts": [
+    {
+      "id": "AXO-C01",
+      "round": 1,
+      "name": "Task Spine",
+      "structuralSignature": {
+        "informationTopology": "One source-backed task anchor per workspace followed by a fully visible native ledger grouped by real responsibilities.",
+        "dominantRegion": "One primary action region below branch context; all secondary destinations are compact equal-weight ledger rows.",
+        "navigationFocusModel": "Focus begins at the workspace primary task and follows a predictable logical route list; no nested navigator.",
+        "disclosureStrategy": "All authorized route groups remain visible in the scroll stream; no hidden category menu.",
+        "signatureInteraction": "Exactly one filled primary CTA per workspace; secondary routes are native list rows and branch switching remains independent.",
+        "motionModel": "System navigation and native button feedback only; no custom screen-wide motion.",
+        "stateRecoveryModel": "Metrics read CommandCenterState.currentSnapshot; last-known data is retained during refresh and missing data is labelled truthfully.",
+        "adaptationModel": "Single column on iPhone, wide one-column on iPad portrait, two balanced task columns on iPad landscape."
+      },
+      "invention": {
+        "hypothesis": "Administrators reach recurring tasks faster when each workspace exposes one clear first action and keeps every permitted secondary route in a compact, predictable ledger.",
+        "counterfactual": "Remove the repeated hero-card pattern. One real task becomes the anchor; the rest read like a well-edited native index.",
+        "crossDomainTransfer": "Borrow the hierarchy of a field checklist: one next action, then ordered supporting operations. Do not turn independent routes into a required sequence.",
+        "falsificationTest": "Open the customer directory, start a sale, reach delivery and open notifications. Reject if any secondary route needs an extra disclosure or if the anchor obscures independent tasks.",
+        "mechanisms": [
+          {
+            "id": "single-task-anchor",
+            "userBenefit": "Reduces competing primary actions and clarifies each workspace purpose.",
+            "nativePrimitive": "SwiftUI Button, VStack, contentShape and PP semantic tokens.",
+            "integrationSeam": "Use existing AdminRoute closures; no new router.",
+            "stateOwner": "CommandCenterState.currentSnapshot, AdminSession and BranchContextStore.shared.",
+            "navigationOwner": "AdminRouter and selectedTab in AdminAppShell.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "If no metric exists, show task title and direct action without placeholder data.",
+            "validation": "Compact width, RTL/LTR, AX5 and restricted permissions.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "native-route-ledger",
+            "userBenefit": "Keeps every authorized route discoverable without competing cards or hidden menus.",
+            "nativePrimitive": "SwiftUI Section, Button, Divider and LazyVStack.",
+            "integrationSeam": "Reuse current route authorization booleans and router.present.",
+            "stateOwner": "AdminSession and AdminRoute.",
+            "navigationOwner": "AdminRouter and existing route closures.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "Long descriptions wrap; rows grow naturally.",
+            "validation": "Route permission matrix and VoiceOver focus order.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "truthful-metric-anchor",
+            "userBenefit": "Preserves last-known metrics and never implies unsupported live or verified state.",
+            "nativePrimitive": "SwiftUI Text, ProgressView and source-owned observable state.",
+            "integrationSeam": "Read CommandCenterState.currentSnapshot and existing refresh state.",
+            "stateOwner": "CommandCenterState.",
+            "navigationOwner": "Existing command-tab callback and AdminRouter.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "Show explicit unavailable/loading copy if no snapshot exists.",
+            "validation": "Initial loading, refresh, retained snapshot, failure and retry.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "feasible",
+          "deploymentCompatibility": "Fits current SwiftUI view owners and route closures.",
+          "performance": "Small hierarchy; lazy vertical content and no custom loops.",
+          "stateAndConcurrency": "No new state owner; currentSnapshot is authoritative.",
+          "accessibilityAndRtl": "Logical leading/trailing, Beiruti, dynamic rows and non-color state.",
+          "rollback": "Restore prior iPhone/iPad composition properties without changing route closures."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Customer directory and current account count when available.",
+          "primaryAction": "استعراض دليل العملاء",
+          "secondaryActions": [
+            "إدارة العملاء",
+            "إدارة وصول الفريق",
+            "المحادثات"
+          ]
+        },
+        "work": {
+          "anchor": "Point-of-sale terminal.",
+          "primaryAction": "بدء البيع الآن",
+          "secondaryActions": [
+            "طلبات التنفيذ",
+            "سجل المبيعات",
+            "إدارة المدفوعات",
+            "أساسيات الدفع",
+            "الإكسسوارات",
+            "الطعام",
+            "الحيوانات الحية",
+            "الصيدلية",
+            "الحيوانات المطلوبة"
+          ]
+        },
+        "operations": {
+          "anchor": "Delivery and logistics workspace.",
+          "primaryAction": "دخول مركز التوصيل الميداني",
+          "secondaryActions": [
+            "توصيلاتي",
+            "طلبات المزودين",
+            "الباقات",
+            "الميزات",
+            "محاسبة المزودين",
+            "العيادات",
+            "الفندقة",
+            "الخدمات",
+            "الفروع",
+            "الوكلاء",
+            "التحكم بالمنصة",
+            "الرقابة",
+            "المجتمع",
+            "التبني"
+          ]
+        },
+        "more": {
+          "anchor": "Administrator identity and system settings.",
+          "primaryAction": "إعدادات النظام والتطبيق",
+          "secondaryActions": [
+            "الملف الشخصي",
+            "مركز العمليات",
+            "إرسال إشعار",
+            "صندوق الإشعارات",
+            "إعدادات الإشعارات",
+            "المحاسبة",
+            "التدقيق",
+            "التصنيفات",
+            "البانرات",
+            "الإعلانات",
+            "التبني",
+            "اللغة",
+            "تسجيل الخروج"
+          ]
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "BranchContextStore owns the active branch.",
+          "The People directory and POS customer picker are distinct routes.",
+          "Work is anchored by POS and actual inventory routes.",
+          "Operations preserves provider, veterinary, hotel, territory and moderation routes.",
+          "More retains the UIKit settings destination, notification composer, accounting, audit, catalog and logout."
+        ],
+        "transplantTest": "The four anchors depend on Pure Pets routes, branch state and current snapshot semantics; a generic dashboard cannot reuse them unchanged."
+      },
+      "composition": "One branch context strip, one task anchor, then compact grouped ledgers. No duplicate governance shortcut.",
+      "artDirection": "Beiruti typography, PP semantic surfaces, neutral secondary rows and one restrained crimson action.",
+      "interaction": "Direct visible buttons only. Native navigation. No swipe-only discovery. Truthful loading and error labels.",
+      "colorMaterial": "Opaque semantic surfaces, thin separators, crimson only for primary action and selected dock state; no decorative gradient or glass."
+    },
+    {
+      "id": "AXO-C02",
+      "round": 1,
+      "name": "Lifecycle Conveyor",
+      "structuralSignature": {
+        "informationTopology": "Each workspace is arranged as a sequence of lifecycle stages connecting related routes across departmental boundaries.",
+        "dominantRegion": "A process rail occupies the main visual axis; one stage expands into associated route actions.",
+        "navigationFocusModel": "Focus follows ordered stages from start to downstream operation; selecting a stage reveals its routes.",
+        "disclosureStrategy": "Only one stage is expanded at a time; adjacent stages remain compact and require selection.",
+        "signatureInteraction": "A stage rail permits direct jumps between operational phases and exposes routes relevant to that phase.",
+        "motionModel": "A short native selection transition could move the stage highlight; no completion progress without source-owned state.",
+        "stateRecoveryModel": "Destinations and permissions remain source-owned, but sequence is presentation-only with no persisted progress.",
+        "adaptationModel": "Vertical step sequence on iPhone and horizontal pipeline on iPad landscape; two-row stage rail on portrait iPad."
+      },
+      "invention": {
+        "hypothesis": "Staff who move between sale, fulfillment and payment may benefit from seeing connected stages in one spatial sequence.",
+        "counterfactual": "Challenge the assumption that each workspace is a directory of categories. Make operational sequence the information architecture, even across route families.",
+        "crossDomainTransfer": "Borrow stage sequencing from production control boards. Stop before copying a live process tracker because no per-stage completion state exists for every route.",
+        "falsificationTest": "Test a user who only needs payment settings, a provider manager without delivery access, and a restricted user with one route. Reject if the sequence implies completion or adds a mandatory stage-selection tap.",
+        "mechanisms": [
+          {
+            "id": "cross-route-stage-rail",
+            "userBenefit": "Makes relationships between commerce, fulfillment and settlement easier to understand.",
+            "nativePrimitive": "SwiftUI horizontal ScrollView, Button and Section.",
+            "integrationSeam": "Stage groups are presentation-only; each action still calls its original AdminRoute.",
+            "stateOwner": "No persisted stage state; AdminSession and source state remain authoritative.",
+            "navigationOwner": "AdminRouter and existing route closures.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "All stages remain directly selectable; no progress or completed state is shown.",
+            "validation": "Direct route discovery, restricted roles and large text in RTL/LTR.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": [
+              "single-task-anchor"
+            ]
+          },
+          {
+            "id": "single-expanded-stage",
+            "userBenefit": "Reduces density by showing one category in detail.",
+            "nativePrimitive": "SwiftUI DisclosureGroup or explicit Button-controlled expansion.",
+            "integrationSeam": "Expansion is view-local and never alters route availability.",
+            "stateOwner": "Local @State for disclosure only.",
+            "navigationOwner": "Existing AdminRouter.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "At AX5, use a vertically expanded list instead of horizontal scrolling.",
+            "validation": "All routes reachable with VoiceOver and keyboard; no lost state on tab changes.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": [
+              "native-route-ledger"
+            ]
+          }
+        ],
+        "feasibility": {
+          "status": "risky",
+          "deploymentCompatibility": "Buildable with existing SwiftUI but materially changes information topology.",
+          "performance": "Lightweight if only selection animates.",
+          "stateAndConcurrency": "No backend stage state exists; all progress semantics must be omitted.",
+          "accessibilityAndRtl": "Stage order and direction require careful mirroring; horizontal navigation is harder at large text.",
+          "rollback": "Replace stage rail with the grouped route ledger."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Customer lifecycle: discover → manage → team → support.",
+          "primaryAction": "استعراض دليل العملاء",
+          "secondaryActions": [
+            "إدارة العملاء",
+            "إدارة وصول الفريق",
+            "المحادثات"
+          ]
+        },
+        "work": {
+          "anchor": "Commerce lifecycle: sale → fulfillment → settlement → inventory.",
+          "primaryAction": "بدء البيع الآن",
+          "secondaryActions": [
+            "طلبات التنفيذ",
+            "سجل المبيعات",
+            "المدفوعات",
+            "المخزون"
+          ]
+        },
+        "operations": {
+          "anchor": "Service lifecycle: dispatch → providers → care → territory → platform.",
+          "primaryAction": "دخول مركز التوصيل الميداني",
+          "secondaryActions": [
+            "المزودون",
+            "الرعاية",
+            "الفروع",
+            "حوكمة المنصة"
+          ]
+        },
+        "more": {
+          "anchor": "Governance lifecycle: communicate → reconcile → audit → curate → configure.",
+          "primaryAction": "إعدادات النظام والتطبيق",
+          "secondaryActions": [
+            "البث",
+            "المحاسبة",
+            "التدقيق",
+            "الكتالوج"
+          ]
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Work routes relate to sale, fulfillment and settlement.",
+          "People routes are related by customer lifecycle but do not form a required sequence.",
+          "Operations mixes independent provider, care, branch and moderation responsibilities.",
+          "More contains independent system and communication actions."
+        ],
+        "transplantTest": "This only fits products with a real operational sequence; applying it to More or independent People/Operations permissions risks inventing a process."
+      },
+      "composition": "A stage rail and one expanded stage replace grouped route lists.",
+      "artDirection": "Beiruti labels, restrained stage markers and thin connectors; no completion state without source truth.",
+      "interaction": "Tap a stage to reveal its routes. Every stage remains accessible without gesture-only navigation.",
+      "colorMaterial": "Neutral stage markers with crimson only for the selected stage; no gradients or progress colors."
+    }
+  ]
+}

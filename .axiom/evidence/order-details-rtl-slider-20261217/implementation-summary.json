@@ -1,0 +1,14 @@
+{
+  "screen": "Payment Details \u2192 Order Details",
+  "changedFiles": [
+    "PurePetsAdmin/Features/Payments/PaymentDetailView.swift",
+    "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift"
+  ],
+  "rtlBehavior": "Thumb starts at semantic leading (right in RTL) and moves left; progress fill follows the same direction.",
+  "qaPassed": 17,
+  "qaFailed": 0,
+  "sharedComponentSha256": "7fca72c4408fdee60bb2a5b77432b1647780e2a08e5b62d27a99a20197211828",
+  "screenSha256": "824a125268e33183d9cfd7cd4f34eb2a3b748a43eaed81c0c746bc8e213d3280",
+  "handoff": ".axiom/evidence/order-details-20261217/AXO-HANDOFF.md",
+  "handoffSha256": "3efe3769045ae98ada1b7f7a632c18b2bcec1bc7f2ca8b68999f55e787099923"
+}

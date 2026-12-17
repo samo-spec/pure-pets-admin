@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-13T19:52:54.544Z",
+  "mission": "Pure Pets Admin iOS — Team Members and IAM Role Management",
+  "contextStatus": "validated against source and user-provided current screen captures; target runtime data unavailable",
+  "productDNA": {
+    "purpose": "Operate the human access layer of the Pure Pets Admin application.",
+    "primaryOutcome": "An authorized administrator can identify a person or role, understand effective access and scope, and complete an allowed management action without ambiguity or accidental privilege escalation.",
+    "primaryUser": "Administrators and staff who hold the corresponding read/manage permissions.",
+    "domainTruth": [
+      "Staff identities, status, contact, verification, role assignment, permission set and branch/global scope are different facts and must remain distinguishable.",
+      "A role is a named permission set with a rank, security tier, bilingual title/description, assigned staff and built-in/custom/override provenance.",
+      "Permission coverage is permissions.count divided by the canonical permission catalog count; it is not a risk score or authority score.",
+      "A built-in role override is not the same as a custom role.",
+      "A custom role with assigned staff cannot be deleted by the existing client logic.",
+      "The current user cannot downgrade their own staff access."
+    ],
+    "tone": "Precise, calm, operational, trustworthy; no decorative security theatre.",
+    "brandTruth": {
+      "primary": "#CB2654",
+      "pressed": "#A91E46",
+      "backgroundLight": "#F8F8F9",
+      "backgroundDark": "#000000",
+      "surfaceLight": "#FFFFFF",
+      "surfaceDark": "#141416",
+      "textLight": "#2A1D21",
+      "textDark": "#F4F4F6",
+      "font": [
+        "Beiruti-Regular",
+        "Beiruti-Medium",
+        "Beiruti-Bold"
+      ],
+      "spacing": "8pt grid with 20pt screen margin; use existing AdminSpacing and PP semantic tokens."
+    },
+    "nativeExpectations": [
+      "Native SwiftUI buttons, menus, fields, navigation and sheets.",
+      "Preserve current NavigationLink and sheet ownership; do not introduce a second navigation stack.",
+      "Stable ForEach identity uses member UID and role ID.",
+      "Respect iOS 17 and Swift 6."
+    ],
+    "localization": {
+      "arabic": "RTL-first with natural Arabic hierarchy and Beiruti font",
+      "english": "LTR with same semantic order",
+      "mixedContent": "Email, phone, role keys, IDs, ranks and permission identifiers remain directionally isolated/readable."
+    },
+    "accessibility": [
+      "Visible labels for all icon actions",
+      "No color-only status or tier indication",
+      "At least 44pt actionable hit areas",
+      "Dynamic Type reflow, no fixed single-line critical labels",
+      "VoiceOver logical order and meaningful labels/hints",
+      "Reduce Motion preserves identical completion and focus",
+      "Keyboard and switch alternatives for every essential action"
+    ]
+  },
+  "sourceOwners": {
+    "teamMembers": {
+      "view": "AdminStaffManagementView",
+      "viewModel": "AdminStaffManagementViewModel",
+      "data": "PPStaffAuth.listenAllStaff",
+      "permissionGate": "evaluatePermissions()",
+      "navigation": "existing hidden NavigationLink routes"
+    },
+    "roles": {
+      "view": "AdminRoleRankSecurityLevelsView",
+      "viewModel": "AdminRoleRankViewModel",
+      "data": [
+        "PPStaffAuth.listenAllStaff",
+        "Firestore staff_roles snapshot listener"
+      ],
+      "catalog": "SecurityPermissionCatalog + PPStaffAuthCatalog.generated",
+      "navigation": "existing editor NavigationLink and item sheets"
+    },
+    "backendBoundary": "No backend implementation is part of this request. Existing callable names/payloads and authorization contracts are read-only invariants."
+  },
+  "baseline": {
+    "status": "available-from-user-provided-captures",
+    "screenshots": [
+      {
+        "screen": "Team Members",
+        "filename": "Screenshot 2026-12-13 at 21.19.42.png",
+        "width": 1050,
+        "height": 2048,
+        "sha256": "74630dc30cbcae815e03004a36d1da6c908c2d4552bf5f97dfa15dc14b5e21a3"
+      },
+      {
+        "screen": "IAM Role Management",
+        "filename": "Screenshot 2026-12-13 at 21.20.06.png",
+        "width": 1050,
+        "height": 2048,
+        "sha256": "31a8bf949171a6f3263c65e4b37def97f6939ae6473b100366caf782f93f64dd"
+      }
+    ],
+    "observation": "Both supplied screens match the inspected SwiftUI hierarchy and are treated as current baseline captures. The images are retained as conversation attachments; this evidence record stores their metadata and hashes."
+  },
+  "resolvedUnknowns": [],
+  "unresolvedEvidence": [
+    "Live staff and role data values",
+    "Same-viewport candidate renders for all six concepts",
+    "Physical-device RTL/LTR and Dynamic Type AX5",
+    "VoiceOver runtime",
+    "Motion interruption and Reduce Motion runtime",
+    "Frame pacing and memory profile"
+  ]
+}

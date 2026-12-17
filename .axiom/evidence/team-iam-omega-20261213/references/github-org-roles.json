@@ -1,0 +1,10 @@
+{
+  "id": "github-org-roles",
+  "title": "GitHub Docs — Using organization roles",
+  "url": "https://docs.github.com/en/organizations/managing-peoples-access-to-your-organization-with-roles/using-organization-roles",
+  "sourceRef": "turn561220search1",
+  "reference": "GitHub organization roles and assignments",
+  "differentiator": "GitHub separates role permission inspection from role assignment/assignee inspection and explains roles as scoped permission bundles rather than undifferentiated ranks.",
+  "decision": "Keep permission matrix and assigned staff as separate, explicit inspection actions; never equate rank with permission coverage.",
+  "falsifier": "If operators consistently need to see permissions and assigned staff simultaneously, a combined role inspector may outperform separate sheets."
+}

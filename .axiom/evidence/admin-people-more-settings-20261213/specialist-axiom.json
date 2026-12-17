@@ -1,0 +1,67 @@
+{
+  "specialistId": "axiom",
+  "requestSha256": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+  "criteria": [
+    {
+      "id": "scope-ownership",
+      "passed": true,
+      "observation": "The target is limited to People, More, and Settings, with explicit file owners and no backend scope.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "source-baseline",
+      "passed": true,
+      "observation": "The source baseline records the base commit, source hashes, screenshots, and pre-existing dirty files.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "omega-plan",
+      "passed": true,
+      "observation": "The six-concept, three-round plan and 1,000-point rubric are recorded before source implementation.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "defect-convergence",
+      "passed": true,
+      "observation": "All known UX and theme defects are mapped to specific source-owned corrections and no design question remains open.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "handoff",
+      "passed": true,
+      "observation": "Behavior ledger, design spec, execution boundary, and source ownership are captured for implementation.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    }
+  ],
+  "openDefects": []
+}

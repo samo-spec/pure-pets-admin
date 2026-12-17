@@ -1,0 +1,8 @@
+--- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/DesignArtifacts/InventoryVideoPersistence-2026-12-15/baseline/Localizable.ar.strings	2026-12-15 19:07:21
++++ /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ar.lproj/Localizable.strings	2026-12-15 19:08:40
+@@ -14304,3 +14304,5 @@
+ "SupportTopic_Hub" = "مركز الدعم";
+ "SupportTopic_Label" = "الموضوع";
+ "SupportTopic_NoOrder" = "بدون طلب مرتبط";
++
++"Inventory_VideoPersistenceNotConfirmed" = "تم حفظ بيانات الصنف، لكن خدمة الكتالوج لم تؤكد حفظ بيانات الفيديو. تم الاحتفاظ بالفيديو المرفوع. لا ترفع الفيديو مرة أخرى. بعد تحديث خدمة الكتالوج، اضغط حفظ لمزامنة الفيديو.";

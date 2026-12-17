@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "direction": "Operational Spine",
+  "baseConceptId": "C1",
+  "synthesis": [
+    "C1 Task Spine",
+    "C5 Native Ledger",
+    "C6 State-Truth Console"
+  ],
+  "thesis": "A branch-aware admin task surface: one clear task anchor per screen, native grouped routes underneath, and system status shown only at the level the source can verify.",
+  "hierarchy": {
+    "people": "Branch context → customer directory metric and one primary action → explicit customer/POS, staff, and support routes → neutral governance note.",
+    "more": "Branch context → signed-in identity → profile and operations access → one dominant system-settings action → communications, governance, commerce, and session groups.",
+    "settings": "Current identity → truthful platform status and one Firestore check → appearance, language, haptics → privileged portals → cache and session."
+  },
+  "colorMaterial": {
+    "canvas": "PP semantic background role from PPDesignTokens; warm light surface in light appearance and source-defined dark canvas in dark appearance.",
+    "surfaces": "PP semantic surface/elevated roles; no glass, no gradient mesh, no ornamental shadow.",
+    "brand": "PP primary #CB2654 only for the main action, selected state, and focus.",
+    "primaryWash": "PP primary wash #F6E2E8 for a selected or lightly emphasized surface; use high-contrast text rather than #CB2654 for small text on this wash.",
+    "status": "Use success only after a real successful check. Not checked and not verified use neutral secondary text and icon color.",
+    "dividers": "Use source-defined border/separator tokens, not decorative outlines around every row."
+  },
+  "typography": {
+    "family": "Beiruti",
+    "weights": [
+      "Regular",
+      "Medium",
+      "Bold"
+    ],
+    "swiftUI": "Use the existing AdminType/PPBrandFont dynamic type mapping; do not hard-code scaled font sizes.",
+    "uiKit": "Wrap registered Beiruti fonts in UIFontMetrics and set adjustsFontForContentSizeCategory.",
+    "hierarchy": "Title 26–28pt, section title 16–18pt, row title 15–17pt, supporting text 12–14pt, metadata no smaller than the app's accessible semantic caption role.",
+    "mixedScript": "Email, app version, build number, branch codes, and IDs use explicit LTR isolation."
+  },
+  "spacingAndShape": {
+    "baseUnit": 8,
+    "pageInset": 18,
+    "sectionGap": 22,
+    "rowGap": 8,
+    "rowMinimumHeight": 56,
+    "minimumHitTarget": 44,
+    "surfaceRadius": 18,
+    "controlRadius": 12,
+    "elevation": "No shadow unless a surface must separate from an overlapping layer."
+  },
+  "iconography": {
+    "family": "SF Symbols or existing source-owned icon assets",
+    "treatment": "Monochrome secondary by default; primary color only for selected or primary actions.",
+    "prohibition": "No colored icon tile per row, no badge for ordinary metadata, no status icon color without a verified state."
+  },
+  "motion": {
+    "ambient": "None",
+    "press": "Native button press feedback only; if custom feedback is needed, 120–160ms opacity/scale with no overshoot.",
+    "navigation": "Use the existing native navigation transition; no custom screen-wide choreography.",
+    "async": "Use the system spinner attached to the action that owns the request.",
+    "theme": "Apply appearance immediately and persist once through a single canonical preference.",
+    "interruption": "Every custom animation is interruptible; state change is authoritative, not animation completion.",
+    "reduceMotion": "System transitions or immediate state changes; no looping or positional animation."
+  },
+  "components": [
+    "Branch context row shared across People and More, with current branch state owned by BranchContextStore.",
+    "Customer metric hero using CommandCenterState.currentSnapshot and a truthful no-data/loading/retry fallback.",
+    "Permission-filtered native route list that preserves every existing AdminRoute identifier and destination.",
+    "Neutral governance explanation without a fabricated green health dot.",
+    "Compact account identity surface with monogram fallback and correct profile route.",
+    "One dominant System Settings action on More; remove the static Live badge and blue/cyan gradient from broadcast composer.",
+    "Settings platform-status ledger with explicit Not checked / Not verified labels.",
+    "Native appearance segmented control for Light / Dark / System, with language and haptics as separate accessible rows.",
+    "Settings portal list, cache management, and session actions retain their existing UIKit selectors."
+  ],
+  "responsive": {
+    "iPhone": "Single-column vertical spine with persistent existing bottom tab bar; scroll content must clear the dock and safe area.",
+    "iPad": "Preserve the existing iPad-specific composition while reusing the same semantic components; center UIKit settings content at max width 720pt and use two columns only for independent groups.",
+    "largeText": "At AX5, route rows grow and wrap; theme controls reflow to a vertical choice list; no fixed-height text clipping."
+  },
+  "localization": {
+    "primary": "Arabic RTL",
+    "secondary": "English LTR",
+    "rules": [
+      "Use logical leading/trailing alignment.",
+      "Mirror directional chevrons and motion.",
+      "Keep email and numeric identifiers LTR.",
+      "Rebuild localized labels after live language change without resetting route or selected state."
+    ]
+  },
+  "stateDesign": {
+    "people": [
+      "loaded count",
+      "retained stale/currentSnapshot during refresh",
+      "initial loading",
+      "unavailable without snapshot",
+      "failure with retry",
+      "permission-filtered routes",
+      "no authorized routes"
+    ],
+    "more": [
+      "identity loaded",
+      "missing avatar monogram",
+      "permission-filtered groups",
+      "signing out/disabled logout",
+      "empty authorized routes"
+    ],
+    "settings": [
+      "Firestore idle/loading/success/error/session changed",
+      "App Check not verified here",
+      "Functions not checked",
+      "appearance selected",
+      "language confirmation",
+      "haptics on/off",
+      "cache idle/clearing/cleared/error",
+      "logout confirmation/signing out"
+    ]
+  },
+  "rejectedTreatments": [
+    {
+      "conceptId": "C2",
+      "reason": "Persistent identity rail creates too much vertical and focus overhead on iPhone."
+    },
+    {
+      "conceptId": "C3",
+      "reason": "Tile launcher turns the page into a generic icon grid and weakens labels at large text sizes."
+    },
+    {
+      "conceptId": "C4",
+      "reason": "Workspace matrix introduces an extra disclosure step and duplicates the top-level tab taxonomy."
+    },
+    {
+      "conceptId": "C6",
+      "reason": "Status-first hierarchy overweights checks that are not verified by the current source."
+    }
+  ],
+  "prototypeEvidence": "prototype-c1.png through prototype-c6.png; each is a 1215x852 triptych containing three 393x852 screen viewports."
+}

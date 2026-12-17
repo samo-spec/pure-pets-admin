@@ -1,0 +1,436 @@
+{
+  "schemaVersion": 1,
+  "target": "People, Work, Operations and More",
+  "viewport": "Four iPhone screens at 393x852 per concept, arranged in 2x2 board (804x1770); C6 also has 768x1024 and 1024x768 iPad companion boards.",
+  "rounds": [
+    {
+      "round": 1,
+      "concepts": [
+        "AXO-C01",
+        "AXO-C02"
+      ],
+      "question": "Task-first access versus lifecycle sequencing.",
+      "finding": "Task Spine preserves direct independent route access; Lifecycle Conveyor risks implying a required process."
+    },
+    {
+      "round": 2,
+      "concepts": [
+        "AXO-C03",
+        "AXO-C04"
+      ],
+      "question": "Verified attention versus permission-first map.",
+      "finding": "Use the health source only as conditional state truth; reject the full status-first screen and generic capability grid."
+    },
+    {
+      "round": 3,
+      "concepts": [
+        "AXO-C05",
+        "AXO-C06"
+      ],
+      "question": "Branch context versus adaptive iPad density.",
+      "finding": "Branch Lens is a shared scope rule; Adaptive Split is a platform-specific content architecture that composes with Task Spine."
+    }
+  ],
+  "dimensions": [
+    "Creative intelligence",
+    "Idea generation",
+    "Category invention",
+    "Artistic mastery",
+    "Composition and typography",
+    "Native engineering",
+    "UX engineering",
+    "Motion craft",
+    "Cross-screen coherence",
+    "Independent verification"
+  ],
+  "candidates": [
+    {
+      "id": "AXO-C01",
+      "name": "Task Spine",
+      "score": 823,
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 91,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Idea generation",
+          "score": 90,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Category invention",
+          "score": 88,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 91,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 94,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Native engineering",
+          "score": 96,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "UX engineering",
+          "score": 93,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Motion craft",
+          "score": 86,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 94,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        }
+      ],
+      "verdict": "Best phone-first hierarchy; one action and visible routes. Main risk is a long vertical ledger on Operations.",
+      "prototype": "prototype-01.png"
+    },
+    {
+      "id": "AXO-C02",
+      "name": "Lifecycle Conveyor",
+      "score": 720,
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 78,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Idea generation",
+          "score": 82,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Category invention",
+          "score": 72,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 79,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 83,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Native engineering",
+          "score": 84,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "UX engineering",
+          "score": 78,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Motion craft",
+          "score": 83,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 81,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        }
+      ],
+      "verdict": "Strong sequence graphic but imposes order on independent routes and implies workflow progress the app does not own.",
+      "prototype": "prototype-02.png"
+    },
+    {
+      "id": "AXO-C03",
+      "name": "Exception-First Radar",
+      "score": 767,
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 82,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Idea generation",
+          "score": 86,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Category invention",
+          "score": 80,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 83,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 87,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Native engineering",
+          "score": 92,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "UX engineering",
+          "score": 88,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Motion craft",
+          "score": 80,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 89,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        }
+      ],
+      "verdict": "Uses a real global health source but duplicates Command Center and pushes the primary task down when no attention exists.",
+      "prototype": "prototype-03.png"
+    },
+    {
+      "id": "AXO-C04",
+      "name": "Capability Atlas",
+      "score": 717,
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 77,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Idea generation",
+          "score": 80,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Category invention",
+          "score": 74,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 79,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 82,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Native engineering",
+          "score": 84,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "UX engineering",
+          "score": 79,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Motion craft",
+          "score": 80,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 82,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        }
+      ],
+      "verdict": "Fast visual scanning but becomes a generic tile matrix, removes one clear primary task and is fragile at AX5.",
+      "prototype": "prototype-04.png"
+    },
+    {
+      "id": "AXO-C05",
+      "name": "Branch Lens",
+      "score": 805,
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 87,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Idea generation",
+          "score": 88,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Category invention",
+          "score": 86,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 89,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 91,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Native engineering",
+          "score": 93,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "UX engineering",
+          "score": 92,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Motion craft",
+          "score": 85,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 94,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        }
+      ],
+      "verdict": "Improves branch/global scope clarity and frees vertical space; must preserve a 44pt branch-switch target.",
+      "prototype": "prototype-05.png"
+    },
+    {
+      "id": "AXO-C06",
+      "name": "Adaptive Split Workbench",
+      "score": 821,
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 90,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Idea generation",
+          "score": 92,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Category invention",
+          "score": 88,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 90,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 92,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Native engineering",
+          "score": 95,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "UX engineering",
+          "score": 92,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Motion craft",
+          "score": 86,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 96,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "Same-host heuristic comparison of same-viewport four-workspace concept render and source-bound feasibility."
+        }
+      ],
+      "verdict": "Strong iPad regular-width density and preserves phone adaptation; section index must remain a content selector, not a second router.",
+      "prototype": "prototype-06.png"
+    }
+  ],
+  "synthesis": {
+    "id": "AXO-SYNTHESIS-01",
+    "base": "AXO-C01",
+    "contributions": [
+      "AXO-C05 branch/global scope labeling",
+      "AXO-C06 iPad split index/content pane; compact post-anchor category selector on iPhone",
+      "AXO-C03 state-truth rule only: conditionally surface actual attention/partial health in Operations"
+    ],
+    "score": 831,
+    "dimensionScores": [
+      92,
+      93,
+      90,
+      92,
+      94,
+      93,
+      94,
+      86,
+      97,
+      0
+    ]
+  },
+  "scoreBasis": "Heuristic model judgment from actual local concept renders, source inspection and Apple HIG comparison. Not a user study, independent reviewer score, native runtime score or certification.",
+  "reviewer": {
+    "id": "AXO Sequential Adversarial Reviewer / GPT-6.2",
+    "independent": false,
+    "reason": "Only one connected reasoning host is available; no independent agent execution is exposed."
+  },
+  "limitations": [
+    "The prototypes are SVG/Sharp concept renders, not the native app.",
+    "The four user screenshots were reviewed in the conversation but were not locally hash-bound on the Mac.",
+    "Independent verification is scored 0/100 for every concept.",
+    "Xcode build, physical-device capture, VoiceOver, AX5 and performance are unverified."
+  ]
+}

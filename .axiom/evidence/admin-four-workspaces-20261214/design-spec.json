@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "name": "Branch-aware Task Spine / Adaptive Workbench",
+  "target": "Pure Pets Admin iOS — People, Work, Operations, More",
+  "intent": "Help staff reach the next permitted task quickly in the correct branch while keeping independent routes visible and the four workspaces coherent.",
+  "goals": [
+    "Make each workspace purpose legible at first glance.",
+    "Give each workspace one real primary action.",
+    "Preserve every authorized route and current destination.",
+    "Make branch scope explicit without duplicating branch state.",
+    "Use iPad width for section navigation without changing the global tab model.",
+    "Remove fabricated or ambiguous status signals."
+  ],
+  "nonGoals": [
+    "No backend, Firebase, API, database, or security-rule changes.",
+    "No new router or permission model.",
+    "No new operational metrics or live state.",
+    "No Settings screen redesign; Settings remains an existing More destination.",
+    "No custom animation engine, decorative motion, glass or gradients."
+  ],
+  "approaches": [
+    {
+      "id": "AXO-C01",
+      "name": "Task Spine",
+      "tradeoff": "Best phone-first task clarity; long route ledgers need careful grouping and scroll."
+    },
+    {
+      "id": "AXO-C02",
+      "name": "Lifecycle Conveyor",
+      "tradeoff": "Strong sequence but invents workflow ordering for independent routes; rejected."
+    },
+    {
+      "id": "AXO-C03",
+      "name": "Exception-First Radar",
+      "tradeoff": "Truthful only when the global health state exists; full-screen status-first layout is redundant."
+    },
+    {
+      "id": "AXO-C04",
+      "name": "Capability Atlas",
+      "tradeoff": "Fast scanning but generic grid and weaker task hierarchy; rejected."
+    },
+    {
+      "id": "AXO-C05",
+      "name": "Branch Lens",
+      "tradeoff": "Improves scope clarity; branch context should remain a shared, reachable selector rather than dominate the screen."
+    },
+    {
+      "id": "AXO-C06",
+      "name": "Adaptive Split Workbench",
+      "tradeoff": "Improves iPad navigation density; a section index on iPhone must stay compact and follow the primary task."
+    }
+  ],
+  "selected": "AXO-C01 with AXO-C05, AXO-C06 and conditional AXO-C03 state-truth contributions.",
+  "sharedArchitecture": {
+    "shell": "Keep PPGlobalNavigationScrollShell, shared title/subtitle, branch context and V6GlobalTabBar.",
+    "branch": "BranchContextStore.shared remains the sole branch owner. People/Work/Operations are explicitly branch-scoped; More system controls are explicitly global.",
+    "navigation": "AdminRouter and AdminRoute remain the sole destination owners. No new route stack.",
+    "permissions": "Continue using AdminRoute.isAuthorized(for:session) for every action.",
+    "metrics": "Use CommandCenterState.currentSnapshot for People and Work metrics; retain last-known values during refresh/failure.",
+    "typography": "AdminType / Beiruti and PP semantic tokens only.",
+    "adaptive": "iPhone single column. iPad regular width uses a leading section index and content pane; compact widths and AX5 collapse to one column."
+  },
+  "screens": {
+    "people": {
+      "anchor": "Customer directory metric and direct directory action.",
+      "order": [
+        "Existing page header",
+        "Branch context",
+        "Customer count state from currentSnapshot",
+        "Primary action: استعراض دليل العملاء → .users",
+        "Grouped route ledger: .customerManagement, .staff, .chats"
+      ],
+      "remove": [
+        "Duplicate security/governance card that repeats People routes",
+        "Static green governance dot"
+      ],
+      "states": [
+        "initial loading",
+        "retained count during refresh",
+        "unavailable without snapshot",
+        "failure with retry",
+        "no authorized routes"
+      ]
+    },
+    "work": {
+      "anchor": "Point-of-sale task.",
+      "order": [
+        "Existing page header",
+        "Branch context",
+        "POS task anchor",
+        "Primary action: بدء البيع الآن → .pointOfSale",
+        "Execution group: .fulfillment and .pointOfSaleHistory",
+        "Payments group: .payments and .paymentSettings",
+        "Inventory group: .accessories, .food, .livePets, .pharmacy, .wantedPets"
+      ],
+      "parityCorrection": "Add .wantedPets to AdminTab.routes(for:) so the Work tab availability inventory matches the existing AdminWorkDeckView route and still relies on AdminRoute authorization. No permission is broadened.",
+      "states": [
+        "POS ready",
+        "payment/fulfillment loading from existing source",
+        "unavailable",
+        "error/retry",
+        "no authorized routes"
+      ]
+    },
+    "operations": {
+      "anchor": "Delivery and logistics.",
+      "order": [
+        "Existing page header",
+        "Branch context",
+        "Delivery task anchor",
+        "Primary action: دخول مركز التوصيل الميداني → .delivery or existing driver workspace callback as currently wired",
+        "Groups: partners, care/services, branch network, platform/community/moderation"
+      ],
+      "routes": [
+        ".delivery",
+        ".driverWorkspace",
+        ".providerApplications",
+        ".providerPlans",
+        ".providerFeatures",
+        ".providerAccounting",
+        ".veterinarians",
+        ".hotel",
+        ".services",
+        ".branches",
+        ".agents",
+        ".homeControl",
+        ".moderation",
+        ".community",
+        ".adoptionManager"
+      ],
+      "truthRule": "Remove static active-shift indicator. Show health attention only when currentSnapshot.health is attention/partial and the existing Command Center action is authorized; no strip when stable/unavailable.",
+      "states": [
+        "health stable",
+        "health attention",
+        "health partial",
+        "no snapshot",
+        "delivery unavailable/error"
+      ]
+    },
+    "more": {
+      "anchor": "Administrator identity and system control.",
+      "order": [
+        "Existing page header",
+        "Branch context",
+        "Administrator identity",
+        "Primary action: إعدادات النظام والتطبيق → .settings",
+        "Communication: .notificationComposer, .notifications, .notificationSettings",
+        "Governance: .accounting, .audit",
+        "Catalog/content: .categories, .banners, .listings, .adoptionManager",
+        "Language switch",
+        "Logout with existing confirmation and signing-out disabled state"
+      ],
+      "remove": [
+        "Static Live badge",
+        "Blue/cyan broadcast gradient"
+      ],
+      "states": [
+        "missing profile data fallback without fabricated email",
+        "notification permission filtering",
+        "language change continuity",
+        "logout confirmation/cancel/signing out"
+      ]
+    }
+  },
+  "motion": {
+    "decision": "feedback",
+    "phase": "iPad section index selected highlight only, 140ms ease-out. No screen entrance, no ambient loop, no animated content rearrangement.",
+    "reduceMotion": "Immediate selection and scroll; no interpolation.",
+    "owner": "The section index owns only local selected-section presentation state; AdminRouter owns destinations."
+  },
+  "accessibility": {
+    "hitTargets": "44pt minimum; route rows 56pt minimum.",
+    "voiceOver": "Logical reading order: title, branch, primary action, section, route rows, dock.",
+    "dynamicType": "All row heights flexible; text wraps. At AX5, collapse index/split layout to vertical list.",
+    "rtl": "Logical leading/trailing; branch code #AMD isolated LTR; icon direction semantics reviewed.",
+    "contrast": "Text/status not color-only; dark mode and increased contrast use PP semantic tokens.",
+    "keyboard": "No swipe-only essential route; focus returns after branch sheet and route dismissal."
+  },
+  "stateMatrix": {
+    "People": [
+      "loading",
+      "retained",
+      "unavailable",
+      "error",
+      "retry",
+      "empty-permission"
+    ],
+    "Work": [
+      "ready",
+      "loading",
+      "retained",
+      "unavailable",
+      "error",
+      "retry",
+      "empty-permission"
+    ],
+    "Operations": [
+      "stable",
+      "attention",
+      "partial",
+      "unavailable",
+      "delivery-error",
+      "empty-permission"
+    ],
+    "More": [
+      "profile-fallback",
+      "route-filtered",
+      "language-change",
+      "logout-confirm",
+      "logout-cancel",
+      "signing-out"
+    ]
+  },
+  "proofBoundary": "Concept boards are static SVG/Sharp renders. Native app build, simulator, physical iPhone/iPad, VoiceOver, AX5, dark/increased contrast and motion/performance are not verified."
+}

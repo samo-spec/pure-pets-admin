@@ -1,0 +1,70 @@
+{
+  "specialistId": "axiom-native-ux-intelligence",
+  "requestSha256": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+  "criteria": [
+    {
+      "id": "task-navigation",
+      "passed": true,
+      "observation": "The customer directory is the People anchor, Settings is the More primary action, and secondary routes remain explicit.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "async-recovery",
+      "passed": true,
+      "observation": "The design includes loading, retained data, unavailable, failure, retry, confirmation, and success states.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "focus-ime",
+      "passed": false,
+      "observation": "Keyboard/focus traversal and IME behavior have not been tested in the compiled native app.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "assistive-technology",
+      "passed": false,
+      "observation": "VoiceOver names, hints, focus order, and Dynamic Type requirements are specified but not yet verified in Xcode.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "adaptive-rtl",
+      "passed": true,
+      "observation": "Arabic RTL and English LTR use logical alignment; mixed-script values are isolated LTR.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    }
+  ],
+  "openDefects": [
+    "focus-ime",
+    "assistive-technology"
+  ]
+}

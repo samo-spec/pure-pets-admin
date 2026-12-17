@@ -1,0 +1,60 @@
+{
+  "id": "clearance-lanes",
+  "round": 2,
+  "name": "Clearance Lanes",
+  "composition": "The screen becomes four stacked clearance lanes. Each lane groups roles by tier and shows the roles and assigned members within that security level.",
+  "artDirection": "A restrained four-tone security taxonomy: crimson, sapphire, emerald and slate appear only as small lane keys and rank markers.",
+  "interaction": "Tap a tier lane to expand its roles; tap a role to inspect permissions or assignees. The tier overview acts as both summary and filter.",
+  "colorMaterial": "Tier colors come from SecurityClearanceTier; no extra gradient, glow or color-only encoding.",
+  "antiGenericity": {
+    "productSpecificSignals": [
+      "Four lanes map exactly to SecurityClearanceTier.tier1...tier4 and existing rank thresholds.",
+      "Role counts and assignments derive from AdminRoleRankViewModel.allRoles and assignedStaffUids.",
+      "Staff directory grouping by clearance is rejected unless the screen has a trustworthy custom-role tier source."
+    ]
+  },
+  "structuralSignature": {
+    "informationTopology": "Roles are partitioned into four clearance-tier sections with each tier acting as the first-level navigation.",
+    "dominantRegion": "A vertical hierarchy of four clearance lanes, each containing its role sequence.",
+    "navigationFocusModel": "The administrator selects a tier, then a role, then the existing permissions or assigned-staff sheet.",
+    "disclosureStrategy": "Tier sections collapse/expand while preserving tier label, role count and highest rank context.",
+    "signatureInteraction": "A four-lane tier overview drives expansion and filtering of the role hierarchy.",
+    "motionModel": "Tier selection and lane disclosure use one short state transition with no moving decorative spine.",
+    "stateRecoveryModel": "The selected tier and expanded lane persist while role and staff listeners recompute their data.",
+    "adaptationModel": "Four lanes become stacked sections on iPhone; iPad can show tier navigation beside one role list only if the existing host navigation remains intact."
+  },
+  "invention": {
+    "hypothesis": "A tier-first hierarchy makes security boundaries explicit before administrators inspect individual roles, reducing accidental confusion between rank bands.",
+    "counterfactual": "What if the role list did not start with the highest-ranked role but started with the four security boundaries?",
+    "crossDomainTransfer": "Borrow the clearance-zone model from physical access control: the boundary is understood before the individual credential.",
+    "falsificationTest": "Ask an operator to locate a custom role, a modified built-in role and a low-rank role quickly; reject if tier grouping hides provenance or makes the full rank order harder to understand.",
+    "mechanisms": [
+      {
+        "id": "tier-first-role-lanes",
+        "userBenefit": "Tier sections communicate the four security levels as real governance boundaries, not decorative colors.",
+        "nativePrimitive": "SwiftUI Section/LazyVStack with native disclosure and four-tier Button scope controls.",
+        "integrationSeam": "Use existing PlatformRoleModel.clearanceTier and AdminRoleRankViewModel.filteredRoles; do not infer staff tier from role string.",
+        "stateOwner": "AdminRoleRankViewModel owns canonical role rank/tier data; AdminStaffManagementViewModel remains staff-list source.",
+        "navigationOwner": "Existing RolePermissionsMatrixSheet, RoleAssignedStaffSheet and RoleRankEditorSheet remain the detail/navigation owners.",
+        "availability": "The role screen already contains canonical tier and rank values for built-in, custom and override roles.",
+        "fallback": "The Team Members screen remains a people-first roster; do not add a second Firestore listener just to derive custom-role tiers.",
+        "validation": "Verify custom role tier fallback, built-in overrides, rank sorting, selected tier filter and all-tier view.",
+        "sourceEvidenceIds": [
+          "iam-role-source",
+          "generated-iam-catalog",
+          "admin-service-contract"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "risky",
+      "deploymentCompatibility": "Feasible on the IAM screen, but not as a shared Team Members grouping without introducing a new role-resolution dependency.",
+      "performance": "Four sections are bounded; expanded content should remain lazy and not rebuild permission matrices per row.",
+      "stateAndConcurrency": "AdminRoleRankViewModel owns tier data; no second owner may be introduced into the staff screen.",
+      "accessibilityAndRtl": "Tier color always pairs with textual tier label; disclosure must be operable without gestures.",
+      "rollback": "Can be rolled back to a rank-sorted role list while preserving the same ViewModel filters."
+    }
+  }
+}

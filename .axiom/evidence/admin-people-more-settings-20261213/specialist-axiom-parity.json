@@ -1,0 +1,69 @@
+{
+  "specialistId": "axiom-parity",
+  "requestSha256": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+  "criteria": [
+    {
+      "id": "behavior-ledger",
+      "passed": true,
+      "observation": "All People, More, and Settings routes and actions are represented in the behavior ledger.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "contract-preservation",
+      "passed": true,
+      "observation": "AdminRoute authorization, AdminRouter, PPAdminRouteFactory, BranchContextStore, and CommandCenterState remain the owners.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "action-coverage",
+      "passed": true,
+      "observation": "The selected flow retains the customer directory, POS customer picker, staff, chats, profile, command center, Settings, and Settings actions.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "state-owner",
+      "passed": true,
+      "observation": "No second source of truth is introduced for branch, session, count, permissions, theme, or connectivity.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "regression-diff",
+      "passed": false,
+      "observation": "A source diff and regression audit cannot be finalized before implementation; the Xcode build is currently user-owned and active.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    }
+  ],
+  "openDefects": [
+    "regression-diff"
+  ]
+}

@@ -1,0 +1,187 @@
+{
+  "identity": "axiom",
+  "schemaVersion": 1,
+  "request": {
+    "target": "Pure Pets Admin iOS — CommandPaymentsDeliveryLaunchpad in AdminCommandCenterScreen.swift",
+    "domain": "Internal pet commerce payment and delivery management",
+    "purpose": "Give authorized staff a unified first home section for payment management, delivery companies and fulfillment orders.",
+    "primaryOutcome": "Find and open the correct authorized management destination with minimal navigation and clear trustworthy status.",
+    "mode": "redesign",
+    "kind": "redesign",
+    "risk": "medium",
+    "uncertainty": "high",
+    "budgetMinutes": 90,
+    "profile": "OMEGA",
+    "platform": "ios",
+    "constraints": [
+      "Only redesign the new first Payments and Delivery section; preserve all other home sections and keep Field Operations and POS at the end.",
+      "Compare at least six materially different prototypes across three adaptive rounds before choosing a direction; present visual direction for approval before edits.",
+      "Support iPhone and iPad, Arabic RTL, English LTR, dark and light mode, and accessibility Dynamic Type.",
+      "No builds, deployments, backend changes or production mutations without explicit authorization."
+    ],
+    "preservedContracts": [
+      "Keep existing permission-filtered visibility and tap-time authorization for payments, delivery and fulfillment.",
+      "Keep onRoute tags payments, delivery, fulfillment and existing live-signal source; no invented metrics.",
+      "Preserve staff RBAC, backend contracts, navigation, other existing local edits, and section order."
+    ],
+    "sourceEvidenceIds": [
+      "admin-command-center-launchpad",
+      "admin-dashboard-route-authority",
+      "admin-semantic-style-and-localization"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": true,
+      "renderer": false,
+      "nativeBuild": false,
+      "deviceRuntime": false
+    }
+  },
+  "host": {
+    "independentAgents": false
+  },
+  "material": true,
+  "readOnlyMission": false,
+  "phases": [
+    {
+      "id": "inspect",
+      "tier": "inspection",
+      "purpose": "Capture source authority, target revision, owner chain and preserved behavior; extract facts without design decisions.",
+      "required": {
+        "source-snapshot": 1,
+        "behavior-ledger": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "context",
+      "tier": "highest",
+      "purpose": "Validate inspection against the actual source; resolve missing critical contracts, first-principles task and acceptance criteria.",
+      "required": {
+        "context-validation": 1,
+        "acceptance-criteria": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "explore",
+      "tier": "highest",
+      "purpose": "Generate genuinely different task architectures in isolated contexts, then run inherited adaptive invention rounds.",
+      "required": {
+        "concept": 6
+      },
+      "agent": true
+    },
+    {
+      "id": "art-direction",
+      "tier": "highest",
+      "purpose": "Explore product-specific visual language, optical hierarchy, expressive accessible typography and interaction mechanisms.",
+      "required": {
+        "art-direction": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "prototype",
+      "tier": "highest",
+      "purpose": "Render every competing concept at a common viewport; compare actual images before writing production source.",
+      "required": {
+        "prototype": 6
+      },
+      "agent": false
+    },
+    {
+      "id": "competition",
+      "tier": "highest",
+      "purpose": "Blind and adversarial comparison against usability, originality, accessibility, feasibility and contract vetoes.",
+      "required": {
+        "comparative-review": 1
+      },
+      "agent": true
+    },
+    {
+      "id": "synthesis",
+      "tier": "highest",
+      "purpose": "Select and synthesize the strongest coherent direction; record rejected alternatives and exact visual and motion specification.",
+      "required": {
+        "design-spec": 1,
+        "selection-record": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "architecture",
+      "tier": "highest",
+      "purpose": "Resolve real native ownership seams, states, motion, integration, performance and security constraints.",
+      "required": {
+        "implementation-contract": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "implementation",
+      "tier": "highest",
+      "purpose": "Implement only the selected authorized scope and preserve source/backend contracts.",
+      "required": {
+        "source-diff": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "execute",
+      "tier": "inspection",
+      "purpose": "Run the already-defined build, tests and runtime capture without making design or code decisions.",
+      "required": {
+        "build-log": 1,
+        "test-log": 1,
+        "runtime-capture": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "evaluate",
+      "tier": "highest",
+      "purpose": "Review actual native results independently against the acceptance criteria; log specific defects and uncertainty.",
+      "required": {
+        "independent-review": 1
+      },
+      "agent": true
+    },
+    {
+      "id": "refinement",
+      "tier": "highest",
+      "purpose": "Correct findings within the inherited correction budget; re-run affected gates for each new revision.",
+      "required": {
+        "correction-ledger": 1,
+        "current-test-log": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "handoff",
+      "tier": "highest",
+      "purpose": "Report evidence, unresolved gates and proof boundaries. Never turn a synthetic fixture or a model claim into target certification.",
+      "required": {
+        "handoff-report": 1
+      },
+      "agent": false
+    }
+  ],
+  "bounds": {
+    "minimumConcepts": 6,
+    "maximumConcepts": 10,
+    "minimumRounds": 3,
+    "maximumRounds": 4,
+    "maximumCorrectionPasses": 3
+  },
+  "valid": true,
+  "planDigest": "51a8b686eb441f73fa35ad0a333551857837ce2506f9d39a2644cd44372ed7ce",
+  "targetCertified": false,
+  "implementationAuthorized": false,
+  "readOnly": true,
+  "agentPolicy": "SEQUENTIAL_FALLBACK; no claim of independent execution or independent proof.",
+  "modelPolicy": "Manual user-confirmed switch between inspection and highest available model/reasoning. Mechanical collection only on inspection tier. Model declarations are not host attestation.",
+  "prototypePolicy": "Material work requires real, distinct, nonuniform PNG renders; unavailable renderer blocks the prototype checkpoint, not permission to fake evidence.",
+  "proofBoundary": "This plan and byte-bound checkpoints do not establish model identity, agent independence, aesthetic merit or target certification. Inherited signed proof remains mandatory.",
+  "errors": []
+}

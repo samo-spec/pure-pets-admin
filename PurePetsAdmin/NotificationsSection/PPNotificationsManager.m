@@ -19,13 +19,11 @@ static const NSUInteger kPPConsoleNotificationRecipientLimit = 500;
 static NSString * const kPPNotificationV2AdminAppID = @"admin_ios";
 static NSString * const kPPNotificationV2AdminBindingDefaultsKey = @"PPNotificationV2AdminBindingV1";
 
-static NSString *PPNotificationV2AdminEnvironment(void)
+// A stored binding retains its own logical audience, independent of APNs
+// development/production signing. Guarded logout must retire either audience.
+static BOOL PPNotificationV2AdminBindingEnvironmentIsSupported(NSString *environment)
 {
-#if DEBUG
-    return @"sandbox";
-#else
-    return @"production";
-#endif
+    return [environment isEqualToString:@"production"] || [environment isEqualToString:@"sandbox"];
 }
 
 @interface PPNotificationsManager ()
@@ -79,20 +77,12 @@ static NSString *PPNotificationV2AdminEnvironment(void)
     _deviceToken = [safeToken copy];
 
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    if (safeToken.length) {
-        [defaults setObject:safeToken forKey:kPPNotificationTokenDefaultsKey];
-    } else {
-        [defaults removeObjectForKey:kPPNotificationTokenDefaultsKey];
-    }
-    [defaults synchronize];
+    // Firebase owns token persistence; remove any historical raw-token cache.
+    [defaults removeObjectForKey:kPPNotificationTokenDefaultsKey];
 }
 
 - (NSString *)deviceToken {
-    NSString *cached = _deviceToken;
-    if (cached.length) return cached;
-    cached = [[NSUserDefaults standardUserDefaults] stringForKey:kPPNotificationTokenDefaultsKey];
-    _deviceToken = [[PPNotificationsManager pp_trimmedString:cached] copy];
-    return _deviceToken;
+    return _deviceToken ?: @"";
 }
 
 - (BOOL)isTokenAvailable {
@@ -135,6 +125,7 @@ static NSString *PPNotificationV2AdminEnvironment(void)
             });
             return;
         }
+        self.deviceToken = @"";
         [self getDeviceTokenWithCompletion:completion];
     }];
 }
@@ -162,7 +153,7 @@ static NSString *PPNotificationV2AdminEnvironment(void)
     NSString *fcmTokenHash = [PPNotificationsManager pp_trimmedString:binding[@"fcmTokenHash"]];
     BOOL bindingMatchesSession = [bindingUID isEqualToString:safeUID] &&
         [appId isEqualToString:kPPNotificationV2AdminAppID] &&
-        [environment isEqualToString:PPNotificationV2AdminEnvironment()] &&
+        PPNotificationV2AdminBindingEnvironmentIsSupported(environment) &&
         installationId.length > 0 && bindingGeneration.length > 0 && fcmTokenHash.length > 0;
     if (!bindingMatchesSession) {
         NSLog(@"PPLAB NotificationsV2 admin deactivation skipped | appId=%@ reason=%@ binding_match=no",
@@ -223,7 +214,7 @@ static NSString *PPNotificationV2AdminEnvironment(void)
                   ok ? @"yes" : @"no",
                   deactivated ? @"yes" : @"no",
                   stale ? @"yes" : @"no");
-            if (completion) completion(nil);
+            if (completion) completion(ok ? nil : [NSError errorWithDomain:@"PPNotificationsManager" code:1002 userInfo:@{NSLocalizedDescriptionKey: @"Notification V2 deactivation was not acknowledged"}]);
         });
     }];
 }

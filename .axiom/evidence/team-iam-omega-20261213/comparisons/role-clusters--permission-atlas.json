@@ -1,0 +1,27 @@
+{
+  "kind": "mechanism-comparison",
+  "conceptIds": [
+    "role-clusters",
+    "permission-atlas"
+  ],
+  "sameMechanism": false,
+  "taskDifference": "Role Clusters centers Filtered members are grouped by roleIdentifier into independent sections, each with a local member count. while Permission Atlas centers A role-by-permission-domain matrix replaces the role list as the primary information structure.; the dominant region and disclosure path change, not merely the styling.",
+  "falsifier": "If the Permission Atlas mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Role Clusters preference is falsified; if it hides source facts or makes the task slower, reject Permission Atlas.",
+  "sourceEvidenceIds": [
+    "staff-management-source",
+    "iam-role-source",
+    "admin-service-contract",
+    "generated-iam-catalog",
+    "pure-pets-brand-tokens"
+  ],
+  "structuralFieldsChanged": [
+    "informationTopology",
+    "dominantRegion",
+    "navigationFocusModel",
+    "disclosureStrategy",
+    "signatureInteraction",
+    "motionModel",
+    "stateRecoveryModel",
+    "adaptationModel"
+  ]
+}

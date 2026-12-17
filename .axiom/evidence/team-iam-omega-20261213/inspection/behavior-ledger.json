@@ -1,0 +1,263 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-13T19:36:43.031Z",
+  "sourceRevision": "db184dc6f59bbe712f66eac9586f1381986f33c1",
+  "status": "source-inspected; runtime-unverified",
+  "baseline": {
+    "status": "unavailable",
+    "reason": "The supplied images are design references, not a capture of the current target. The paired physical iPhone/iPad are visible to the host, but no authorized Xcode GUI capture path is available; no Simulator runtime is installed."
+  },
+  "ownership": {
+    "teamMembers": {
+      "view": "AdminStaffManagementView",
+      "stateOwner": "AdminStaffManagementViewModel (@StateObject)",
+      "dataSource": "PPStaffAuth.shared().listenAllStaff",
+      "navigationOwner": "Existing NavigationLink routes to AdminStaffMemberEditorView and AdminRoleRankSecurityLevelsView"
+    },
+    "roles": {
+      "view": "AdminRoleRankSecurityLevelsView",
+      "stateOwner": "AdminRoleRankViewModel (@StateObject)",
+      "dataSources": [
+        "PPStaffAuth.shared().listenAllStaff",
+        "Firestore staff_roles snapshot listener"
+      ],
+      "navigationOwner": "Existing NavigationLink to RoleRankEditorSheet; existing item sheets for RolePermissionsMatrixSheet, RoleAssignedStaffSheet and RoleCloneSheet"
+    },
+    "mutations": {
+      "staff": "AdminService IAM callable wrapper; existing permission checks and revision/idempotency/reason contract",
+      "roles": "Existing createStaffRole/updateStaffRole/deleteStaffRole callable paths; existing canCreateRole/canUpdateRole/canDeleteRole guards"
+    }
+  },
+  "journeys": [
+    {
+      "id": "staff.open-refresh",
+      "sourceEvidenceIds": [
+        "staff-management-source"
+      ],
+      "steps": [
+        "Open Team Members",
+        "Start live staff listener",
+        "Pull to refresh or tap refresh",
+        "Stop listener on disappear"
+      ],
+      "failureStates": [
+        "loading",
+        "listener error with retry",
+        "empty roster"
+      ]
+    },
+    {
+      "id": "staff.filter-search",
+      "sourceEvidenceIds": [
+        "staff-management-source"
+      ],
+      "steps": [
+        "Choose all/active/disabled",
+        "Enter name, email or role query",
+        "See filtered members",
+        "Clear query or switch status"
+      ],
+      "failureStates": [
+        "no matching results",
+        "empty state"
+      ]
+    },
+    {
+      "id": "staff.create",
+      "sourceEvidenceIds": [
+        "staff-management-source",
+        "admin-service-contract"
+      ],
+      "authorization": "canCreateStaff derived from admin/root/manage/create permission",
+      "steps": [
+        "Tap Create account",
+        "Open existing AdminStaffMemberEditorView in create mode",
+        "Submit existing createStaffMember contract",
+        "Show success/error feedback"
+      ],
+      "failureStates": [
+        "unauthorized action hidden",
+        "validation failure",
+        "callable error",
+        "success toast"
+      ]
+    },
+    {
+      "id": "staff.inspect-update",
+      "sourceEvidenceIds": [
+        "staff-management-source",
+        "admin-service-contract"
+      ],
+      "authorization": "canUpdateStaff or current-user record may open editor",
+      "steps": [
+        "Tap actionable member",
+        "Open existing editor with PPStaffDoc",
+        "Edit permitted member fields",
+        "Save through existing AdminService update path",
+        "Refresh listener-owned data"
+      ],
+      "failureStates": [
+        "not actionable disabled",
+        "self mutation protections",
+        "stale revision/error",
+        "success feedback"
+      ]
+    },
+    {
+      "id": "staff.disable-downgrade",
+      "sourceEvidenceIds": [
+        "staff-management-source",
+        "admin-service-contract"
+      ],
+      "authorization": "canDisableStaff; downgrade additionally rejects self mutation",
+      "steps": [
+        "Open member editor",
+        "Choose existing disable or downgrade path",
+        "Call existing revision-aware AdminService operation",
+        "Refresh live roster"
+      ],
+      "failureStates": [
+        "unauthorized",
+        "self downgrade prohibited",
+        "callable failure",
+        "success"
+      ]
+    },
+    {
+      "id": "staff.role-governance",
+      "sourceEvidenceIds": [
+        "staff-management-source",
+        "iam-role-source"
+      ],
+      "steps": [
+        "Open IAM role matrix from Team Members",
+        "Inspect tier distribution, roles and permission coverage",
+        "Return using existing navigation owner"
+      ],
+      "failureStates": [
+        "role listener loading/error",
+        "empty filtered roles"
+      ]
+    },
+    {
+      "id": "roles.load-compose",
+      "sourceEvidenceIds": [
+        "iam-role-source",
+        "generated-iam-catalog"
+      ],
+      "steps": [
+        "Start staff listener and staff_roles listener",
+        "Build canonical built-in roles",
+        "Merge Firestore custom roles and built-in overrides",
+        "Compute assigned staff sets",
+        "Sort descending by rank"
+      ],
+      "failureStates": [
+        "loading",
+        "Firestore listener error",
+        "retired custom roles omitted"
+      ]
+    },
+    {
+      "id": "roles.filter-search",
+      "sourceEvidenceIds": [
+        "iam-role-source"
+      ],
+      "steps": [
+        "Choose all/four tiers/custom-only filter",
+        "Search Arabic/English title, description, rank or permission key",
+        "See rank-sorted matching roles"
+      ],
+      "failureStates": [
+        "no matching roles"
+      ]
+    },
+    {
+      "id": "roles.inspect-permissions",
+      "sourceEvidenceIds": [
+        "iam-role-source",
+        "generated-iam-catalog"
+      ],
+      "steps": [
+        "Open permission matrix for role",
+        "Inspect canonical permission modules and role grants",
+        "Dismiss sheet"
+      ],
+      "failureStates": [
+        "empty or unavailable module data"
+      ]
+    },
+    {
+      "id": "roles.inspect-assignees",
+      "sourceEvidenceIds": [
+        "iam-role-source"
+      ],
+      "steps": [
+        "Open assigned-staff roster for role",
+        "Inspect staff assigned to the role",
+        "Dismiss sheet"
+      ],
+      "failureStates": [
+        "zero assigned staff"
+      ]
+    },
+    {
+      "id": "roles.create-edit-clone",
+      "sourceEvidenceIds": [
+        "iam-role-source",
+        "generated-iam-catalog"
+      ],
+      "authorization": "canCreateRole/canUpdateRole",
+      "steps": [
+        "Open existing role editor or clone sheet",
+        "Enter bilingual role identity/description",
+        "Choose rank, tier, icon, accent and canonical permissions",
+        "Submit existing callable with idempotencyKey, expectedRevision and reason",
+        "Update role listener state and show feedback"
+      ],
+      "failureStates": [
+        "unauthorized",
+        "empty name",
+        "empty permissions",
+        "callable error",
+        "success"
+      ]
+    },
+    {
+      "id": "roles.reset-delete",
+      "sourceEvidenceIds": [
+        "iam-role-source"
+      ],
+      "authorization": "reset requires canUpdateRole or canDeleteRole; delete requires canDeleteRole and custom role with zero assignees",
+      "steps": [
+        "Confirm reset of modified built-in role or delete custom role",
+        "Call existing deleteStaffRole command with roleId, expectedRevision, idempotencyKey and reason",
+        "Show success or deletion-blocked error"
+      ],
+      "failureStates": [
+        "built-in without override cannot reset",
+        "custom role with assigned staff cannot delete",
+        "unauthorized",
+        "callable error",
+        "success"
+      ]
+    }
+  ],
+  "invariants": [
+    "Do not modify backend, Firebase rules, cloud functions, Firestore schemas, generated permission catalog, Users app or production configuration.",
+    "Preserve PPStaffAuth listener lifecycle and all existing ViewModel state ownership.",
+    "Preserve all existing callable names, payload keys, revision, idempotency and reason semantics.",
+    "Preserve all 16 built-in role definitions, custom-role and built-in-override merge behavior, rank sorting and four-tier mapping.",
+    "Preserve all visible and sheet actions, role permission/assignee inspection, create/edit/clone/reset/delete flows and authorization guards.",
+    "Preserve Beiruti font, PP semantic color tokens, Arabic RTL and English LTR.",
+    "Do not alter the existing uncommitted AdminCommandCenterScreen.swift work or silently overwrite the existing Arabic/English localization changes."
+  ],
+  "verification": {
+    "sourceAudit": "pending",
+    "nativeBuild": "blocked by user-owned Xcode GUI; not run",
+    "physicalRuntime": "unverified",
+    "voiceOver": "unverified",
+    "motionInterruption": "unverified",
+    "performance": "unverified"
+  }
+}

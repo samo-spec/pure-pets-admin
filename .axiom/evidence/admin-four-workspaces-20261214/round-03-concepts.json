@@ -1,0 +1,273 @@
+{
+  "concepts": [
+    {
+      "id": "AXO-C05",
+      "round": 3,
+      "name": "Branch Lens",
+      "structuralSignature": {
+        "informationTopology": "The active branch is integrated into the workspace identity and acts as the primary context lens for People, Work and Operations; More is explicitly global.",
+        "dominantRegion": "A branch-aware context header spans the first content region; task content is visibly tagged as branch-scoped or global.",
+        "navigationFocusModel": "Focus begins with branch scope on branch-sensitive workspaces, then the task anchor; More begins with administrator identity and global controls.",
+        "disclosureStrategy": "Branch selection is always visible and compact; task groups remain visible with a clear distinction between branch operations and global administration.",
+        "signatureInteraction": "A single integrated branch selector exposes the active branch and scope without duplicating the branch bar in each section.",
+        "motionModel": "Only the native branch selection sheet and dock selection feedback move; branch content changes after BranchContextStore updates.",
+        "stateRecoveryModel": "BranchContextStore remains authoritative; if branch is unavailable, show the existing selection prompt and do not imply branch scope.",
+        "adaptationModel": "Compact inline branch context on iPhone; iPad can show a narrow context rail with the workspace content beside it; More uses a global identity context."
+      },
+      "invention": {
+        "hypothesis": "Making branch scope inseparable from the workspace header can reduce wrong-branch actions in a multi-branch administration product.",
+        "counterfactual": "Stop treating branch as a card inside the page. Make the active branch the spatial context for all branch-sensitive actions and explicitly separate global controls in More.",
+        "crossDomainTransfer": "Borrow the active-document context from professional editing tools, where the current file or workspace remains visible while the user changes tasks. Stop before adding a persistent rail on narrow phones.",
+        "falsificationTest": "Switch branch, open a customer directory, return to Work, then open global Settings. Reject if branch switching loses the selected tab, global settings look branch-scoped, or the context header consumes the primary action area.",
+        "mechanisms": [
+          {
+            "id": "branch-context-lens",
+            "userBenefit": "Makes branch scope explicit before branch-sensitive actions and distinguishes global controls.",
+            "nativePrimitive": "SwiftUI Button, HStack, ViewThatFits and accessibilityElement(children:combine).",
+            "integrationSeam": "Compose the existing AdminNextGenBranchHorizonBar with currentBranchDisplayName and BranchContextStore.shared; do not duplicate branch state.",
+            "stateOwner": "BranchContextStore.shared.",
+            "navigationOwner": "Existing AdminRouter; branch selection presents PPBranchSelectionGateView.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "Compact branch pill on iPhone; keep current selection prompt if no active branch.",
+            "validation": "Long branch names, branch code LTR isolation, RTL/LTR, sheet return and tab continuity.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "global-vs-branch-scope",
+            "userBenefit": "Prevents More system controls from being visually mistaken for branch-scoped operations.",
+            "nativePrimitive": "SwiftUI Section headers and neutral scope labels.",
+            "integrationSeam": "Use static screen taxonomy; do not add backend scope metadata.",
+            "stateOwner": "Existing BranchContextStore and AdminSession.",
+            "navigationOwner": "Existing AdminRouter and selectedTab.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "If scope is ambiguous, use neutral global label rather than infer branch ownership.",
+            "validation": "Check all routes for scope semantics and no route identity changes.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "feasible",
+          "deploymentCompatibility": "Uses current branch store and existing branch selector; no backend changes.",
+          "performance": "One compact header and no extra listeners.",
+          "stateAndConcurrency": "BranchContextStore remains sole branch owner.",
+          "accessibilityAndRtl": "Combined branch selector, mixed-script branch code isolated LTR, logical anchors.",
+          "rollback": "Restore the current standalone branch bar above the existing content."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Branch-scoped customer and team context.",
+          "primaryAction": "استعراض دليل العملاء",
+          "secondaryActions": [
+            "إدارة العملاء",
+            "الفريق",
+            "المحادثات"
+          ],
+          "scope": "فرع نشط"
+        },
+        "work": {
+          "anchor": "Branch-scoped point of sale and stock.",
+          "primaryAction": "بدء البيع الآن",
+          "secondaryActions": [
+            "التنفيذ",
+            "المبيعات",
+            "المدفوعات",
+            "المخزون"
+          ],
+          "scope": "فرع نشط"
+        },
+        "operations": {
+          "anchor": "Branch-scoped dispatch, care and field network.",
+          "primaryAction": "دخول مركز التوصيل الميداني",
+          "secondaryActions": [
+            "المزودون",
+            "الرعاية",
+            "الفروع",
+            "حوكمة المنصة"
+          ],
+          "scope": "فرع نشط"
+        },
+        "more": {
+          "anchor": "Global administrator identity and system controls.",
+          "primaryAction": "إعدادات النظام والتطبيق",
+          "secondaryActions": [
+            "التواصل",
+            "المالية",
+            "التدقيق",
+            "الكتالوج"
+          ],
+          "scope": "النظام بالكامل"
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "The active branch is owned by BranchContextStore.shared and branch selection uses PPBranchSelectionGateView.",
+          "People, Work and Operations share branch context.",
+          "More includes global settings and communication controls that must not be misrepresented as branch-specific."
+        ],
+        "transplantTest": "This design depends on Pure Pets branch-context behavior and the distinction between branch operations and global administration."
+      },
+      "composition": "The branch selector becomes the first context line in the workspace header; the task content begins immediately beneath it.",
+      "artDirection": "Branch identity uses a restrained PP-primary signature; scope labels are neutral and concise.",
+      "interaction": "One visible branch switch action; no hidden branch gesture or duplicate branch control.",
+      "colorMaterial": "Neutral branch surface with a small primary context mark; no tinted route cards."
+    },
+    {
+      "id": "AXO-C06",
+      "round": 3,
+      "name": "Adaptive Split Workbench",
+      "structuralSignature": {
+        "informationTopology": "Each workspace has a task-first content pane and a persistent capability index on expanded iPad; the iPhone collapses the same structure into a single vertical stream.",
+        "dominantRegion": "iPhone: one task anchor then route groups. iPad: route index and contextual task content share the screen in a stable two-pane workbench.",
+        "navigationFocusModel": "iPhone uses the existing global bottom dock and linear focus. iPad keeps workspace tabs in the global dock while the in-page index moves focus to a section, not to a second route stack.",
+        "disclosureStrategy": "iPhone displays all route groups. iPad keeps the index visible and expands the selected section in the content pane; no route is hidden behind an unlabeled gesture.",
+        "signatureInteraction": "Selecting a section in the iPad index scrolls or focuses its content region; actual destinations still use existing route buttons and AdminRouter.",
+        "motionModel": "Native selection feedback and scroll-to-section only; no parallax, matched-geometry workspace transition or auto-moving pane.",
+        "stateRecoveryModel": "Per-tab scroll position remains owned by the existing shell; no duplicated selected-route state; route action returns through native navigation.",
+        "adaptationModel": "iPhone one-column task spine; iPad portrait uses a narrow index plus flexible content column; iPad landscape uses a wider two-column layout with independent content widths."
+      },
+      "invention": {
+        "hypothesis": "A persistent in-page section index can reduce scroll cost in dense Operations and More screens while keeping a direct task-first layout on iPhone.",
+        "counterfactual": "Do not force the phone layout to scale up. Use the extra iPad width to keep route categories visible beside the content, while retaining the existing top-level tab dock.",
+        "crossDomainTransfer": "Borrow the navigation/content split from native document editors. Stop before adding a new route stack or making the index a second tab bar.",
+        "falsificationTest": "Test iPad portrait and landscape with all permissions, a single-route staff account, long Arabic labels and AX5. Reject if the index is wider than its content, the user cannot see the active workspace, or the layout creates a second navigation model.",
+        "mechanisms": [
+          {
+            "id": "adaptive-index-pane",
+            "userBenefit": "Reduces long-scroll cost on iPad while preserving a simple iPhone stream.",
+            "nativePrimitive": "SwiftUI GeometryReader, ViewThatFits, HStack, ScrollViewReader and Section.",
+            "integrationSeam": "Adapt existing screen composition based on container width; keep the global dock unchanged.",
+            "stateOwner": "Local view presentation state only; source metrics remain in CommandCenterState.",
+            "navigationOwner": "Existing AdminRouter and AdminAppShell selectedTab; no new navigator.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "At compact width or AX5, collapse to the one-column route stream.",
+            "validation": "iPad portrait/landscape, rotation, multitasking widths, RTL and accessibility text sizes.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "stable-section-focus",
+            "userBenefit": "Lets iPad users move between route groups without losing the workspace context.",
+            "nativePrimitive": "SwiftUI ScrollViewReader, Button and accessibilitySortPriority.",
+            "integrationSeam": "Section index scrolls the existing content container; it does not create a separate detail destination.",
+            "stateOwner": "View-local selected section and existing tabScrollProgress.",
+            "navigationOwner": "Existing route closures remain the only destination owner.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "If scroll proxy or focus is unavailable, show the full linear list.",
+            "validation": "VoiceOver, keyboard, focus restoration and scroll position across tab changes.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "feasible",
+          "deploymentCompatibility": "Can be implemented in the current SwiftUI view owners using width-based layout decisions.",
+          "performance": "One ScrollViewReader per screen; avoid nested vertical scrolls and eager large lists.",
+          "stateAndConcurrency": "No duplicated data or navigation state; local section focus only.",
+          "accessibilityAndRtl": "Logical pane order changes with layout direction; AX5 collapses to one column.",
+          "rollback": "Restore current isPadWide branch while retaining iPhone content."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Customer directory task pane with People section index on iPad.",
+          "primaryAction": "استعراض دليل العملاء",
+          "secondaryActions": [
+            "إدارة العملاء",
+            "إدارة الفريق",
+            "المحادثات"
+          ]
+        },
+        "work": {
+          "anchor": "POS task pane and commerce section index.",
+          "primaryAction": "بدء البيع الآن",
+          "secondaryActions": [
+            "التنفيذ",
+            "المبيعات",
+            "المدفوعات",
+            "المخزون"
+          ]
+        },
+        "operations": {
+          "anchor": "Delivery task pane with five operational sections indexed beside it.",
+          "primaryAction": "دخول مركز التوصيل الميداني",
+          "secondaryActions": [
+            "المزودون",
+            "الرعاية",
+            "الفروع",
+            "المنصة"
+          ]
+        },
+        "more": {
+          "anchor": "Administrator identity and system settings pane with communication, governance and catalog sections indexed beside it.",
+          "primaryAction": "إعدادات النظام والتطبيق",
+          "secondaryActions": [
+            "التواصل",
+            "المالية",
+            "الكتالوج",
+            "اللغة والجلسة"
+          ]
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Operations has five distinct capability groups and the longest route set.",
+          "More has identity, broadcast, governance and commerce groups.",
+          "Work has a POS anchor and inventory group.",
+          "The app already has separate iPad content compositions and a shared global dock."
+        ],
+        "transplantTest": "This layout only becomes valuable on the actual Pure Pets iPad route density; it would be overengineering for a short one-screen workflow."
+      },
+      "composition": "On iPhone, a task-first scroll stream. On iPad, a stable section index and content pane with a clear two-column ratio.",
+      "artDirection": "Calm editorial split: narrow neutral index, generous content pane, Beiruti hierarchy and one PP-primary action.",
+      "interaction": "Index buttons scroll to real sections; direct route buttons open existing destinations. No custom swipe gestures.",
+      "colorMaterial": "Opaque semantic surfaces and one selected index marker; no pane glass, gradients or shadows."
+    }
+  ]
+}

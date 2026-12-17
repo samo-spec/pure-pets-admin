@@ -1,0 +1,953 @@
+{
+  "request": {
+    "target": "Pure Pets Admin iOS — People, Work, Operations, and More workspace screens",
+    "domain": "Arabic-first branch-aware staff administration spanning customer relationships, point of sale, fulfillment, inventory, logistics, providers, veterinary care, branch infrastructure, governance, and communication.",
+    "purpose": "Help staff reach the correct permitted task quickly while keeping branch context, task state, and recovery visible across four distinct workspaces.",
+    "primaryOutcome": "Complete the intended administrative action in the correct branch and permission context with a clear next step, truthful status, and safe recovery.",
+    "platform": "ios",
+    "profile": "OMEGA",
+    "mode": "redesign",
+    "kind": "redesign",
+    "risk": "high",
+    "uncertainty": "high",
+    "budgetMinutes": 150,
+    "constraints": [
+      "Use the four user-provided iPhone screenshots as content and workflow references, not as a visual template.",
+      "Reinvent People, Work, Operations and More as four distinct but coherent native workspaces.",
+      "Preserve Arabic RTL as primary, English LTR, mixed-script identifiers, and the existing Beiruti font family.",
+      "Use source-owned PP semantic tokens; keep PP primary #CB2654 for primary actions, selected states and focus only.",
+      "Adapt iPhone, iPad portrait and iPad landscape, narrow widths, safe areas, keyboard and Dynamic Type through AX5.",
+      "Preserve SwiftUI ownership in AdminAppShell, AdminRoute/AdminRouter navigation, BranchContextStore, CommandCenterState, AdminSession and the current UIKit boundaries.",
+      "Do not invent operational counts, live states, connectivity, shift status, inventory synchronization or backend capabilities.",
+      "Preserve all current routes, permission filtering, action destinations, data owners and route identifiers.",
+      "No Firebase, backend, data-model, security-rule, deployment, production-data or API contract changes.",
+      "No Xcode build, test, simulator, install, launch or compile-triggering preview; Xcode is user-owned and reserved for the user.",
+      "Preserve all pre-existing uncommitted work and store task evidence only under this task-owned .axiom directory."
+    ],
+    "preservedContracts": [
+      "AdminTab persisted identifiers, initial tab selection, driver-specific behavior, available-tab filtering and existing bottom navigation behavior.",
+      "AdminRoute identifiers, AdminRoute.isAuthorized(for:session), AdminRouter, AdminRouteDestinationView and all existing destination closures.",
+      "People: .users directory, .customerManagement POS picker, .staff team access and .chats support remain distinct routes.",
+      "Work: .pointOfSale, .fulfillment, .pointOfSaleHistory, .payments, .paymentSettings, .accessories, .food, .livePets, .pharmacy and .wantedPets remain distinct routes.",
+      "Operations: .delivery, .driverWorkspace, provider routes, .branches, .agents, .homeControl, .services, .veterinarians, .moderation, .community, .adoptionManager and .hotel remain distinct routes.",
+      "More: .account, .settings, notification composer/inbox/settings, accounting, audit, categories, banners, listings, adoption, language switching and logout remain reachable under existing rules.",
+      "BranchContextStore.shared remains the owner of active branch and branch switching.",
+      "CommandCenterState remains the owner of customer metrics, fulfillment metrics, operational health and refresh state.",
+      "AdminSession remains the owner of identity, role and permissions.",
+      "Current Beiruti typography, PP semantic color roles, app identity and localization authority."
+    ],
+    "sourceEvidenceIds": [
+      "admin-app-shell-source",
+      "admin-tab-route-contract",
+      "admin-route-permission-contracts",
+      "admin-route-destination-contract",
+      "admin-command-center-state",
+      "admin-branch-context",
+      "admin-global-navigation",
+      "admin-brand-tokens",
+      "admin-brand-font"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": true,
+      "renderer": true,
+      "nativeBuild": false,
+      "deviceRuntime": false
+    }
+  },
+  "concepts": [
+    {
+      "id": "AXO-C01",
+      "round": 1,
+      "name": "Task Spine",
+      "structuralSignature": {
+        "informationTopology": "One source-backed task anchor per workspace followed by a fully visible native ledger grouped by real responsibilities.",
+        "dominantRegion": "One primary action region below branch context; all secondary destinations are compact equal-weight ledger rows.",
+        "navigationFocusModel": "Focus begins at the workspace primary task and follows a predictable logical route list; no nested navigator.",
+        "disclosureStrategy": "All authorized route groups remain visible in the scroll stream; no hidden category menu.",
+        "signatureInteraction": "Exactly one filled primary CTA per workspace; secondary routes are native list rows and branch switching remains independent.",
+        "motionModel": "System navigation and native button feedback only; no custom screen-wide motion.",
+        "stateRecoveryModel": "Metrics read CommandCenterState.currentSnapshot; last-known data is retained during refresh and missing data is labelled truthfully.",
+        "adaptationModel": "Single column on iPhone, wide one-column on iPad portrait, two balanced task columns on iPad landscape."
+      },
+      "invention": {
+        "hypothesis": "Administrators reach recurring tasks faster when each workspace exposes one clear first action and keeps every permitted secondary route in a compact, predictable ledger.",
+        "counterfactual": "Remove the repeated hero-card pattern. One real task becomes the anchor; the rest read like a well-edited native index.",
+        "crossDomainTransfer": "Borrow the hierarchy of a field checklist: one next action, then ordered supporting operations. Do not turn independent routes into a required sequence.",
+        "falsificationTest": "Open the customer directory, start a sale, reach delivery and open notifications. Reject if any secondary route needs an extra disclosure or if the anchor obscures independent tasks.",
+        "mechanisms": [
+          {
+            "id": "single-task-anchor",
+            "userBenefit": "Reduces competing primary actions and clarifies each workspace purpose.",
+            "nativePrimitive": "SwiftUI Button, VStack, contentShape and PP semantic tokens.",
+            "integrationSeam": "Use existing AdminRoute closures; no new router.",
+            "stateOwner": "CommandCenterState.currentSnapshot, AdminSession and BranchContextStore.shared.",
+            "navigationOwner": "AdminRouter and selectedTab in AdminAppShell.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "If no metric exists, show task title and direct action without placeholder data.",
+            "validation": "Compact width, RTL/LTR, AX5 and restricted permissions.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "native-route-ledger",
+            "userBenefit": "Keeps every authorized route discoverable without competing cards or hidden menus.",
+            "nativePrimitive": "SwiftUI Section, Button, Divider and LazyVStack.",
+            "integrationSeam": "Reuse current route authorization booleans and router.present.",
+            "stateOwner": "AdminSession and AdminRoute.",
+            "navigationOwner": "AdminRouter and existing route closures.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "Long descriptions wrap; rows grow naturally.",
+            "validation": "Route permission matrix and VoiceOver focus order.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "truthful-metric-anchor",
+            "userBenefit": "Preserves last-known metrics and never implies unsupported live or verified state.",
+            "nativePrimitive": "SwiftUI Text, ProgressView and source-owned observable state.",
+            "integrationSeam": "Read CommandCenterState.currentSnapshot and existing refresh state.",
+            "stateOwner": "CommandCenterState.",
+            "navigationOwner": "Existing command-tab callback and AdminRouter.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "Show explicit unavailable/loading copy if no snapshot exists.",
+            "validation": "Initial loading, refresh, retained snapshot, failure and retry.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "feasible",
+          "deploymentCompatibility": "Fits current SwiftUI view owners and route closures.",
+          "performance": "Small hierarchy; lazy vertical content and no custom loops.",
+          "stateAndConcurrency": "No new state owner; currentSnapshot is authoritative.",
+          "accessibilityAndRtl": "Logical leading/trailing, Beiruti, dynamic rows and non-color state.",
+          "rollback": "Restore prior iPhone/iPad composition properties without changing route closures."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Customer directory and current account count when available.",
+          "primaryAction": "استعراض دليل العملاء",
+          "secondaryActions": [
+            "إدارة العملاء",
+            "إدارة وصول الفريق",
+            "المحادثات"
+          ]
+        },
+        "work": {
+          "anchor": "Point-of-sale terminal.",
+          "primaryAction": "بدء البيع الآن",
+          "secondaryActions": [
+            "طلبات التنفيذ",
+            "سجل المبيعات",
+            "إدارة المدفوعات",
+            "أساسيات الدفع",
+            "الإكسسوارات",
+            "الطعام",
+            "الحيوانات الحية",
+            "الصيدلية",
+            "الحيوانات المطلوبة"
+          ]
+        },
+        "operations": {
+          "anchor": "Delivery and logistics workspace.",
+          "primaryAction": "دخول مركز التوصيل الميداني",
+          "secondaryActions": [
+            "توصيلاتي",
+            "طلبات المزودين",
+            "الباقات",
+            "الميزات",
+            "محاسبة المزودين",
+            "العيادات",
+            "الفندقة",
+            "الخدمات",
+            "الفروع",
+            "الوكلاء",
+            "التحكم بالمنصة",
+            "الرقابة",
+            "المجتمع",
+            "التبني"
+          ]
+        },
+        "more": {
+          "anchor": "Administrator identity and system settings.",
+          "primaryAction": "إعدادات النظام والتطبيق",
+          "secondaryActions": [
+            "الملف الشخصي",
+            "مركز العمليات",
+            "إرسال إشعار",
+            "صندوق الإشعارات",
+            "إعدادات الإشعارات",
+            "المحاسبة",
+            "التدقيق",
+            "التصنيفات",
+            "البانرات",
+            "الإعلانات",
+            "التبني",
+            "اللغة",
+            "تسجيل الخروج"
+          ]
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "BranchContextStore owns the active branch.",
+          "The People directory and POS customer picker are distinct routes.",
+          "Work is anchored by POS and actual inventory routes.",
+          "Operations preserves provider, veterinary, hotel, territory and moderation routes.",
+          "More retains the UIKit settings destination, notification composer, accounting, audit, catalog and logout."
+        ],
+        "transplantTest": "The four anchors depend on Pure Pets routes, branch state and current snapshot semantics; a generic dashboard cannot reuse them unchanged."
+      },
+      "composition": "One branch context strip, one task anchor, then compact grouped ledgers. No duplicate governance shortcut.",
+      "artDirection": "Beiruti typography, PP semantic surfaces, neutral secondary rows and one restrained crimson action.",
+      "interaction": "Direct visible buttons only. Native navigation. No swipe-only discovery. Truthful loading and error labels.",
+      "colorMaterial": "Opaque semantic surfaces, thin separators, crimson only for primary action and selected dock state; no decorative gradient or glass."
+    },
+    {
+      "id": "AXO-C02",
+      "round": 1,
+      "name": "Lifecycle Conveyor",
+      "structuralSignature": {
+        "informationTopology": "Each workspace is arranged as a sequence of lifecycle stages connecting related routes across departmental boundaries.",
+        "dominantRegion": "A process rail occupies the main visual axis; one stage expands into associated route actions.",
+        "navigationFocusModel": "Focus follows ordered stages from start to downstream operation; selecting a stage reveals its routes.",
+        "disclosureStrategy": "Only one stage is expanded at a time; adjacent stages remain compact and require selection.",
+        "signatureInteraction": "A stage rail permits direct jumps between operational phases and exposes routes relevant to that phase.",
+        "motionModel": "A short native selection transition could move the stage highlight; no completion progress without source-owned state.",
+        "stateRecoveryModel": "Destinations and permissions remain source-owned, but sequence is presentation-only with no persisted progress.",
+        "adaptationModel": "Vertical step sequence on iPhone and horizontal pipeline on iPad landscape; two-row stage rail on portrait iPad."
+      },
+      "invention": {
+        "hypothesis": "Staff who move between sale, fulfillment and payment may benefit from seeing connected stages in one spatial sequence.",
+        "counterfactual": "Challenge the assumption that each workspace is a directory of categories. Make operational sequence the information architecture, even across route families.",
+        "crossDomainTransfer": "Borrow stage sequencing from production control boards. Stop before copying a live process tracker because no per-stage completion state exists for every route.",
+        "falsificationTest": "Test a user who only needs payment settings, a provider manager without delivery access, and a restricted user with one route. Reject if the sequence implies completion or adds a mandatory stage-selection tap.",
+        "mechanisms": [
+          {
+            "id": "cross-route-stage-rail",
+            "userBenefit": "Makes relationships between commerce, fulfillment and settlement easier to understand.",
+            "nativePrimitive": "SwiftUI horizontal ScrollView, Button and Section.",
+            "integrationSeam": "Stage groups are presentation-only; each action still calls its original AdminRoute.",
+            "stateOwner": "No persisted stage state; AdminSession and source state remain authoritative.",
+            "navigationOwner": "AdminRouter and existing route closures.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "All stages remain directly selectable; no progress or completed state is shown.",
+            "validation": "Direct route discovery, restricted roles and large text in RTL/LTR.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": [
+              "single-task-anchor"
+            ]
+          },
+          {
+            "id": "single-expanded-stage",
+            "userBenefit": "Reduces density by showing one category in detail.",
+            "nativePrimitive": "SwiftUI DisclosureGroup or explicit Button-controlled expansion.",
+            "integrationSeam": "Expansion is view-local and never alters route availability.",
+            "stateOwner": "Local @State for disclosure only.",
+            "navigationOwner": "Existing AdminRouter.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "At AX5, use a vertically expanded list instead of horizontal scrolling.",
+            "validation": "All routes reachable with VoiceOver and keyboard; no lost state on tab changes.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": [
+              "native-route-ledger"
+            ]
+          }
+        ],
+        "feasibility": {
+          "status": "risky",
+          "deploymentCompatibility": "Buildable with existing SwiftUI but materially changes information topology.",
+          "performance": "Lightweight if only selection animates.",
+          "stateAndConcurrency": "No backend stage state exists; all progress semantics must be omitted.",
+          "accessibilityAndRtl": "Stage order and direction require careful mirroring; horizontal navigation is harder at large text.",
+          "rollback": "Replace stage rail with the grouped route ledger."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Customer lifecycle: discover → manage → team → support.",
+          "primaryAction": "استعراض دليل العملاء",
+          "secondaryActions": [
+            "إدارة العملاء",
+            "إدارة وصول الفريق",
+            "المحادثات"
+          ]
+        },
+        "work": {
+          "anchor": "Commerce lifecycle: sale → fulfillment → settlement → inventory.",
+          "primaryAction": "بدء البيع الآن",
+          "secondaryActions": [
+            "طلبات التنفيذ",
+            "سجل المبيعات",
+            "المدفوعات",
+            "المخزون"
+          ]
+        },
+        "operations": {
+          "anchor": "Service lifecycle: dispatch → providers → care → territory → platform.",
+          "primaryAction": "دخول مركز التوصيل الميداني",
+          "secondaryActions": [
+            "المزودون",
+            "الرعاية",
+            "الفروع",
+            "حوكمة المنصة"
+          ]
+        },
+        "more": {
+          "anchor": "Governance lifecycle: communicate → reconcile → audit → curate → configure.",
+          "primaryAction": "إعدادات النظام والتطبيق",
+          "secondaryActions": [
+            "البث",
+            "المحاسبة",
+            "التدقيق",
+            "الكتالوج"
+          ]
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Work routes relate to sale, fulfillment and settlement.",
+          "People routes are related by customer lifecycle but do not form a required sequence.",
+          "Operations mixes independent provider, care, branch and moderation responsibilities.",
+          "More contains independent system and communication actions."
+        ],
+        "transplantTest": "This only fits products with a real operational sequence; applying it to More or independent People/Operations permissions risks inventing a process."
+      },
+      "composition": "A stage rail and one expanded stage replace grouped route lists.",
+      "artDirection": "Beiruti labels, restrained stage markers and thin connectors; no completion state without source truth.",
+      "interaction": "Tap a stage to reveal its routes. Every stage remains accessible without gesture-only navigation.",
+      "colorMaterial": "Neutral stage markers with crimson only for the selected stage; no gradients or progress colors."
+    },
+    {
+      "id": "AXO-C03",
+      "round": 2,
+      "name": "Exception-First Radar",
+      "structuralSignature": {
+        "informationTopology": "A source-backed operational health summary precedes the task routes; exceptions and stable states share one explicit status grammar.",
+        "dominantRegion": "A compact health strip or attention summary is the first visual region, with the workspace task action immediately beneath it.",
+        "navigationFocusModel": "Focus begins at the verified status summary only when it is available and actionable; otherwise focus begins at the primary task.",
+        "disclosureStrategy": "The summary is collapsed to one line unless the source state requires attention; routes remain visible below.",
+        "signatureInteraction": "A real attention or partial health state links to the existing Command Center; no route-level exception queue is invented.",
+        "motionModel": "State text and icon update directly from CommandCenterState; no pulse, shimmer or alert animation.",
+        "stateRecoveryModel": "Only currentSnapshot.health is shown; initial loading, no snapshot and stale data remain distinct; route data is not inferred.",
+        "adaptationModel": "Inline status strip on iPhone, wider health rail on iPad; removed entirely if command center is not authorized or state is unavailable."
+      },
+      "invention": {
+        "hypothesis": "A small, trustworthy attention signal can help administrators decide whether to handle an exception before opening a routine route.",
+        "counterfactual": "Instead of making every workspace equally task-first, let verified system attention reorder the first reading stop when an actual attention or partial state exists.",
+        "crossDomainTransfer": "Borrow the exception-first rule from incident response consoles. Stop before copying queues or severity counts because this source only exposes a summary health enum.",
+        "falsificationTest": "Compare stable, attention, partial and no-snapshot states. Reject if the strip implies route-specific work, creates a false urgency, duplicates Command Center, or pushes the primary action below the first screen.",
+        "mechanisms": [
+          {
+            "id": "verified-health-strip",
+            "userBenefit": "Makes genuine operational attention visible without fabricating per-route workload.",
+            "nativePrimitive": "SwiftUI Label, Text, Button and semantic PP warning/success tokens.",
+            "integrationSeam": "Read CommandCenterState.currentSnapshot.health and existing onOpenCommand callback.",
+            "stateOwner": "CommandCenterState.",
+            "navigationOwner": "AdminAppShell selectedTab callback to existing Command Center.",
+            "availability": "Available in existing SwiftUI deployment target.",
+            "fallback": "Omit strip when no snapshot or command center permission; primary task remains first.",
+            "validation": "Stable/attention/partial/no-snapshot, RTL/LTR, VoiceOver and reduced motion.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "exception-first-ordering",
+            "userBenefit": "Allows genuine attention to precede routine task navigation.",
+            "nativePrimitive": "Conditional VStack composition driven by existing health enum.",
+            "integrationSeam": "Conditional order only; route availability remains unchanged.",
+            "stateOwner": "CommandCenterState.",
+            "navigationOwner": "AdminRouter for route actions; selectedTab only for Command Center.",
+            "availability": "Available in existing SwiftUI deployment target.",
+            "fallback": "Return to task-first order when state is stable or unavailable.",
+            "validation": "Check no task becomes unreachable and scroll position remains stable.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "feasible",
+          "deploymentCompatibility": "Uses existing state and command-center callback; no backend change.",
+          "performance": "Negligible; no polling or animation loop.",
+          "stateAndConcurrency": "One existing observable state owner.",
+          "accessibilityAndRtl": "Status is text-first and exposed as a combined accessibility element.",
+          "rollback": "Remove the summary strip and restore task-first order."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Verified operational health summary, then customer directory.",
+          "primaryAction": "استعراض دليل العملاء",
+          "secondaryActions": [
+            "إدارة العملاء",
+            "الفريق",
+            "المحادثات"
+          ]
+        },
+        "work": {
+          "anchor": "Verified attention summary, then POS terminal.",
+          "primaryAction": "بدء البيع الآن",
+          "secondaryActions": [
+            "التنفيذ",
+            "المبيعات",
+            "المدفوعات",
+            "المخزون"
+          ]
+        },
+        "operations": {
+          "anchor": "Health summary can precede delivery dispatch when attention/partial.",
+          "primaryAction": "دخول مركز التوصيل الميداني",
+          "secondaryActions": [
+            "المزودون",
+            "الرعاية",
+            "الفروع",
+            "المنصة"
+          ]
+        },
+        "more": {
+          "anchor": "Only show global health when the user can open Command Center; otherwise identity and settings.",
+          "primaryAction": "إعدادات النظام والتطبيق",
+          "secondaryActions": [
+            "التواصل",
+            "المالية",
+            "التدقيق",
+            "الكتالوج"
+          ]
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Uses the exact CommandCenterState health enum and currentSnapshot.",
+          "Uses AdminTab.command authorization and existing onOpenCommand callback.",
+          "No invented route-level queues, counts or connectivity."
+        ],
+        "transplantTest": "The design depends on a single existing Pure Pets operational health projection and the current command-center route; another admin app may not expose this same source state."
+      },
+      "composition": "One thin health strip with a direct command-center destination; the workspace primary task remains the next content anchor.",
+      "artDirection": "Text-led status, semantic icon and color; no glowing status dot or animated pulse.",
+      "interaction": "Status strip is tappable only when Command Center is authorized; status itself remains readable without color.",
+      "colorMaterial": "PP semantic success/warning/primary roles only when the underlying health enum provides them."
+    },
+    {
+      "id": "AXO-C04",
+      "round": 2,
+      "name": "Capability Atlas",
+      "structuralSignature": {
+        "informationTopology": "Each workspace is represented as a map of permission-filtered capability clusters rather than a task hierarchy or route ledger.",
+        "dominantRegion": "A compact multi-column capability field fills the first viewport; each cluster has a label and several direct route nodes.",
+        "navigationFocusModel": "Focus moves by capability cluster, then through the routes inside that cluster; a persistent category index provides spatial orientation.",
+        "disclosureStrategy": "Cluster summaries are visible and route nodes expand on selection; unavailable permissions are absent, not disabled.",
+        "signatureInteraction": "Selecting a capability cluster isolates its route set and highlights related capabilities without opening a second navigation stack.",
+        "motionModel": "Only selection highlighting changes; no animated graph edges or spatial orbit.",
+        "stateRecoveryModel": "Authorization is evaluated by AdminRoute; empty clusters disappear and no permission is inferred from role name.",
+        "adaptationModel": "Two-column cluster grid on iPhone, three-column or side-index map on iPad; large text reflows to a vertical list."
+      },
+      "invention": {
+        "hypothesis": "A role-aware capability map may reduce the search cost of large operational sections by making related controls visible as coherent groups.",
+        "counterfactual": "Remove the idea of one primary task and let the user choose a capability cluster first, then the exact route.",
+        "crossDomainTransfer": "Borrow the map legend and grouping of a technical operations console. Stop before creating a graph because route relationships are semantic, not measured dependencies.",
+        "falsificationTest": "Test the longest Arabic route labels, a restricted role with one route and an administrator with every route. Reject if labels truncate, the grid becomes a wall of icons, or the user cannot predict the destination.",
+        "mechanisms": [
+          {
+            "id": "permission-capability-clusters",
+            "userBenefit": "Groups only the routes the signed-in session can actually open.",
+            "nativePrimitive": "SwiftUI LazyVGrid, Section and Button.",
+            "integrationSeam": "Use the existing canRoute booleans derived from AdminRoute.isAuthorized.",
+            "stateOwner": "AdminSession and AdminRoute.",
+            "navigationOwner": "Existing AdminRouter route closures.",
+            "availability": "Available in existing SwiftUI deployment target.",
+            "fallback": "At large text or narrow widths, fall back to a one-column native list.",
+            "validation": "Admin, restricted and empty-route sessions; long RTL titles; VoiceOver traversal.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "cluster-isolation",
+            "userBenefit": "Reduces the number of simultaneous choices by focusing one cluster.",
+            "nativePrimitive": "SwiftUI Picker or segmented control plus Section.",
+            "integrationSeam": "Selection affects local presentation only, not tab or route identity.",
+            "stateOwner": "View-local @State for selected cluster only.",
+            "navigationOwner": "Existing AdminRouter.",
+            "availability": "Available in existing SwiftUI deployment target.",
+            "fallback": "All clusters remain discoverable through visible labels and reset to all.",
+            "validation": "No hidden route, focus trap or lost selection on locale change.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "risky",
+          "deploymentCompatibility": "Buildable with SwiftUI but would introduce a second category navigation layer inside every workspace.",
+          "performance": "Grid is lightweight; large lists should use LazyVGrid.",
+          "stateAndConcurrency": "No new domain state; selected cluster is view-local.",
+          "accessibilityAndRtl": "Long Arabic labels and dynamic type may collapse the grid into a list; focus order must be tested.",
+          "rollback": "Restore the task anchor and grouped route ledger."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Capability clusters: customers, team, support.",
+          "primaryAction": "No single primary action; cluster selection comes first.",
+          "secondaryActions": [
+            "دليل العملاء",
+            "إدارة العملاء",
+            "إدارة الفريق",
+            "المحادثات"
+          ]
+        },
+        "work": {
+          "anchor": "Capability clusters: sell, fulfill, settle, stock.",
+          "primaryAction": "No single primary action; cluster selection comes first.",
+          "secondaryActions": [
+            "نقطة البيع",
+            "التنفيذ",
+            "المبيعات",
+            "المدفوعات",
+            "المخزون"
+          ]
+        },
+        "operations": {
+          "anchor": "Capability clusters: logistics, providers, care, field network, platform.",
+          "primaryAction": "No single primary action; cluster selection comes first.",
+          "secondaryActions": [
+            "التوصيل",
+            "المزودون",
+            "الرعاية",
+            "الفروع",
+            "حوكمة المنصة"
+          ]
+        },
+        "more": {
+          "anchor": "Capability clusters: identity, communication, governance, catalog.",
+          "primaryAction": "No single primary action; cluster selection comes first.",
+          "secondaryActions": [
+            "الملف الشخصي",
+            "الإشعارات",
+            "المحاسبة والتدقيق",
+            "الكتالوج"
+          ]
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Clusters map to the existing People, Work, Operations and More route taxonomy.",
+          "Only routes authorized by AdminRoute appear.",
+          "More and Operations preserve their current duplicate adoption route only where source already exposes it."
+        ],
+        "transplantTest": "The atlas only makes sense with this app specific permission-filtered route taxonomy; a generic grid would lose its semantic grouping."
+      },
+      "composition": "A compact capability grid replaces the first-action hierarchy and route ledger.",
+      "artDirection": "Minimal glyphs, label-first clusters and clear selection; no ornamental icons or tile decoration.",
+      "interaction": "Tap a capability to reveal route nodes; all route actions remain explicit.",
+      "colorMaterial": "Neutral surfaces with one crimson selected cluster; no per-category rainbow."
+    },
+    {
+      "id": "AXO-C05",
+      "round": 3,
+      "name": "Branch Lens",
+      "structuralSignature": {
+        "informationTopology": "The active branch is integrated into the workspace identity and acts as the primary context lens for People, Work and Operations; More is explicitly global.",
+        "dominantRegion": "A branch-aware context header spans the first content region; task content is visibly tagged as branch-scoped or global.",
+        "navigationFocusModel": "Focus begins with branch scope on branch-sensitive workspaces, then the task anchor; More begins with administrator identity and global controls.",
+        "disclosureStrategy": "Branch selection is always visible and compact; task groups remain visible with a clear distinction between branch operations and global administration.",
+        "signatureInteraction": "A single integrated branch selector exposes the active branch and scope without duplicating the branch bar in each section.",
+        "motionModel": "Only the native branch selection sheet and dock selection feedback move; branch content changes after BranchContextStore updates.",
+        "stateRecoveryModel": "BranchContextStore remains authoritative; if branch is unavailable, show the existing selection prompt and do not imply branch scope.",
+        "adaptationModel": "Compact inline branch context on iPhone; iPad can show a narrow context rail with the workspace content beside it; More uses a global identity context."
+      },
+      "invention": {
+        "hypothesis": "Making branch scope inseparable from the workspace header can reduce wrong-branch actions in a multi-branch administration product.",
+        "counterfactual": "Stop treating branch as a card inside the page. Make the active branch the spatial context for all branch-sensitive actions and explicitly separate global controls in More.",
+        "crossDomainTransfer": "Borrow the active-document context from professional editing tools, where the current file or workspace remains visible while the user changes tasks. Stop before adding a persistent rail on narrow phones.",
+        "falsificationTest": "Switch branch, open a customer directory, return to Work, then open global Settings. Reject if branch switching loses the selected tab, global settings look branch-scoped, or the context header consumes the primary action area.",
+        "mechanisms": [
+          {
+            "id": "branch-context-lens",
+            "userBenefit": "Makes branch scope explicit before branch-sensitive actions and distinguishes global controls.",
+            "nativePrimitive": "SwiftUI Button, HStack, ViewThatFits and accessibilityElement(children:combine).",
+            "integrationSeam": "Compose the existing AdminNextGenBranchHorizonBar with currentBranchDisplayName and BranchContextStore.shared; do not duplicate branch state.",
+            "stateOwner": "BranchContextStore.shared.",
+            "navigationOwner": "Existing AdminRouter; branch selection presents PPBranchSelectionGateView.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "Compact branch pill on iPhone; keep current selection prompt if no active branch.",
+            "validation": "Long branch names, branch code LTR isolation, RTL/LTR, sheet return and tab continuity.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "global-vs-branch-scope",
+            "userBenefit": "Prevents More system controls from being visually mistaken for branch-scoped operations.",
+            "nativePrimitive": "SwiftUI Section headers and neutral scope labels.",
+            "integrationSeam": "Use static screen taxonomy; do not add backend scope metadata.",
+            "stateOwner": "Existing BranchContextStore and AdminSession.",
+            "navigationOwner": "Existing AdminRouter and selectedTab.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "If scope is ambiguous, use neutral global label rather than infer branch ownership.",
+            "validation": "Check all routes for scope semantics and no route identity changes.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "feasible",
+          "deploymentCompatibility": "Uses current branch store and existing branch selector; no backend changes.",
+          "performance": "One compact header and no extra listeners.",
+          "stateAndConcurrency": "BranchContextStore remains sole branch owner.",
+          "accessibilityAndRtl": "Combined branch selector, mixed-script branch code isolated LTR, logical anchors.",
+          "rollback": "Restore the current standalone branch bar above the existing content."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Branch-scoped customer and team context.",
+          "primaryAction": "استعراض دليل العملاء",
+          "secondaryActions": [
+            "إدارة العملاء",
+            "الفريق",
+            "المحادثات"
+          ],
+          "scope": "فرع نشط"
+        },
+        "work": {
+          "anchor": "Branch-scoped point of sale and stock.",
+          "primaryAction": "بدء البيع الآن",
+          "secondaryActions": [
+            "التنفيذ",
+            "المبيعات",
+            "المدفوعات",
+            "المخزون"
+          ],
+          "scope": "فرع نشط"
+        },
+        "operations": {
+          "anchor": "Branch-scoped dispatch, care and field network.",
+          "primaryAction": "دخول مركز التوصيل الميداني",
+          "secondaryActions": [
+            "المزودون",
+            "الرعاية",
+            "الفروع",
+            "حوكمة المنصة"
+          ],
+          "scope": "فرع نشط"
+        },
+        "more": {
+          "anchor": "Global administrator identity and system controls.",
+          "primaryAction": "إعدادات النظام والتطبيق",
+          "secondaryActions": [
+            "التواصل",
+            "المالية",
+            "التدقيق",
+            "الكتالوج"
+          ],
+          "scope": "النظام بالكامل"
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "The active branch is owned by BranchContextStore.shared and branch selection uses PPBranchSelectionGateView.",
+          "People, Work and Operations share branch context.",
+          "More includes global settings and communication controls that must not be misrepresented as branch-specific."
+        ],
+        "transplantTest": "This design depends on Pure Pets branch-context behavior and the distinction between branch operations and global administration."
+      },
+      "composition": "The branch selector becomes the first context line in the workspace header; the task content begins immediately beneath it.",
+      "artDirection": "Branch identity uses a restrained PP-primary signature; scope labels are neutral and concise.",
+      "interaction": "One visible branch switch action; no hidden branch gesture or duplicate branch control.",
+      "colorMaterial": "Neutral branch surface with a small primary context mark; no tinted route cards."
+    },
+    {
+      "id": "AXO-C06",
+      "round": 3,
+      "name": "Adaptive Split Workbench",
+      "structuralSignature": {
+        "informationTopology": "Each workspace has a task-first content pane and a persistent capability index on expanded iPad; the iPhone collapses the same structure into a single vertical stream.",
+        "dominantRegion": "iPhone: one task anchor then route groups. iPad: route index and contextual task content share the screen in a stable two-pane workbench.",
+        "navigationFocusModel": "iPhone uses the existing global bottom dock and linear focus. iPad keeps workspace tabs in the global dock while the in-page index moves focus to a section, not to a second route stack.",
+        "disclosureStrategy": "iPhone displays all route groups. iPad keeps the index visible and expands the selected section in the content pane; no route is hidden behind an unlabeled gesture.",
+        "signatureInteraction": "Selecting a section in the iPad index scrolls or focuses its content region; actual destinations still use existing route buttons and AdminRouter.",
+        "motionModel": "Native selection feedback and scroll-to-section only; no parallax, matched-geometry workspace transition or auto-moving pane.",
+        "stateRecoveryModel": "Per-tab scroll position remains owned by the existing shell; no duplicated selected-route state; route action returns through native navigation.",
+        "adaptationModel": "iPhone one-column task spine; iPad portrait uses a narrow index plus flexible content column; iPad landscape uses a wider two-column layout with independent content widths."
+      },
+      "invention": {
+        "hypothesis": "A persistent in-page section index can reduce scroll cost in dense Operations and More screens while keeping a direct task-first layout on iPhone.",
+        "counterfactual": "Do not force the phone layout to scale up. Use the extra iPad width to keep route categories visible beside the content, while retaining the existing top-level tab dock.",
+        "crossDomainTransfer": "Borrow the navigation/content split from native document editors. Stop before adding a new route stack or making the index a second tab bar.",
+        "falsificationTest": "Test iPad portrait and landscape with all permissions, a single-route staff account, long Arabic labels and AX5. Reject if the index is wider than its content, the user cannot see the active workspace, or the layout creates a second navigation model.",
+        "mechanisms": [
+          {
+            "id": "adaptive-index-pane",
+            "userBenefit": "Reduces long-scroll cost on iPad while preserving a simple iPhone stream.",
+            "nativePrimitive": "SwiftUI GeometryReader, ViewThatFits, HStack, ScrollViewReader and Section.",
+            "integrationSeam": "Adapt existing screen composition based on container width; keep the global dock unchanged.",
+            "stateOwner": "Local view presentation state only; source metrics remain in CommandCenterState.",
+            "navigationOwner": "Existing AdminRouter and AdminAppShell selectedTab; no new navigator.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "At compact width or AX5, collapse to the one-column route stream.",
+            "validation": "iPad portrait/landscape, rotation, multitasking widths, RTL and accessibility text sizes.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "stable-section-focus",
+            "userBenefit": "Lets iPad users move between route groups without losing the workspace context.",
+            "nativePrimitive": "SwiftUI ScrollViewReader, Button and accessibilitySortPriority.",
+            "integrationSeam": "Section index scrolls the existing content container; it does not create a separate detail destination.",
+            "stateOwner": "View-local selected section and existing tabScrollProgress.",
+            "navigationOwner": "Existing route closures remain the only destination owner.",
+            "availability": "Available in the existing SwiftUI deployment target.",
+            "fallback": "If scroll proxy or focus is unavailable, show the full linear list.",
+            "validation": "VoiceOver, keyboard, focus restoration and scroll position across tab changes.",
+            "sourceEvidenceIds": [
+              "admin-app-shell-source",
+              "admin-tab-route-contract",
+              "admin-route-permission-contracts",
+              "admin-route-destination-contract",
+              "admin-command-center-state",
+              "admin-branch-context",
+              "admin-global-navigation",
+              "admin-brand-tokens",
+              "admin-brand-font"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "feasible",
+          "deploymentCompatibility": "Can be implemented in the current SwiftUI view owners using width-based layout decisions.",
+          "performance": "One ScrollViewReader per screen; avoid nested vertical scrolls and eager large lists.",
+          "stateAndConcurrency": "No duplicated data or navigation state; local section focus only.",
+          "accessibilityAndRtl": "Logical pane order changes with layout direction; AX5 collapses to one column.",
+          "rollback": "Restore current isPadWide branch while retaining iPhone content."
+        }
+      },
+      "screens": {
+        "people": {
+          "anchor": "Customer directory task pane with People section index on iPad.",
+          "primaryAction": "استعراض دليل العملاء",
+          "secondaryActions": [
+            "إدارة العملاء",
+            "إدارة الفريق",
+            "المحادثات"
+          ]
+        },
+        "work": {
+          "anchor": "POS task pane and commerce section index.",
+          "primaryAction": "بدء البيع الآن",
+          "secondaryActions": [
+            "التنفيذ",
+            "المبيعات",
+            "المدفوعات",
+            "المخزون"
+          ]
+        },
+        "operations": {
+          "anchor": "Delivery task pane with five operational sections indexed beside it.",
+          "primaryAction": "دخول مركز التوصيل الميداني",
+          "secondaryActions": [
+            "المزودون",
+            "الرعاية",
+            "الفروع",
+            "المنصة"
+          ]
+        },
+        "more": {
+          "anchor": "Administrator identity and system settings pane with communication, governance and catalog sections indexed beside it.",
+          "primaryAction": "إعدادات النظام والتطبيق",
+          "secondaryActions": [
+            "التواصل",
+            "المالية",
+            "الكتالوج",
+            "اللغة والجلسة"
+          ]
+        }
+      },
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Operations has five distinct capability groups and the longest route set.",
+          "More has identity, broadcast, governance and commerce groups.",
+          "Work has a POS anchor and inventory group.",
+          "The app already has separate iPad content compositions and a shared global dock."
+        ],
+        "transplantTest": "This layout only becomes valuable on the actual Pure Pets iPad route density; it would be overengineering for a short one-screen workflow."
+      },
+      "composition": "On iPhone, a task-first scroll stream. On iPad, a stable section index and content pane with a clear two-column ratio.",
+      "artDirection": "Calm editorial split: narrow neutral index, generous content pane, Beiruti hierarchy and one PP-primary action.",
+      "interaction": "Index buttons scroll to real sections; direct route buttons open existing destinations. No custom swipe gestures.",
+      "colorMaterial": "Opaque semantic surfaces and one selected index marker; no pane glass, gradients or shadows."
+    }
+  ],
+  "explorationLog": [
+    {
+      "round": 1,
+      "conceptIds": [
+        "AXO-C01",
+        "AXO-C02"
+      ],
+      "marginalValue": "high",
+      "unresolvedQuestions": [
+        "Independent route discoverability versus reducing choices.",
+        "iPad portrait adaptation."
+      ],
+      "rationale": "Compared direct task-first route access against a staged lifecycle architecture."
+    },
+    {
+      "round": 2,
+      "conceptIds": [
+        "AXO-C03",
+        "AXO-C04"
+      ],
+      "marginalValue": "high",
+      "unresolvedQuestions": [
+        "Whether real health attention should conditionally reorder tasks.",
+        "Whether permission clusters reduce or add navigation steps."
+      ],
+      "rationale": "Tested a verified exception signal against a permission-first capability map."
+    },
+    {
+      "round": 3,
+      "conceptIds": [
+        "AXO-C05",
+        "AXO-C06"
+      ],
+      "marginalValue": "low",
+      "unresolvedQuestions": [],
+      "rationale": "Resolved branch-versus-global scope and iPad adaptation. Branch Lens is a context rule, while Adaptive Split Workbench is a platform adaptation that composes with the task-first phone model."
+    }
+  ]
+}

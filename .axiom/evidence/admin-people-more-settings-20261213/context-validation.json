@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "status": "CONTEXT_VALIDATED_WITH_EXPLICIT_EXECUTION_BOUNDARY",
+  "target": "Pure Pets Admin iOS — People, More, and System/Application Settings",
+  "validated": [
+    {
+      "claim": "The People screenshot maps to AdminPeopleDeckView.",
+      "evidence": "AdminAppShell.swift; AdminTab.customers; current source snapshot."
+    },
+    {
+      "claim": "The More screenshot maps to AdminMoreView.",
+      "evidence": "AdminAppShell.swift; AdminTab.more; current source snapshot."
+    },
+    {
+      "claim": "The Settings screenshot maps to PPSettingsViewController.",
+      "evidence": "AdminRouteDestinationView default -> AdminLegacyRouteView -> PPAdminRouteFactory -> PPSettingsViewController."
+    },
+    {
+      "claim": "The customer-management route is not the users directory.",
+      "evidence": "AdminRouteDestinationView.swift case .customerManagement presents POSCustomerPickerSheet and gates creation with session.hasPermission('pos.sell')."
+    },
+    {
+      "claim": "The People customer count is owned by CommandCenterState.",
+      "evidence": "AdminPeopleDeckView reads CommandCenterState; CommandCenterState.currentSnapshot intentionally retains the last snapshot during refresh/failure."
+    },
+    {
+      "claim": "Route authorization is owned by AdminRoute.isAuthorized(for:session).",
+      "evidence": "All People and More routes are filtered by source permission checks."
+    },
+    {
+      "claim": "Branch context is owned by BranchContextStore.shared.",
+      "evidence": "AdminNextGenBranchHorizonBar and PPBranchSelectionGateView."
+    },
+    {
+      "claim": "Settings actions are owned by PPSettingsViewController.",
+      "evidence": "Existing ObjC selectors for profile, permissions, security vault, connectivity, theme, language, haptics, cache, portals, help, and logout."
+    },
+    {
+      "claim": "The design system is source-backed.",
+      "evidence": "Beiruti font registration, PPDesignTokens.m dynamic colors, PPGlobalNavigationScrollShell, V6GlobalTabBar."
+    },
+    {
+      "claim": "Firestore/App Check/Functions labels must remain honest.",
+      "evidence": "Only Firestore server read is actively tested; App Check and Functions are explicitly not verified."
+    }
+  ],
+  "rejectedAssumptions": [
+    "Do not hardcode the screenshot's 86 registered accounts; count must come from CommandCenterState.",
+    "Do not treat POSCustomerPickerSheet as the same destination as AdminUsersListView.",
+    "Do not label the broadcast composer as live or connected; no such live state is supplied.",
+    "Do not show a green governance or App Check success state without a real status source.",
+    "Do not invent an email address when the current user has no email.",
+    "Do not claim the UI has compiled or run; Xcode is user-owned and native execution is disabled."
+  ],
+  "confirmedDefects": [
+    "Settings theme preference key mismatch between integer PPAdminThemeStylePreference and string themePreference.",
+    "SceneDelegate window does not reapply the persisted theme on scene creation.",
+    "People metric reads snapshot rather than currentSnapshot, so the count can disappear during refresh/recoverable failure.",
+    "People governance card shows a static green status dot without verified state.",
+    "More broadcast action shows a static Live badge and unrelated blue/cyan gradient.",
+    "Settings profile email falls back to admin@pure-pets.net when no current-user email exists.",
+    "Settings App Check row uses a success-green icon while the value says not verified here.",
+    "Settings UIKit labels use fixed Beiruti font sizes without UIFontMetrics; telemetry rows have a fixed 38pt height."
+  ],
+  "scopeDecision": {
+    "modify": [
+      "PurePetsAdmin/App/AdminAppShell.swift",
+      "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.m",
+      "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.h",
+      "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.m",
+      "PurePetsAdmin/AppDelegate.m",
+      "PurePetsAdmin/SceneDelegate.m",
+      "PurePetsAdmin/ar.lproj/Localizable.strings (append only)",
+      "PurePetsAdmin/en.lproj/Localizable.strings (append only)"
+    ],
+    "doNotModify": [
+      "Firebase rules, functions, indexes, database schemas, or server contracts",
+      "AdminRoute identifiers or permission policy",
+      "AdminTab identifiers or persisted tab state",
+      "AdminUsersListView, AdminStaffManagementView, or AdminChatsView business logic",
+      "Pre-existing Command Center changes outside this target",
+      "Pre-existing localization content outside newly appended keys",
+      "User-owned Xcode project/build settings unless a source compile error proves it necessary"
+    ]
+  },
+  "unresolved": [
+    "Native build and runtime validation require the user's Xcode GUI; no CLI build, simulator, or device action is permitted.",
+    "Independent reviewer execution is unavailable; all specialist passes will be sequential and explicitly non-independent."
+  ]
+}

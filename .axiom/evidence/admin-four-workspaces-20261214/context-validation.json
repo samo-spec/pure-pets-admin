@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "status": "CONTEXT_VALIDATED_WITH_EXPLICIT_EXECUTION_BOUNDARY",
+  "target": "Pure Pets Admin iOS — People, Work, Operations, and More workspace screens",
+  "sourceRevision": "db184dc6f59bbe712f66eac9586f1381986f33c1",
+  "validated": [
+    {
+      "claim": "People, Work, Operations and More are owned by four distinct SwiftUI views in AdminAppShell.swift.",
+      "evidenceIds": [
+        "admin-app-shell-source"
+      ]
+    },
+    {
+      "claim": "The shared header, branch selector and bottom dock have distinct existing owners and should remain shared.",
+      "evidenceIds": [
+        "admin-app-shell-source",
+        "admin-global-navigation",
+        "admin-branch-context"
+      ]
+    },
+    {
+      "claim": "All route authorization is derived from AdminRoute.isAuthorized(for:session), not role-name inference.",
+      "evidenceIds": [
+        "admin-route-permission-contracts",
+        "admin-tab-route-contract"
+      ]
+    },
+    {
+      "claim": "Customer directory and POS customer selection are different workflows and destinations.",
+      "evidenceIds": [
+        "admin-route-permission-contracts",
+        "admin-route-destination-contract"
+      ]
+    },
+    {
+      "claim": "People and Work metrics must read CommandCenterState.currentSnapshot to retain known values during refresh.",
+      "evidenceIds": [
+        "admin-command-center-state"
+      ]
+    },
+    {
+      "claim": "The current iPad composition is selected only for landscape; portrait falls back to the iPhone composition.",
+      "evidenceIds": [
+        "admin-app-shell-source"
+      ]
+    },
+    {
+      "claim": "The iPad Operations horizon contains a static active-shift success indicator without a source-backed shift state.",
+      "evidenceIds": [
+        "admin-app-shell-source"
+      ]
+    },
+    {
+      "claim": "More broadcast action contains a static Live badge; this is not verified by a live-state owner.",
+      "evidenceIds": [
+        "admin-app-shell-source"
+      ]
+    },
+    {
+      "claim": "People security governance includes a static green dot without a verified source.",
+      "evidenceIds": [
+        "admin-app-shell-source"
+      ]
+    },
+    {
+      "claim": "Work exposes wanted-pet management in its screen but the tab route inventory omits .wantedPets.",
+      "evidenceIds": [
+        "admin-app-shell-source",
+        "admin-tab-route-contract"
+      ]
+    },
+    {
+      "claim": "PP semantic colors are sourced from PPDesignTokens.m and Beiruti is bundled in the app.",
+      "evidenceIds": [
+        "admin-brand-tokens",
+        "admin-brand-font"
+      ]
+    },
+    {
+      "claim": "Apple Human Interface Guidelines — Tab bars informs platform behavior and accessibility constraints.",
+      "evidenceIds": [
+        "apple-hig-tab-bars"
+      ]
+    },
+    {
+      "claim": "Apple Human Interface Guidelines — Split views informs platform behavior and accessibility constraints.",
+      "evidenceIds": [
+        "apple-hig-split-views"
+      ]
+    },
+    {
+      "claim": "Apple Human Interface Guidelines — Typography informs platform behavior and accessibility constraints.",
+      "evidenceIds": [
+        "apple-hig-typography"
+      ]
+    }
+  ],
+  "rejectedAssumptions": [
+    "Do not hardcode customer count or fulfillment count from the screenshot.",
+    "Do not infer a live shift, broadcast or inventory synchronization state from static labels.",
+    "Do not merge .users with .customerManagement.",
+    "Do not move route ownership or permissions into the visual components.",
+    "Do not assume iPad portrait can reuse the existing landscape-only two-column layout without reflow."
+  ],
+  "openQuestions": [],
+  "knownRisks": [
+    "The Work tab route availability list omits .wantedPets even though AdminWorkDeckView exposes the route. This requires an explicit parity decision before source modification.",
+    "The existing iPad layout dispatch is landscape-only; iPad portrait needs a dedicated responsive treatment."
+  ],
+  "scopeDecision": {
+    "modify": [
+      "PurePetsAdmin/App/AdminAppShell.swift",
+      "PurePetsAdmin/App/AdminTab.swift only if the .wantedPets tab-availability discrepancy is approved as in-scope parity correction",
+      "localization files only for genuinely new copy, append-only"
+    ],
+    "doNotModify": [
+      "AdminRoute identifiers or permission requirements",
+      "AdminRouteDestinationView business behavior",
+      "Firebase/backend/security/data models/deployment",
+      "CommandCenterState data ownership",
+      "BranchContextStore",
+      "pre-existing dirty Command Center/staff/security/localization work"
+    ]
+  },
+  "nativeVerificationBoundary": "Xcode build/test/run/capture are reserved for the user. Agent-side work remains source-only; no CLI, simulator or compile-triggering previews.",
+  "externalComparisons": [
+    "apple-hig-tab-bars",
+    "apple-hig-split-views",
+    "apple-hig-typography"
+  ]
+}

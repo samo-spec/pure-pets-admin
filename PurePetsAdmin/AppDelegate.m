@@ -10,6 +10,7 @@
 #import "Development/PPLocalCreditEmulator.h"
 #import "SceneDelegate.h"
 #import <sys/utsname.h>
+#import <CommonCrypto/CommonDigest.h>
 #import "FirebaseInstallations/FIRInstallations.h"
 #import <GoogleSignIn/GoogleSignIn.h>
 @import Firebase;
@@ -27,6 +28,9 @@ static NSString * const PPAdminRemotePaymentOrderRouteKey = @"payments_order";
 static NSString * const PPAdminNotificationV2AppID = @"admin_ios";
 static NSString * const PPAdminNotificationV2BindingDefaultsKey = @"PPNotificationV2AdminBindingV1";
 static NSTimeInterval const PPAdminNotificationLeaseRefreshLeadTimeMillis = 24.0 * 60.0 * 60.0 * 1000.0;
+// Revalidate on foreground even when a locally cached lease looks live: FCM
+// hygiene or a server-side account/installation transition may have revoked it.
+static NSTimeInterval const PPAdminNotificationBindingRecheckSeconds = 300.0;
 
 static UIViewController *PPAdminLegacyCompatibleLoginRootController(void)
 {
@@ -37,6 +41,17 @@ static NSString *PPAdminRouteTrimmedString(id value)
 {
     if (![value isKindOfClass:NSString.class]) return @"";
     return [(NSString *)value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+}
+
+static NSString *PPAdminFCMTokenHash(NSString *token)
+{
+    NSData *data = [token dataUsingEncoding:NSUTF8StringEncoding];
+    if (data.length == 0) return @"";
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+    NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
+    for (NSUInteger i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [hex appendFormat:@"%02x", digest[i]];
+    return hex;
 }
 
 static NSString *PPAdminNotificationEnvironment(void)
@@ -169,6 +184,7 @@ static NSString *PPAdminPaymentOrderIDFromRemoteNotification(NSDictionary *userI
 @property (nonatomic, copy) NSString *apnsTokenHexString;
 @property (nonatomic, assign) BOOL notificationV2RegistrationInFlight;
 @property (nonatomic, assign) BOOL notificationV2RegistrationNeedsForegroundRetry;
+@property (nonatomic, assign) NSTimeInterval notificationV2LastRenewalAt;
 @property (nonatomic, copy) NSString *notificationV2PendingReason;
 @property (nonatomic, assign) BOOL notificationV2LogoutBarrierActive;
 @property (nonatomic, assign) NSUInteger notificationV2LifecycleEpoch;
@@ -221,18 +237,15 @@ extern BOOL PP_TouchDotsEnabled;
         if (completion) completion(nil);
         return;
     }
-    NSString *resolvedToken = PPAdminRouteTrimmedString(self.fcmToken);
-    if (resolvedToken.length == 0) {
-        resolvedToken = PPAdminRouteTrimmedString([FIRMessaging messaging].FCMToken);
-    }
-    if (resolvedToken.length > 0) {
-        if (completion) completion(resolvedToken);
+    // FCM must resolve the token only after the current APNs token is forwarded.
+    // Never acknowledge a cached FCM token obtained before APNs registration.
+    if (self.apnsTokenHexString.length == 0) {
+        if (completion) completion(nil);
         return;
     }
-
     [[FIRMessaging messaging] tokenWithCompletion:^(NSString * _Nullable token, NSError * _Nullable error) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            NSString *safeToken = PPAdminRouteTrimmedString(token);
+            NSString *safeToken = error ? @"" : PPAdminRouteTrimmedString(token);
             if (safeToken.length > 0) {
                 [self pp_storeFCMToken:safeToken];
             } else if (error) {
@@ -285,9 +298,7 @@ extern BOOL PP_TouchDotsEnabled;
     );
 
     // --- Push ---
-    if (![PPLocalCreditEmulator isEnabled]) [application registerForRemoteNotifications];
-
-    // Set Firebase Messaging delegate
+    // Set the delegate before the single APNs registration below.
     [FIRMessaging messaging].delegate = self;
     [self pp_registerForAdminTokenSync];
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -375,12 +386,15 @@ extern BOOL PP_TouchDotsEnabled;
 
     // Forward the token to Firebase Messaging
     [FIRMessaging messaging].APNSToken = deviceToken;
+    self.notificationV2RegistrationNeedsForegroundRetry = YES;
     [self pp_attemptAdminNotificationV2RegistrationForReason:@"apns_registration"];
 }
 
 // This method is called if APNs registration fails
 - (void)application:(UIApplication *)application didFailToRegisterForRemoteNotificationsWithError:(NSError *)error {
-    NSLog(@"[FIRMessaging] Failed to register for remote notifications: %@", error);
+    self.apnsTokenHexString = nil;
+    self.notificationV2RegistrationNeedsForegroundRetry = YES;
+    NSLog(@"[FIRMessaging] Failed to register for remote notifications: %@", error.localizedDescription);
 }
 
 #pragma mark - Remote Notifications Handling (Silent Auth Push)
@@ -435,12 +449,7 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
 - (void)pp_registerForAdminTokenSync {
     if ([PPLocalCreditEmulator isEnabled]) return;
     __weak typeof(self) weakSelf = self;
-    [self pp_resolveCurrentFCMTokenWithCompletion:^(NSString * _Nullable token) {
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf || token.length == 0) return;
-        NSString *currentUID = PPAdminRouteTrimmedString([FIRAuth auth].currentUser.uid);
-        [strongSelf pp_attemptAdminNotificationV2RegistrationForReason:@"launch_sync"];
-    }];
+    [self pp_attemptAdminNotificationV2RegistrationForReason:@"launch_sync"];
 
     self.authStateHandle = [[FIRAuth auth] addAuthStateDidChangeListener:^(FIRAuth * _Nonnull auth, FIRUser * _Nullable user) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -448,13 +457,7 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
         if (user.uid.length == 0) {
             return;
         }
-        [strongSelf pp_resolveCurrentFCMTokenWithCompletion:^(NSString * _Nullable token) {
-            if (token.length == 0) {
-                NSLog(@"[FIRMessaging] Admin token still unavailable after auth for %@", PPAdminRouteTrimmedString(user.uid));
-                return;
-            }
-            [strongSelf pp_attemptAdminNotificationV2RegistrationForReason:@"auth_change"];
-        }];
+        [strongSelf pp_attemptAdminNotificationV2RegistrationForReason:@"auth_change"];
     }];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -493,7 +496,9 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
         [appId isEqualToString:PPAdminNotificationV2AppID] &&
         [environment isEqualToString:PPAdminNotificationEnvironment()] &&
         installationId.length > 0 && bindingGeneration.length > 0 &&
-        fcmTokenHash.length > 0 && leaseIsFresh;
+        self.apnsTokenHexString.length > 0 &&
+        fcmTokenHash.length > 0 &&
+        [fcmTokenHash isEqualToString:PPAdminFCMTokenHash(self.fcmToken)] && leaseIsFresh;
 }
 
 - (void)pp_handleAdminApplicationDidBecomeActive:(NSNotification *)notification
@@ -516,8 +521,15 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
     if (uid.length == 0) {
         return;
     }
+    if (self.apnsTokenHexString.length == 0) {
+        self.notificationV2RegistrationNeedsForegroundRetry = YES;
+        if (![PPLocalCreditEmulator isEnabled]) [UIApplication.sharedApplication registerForRemoteNotifications];
+        return;
+    }
+    NSTimeInterval sinceRenewal = NSDate.date.timeIntervalSince1970 - self.notificationV2LastRenewalAt;
     if (!self.notificationV2RegistrationNeedsForegroundRetry &&
-        [self pp_hasCurrentAdminNotificationV2BindingForUID:uid]) {
+        [self pp_hasCurrentAdminNotificationV2BindingForUID:uid] &&
+        sinceRenewal >= 0 && sinceRenewal < PPAdminNotificationBindingRecheckSeconds) {
         return;
     }
 
@@ -686,6 +698,7 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
     }
 
     NSString *safeReason = PPAdminRouteTrimmedString(reason);
+    if ([PPLocalCreditEmulator isEnabled]) return;
     if (self.notificationV2LogoutBarrierActive) {
         NSLog(@"PPLAB NotificationsV2 admin registration blocked | reason=%@ appId=%@ logoutBarrier=yes epoch=%lu",
               safeReason.length > 0 ? safeReason : @"unknown",
@@ -702,6 +715,10 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
               PPAdminNotificationV2AppID);
         return;
     }
+
+    // The APNs callback wakes this path once the transport identity is ready.
+    self.notificationV2RegistrationNeedsForegroundRetry = YES;
+    if (self.apnsTokenHexString.length == 0) return;
 
     if (self.notificationV2RegistrationInFlight) {
         self.notificationV2PendingReason = safeReason.length > 0 ? safeReason : @"coalesced";
@@ -861,9 +878,18 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
                                 NSNumber *leaseExpiresAtMillis = [response[@"leaseExpiresAtMillis"] isKindOfClass:NSNumber.class]
                                     ? response[@"leaseExpiresAtMillis"]
                                     : nil;
-                                if (environment.length == 0) environment = PPAdminNotificationEnvironment();
                                 BOOL storedCurrentBinding = NO;
-                                if (ok && bindingGeneration.length > 0 && fcmTokenHash.length > 0) {
+                                NSString *requestedTokenHash = PPAdminFCMTokenHash(safeToken);
+                                BOOL matchesRequest = [PPAdminRouteTrimmedString(response[@"uid"]) isEqualToString:uid] &&
+                                    [PPAdminRouteTrimmedString(response[@"installationId"]) isEqualToString:safeInstallationId] &&
+                                    [PPAdminRouteTrimmedString(response[@"appId"]) isEqualToString:PPAdminNotificationV2AppID] &&
+                                    [environment isEqualToString:PPAdminNotificationEnvironment()] &&
+                                    [fcmTokenHash isEqualToString:requestedTokenHash] &&
+                                    [requestedTokenHash isEqualToString:PPAdminFCMTokenHash(strongSelf.fcmToken)] &&
+                                    [response[@"isActive"] respondsToSelector:@selector(boolValue)] && [response[@"isActive"] boolValue] &&
+                                    leaseExpiresAtMillis.doubleValue > NSDate.date.timeIntervalSince1970 * 1000.0 &&
+                                    strongSelf.apnsTokenHexString.length > 0;
+                                if (ok && matchesRequest && bindingGeneration.length > 0 && fcmTokenHash.length > 0) {
                                     NSMutableDictionary *binding = [@{
                                         @"uid": uid,
                                         @"installationId": safeInstallationId,
@@ -876,14 +902,15 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
                                         binding[@"leaseExpiresAtMillis"] = leaseExpiresAtMillis;
                                     }
                                     [NSUserDefaults.standardUserDefaults setObject:binding forKey:PPAdminNotificationV2BindingDefaultsKey];
-                                    storedCurrentBinding = leaseExpiresAtMillis.doubleValue > NSDate.date.timeIntervalSince1970 * 1000.0;
+                                    storedCurrentBinding = YES;
+                                    strongSelf.notificationV2LastRenewalAt = NSDate.date.timeIntervalSince1970;
                                 }
                                 strongSelf.notificationV2RegistrationNeedsForegroundRetry = !storedCurrentBinding;
                                 NSLog(@"PPLAB NotificationsV2 admin registration finish | reason=%@ appId=%@ ok=%@ hasBinding=%@",
                                       safeReason.length > 0 ? safeReason : @"unknown",
                                       PPAdminNotificationV2AppID,
-                                      ok ? @"yes" : @"no",
-                                      bindingGeneration.length > 0 && fcmTokenHash.length > 0 ? @"yes" : @"no");
+                                      storedCurrentBinding ? @"yes" : @"no",
+                                      storedCurrentBinding ? @"yes" : @"no");
                                 [strongSelf pp_finishAdminNotificationV2RegistrationCycle];
                             });
                         }];

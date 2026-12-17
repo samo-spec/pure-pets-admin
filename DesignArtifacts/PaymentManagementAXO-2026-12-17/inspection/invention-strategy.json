@@ -1,0 +1,58 @@
+{
+  "valid": true,
+  "schemaVersion": "9.0",
+  "strategy": {
+    "id": "5f7e9beeb7424e3575eafd8ad2fe9c9ca970818bb30139e21d489e7b47a3c5f9",
+    "tier": "SOVEREIGN",
+    "budgetStatus": "WITHIN_DECLARED_BUDGET",
+    "creativeLenses": [
+      "first-principles",
+      "category-invention",
+      "cross-domain-transfer",
+      "art-direction",
+      "optical-composition",
+      "typography",
+      "signature-interaction",
+      "native-craft",
+      "accessibility",
+      "adversarial-critique"
+    ],
+    "profile": "adaptive-invention",
+    "minimumConcepts": 6,
+    "maximumConcepts": 12,
+    "maximumRounds": 9,
+    "minimumRounds": 3,
+    "supremeRequired": true,
+    "maximumCorrectionPasses": 7,
+    "batchSize": 2,
+    "structuralDifferenceMinimum": 2,
+    "operators": [
+      "first-principles",
+      "counterfactual",
+      "cross-domain",
+      "spatial-behavioral",
+      "adversarial",
+      "synthesis"
+    ],
+    "hardGates": [
+      "usefulness",
+      "productSpecificity",
+      "discoverability",
+      "accessibilityAndRtl",
+      "implementationFeasibility",
+      "preservedContracts",
+      "recovery",
+      "meaningfulMotion"
+    ],
+    "stopPolicy": "Challenge the first viable direction against distinct task mechanisms and the creative lenses. Converge only with substantive comparative tradeoffs and diminished value; report unresolved gates at budget bounds."
+  },
+  "modelExecution": "HOST_MODEL_REQUIRED",
+  "capabilityGaps": [
+    "nativeBuild",
+    "deviceRuntime"
+  ],
+  "capabilityBoundary": "Capabilities are caller declarations used for planning; availability and execution require live host observation.",
+  "targetCertified": false,
+  "errors": [],
+  "readOnly": true
+}

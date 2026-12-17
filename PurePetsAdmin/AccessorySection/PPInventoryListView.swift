@@ -10,6 +10,7 @@ import SwiftUI
 import Combine
 import UIKit
 import AVFoundation
+import AVKit
 import FirebaseFirestore
 import FirebaseFunctions
 import FirebaseAuth
@@ -7497,6 +7498,18 @@ private struct PPWaitingCustomersCardSection: View {
     }
 }
 
+private struct PPInventoryDetailMedia: Identifiable {
+    enum Kind {
+        case image
+        case video
+    }
+
+    let id: String
+    let kind: Kind
+    let previewURL: URL?
+    let playbackURL: URL?
+}
+
 @available(iOS 16.0, *)
 public struct PPInventoryItemDetailView: View {
     let item: PetAccessory
@@ -7517,6 +7530,8 @@ public struct PPInventoryItemDetailView: View {
     @State private var copiedTask: Task<Void, Never>? = nil
     @State private var hasAppeared: Bool = false
     @State private var isLightboxPresented: Bool = false
+    @State private var specimenVideoPlayer: AVPlayer?
+    @State private var activeSpecimenVideoID: String?
     @State private var currentQuantity: Int = 0
     @State private var showTransferSheet: Bool = false
     @State private var showBasicDataEditor: Bool = false
@@ -7825,7 +7840,7 @@ public struct PPInventoryItemDetailView: View {
         }) { route in
             ReturnCaseDetailView(returnCaseId: route.id)
         }
-        .sheet(isPresented: $isLightboxPresented) {
+        .sheet(isPresented: $isLightboxPresented, onDismiss: stopSpecimenVideoPlayback) {
             specimenLightboxView
         }
         .sheet(isPresented: $showWaitingCustomersSheet) {
@@ -8078,34 +8093,196 @@ public struct PPInventoryItemDetailView: View {
 
     // MARK: - Flagship Hero Specimen Stage
 
-    private var specimenImageURLs: [URL] {
-        if let arr = item.imageURLsArray as? [String], !arr.isEmpty {
-            return arr.compactMap { URL(string: $0) }
-        } else if let arr = item.imageURLsArray as? [NSString], !arr.isEmpty {
-            return arr.compactMap { URL(string: $0 as String) }
+    private var specimenMedia: [PPInventoryDetailMedia] {
+        let legacyImageURLs: [String] = {
+            if let values = item.imageURLsArray as? [String] {
+                return values
+            }
+            if let values = item.imageURLsArray as? [NSString] {
+                return values.map { $0 as String }
+            }
+            return []
+        }()
+
+        let metadata = (item.imageMeta ?? []).compactMap {
+            $0 as? [AnyHashable: Any]
         }
-        if let first = PetAccessory.firstImageURL(for: item) {
-            return [first]
+        var resolved: [PPInventoryDetailMedia] = []
+        var legacyImageIndex = 0
+        var representedImageURLs = Set<String>()
+
+        // imageMeta is the ordered mixed-media source of truth. The legacy
+        // imageURLsArray remains an image-only fallback for older catalog records.
+        for entry in metadata {
+            let rawType = (entry["media_type"] as? String)
+                ?? (entry["mediaType"] as? String)
+                ?? "image"
+            let isVideo = rawType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "video"
+
+            let storedURL = (entry["url"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let legacyFallback = !isVideo && legacyImageIndex < legacyImageURLs.count
+                ? legacyImageURLs[legacyImageIndex]
+                : ""
+            if !isVideo {
+                legacyImageIndex += 1
+            }
+
+            let canonicalURL = !storedURL.isEmpty
+                ? storedURL
+                : (isVideo
+                    ? ((entry["video_url"] as? String)?
+                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+                    : legacyFallback.trimmingCharacters(in: .whitespacesAndNewlines))
+
+            guard !canonicalURL.isEmpty, let mediaURL = URL(string: canonicalURL) else {
+                continue
+            }
+
+            let posterURL: URL? = {
+                guard isVideo else { return mediaURL }
+                let rawPoster = (entry["thumbnail_url"] as? String)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                guard !rawPoster.isEmpty else { return nil }
+                return URL(string: rawPoster)
+            }()
+
+            let suppliedID = (entry["media_id"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let stableID = suppliedID.isEmpty
+                ? "\(isVideo ? "video" : "image")-\(canonicalURL)"
+                : suppliedID
+
+            resolved.append(
+                PPInventoryDetailMedia(
+                    id: stableID,
+                    kind: isVideo ? .video : .image,
+                    previewURL: posterURL,
+                    playbackURL: isVideo ? mediaURL : nil
+                )
+            )
+
+            if !isVideo {
+                representedImageURLs.insert(canonicalURL)
+            }
         }
-        return []
+
+        // Preserve images from older records or partial metadata projections
+        // without duplicating image entries already represented by imageMeta.
+        for rawURL in legacyImageURLs {
+            let imageURL = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !imageURL.isEmpty,
+                  !representedImageURLs.contains(imageURL),
+                  let url = URL(string: imageURL) else {
+                continue
+            }
+            resolved.append(
+                PPInventoryDetailMedia(
+                    id: "image-\(imageURL)",
+                    kind: .image,
+                    previewURL: url,
+                    playbackURL: nil
+                )
+            )
+            representedImageURLs.insert(imageURL)
+        }
+
+        if resolved.isEmpty, let first = PetAccessory.firstImageURL(for: item) {
+            resolved.append(
+                PPInventoryDetailMedia(
+                    id: "image-\(first.absoluteString)",
+                    kind: .image,
+                    previewURL: first,
+                    playbackURL: nil
+                )
+            )
+        }
+
+        return resolved
+    }
+
+    private func stopSpecimenVideoPlayback() {
+        specimenVideoPlayer?.pause()
+        specimenVideoPlayer?.replaceCurrentItem(with: nil)
+        specimenVideoPlayer = nil
+        activeSpecimenVideoID = nil
+    }
+
+    private func startSpecimenVideo(_ media: PPInventoryDetailMedia) {
+        guard media.kind == .video, let url = media.playbackURL else { return }
+        stopSpecimenVideoPlayback()
+        let player = AVPlayer(url: url)
+        specimenVideoPlayer = player
+        activeSpecimenVideoID = media.id
+        player.play()
+    }
+
+    private var specimenVideoBadge: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "play.fill")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 58, height: 58)
+                .background(Color.black.opacity(0.62), in: Circle())
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.34), lineWidth: 1))
+
+            Text(Language.get("CatalogIntake_VideoLabel", alter: "فيديو"))
+                .font(Font.custom("Beiruti-Bold", size: 11))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.62), in: Capsule())
+        }
+        .shadow(color: .black.opacity(0.22), radius: 8, x: 0, y: 3)
+        .accessibilityHidden(true)
+    }
+
+    private func specimenHeroPage(
+        _ media: PPInventoryDetailMedia,
+        index: Int
+    ) -> some View {
+        Button {
+            selectedImageIndex = index
+            isLightboxPresented = true
+        } label: {
+            ZStack {
+                if let previewURL = media.previewURL {
+                    AdminRemoteImage(
+                        url: previewURL,
+                        contentMode: .fill,
+                        targetSize: CGSize(width: 700, height: 700)
+                    ) {
+                        placeholderSpecimenBox
+                    }
+                } else {
+                    placeholderSpecimenBox
+                }
+
+                if media.kind == .video {
+                    specimenVideoBadge
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            media.kind == .video
+                ? Language.get("CatalogIntake_PreviewVideo", alter: "معاينة فيديو الصنف")
+                : Language.get("InspectSpecimen", alter: "معاينة وسائط الصنف")
+        )
     }
 
     private var heroSpecimenStage: some View {
         ZStack(alignment: .bottom) {
-            if !specimenImageURLs.isEmpty {
+            if !specimenMedia.isEmpty {
                 TabView(selection: $selectedImageIndex) {
-                    ForEach(Array(specimenImageURLs.enumerated()), id: \.offset) { index, url in
-                        AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 700, height: 700)) {
-                            placeholderSpecimenBox
-                        }
-                        .tag(index)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 230)
-                        .clipped()
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            isLightboxPresented = true
-                        }
+                    ForEach(Array(specimenMedia.enumerated()), id: \.offset) { index, media in
+                        specimenHeroPage(media, index: index)
+                            .tag(index)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 230)
+                            .clipped()
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
@@ -8134,7 +8311,7 @@ public struct PPInventoryItemDetailView: View {
 
                     Spacer()
 
-                    // Fullscreen Lightbox Trigger
+                    // Fullscreen media gallery
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         isLightboxPresented = true
@@ -8145,16 +8322,16 @@ public struct PPInventoryItemDetailView: View {
                             .padding(8)
                             .background(.ultraThinMaterial, in: Circle())
                     }
-                    .accessibilityLabel(Language.get("InspectSpecimen", alter: "معاينة صورة الصنف"))
+                    .accessibilityLabel(Language.get("InspectSpecimen", alter: "معاينة وسائط الصنف"))
                 }
                 .padding(12)
 
                 Spacer()
 
                 // Carousel Indicator Dots
-                if specimenImageURLs.count > 1 {
+                if specimenMedia.count > 1 {
                     HStack(spacing: 5) {
-                        ForEach(0..<specimenImageURLs.count, id: \.self) { idx in
+                        ForEach(0..<specimenMedia.count, id: \.self) { idx in
                             Capsule()
                                 .fill(selectedImageIndex == idx ? AdminSurface.primary : Color.white.opacity(0.55))
                                 .frame(width: selectedImageIndex == idx ? 16 : 6, height: 5)
@@ -8219,23 +8396,69 @@ public struct PPInventoryItemDetailView: View {
 
     // MARK: - Lightbox Specimen Gallery
 
+    private func specimenLightboxPage(_ media: PPInventoryDetailMedia) -> some View {
+        Group {
+            if media.kind == .video {
+                ZStack {
+                    Color.black
+
+                    if activeSpecimenVideoID == media.id,
+                       let player = specimenVideoPlayer {
+                        VideoPlayer(player: player)
+                            .background(Color.black)
+                    } else {
+                        if let previewURL = media.previewURL {
+                            AdminRemoteImage(url: previewURL, contentMode: .fit) {
+                                placeholderSpecimenBox
+                            }
+                        } else {
+                            placeholderSpecimenBox
+                        }
+
+                        Button {
+                            startSpecimenVideo(media)
+                        } label: {
+                            specimenVideoBadge
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(
+                            Language.get("CatalogIntake_PreviewVideo", alter: "معاينة فيديو الصنف")
+                        )
+                    }
+                }
+            } else if let previewURL = media.previewURL {
+                AdminRemoteImage(url: previewURL, contentMode: .fit) {
+                    placeholderSpecimenBox
+                }
+            } else {
+                placeholderSpecimenBox
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private var specimenLightboxView: some View {
         NavigationView {
             ZStack {
                 Color.black.ignoresSafeArea()
-                if !specimenImageURLs.isEmpty {
+
+                if !specimenMedia.isEmpty {
                     TabView(selection: $selectedImageIndex) {
-                        ForEach(Array(specimenImageURLs.enumerated()), id: \.offset) { index, url in
-                            AdminRemoteImage(url: url, contentMode: .fit) {
-                                placeholderSpecimenBox
-                            }
-                            .tag(index)
+                        ForEach(Array(specimenMedia.enumerated()), id: \.offset) { index, media in
+                            specimenLightboxPage(media)
+                                .tag(index)
                         }
                     }
                     .tabViewStyle(.page)
                 } else {
                     placeholderSpecimenBox
                 }
+            }
+            .onChange(of: selectedImageIndex) { _ in
+                stopSpecimenVideoPlayback()
+            }
+            .onDisappear {
+                stopSpecimenVideoPlayback()
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -8249,6 +8472,7 @@ public struct PPInventoryItemDetailView: View {
                             .padding(8)
                             .background(Color.white.opacity(0.2), in: Circle())
                     }
+                    .accessibilityLabel(Language.get("Close", alter: "إغلاق"))
                 }
             }
         }

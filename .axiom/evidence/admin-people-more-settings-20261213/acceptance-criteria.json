@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "totalPoints": 1000,
+  "dimensions": [
+    {
+      "id": "creative-intelligence",
+      "weight": 100,
+      "checks": [
+        "One coherent task model across all three screens.",
+        "Each screen has one dominant visual anchor and one primary action.",
+        "Remove misleading status, duplicate emphasis, and decoration without user value.",
+        "Document counterexamples and trade-offs."
+      ]
+    },
+    {
+      "id": "idea-generation",
+      "weight": 100,
+      "checks": [
+        "At least six structurally different concepts.",
+        "Three adaptive rounds with two or more concepts per round.",
+        "Concepts differ in information topology or action mechanism, not merely palette.",
+        "Record rejection reasons and synthesis."
+      ]
+    },
+    {
+      "id": "category-invention",
+      "weight": 100,
+      "checks": [
+        "People and More solve real admin tasks rather than generic dashboard browsing.",
+        "Permissions shape available actions without exposing hidden destinations.",
+        "The design is specific to branch-aware customer, team, support, and governance workflows.",
+        "Compare against the current baseline and falsify the claimed advantage."
+      ]
+    },
+    {
+      "id": "artistic-mastery",
+      "weight": 100,
+      "checks": [
+        "Use PP semantic tokens and Beiruti typography.",
+        "Use one controlled brand accent; semantic colors only for actual states.",
+        "No decorative gradients, badges, shadows, or icon plates without a functional reason.",
+        "Optical balance and visual rhythm are consistent across all three screens."
+      ]
+    },
+    {
+      "id": "composition-typography",
+      "weight": 100,
+      "checks": [
+        "Arabic RTL and English LTR layouts are correct.",
+        "Email, version, build number, and identifiers remain LTR.",
+        "Text wraps at large accessibility sizes; no clipped fixed-height rows.",
+        "Touch targets are at least 44pt and spacing follows a deliberate rhythm."
+      ]
+    },
+    {
+      "id": "native-engineering",
+      "weight": 100,
+      "checks": [
+        "Preserve SwiftUI/ UIKit source ownership and route destinations.",
+        "Preserve BranchContextStore, CommandCenterState, AdminSession, and existing action owners.",
+        "No duplicated data source, permission checks, or navigation state.",
+        "Avoid unnecessary view recomputation, image work, and unstable row identity."
+      ]
+    },
+    {
+      "id": "ux-engineering",
+      "weight": 100,
+      "checks": [
+        "Primary actions are discoverable without hidden gestures.",
+        "Loading, empty, stale-data, error, retry, success, and disabled states are explicit.",
+        "Connectivity and cache actions remain cancellable/recoverable and protected by confirmation where required.",
+        "VoiceOver labels, values, hints, focus order, and keyboard/alternate input are usable."
+      ]
+    },
+    {
+      "id": "motion-craft",
+      "weight": 100,
+      "checks": [
+        "Motion communicates selection, transition, or state change only.",
+        "Animations are interruptible, reversible, and lifecycle-safe.",
+        "Reduce Motion receives a no-motion or minimal-motion equivalent.",
+        "No continuous pulse or looping effect implies an unverified live state."
+      ]
+    },
+    {
+      "id": "cross-screen-coherence",
+      "weight": 100,
+      "checks": [
+        "People, More, and Settings share a consistent surface, type, and action language.",
+        "Branch context and tab navigation remain stable.",
+        "iPhone and iPad layouts adapt without stretching cards or creating awkward dead space.",
+        "Light, dark, and system appearance use the same semantic tokens."
+      ]
+    },
+    {
+      "id": "independent-verification",
+      "weight": 100,
+      "checks": [
+        "Capture and hash source baseline and all candidate artifacts.",
+        "Static source and diff audits pass with no scope leakage.",
+        "Xcode build, simulator, and device results are reported only when the user executes them.",
+        "Independent-agent proof is marked unavailable rather than simulated."
+      ]
+    }
+  ],
+  "hardGates": [
+    "No backend, Firebase, deployment, permission, or route-contract change.",
+    "No fabricated customer counts, emails, live states, health states, or verification claims.",
+    "No existing uncommitted work is overwritten.",
+    "No native build/runtime success claim without Xcode evidence.",
+    "No screen is considered complete if Arabic RTL, English LTR, Dynamic Type, or VoiceOver breaks."
+  ],
+  "scorePolicy": "Each dimension is scored from 0 to 100 only against evidence. A missing runtime/build artifact is unverified, not a pass. Hard-gate failures block certification regardless of score."
+}

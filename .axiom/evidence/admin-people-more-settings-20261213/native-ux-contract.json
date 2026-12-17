@@ -1,0 +1,1282 @@
+{
+  "schemaVersion": "8.0",
+  "target": {
+    "id": "PurePetsAdmin",
+    "platform": "ios",
+    "deploymentTarget": "17.0"
+  },
+  "sourceEvidence": [
+    {
+      "id": "admin-app-shell-source",
+      "path": "PurePetsAdmin/App/AdminAppShell.swift",
+      "sha256": "ba0b5e4a2ede701282ad6e5c99e408c600e85e59168f05dc4d1629ae321785e5",
+      "bytes": 242749,
+      "locator": "AdminPeopleDeckView and AdminMoreView composition owners",
+      "observation": "The existing SwiftUI shell owns People and More screen composition, tab navigation, route closures, and the iPhone/iPad layout split."
+    },
+    {
+      "id": "admin-route-permission-contracts",
+      "path": "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+      "sha256": "158c7526ef7ec859e2f3ae68245e6a358a3fa9ca5214f2ecaae31d0887a78307",
+      "bytes": 31829,
+      "locator": "AdminRoute.isAuthorized(for:session) and route destination identifiers",
+      "observation": "Existing route identifiers and AdminRoute authorization are the source of truth for customer directory, POS customer selection, staff access, support, and Settings destinations."
+    },
+    {
+      "id": "admin-settings-uikit-owner",
+      "path": "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.m",
+      "sha256": "7b18a486b30bd4bfb23029c936a696d7e5562a6be7ddc28cbe93eabc0fad0580",
+      "bytes": 101409,
+      "locator": "setupLayout, telemetry rows, appearance controls, and updateProfileData",
+      "observation": "The UIKit Settings controller owns connectivity, profile, theme, language, haptics, cache, portals, security, and logout interactions."
+    },
+    {
+      "id": "admin-brand-theme-authority",
+      "path": "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.m",
+      "sha256": "e558a86ddec41410d88230a74f6213baa1447d63653f0ba193dda1646400ea80",
+      "bytes": 5911,
+      "locator": "PP semantic colors and appearance roles",
+      "observation": "The application defines source-owned semantic light and dark surface, text, border, and primary color roles used by the redesign."
+    },
+    {
+      "id": "admin-command-center-state",
+      "path": "PurePetsAdmin/Features/CommandCenter/CommandCenterState.swift",
+      "sha256": "b4be23bfc09a49b21fcc907519b5f843ca5af8e6b6fcf6a85e2c61a90fb8b5ce",
+      "bytes": 10087,
+      "locator": "currentSnapshot, phase, isRefreshing, and refresh()",
+      "observation": "CommandCenterState retains the current snapshot through refresh and recoverable failure and owns the refresh action for the customer count."
+    }
+  ],
+  "domains": {
+    "taskFrequencyRisk": {
+      "applicability": "applicable",
+      "claims": {
+        "primaryTaskAndOutcome": {
+          "status": "inferred",
+          "value": "taskFrequencyRisk — primaryTaskAndOutcome: People leads with the customer directory metric and a direct route action; More leads with administrator identity and Settings; Settings leads with verifiable platform state.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "frequencyUrgencyAndContext": {
+          "status": "inferred",
+          "value": "taskFrequencyRisk — frequencyUrgencyAndContext: Customer lookup, staff access, and support are recurring admin tasks; the design avoids extra discovery steps and keeps the top-level tab model unchanged.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "errorConsequenceAndRecoveryPriority": {
+          "status": "inferred",
+          "value": "taskFrequencyRisk — errorConsequenceAndRecoveryPriority: A missing customer snapshot or failed Firestore check has a recoverable retry path; stale values remain visible only when a currentSnapshot exists.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        }
+      },
+      "safetyChecks": {
+        "dominantOutcomeIsUnambiguous": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "frequencyShapesInteractionCost": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "errorCostHasRecovery": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        }
+      },
+      "verification": {
+        "status": "verified",
+        "method": "source-audit",
+        "evidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "admin-command-center-state"
+        ],
+        "observation": "Source audit confirms the existing owner and route/state contract; this does not claim a compiled native runtime result."
+      },
+      "notApplicable": null
+    },
+    "navigationPresentationDismissalRestoration": {
+      "applicability": "applicable",
+      "claims": {
+        "entryRouteAndNavigationOwner": {
+          "status": "inferred",
+          "value": "navigationPresentationDismissalRestoration — entryRouteAndNavigationOwner: People and More enter through AdminTab and remain owned by AdminPeopleDeckView and AdminMoreView; Settings resolves through PPAdminRouteFactory.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "presentationIdentityAndOwner": {
+          "status": "inferred",
+          "value": "navigationPresentationDismissalRestoration — presentationIdentityAndOwner: Branch selection remains owned by BranchContextStore and any modal picker keeps its existing sheet identity and presentation owner.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "backDismissalAndUnsavedData": {
+          "status": "inferred",
+          "value": "navigationPresentationDismissalRestoration — backDismissalAndUnsavedData: System navigation and existing dismissal behavior remain intact; no custom back gesture or replacement router is introduced.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "deepLinkAndRestorationContinuity": {
+          "status": "inferred",
+          "value": "navigationPresentationDismissalRestoration — deepLinkAndRestorationContinuity: Existing confirmation and cancellation paths for cache clearing and logout remain owned by PPSettingsViewController.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        }
+      },
+      "safetyChecks": {
+        "singleNavigationOwner": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "singlePresentationOwner": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "systemBackAndDismissalPreserved": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "unsavedDataProtected": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "restorationPathDefined": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        }
+      },
+      "verification": {
+        "status": "verified",
+        "method": "source-audit",
+        "evidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "admin-command-center-state"
+        ],
+        "observation": "Source audit confirms the existing owner and route/state contract; this does not claim a compiled native runtime result."
+      },
+      "notApplicable": null
+    },
+    "ownershipAsync": {
+      "applicability": "applicable",
+      "claims": {
+        "stateOwnerAndLifetime": {
+          "status": "inferred",
+          "value": "ownershipAsync — stateOwnerAndLifetime: BranchContextStore, CommandCenterState, AdminSession, AdminRoute, and PPSettingsViewController remain the only owners of their existing state domains.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "asyncOwnerAndCancellation": {
+          "status": "inferred",
+          "value": "ownershipAsync — asyncOwnerAndCancellation: Customer refresh and Firestore connectivity continue through their current async owners; the view only presents loading, result, and retry states.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "listenerOwnershipAndStaleResults": {
+          "status": "inferred",
+          "value": "ownershipAsync — listenerOwnershipAndStaleResults: Existing listeners and refresh tasks remain owned by the source controller/state object; no duplicate listeners are introduced by the view.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "repeatedInputAndIdempotency": {
+          "status": "inferred",
+          "value": "ownershipAsync — repeatedInputAndIdempotency: Repeated refresh, theme selection, cache confirmation, and route taps remain idempotent through their existing owners and disabled/loading states.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        }
+      },
+      "safetyChecks": {
+        "singleStateOwner": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "singleAsyncOwner": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "cancellationAndLifecycleStopDefined": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "staleResultsRejected": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "repeatedInputIsSafe": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        }
+      },
+      "verification": {
+        "status": "verified",
+        "method": "source-audit",
+        "evidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "admin-command-center-state"
+        ],
+        "observation": "Source audit confirms the existing owner and route/state contract; this does not claim a compiled native runtime result."
+      },
+      "notApplicable": null
+    },
+    "focusKeyboardInput": {
+      "applicability": "applicable",
+      "claims": {
+        "focusOwnerAndInitialFocus": {
+          "status": "inferred",
+          "value": "focusKeyboardInput — focusOwnerAndInitialFocus: VoiceOver starts at the screen title and proceeds through branch context, the primary action, then grouped route rows; native runtime focus order remains to be captured.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "keyboardAvoidanceSubmitAndDismissal": {
+          "status": "inferred",
+          "value": "focusKeyboardInput — keyboardAvoidanceSubmitAndDismissal: The Settings screen remains scrollable and its controls must remain above the keyboard; keyboard avoidance is specified but not yet exercised in Xcode.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "errorAndPresentationFocusRestoration": {
+          "status": "inferred",
+          "value": "focusKeyboardInput — errorAndPresentationFocusRestoration: Failure and retry controls remain adjacent to their owning row, but focus restoration after native error presentation requires runtime verification.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "touchKeyboardVoiceAndSwitchPaths": {
+          "status": "inferred",
+          "value": "focusKeyboardInput — touchKeyboardVoiceAndSwitchPaths: Every action remains available through visible buttons or controls; no swipe-only or gesture-only route is introduced.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        }
+      },
+      "safetyChecks": {
+        "focusOrderDefined": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "keyboardDoesNotObscureActions": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "errorFocusAndReturnFocusDefined": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "alternateInputPathAvailable": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        }
+      },
+      "verification": {
+        "status": "unverified",
+        "method": "assistive-technology-runtime",
+        "evidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "admin-command-center-state"
+        ],
+        "observation": "The design requirement is documented, but the native build, simulator, VoiceOver, AX5, and device verification are not yet complete."
+      },
+      "notApplicable": null
+    },
+    "scrollSelection": {
+      "applicability": "applicable",
+      "claims": {
+        "stableIdentityAndSelectionOwner": {
+          "status": "inferred",
+          "value": "scrollSelection — stableIdentityAndSelectionOwner: SwiftUI route rows use stable route identifiers and Settings selections use the existing preference key rather than view identity.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "scrollPositionOwnership": {
+          "status": "inferred",
+          "value": "scrollSelection — scrollPositionOwnership: The global scroll shell owns scroll position; the redesign does not add a competing scroll container or custom scroll offset state.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "refreshLanguageAndRestorationContinuity": {
+          "status": "inferred",
+          "value": "scrollSelection — refreshLanguageAndRestorationContinuity: Refresh and language changes preserve current route and selected theme state through the existing state owners.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        }
+      },
+      "safetyChecks": {
+        "stableDomainIdentity": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "scrollContinuityDefined": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "selectionRestorable": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        }
+      },
+      "verification": {
+        "status": "verified",
+        "method": "source-audit",
+        "evidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "admin-command-center-state"
+        ],
+        "observation": "Source audit confirms the existing owner and route/state contract; this does not claim a compiled native runtime result."
+      },
+      "notApplicable": null
+    },
+    "touchErgonomicsSystemGesturesSafeAreas": {
+      "applicability": "applicable",
+      "claims": {
+        "platformTargetsAndHitRegions": {
+          "status": "inferred",
+          "value": "touchErgonomicsSystemGesturesSafeAreas — platformTargetsAndHitRegions: Primary and route controls are specified at 44pt minimum with 56pt route rows; actual rendered hit regions await native capture.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "systemGestureCoexistence": {
+          "status": "inferred",
+          "value": "touchErgonomicsSystemGesturesSafeAreas — systemGestureCoexistence: All route actions have visible Button or control affordances and do not require custom gestures.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "safeAreasBarsAndSystemChrome": {
+          "status": "inferred",
+          "value": "touchErgonomicsSystemGesturesSafeAreas — safeAreasBarsAndSystemChrome: The existing global tab dock and safe-area shell remain authoritative; content is designed to clear the dock and system bars.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "customGestureAlternatives": {
+          "status": "inferred",
+          "value": "touchErgonomicsSystemGesturesSafeAreas — customGestureAlternatives: Branch switching, navigation, and row actions retain explicit tap alternatives to any platform gesture.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        }
+      },
+      "safetyChecks": {
+        "platformTargetAndHitRegionPass": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "gestureAlternativeAvailable": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "systemEdgeGesturesPreserved": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "interactiveContentRespectsSafeAreas": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        }
+      },
+      "verification": {
+        "status": "unverified",
+        "method": "native-runtime",
+        "evidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "admin-command-center-state"
+        ],
+        "observation": "The design requirement is documented, but the native build, simulator, VoiceOver, AX5, and device verification are not yet complete."
+      },
+      "notApplicable": null
+    },
+    "adaptiveReflowDynamicTypeAX5": {
+      "applicability": "applicable",
+      "claims": {
+        "compactRegularAndMultitaskingReflow": {
+          "status": "inferred",
+          "value": "adaptiveReflowDynamicTypeAX5 — compactRegularAndMultitaskingReflow: iPhone uses a single task spine while iPad preserves its existing adaptive composition and centers independent Settings groups at a bounded width.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "dynamicTypeThroughAX5": {
+          "status": "inferred",
+          "value": "adaptiveReflowDynamicTypeAX5 — dynamicTypeThroughAX5: Beiruti fonts are specified to scale through AdminType and UIFontMetrics, with rows growing rather than clipping through AX5.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "longContentKeyboardAndOrientation": {
+          "status": "inferred",
+          "value": "adaptiveReflowDynamicTypeAX5 — longContentKeyboardAndOrientation: Long Arabic labels and mixed-script values wrap within scrollable content; keyboard and orientation behavior still requires simulator validation.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "hierarchyAndActionPriorityPreservation": {
+          "status": "inferred",
+          "value": "adaptiveReflowDynamicTypeAX5 — hierarchyAndActionPriorityPreservation: The customer-directory action and Settings primary action remain first in reading order when content reflows.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        }
+      },
+      "safetyChecks": {
+        "reflowsWithoutClippingOrOverlap": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "ax5ActionsRemainReachable": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "longContentRemainsOperable": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "orientationAndMultitaskingCovered": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        }
+      },
+      "verification": {
+        "status": "unverified",
+        "method": "native-runtime",
+        "evidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "admin-command-center-state"
+        ],
+        "observation": "The design requirement is documented, but the native build, simulator, VoiceOver, AX5, and device verification are not yet complete."
+      },
+      "notApplicable": null
+    },
+    "accessibilitySemanticsFocus": {
+      "applicability": "applicable",
+      "claims": {
+        "namesValuesTraitsAndActions": {
+          "status": "inferred",
+          "value": "accessibilitySemanticsFocus — namesValuesTraitsAndActions: Buttons expose destination-oriented names and hints; status rows announce their value and verification boundary.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "readingOrderAndGrouping": {
+          "status": "inferred",
+          "value": "accessibilitySemanticsFocus — readingOrderAndGrouping: The intended reading order is branch context, one dominant task, supporting routes, then governance; bottom tabs retain their existing semantics.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "focusAnnouncementsErrorsAndRecovery": {
+          "status": "inferred",
+          "value": "accessibilitySemanticsFocus — focusAnnouncementsErrorsAndRecovery: Loading, error, retry, and theme selection values are specified for announcements; actual VoiceOver focus restoration remains unverified.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "voiceControlSwitchControlKeyboardAndNonColor": {
+          "status": "inferred",
+          "value": "accessibilitySemanticsFocus — voiceControlSwitchControlKeyboardAndNonColor: Status meaning is written in text and does not depend on a green/red icon; non-color cues remain visible.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        }
+      },
+      "safetyChecks": {
+        "semanticControlsOrCompleteCustomSemantics": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "readingOrderIsIntentional": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "accessibilityFocusRestorationDefined": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "meaningDoesNotDependOnColor": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "alternateInputsRemainReachable": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        }
+      },
+      "verification": {
+        "status": "unverified",
+        "method": "assistive-technology-runtime",
+        "evidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "admin-command-center-state"
+        ],
+        "observation": "The design requirement is documented, but the native build, simulator, VoiceOver, AX5, and device verification are not yet complete."
+      },
+      "notApplicable": null
+    },
+    "rtlMixedScript": {
+      "applicability": "applicable",
+      "claims": {
+        "logicalLayoutAndReadingOrder": {
+          "status": "inferred",
+          "value": "rtlMixedScript — logicalLayoutAndReadingOrder: Arabic uses logical leading/trailing alignment and RTL reading order; English uses the same semantic component structure in LTR.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "mixedScriptIsolationAndLocaleFormatting": {
+          "status": "inferred",
+          "value": "rtlMixedScript — mixedScriptIsolationAndLocaleFormatting: Email addresses, build versions, branch IDs, and numeric identifiers use explicit LTR isolation within the RTL screen.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "directionalSymbolsGesturesAndMotion": {
+          "status": "inferred",
+          "value": "rtlMixedScript — directionalSymbolsGesturesAndMotion: Directional chevrons mirror with layout direction and no custom directional motion is added.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "liveLanguageChangeAndStateContinuity": {
+          "status": "inferred",
+          "value": "rtlMixedScript — liveLanguageChangeAndStateContinuity: People, More, Settings, route labels, and actions retain parity between Arabic and English; final screenshots in both locales are pending.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        }
+      },
+      "safetyChecks": {
+        "logicalDirectionsUsed": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "mixedScriptContentProtected": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "directionalAssetsAndTransitionsReviewed": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "rtlAndLtrTaskParity": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        }
+      },
+      "verification": {
+        "status": "unverified",
+        "method": "native-runtime",
+        "evidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "admin-command-center-state"
+        ],
+        "observation": "The design requirement is documented, but the native build, simulator, VoiceOver, AX5, and device verification are not yet complete."
+      },
+      "notApplicable": null
+    },
+    "feedbackPermissionsRecovery": {
+      "applicability": "applicable",
+      "claims": {
+        "processingSuccessAndFailureFeedback": {
+          "status": "inferred",
+          "value": "feedbackPermissionsRecovery — processingSuccessAndFailureFeedback: Loading, success, failure, retry, cache progress, and logout confirmation remain adjacent to their owning actions and state owners.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "permissionAndPrivacyContext": {
+          "status": "inferred",
+          "value": "feedbackPermissionsRecovery — permissionAndPrivacyContext: AdminRoute.isAuthorized remains the only route visibility/authorization source; no permission is inferred from a displayed role label.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "destructiveConfirmationUndoAndDataLoss": {
+          "status": "inferred",
+          "value": "feedbackPermissionsRecovery — destructiveConfirmationUndoAndDataLoss: Cache clearing and logout retain their existing confirmation/cancellation behavior; no destructive action is made one-tap.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "offlineErrorAndRetryRecovery": {
+          "status": "inferred",
+          "value": "feedbackPermissionsRecovery — offlineErrorAndRetryRecovery: People refresh and Firestore connectivity errors keep a visible retry route without inventing an offline success state.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        }
+      },
+      "safetyChecks": {
+        "processingPreventsDuplicateActions": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "permissionsAreContextualAndHonest": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "destructiveRecoveryIsDefined": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        },
+        "errorsHaveReachableRecovery": {
+          "status": "pass",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The source owner and implementation contract preserve this safety requirement without introducing a competing route or state owner."
+        }
+      },
+      "verification": {
+        "status": "verified",
+        "method": "source-audit",
+        "evidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "admin-command-center-state"
+        ],
+        "observation": "Source audit confirms the existing owner and route/state contract; this does not claim a compiled native runtime result."
+      },
+      "notApplicable": null
+    },
+    "nativeComponentsDesignTokensDarkContrast": {
+      "applicability": "applicable",
+      "claims": {
+        "nativeComponentChoicesAndExceptions": {
+          "status": "inferred",
+          "value": "nativeComponentsDesignTokensDarkContrast — nativeComponentChoicesAndExceptions: SwiftUI Button, LazyVStack, UIKit UISegmentedControl, and native navigation are preferred; no custom control is needed for the primary tasks.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "designTokenOwnership": {
+          "status": "inferred",
+          "value": "nativeComponentsDesignTokensDarkContrast — designTokenOwnership: PPDesignTokens and AdminSurface remain the only color authorities; no hard-coded new palette is introduced.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "darkModeAndIncreasedContrast": {
+          "status": "inferred",
+          "value": "nativeComponentsDesignTokensDarkContrast — darkModeAndIncreasedContrast: Light and dark semantic tokens exist and the shared appearance preference is specified to apply across scene windows; native capture remains pending.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        },
+        "materialsReduceTransparencyAndAppearanceFallbacks": {
+          "status": "inferred",
+          "value": "nativeComponentsDesignTokensDarkContrast — materialsReduceTransparencyAndAppearanceFallbacks: Increased contrast must retain visible borders and selected states; actual system setting behavior awaits runtime validation.",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "reasoning": "This conclusion combines the captured source owner, the existing behavior contract, and the selected Operational Spine design. It is a design-level inference; runtime claims remain separately marked unverified."
+        }
+      },
+      "safetyChecks": {
+        "nativePrimitivesPreferredWhenSemanticsFit": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "tokensAreSourceBound": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "darkModeIsCovered": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "increasedContrastIsCovered": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        },
+        "reduceTransparencyFallbackIsCovered": {
+          "status": "unverified",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "admin-command-center-state"
+          ],
+          "observation": "The design requirement is specified, but native iPhone/iPad and assistive-technology execution has not been captured."
+        }
+      },
+      "verification": {
+        "status": "unverified",
+        "method": "native-runtime",
+        "evidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "admin-command-center-state"
+        ],
+        "observation": "The design requirement is documented, but the native build, simulator, VoiceOver, AX5, and device verification are not yet complete."
+      },
+      "notApplicable": null
+    }
+  }
+}

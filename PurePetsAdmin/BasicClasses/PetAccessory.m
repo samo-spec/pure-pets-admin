@@ -14,9 +14,12 @@
     if (![metadata isKindOfClass:NSDictionary.class]) {
         return nil;
     }
-    NSString *url = metadata[@"url"];
+    id rawMediaType = metadata[@"media_type"] ?: metadata[@"mediaType"];
+    NSString *mediaType = [rawMediaType isKindOfClass:NSString.class] ? [(NSString *)rawMediaType lowercaseString] : @"image";
+    BOOL isVideo = [mediaType isEqualToString:@"video"];
+    NSString *url = isVideo ? metadata[@"thumbnail_url"] : metadata[@"url"];
     if (![url isKindOfClass:NSString.class] || url.length == 0) {
-        url = metadata[@"thumbnail_url"];
+        if (!isVideo) url = metadata[@"thumbnail_url"];
     }
     if (![url isKindOfClass:NSString.class] || url.length == 0) {
         return nil;
@@ -188,41 +191,81 @@ static NSArray<NSDictionary *> *PPAccessoryDictionaryArray(id value) {
 }
 
 static NSArray<NSDictionary *> *PPNormalizedImageMeta(NSArray<NSString *> *urls, NSArray<NSDictionary *> *meta) {
-    NSMutableArray<NSDictionary *> *normalized = [NSMutableArray arrayWithCapacity:urls.count];
-    for (NSInteger i = 0; i < urls.count; i++) {
-        NSString *url = [urls[i] isKindOfClass:NSString.class] ? urls[i] : @"";
-        NSDictionary *m = (i < meta.count && [meta[i] isKindOfClass:NSDictionary.class]) ? meta[i] : nil;
-        id widthValue = m[@"width"];
-        id heightValue = m[@"height"];
-        CGFloat width = [widthValue respondsToSelector:@selector(doubleValue)] ? [widthValue doubleValue] : 0.0;
-        CGFloat height = [heightValue respondsToSelector:@selector(doubleValue)] ? [heightValue doubleValue] : 0.0;
+    NSMutableArray<NSDictionary *> *normalized = [NSMutableArray arrayWithCapacity:MAX(urls.count, meta.count)];
+    if (meta.count > 0) {
+        NSInteger imageIndex = 0;
+        for (NSDictionary *source in meta) {
+            if (![source isKindOfClass:NSDictionary.class]) continue;
+            NSMutableDictionary *item = [source mutableCopy];
+            NSString *mediaType = [PPAccessoryTrimmedString(item[@"media_type"] ?: item[@"mediaType"]) lowercaseString];
+            if (mediaType.length == 0) mediaType = @"image";
+            item[@"media_type"] = mediaType;
+            NSString *url = PPAccessoryTrimmedString(item[@"url"]);
+            if (url.length == 0 && [mediaType isEqualToString:@"video"]) url = PPAccessoryTrimmedString(item[@"video_url"]);
+            if (url.length == 0 && ![mediaType isEqualToString:@"video"] && imageIndex < urls.count) url = PPAccessoryTrimmedString(urls[imageIndex]);
+            if (![mediaType isEqualToString:@"video"]) imageIndex += 1;
+            if (url.length == 0) continue;
+            item[@"url"] = url;
+            item[@"order"] = @(normalized.count);
+            item[@"is_primary"] = @(normalized.count == 0);
+            if ([mediaType isEqualToString:@"video"] && !item[@"video_url"]) item[@"video_url"] = url;
+            [normalized addObject:[item copy]];
+        }
+        return [normalized copy];
+    }
+
+    for (NSString *rawURL in urls) {
+        NSString *url = PPAccessoryTrimmedString(rawURL);
+        if (url.length == 0) continue;
         [normalized addObject:@{
+            @"media_type": @"image",
             @"url": url,
-            @"width": @(MAX(0.0, width)),
-            @"height": @(MAX(0.0, height))
+            @"order": @(normalized.count),
+            @"is_primary": @(normalized.count == 0),
+            @"width": @0,
+            @"height": @0
         }];
     }
     return [normalized copy];
 }
 
 static NSArray<NSDictionary *> *PPImageItemsPayload(NSArray<NSString *> *urls, NSArray<NSDictionary *> *meta, NSString *blurHash) {
-    NSMutableArray<NSDictionary *> *items = [NSMutableArray arrayWithCapacity:urls.count];
-    for (NSInteger i = 0; i < urls.count; i++) {
-        NSString *url = [urls[i] isKindOfClass:NSString.class] ? urls[i] : @"";
-        NSDictionary *m = (i < meta.count && [meta[i] isKindOfClass:NSDictionary.class]) ? meta[i] : nil;
-        id widthValue = m[@"width"];
-        id heightValue = m[@"height"];
-        CGFloat width = [widthValue respondsToSelector:@selector(doubleValue)] ? [widthValue doubleValue] : 0.0;
-        CGFloat height = [heightValue respondsToSelector:@selector(doubleValue)] ? [heightValue doubleValue] : 0.0;
-        NSMutableDictionary *item = [@{
-            @"url": url,
-            @"width": @(MAX(0.0, width)),
-            @"height": @(MAX(0.0, height))
-        } mutableCopy];
-        if (blurHash.length > 0) {
-            item[@"blurHash"] = blurHash;
-        }
+    NSMutableArray<NSDictionary *> *items = [NSMutableArray arrayWithCapacity:MAX(urls.count, meta.count)];
+    NSInteger imageIndex = 0;
+    for (NSDictionary *source in meta) {
+        if (![source isKindOfClass:NSDictionary.class]) continue;
+        NSMutableDictionary *item = [source mutableCopy];
+        NSString *mediaType = [PPAccessoryTrimmedString(item[@"media_type"] ?: item[@"mediaType"]) lowercaseString];
+        if (mediaType.length == 0) mediaType = @"image";
+        item[@"media_type"] = mediaType;
+        NSString *url = PPAccessoryTrimmedString(item[@"url"]);
+        if (url.length == 0 && [mediaType isEqualToString:@"video"]) url = PPAccessoryTrimmedString(item[@"video_url"]);
+        if (url.length == 0 && ![mediaType isEqualToString:@"video"] && imageIndex < urls.count) url = PPAccessoryTrimmedString(urls[imageIndex]);
+        if (![mediaType isEqualToString:@"video"]) imageIndex += 1;
+        if (url.length == 0) continue;
+        item[@"url"] = url;
+        item[@"order"] = @(items.count);
+        item[@"is_primary"] = @(items.count == 0);
+        if ([mediaType isEqualToString:@"video"] && !item[@"video_url"]) item[@"video_url"] = url;
+        if (blurHash.length > 0 && ![mediaType isEqualToString:@"video"] && !item[@"blurHash"]) item[@"blurHash"] = blurHash;
         [items addObject:[item copy]];
+    }
+
+    if (items.count == 0) {
+        for (NSString *rawURL in urls) {
+            NSString *url = PPAccessoryTrimmedString(rawURL);
+            if (url.length == 0) continue;
+            NSMutableDictionary *item = [@{
+                @"media_type": @"image",
+                @"url": url,
+                @"order": @(items.count),
+                @"is_primary": @(items.count == 0),
+                @"width": @0,
+                @"height": @0
+            } mutableCopy];
+            if (blurHash.length > 0) item[@"blurHash"] = blurHash;
+            [items addObject:[item copy]];
+        }
     }
     return [items copy];
 }
@@ -519,35 +562,45 @@ static NSArray<NSDictionary *> *PPImageItemsPayload(NSArray<NSString *> *urls, N
 
 - (NSArray<PetImageItem *> *)imageItems {
     NSMutableArray *items = [NSMutableArray array];
-    
-    for (NSInteger i = 0; i < self.imageURLsArray.count; i++) {
-        NSString *url = self.imageURLsArray[i];
-        NSDictionary *meta = (i < self.imageMeta.count) ? self.imageMeta[i] : nil;
-
-        PetImageItem *mediaItem = [PetImageItem itemWithMediaMetadata:meta];
-        if (mediaItem) {
-            [items addObject:mediaItem];
-            continue;
-        }
-        
-        CGFloat width = MAX(0, [PPAccessoryNumberValueForKeys(meta, @[@"width"]) doubleValue]);
-        CGFloat height = MAX(0, [PPAccessoryNumberValueForKeys(meta, @[@"height"]) doubleValue]);
-        
-        PetImageItem *item = [[PetImageItem alloc] initWithURL:url
-                                                         width:width
-                                                        height:height blurHash:nil];
-        [items addObject:item];
-    }
-
-    if (items.count == 0 && self.imageMeta.count > 0) {
-        for (NSDictionary *meta in self.imageMeta) {
-            PetImageItem *mediaItem = [PetImageItem itemWithMediaMetadata:meta];
+    NSMutableSet<NSString *> *representedImageURLs = [NSMutableSet set];
+    if (self.imageMeta.count > 0) {
+        NSInteger imageIndex = 0;
+        for (NSDictionary *rawMeta in self.imageMeta) {
+            NSDictionary *meta = [rawMeta isKindOfClass:NSDictionary.class] ? rawMeta : nil;
+            if (!meta) continue;
+            NSString *mediaType = [PPAccessoryTrimmedString(meta[@"media_type"] ?: meta[@"mediaType"]) lowercaseString];
+            BOOL isVideo = [mediaType isEqualToString:@"video"];
+            NSMutableDictionary *normalizedMeta = [meta mutableCopy];
+            NSString *url = PPAccessoryTrimmedString(meta[@"url"]);
+            if (url.length == 0 && isVideo) url = PPAccessoryTrimmedString(meta[@"video_url"]);
+            if (url.length == 0 && !isVideo && imageIndex < self.imageURLsArray.count) url = PPAccessoryTrimmedString(self.imageURLsArray[imageIndex]);
+            if (!isVideo) imageIndex += 1;
+            if (url.length == 0) continue;
+            normalizedMeta[@"url"] = url;
+            normalizedMeta[@"media_type"] = isVideo ? @"video" : @"image";
+            if (isVideo && !normalizedMeta[@"video_url"]) normalizedMeta[@"video_url"] = url;
+            PetImageItem *mediaItem = [PetImageItem itemWithMediaMetadata:normalizedMeta];
             if (mediaItem) {
                 [items addObject:mediaItem];
+                if (!isVideo) [representedImageURLs addObject:url];
             }
         }
     }
-    
+
+    NSMutableSet<NSString *> *mediaURLs = [NSMutableSet set];
+    for (NSDictionary *meta in self.imageMeta) {
+        for (NSString *key in @[@"url", @"video_url", @"thumbnail_url"]) {
+            NSString *value = PPAccessoryTrimmedString(meta[key]);
+            if (value.length > 0) [mediaURLs addObject:value];
+        }
+    }
+    for (NSString *rawURL in self.imageURLsArray) {
+        NSString *url = PPAccessoryTrimmedString(rawURL);
+        if (url.length == 0 || [mediaURLs containsObject:url] || [representedImageURLs containsObject:url]) continue;
+        PetImageItem *item = [[PetImageItem alloc] initWithURL:url width:0 height:0 blurHash:nil];
+        [items addObject:item];
+        [representedImageURLs addObject:url];
+    }
     return [items copy];
 }
 

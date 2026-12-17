@@ -1,0 +1,96 @@
+{
+  "schema": "axiom.rtl-slide-action-qa/1",
+  "scope": "Source assertions and Swift parser only; no Xcode build or runtime interaction test.",
+  "passed": 17,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "RTL/LTR direction still comes from SwiftUI layoutDirection",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Thumb uses semantic leading anchor for both directions",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Progress fill uses the same semantic leading anchor",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "RTL thumb starts at right through directional leading inset",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "RTL thumb physically travels left",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "RTL gesture accepts leftward drag",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "RTL thumb arrow points left",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Track text reserves the thumb side semantically",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Existing completion threshold unchanged",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Existing release prompt threshold unchanged",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Accessibility fallback and representation remain intact",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Busy, interruption, layout-change and scene recovery hooks remain intact",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Only intended directional anchor/fill lines changed in shared component",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Order Details continues to pass environment direction to screen",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "All slider call sites remain confined to Order Details",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Swift parser only",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "git whitespace check",
+      "status": "PASS",
+      "detail": ""
+    }
+  ],
+  "sharedComponentSha256": "7fca72c4408fdee60bb2a5b77432b1647780e2a08e5b62d27a99a20197211828",
+  "screenSha256": "824a125268e33183d9cfd7cd4f34eb2a3b748a43eaed81c0c746bc8e213d3280",
+  "backupSha256": "98e43acc131c4a553cf0bab24ac6fc5d737965f41daa61fede4a49374226608e"
+}

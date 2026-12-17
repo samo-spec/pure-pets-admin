@@ -1,0 +1,243 @@
+{
+  "packet": {
+    "request": {
+      "target": "Pure Pets Admin iOS — People, More, and System/Application Settings screens",
+      "mode": "redesign",
+      "risk": "high",
+      "budgetMinutes": 120,
+      "profile": "OMEGA"
+    },
+    "selectedId": "C1",
+    "authorId": "GPT-6.2 / AXO Creative Author",
+    "reviewerId": "GPT-6.2 / AXO Sequential Adversarial Reviewer (same host context; not independent)",
+    "concepts": [
+      {
+        "id": "C1",
+        "hypothesis": "Administrators complete people tasks faster when the screen presents branch context, one customer-directory task, and then a small explicit list instead of several competing cards.",
+        "falsifier": "Compare a first-time admin completing directory, staff-access, and chat tasks against the existing layout; reject if any route becomes harder to discover or permission state is ambiguous.",
+        "signature": {
+          "taskModel": "Focus begins at the branch context, moves to the directory task, then follows explicit route rows in reading order.",
+          "topology": "One vertical task spine: branch context, customer metric, one directory action, then a single permission-filtered route list.",
+          "interaction": "The metric and directory action form one continuous tappable task surface with explicit label and 44pt minimum hit area.",
+          "recovery": "Retain currentSnapshot count during refresh; when no snapshot exists, show a truthful loading, unavailable, or retry state."
+        }
+      },
+      {
+        "id": "C2",
+        "hypothesis": "A persistent branch and role reference reduces wrong-context actions in a multi-branch admin console, especially when moving between people, communication, and system settings.",
+        "falsifier": "Ask administrators to switch branch, open a customer directory, and then reach system settings; reject if the rail occupies more space than the context errors it prevents.",
+        "signature": {
+          "taskModel": "The first focus target is the active branch or signed-in identity; focus then moves through the currently relevant capability lane.",
+          "topology": "A persistent branch-and-role context rail precedes capability lanes; each screen is read as identity, current workspace, then permitted controls.",
+          "interaction": "A branch/role context strip acts as a stable reference point across People, More, and Settings.",
+          "recovery": "Identity and branch context remain visible during failed loads, while task data reports its own loading or retry state."
+        }
+      },
+      {
+        "id": "C3",
+        "hypothesis": "A small set of high-frequency, permission-aware launch actions can reduce search time for administrators who visit these screens to start a task rather than read a dashboard.",
+        "falsifier": "Compare route discovery for first-time and experienced administrators; reject if labels become ambiguous, tile density increases errors, or secondary routes are missed.",
+        "signature": {
+          "taskModel": "Focus moves from the page title to a small set of direct action controls, then to grouped secondary routes.",
+          "topology": "A permission-filtered launcher presents the most direct action controls first, with detailed settings and secondary destinations below.",
+          "interaction": "Large action tiles provide one-tap access to directory, staff, chats, settings, and broadcast without a hidden command palette.",
+          "recovery": "Unavailable data never disables unrelated routes; a failed primary action returns focus to its source tile with an explicit retry or explanation."
+        }
+      },
+      {
+        "id": "C4",
+        "hypothesis": "Category-based workspaces can reduce the apparent complexity of More by grouping communications, governance, and commerce into stable mental models.",
+        "falsifier": "Measure time to reach notification composition, accounting, and customer directory; reject if category names are unclear or users must open multiple panels to find a route.",
+        "signature": {
+          "taskModel": "Focus moves category by category rather than action by action; opening a category reveals its route list.",
+          "topology": "The screens are organized by administrative workspace categories, each represented by a compact panel with its own grouped destinations.",
+          "interaction": "Selecting a workspace tile opens an in-place disclosure panel with the routes available to the current session.",
+          "recovery": "If a workspace has no authorized routes, it is omitted; if a route fails, the user returns to the same category and retains focus."
+        }
+      },
+      {
+        "id": "C5",
+        "hypothesis": "An iOS-native ledger is the clearest pattern for a utility-heavy administrative screen because it minimizes decoration, preserves scan order, and scales naturally with Dynamic Type.",
+        "falsifier": "Compare task discovery and visual density with the existing card design; reject if the page loses its product identity or the customer-directory action no longer stands out.",
+        "signature": {
+          "taskModel": "Standard top-to-bottom grouped list focus with stable row labels, values, and accessory indicators.",
+          "topology": "A native grouped-list hierarchy replaces large hero cards; one compact summary precedes short, clearly separated action rows.",
+          "interaction": "A standard row tap opens its destination; controls in Settings use native segmented, switch, and destructive confirmation patterns.",
+          "recovery": "Status values are inline and truthful; loading, error, and retry appear adjacent to the owning row."
+        }
+      },
+      {
+        "id": "C6",
+        "hypothesis": "Administrative trust improves when the interface distinguishes current, stale, not checked, and not verified states before presenting high-impact actions.",
+        "falsifier": "Ask administrators to identify which systems are actually verified and complete a people task; reject if state labels are misunderstood or the screen overweights checks that have no live source.",
+        "signature": {
+          "taskModel": "Focus starts on the current state summary and moves to the single action that can change or inspect that state.",
+          "topology": "Each screen begins with a truthful state summary and then exposes only the actions relevant to that state and permission set.",
+          "interaction": "The user can inspect the status source and immediately act or retry from the same row without navigating to a separate diagnostic page.",
+          "recovery": "Every status carries a provenance-aware loading, not-checked, verified, or failed state; stale data remains labeled as last known."
+        }
+      }
+    ],
+    "rounds": [
+      {
+        "number": 1,
+        "conceptIds": [
+          "C1",
+          "C2"
+        ],
+        "discovery": "The first comparison separates task-first hierarchy from persistent identity context and exposes mobile space as the key constraint.",
+        "challenge": "The identity rail preserves branch and role context but competes with the main customer task and increases vertical focus stops."
+      },
+      {
+        "number": 2,
+        "conceptIds": [
+          "C3",
+          "C4"
+        ],
+        "discovery": "The launcher and workspace patterns trade one-tap speed against label density and disclosure cost.",
+        "challenge": "Tiles and category panels increase scan effort or require a second tap for a common route, while duplicating top-level tabs."
+      },
+      {
+        "number": 3,
+        "conceptIds": [
+          "C5",
+          "C6"
+        ],
+        "discovery": "The native ledger and provenance console reveal a synthesis: grouped native rows can carry honest status without making diagnostics the main task.",
+        "challenge": "A status-first screen would promote unverified diagnostics; a pure ledger would lose product identity unless the customer metric stays prominent."
+      }
+    ],
+    "rejections": [
+      {
+        "id": "C2",
+        "reason": "Reject the persistent identity rail because it consumes too much iPhone space and complicates RTL focus order."
+      },
+      {
+        "id": "C3",
+        "reason": "Reject the quick-action tile launcher because it becomes a generic icon grid and weakens large-text discoverability."
+      },
+      {
+        "id": "C4",
+        "reason": "Reject the workspace matrix because it adds disclosure taps and duplicates the existing top-level tab taxonomy."
+      },
+      {
+        "id": "C5",
+        "reason": "Do not select the Native Ledger alone because it is less distinctive; retain its grouped rows and native Settings controls."
+      },
+      {
+        "id": "C6",
+        "reason": "Do not select the State-Truth Console alone because status becomes too dominant; retain its provenance-aware status language."
+      }
+    ],
+    "findings": [
+      {
+        "division": "invention",
+        "status": "pass",
+        "artifactPath": "finding-invention.json",
+        "artifactSha256": "55f96122a925aeb9a27b5bb20cfa7aa2198d79206fc8fa6281bb3fbee20eafa7",
+        "observation": "Six distinct screen mechanisms were explored across three rounds. C1 Task Spine scored highest on the 1,000-point rubric because it preserves a clear customer task anchor and the existing route model; C5 and C6 contribute grouped-list and truthful-state mechanisms without replacing the task hierarchy."
+      },
+      {
+        "division": "art",
+        "status": "pass",
+        "artifactPath": "finding-art-direction.json",
+        "artifactSha256": "70a274b0420b928f85b654e7f9b279e87da5a045faf3e352f403b1c29e8bcdbd",
+        "observation": "Operational Spine uses Beiruti typography and PP semantic tokens, a single primary accent, neutral route rows, consistent spacing, and no decorative gradients or false status badges. The three-screen direction is coherent while preserving each screen's distinct task."
+      },
+      {
+        "division": "human-experience",
+        "status": "pass",
+        "artifactPath": "finding-human-experience.json",
+        "artifactSha256": "5b7cba234213ee6774d7277175a7fee3cc0a7c385079903e11ec8eaa5537ca4d",
+        "observation": "People, More, and Settings each have one dominant anchor and one primary action. Customer count, Firestore checks, cache operations, language, haptics, logout, and permission-filtered routes retain explicit loading, unavailable, failure, retry, confirmation, and success paths."
+      },
+      {
+        "division": "native-engineering",
+        "status": "pass",
+        "artifactPath": "finding-native-engineering.json",
+        "artifactSha256": "ea2d4de5a78e9133f7d0cce7a71795c3949d33d936602c53f909e13a92f124d2",
+        "observation": "People and More remain in AdminAppShell SwiftUI owners; Settings remains in PPSettingsViewController UIKit owner. BranchContextStore, CommandCenterState, AdminSession, AdminRoute, AdminRouter, and PPAdminRouteFactory remain authoritative. No backend or data-model change is required."
+      },
+      {
+        "division": "correction",
+        "status": "pass",
+        "artifactPath": "finding-correction.json",
+        "artifactSha256": "e8e4faf665dcc5a061c0038dec3082cacc7d15a435d95f67927a1f8bcb2989c8",
+        "observation": "The design explicitly corrects the theme preference key mismatch and scene reapplication, stale customer count disappearance, static green governance dot, static Live broadcast badge, misleading fallback email, unverified App Check green icon, and fixed-height non-Dynamic-Type Settings labels."
+      },
+      {
+        "division": "independent-proof",
+        "status": "pass",
+        "artifactPath": "finding-independent-proof.json",
+        "artifactSha256": "f42ff2827c36d49e4d6bc44aa02fd296e2d16062ce37775b1a1072734c89699f",
+        "observation": "Independent agent dispatch and native Xcode runtime are unavailable. All concept and specialist reviews are sequential in the same GPT-6.2 host context. The workflow explicitly records reviewerProvenanceVerified=false and targetCertified=false; no native build, simulator, device, or independent-review success is claimed."
+      }
+    ],
+    "comparisons": [
+      {
+        "reference": "Apple Human Interface Guidelines — Lists and tables",
+        "artifactPath": "comparison-apple-lists.json",
+        "artifactSha256": "bf766cb5658bd417cd9beba643a8e0f83277b8004270d6662fa7de8e44611d45",
+        "differentiator": "Pure Pets uses a single customer-directory task anchor before its grouped list, rather than treating all administrative destinations as an undifferentiated settings hierarchy."
+      },
+      {
+        "reference": "Apple Human Interface Guidelines — Tab bars",
+        "artifactPath": "comparison-apple-tabbar.json",
+        "artifactSha256": "5a25270266896579b75c6bdd62a90a84d40f7b4d14a172363b702ce064a2b94d",
+        "differentiator": "The redesign does not repurpose the More tab as a command launcher; it remains a top-level section with explicit task actions inside the page."
+      },
+      {
+        "reference": "Shopify Help Center — Using the Shopify app for iPhone and Android",
+        "artifactPath": "comparison-shopify-permissions.json",
+        "artifactSha256": "3eb792e13120617997cb79b5fe18533e92919cf38ede468ee2a7e9eea9575b5c",
+        "differentiator": "Pure Pets keeps its existing AdminRoute authorization as the sole source of truth and preserves distinct POS customer, customer directory, staff, and support destinations."
+      },
+      {
+        "reference": "Square Dashboard iOS app — App Store listing",
+        "artifactPath": "comparison-square-dashboard.json",
+        "artifactSha256": "1e2ab37e90b7c6ec29e3414f9dd28a2a06190d5bdaaf5750aad38e188439c867",
+        "differentiator": "Pure Pets avoids copying a generic analytics dashboard and instead uses branch context plus one primary task per screen, with governance and platform controls grouped beneath."
+      },
+      {
+        "reference": "Apple Human Interface Guidelines — Accessibility",
+        "artifactPath": "comparison-apple-accessibility.json",
+        "artifactSha256": "819c85868d9da50632ee214b5575844f71c3c5d207992b62d7c002a008e55a39",
+        "differentiator": "Pure Pets must preserve Beiruti brand typography while scaling it through UIFontMetrics and allowing settings rows to grow, rather than replacing the brand font with an unstyled system font."
+      }
+    ],
+    "sourceSnapshot": [
+      {
+        "evidenceId": "admin-app-shell-source",
+        "artifactPath": "source-evidence-admin-app-shell.json",
+        "artifactSha256": "9196a27907cdc9250401650f5e89600eb7a3a610f168aa4ea61b453a1a5db08d"
+      },
+      {
+        "evidenceId": "admin-route-permission-contracts",
+        "artifactPath": "source-evidence-admin-route-permission-contracts.json",
+        "artifactSha256": "f39ce32c694fbd94755236cc23bb6ef5076c57a8c91f4291d975de2c7935bd81"
+      },
+      {
+        "evidenceId": "admin-settings-uikit-owner",
+        "artifactPath": "source-evidence-admin-settings-uikit-owner.json",
+        "artifactSha256": "3f41c2c31d9c39782936fc4d5260fa4442d980071d431b4404d635807f907497"
+      },
+      {
+        "evidenceId": "admin-brand-theme-authority",
+        "artifactPath": "source-evidence-admin-brand-theme-authority.json",
+        "artifactSha256": "251683a7639b95f61765d9875cc6a8ea9884e12ee519336be046132fbf9e0841"
+      },
+      {
+        "evidenceId": "user-supplied-people-more-settings-screenshots",
+        "artifactPath": "source-evidence-user-supplied-people-more-settings-screenshots.json",
+        "artifactSha256": "3bce0d0a87763d7e24ef99db8f598db0f31c88b70f351448bf8facdc49b6b919"
+      }
+    ],
+    "openDefects": [],
+    "binding": {
+      "scopeSha256": "f884a8951eb846e0ae6b2ec2486172739c72d81f847e10f59af6362043cefdfc",
+      "targetScopeSha256": "e12b568eae30e12180257d43b6122f9494c99d4fb827ecc1567b0a79934ae243",
+      "portfolioSha256": "178f331b13c487fe123adefbe18807a1bb3f8208f0f55675878a98d87f6d96e4"
+    }
+  },
+  "evidenceRoot": "/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/.axiom/evidence/admin-people-more-settings-20261213"
+}

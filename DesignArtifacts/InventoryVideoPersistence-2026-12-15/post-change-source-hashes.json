@@ -1,0 +1,22 @@
+{
+  "files": {
+    "PurePetsAdmin/AccessorySection/PPAccessoryEditorView.swift": "c6ade8ba4612130bea054d03df0957a692bfd8c0a1d1a0c68cbe681137214cf0",
+    "PurePetsAdmin/ar.lproj/Localizable.strings": "2b338a9098c9ab6ae0fbb58b4739ac0eb70596b8bf4b7db8f8471a4922e12c90",
+    "PurePetsAdmin/en.lproj/Localizable.strings": "7537c152c6251774c9ea8430f599cde908fff18e4e709298b145521226addc6f"
+  },
+  "sourceContractChecks": 12,
+  "targetedDiffCheck": "PASS",
+  "localizationPlutil": "PASS",
+  "nativeBuild": "PASS",
+  "bundleIdentifierVerification": "PASS",
+  "codeSignatureVerification": "PASS",
+  "deviceInstall": "PASS",
+  "deviceLaunch": "PASS_LAUNCH_REQUEST_ACCEPTED",
+  "firebaseDeployment": "NOT_RUN",
+  "liveFirestoreRead": "NOT_RUN",
+  "installedAppVerification": "PASS",
+  "physicalDeviceRuntimeSmokeTest": "NOT_RUN",
+  "deviceProcessRunning": "PASS",
+  "simulatorTestExecution": "BLOCKED_NO_AVAILABLE_IPHONE_SIMULATOR",
+  "physicalDeviceEditorMediaSmokeTest": "PENDING_USER_NAVIGATION"
+}

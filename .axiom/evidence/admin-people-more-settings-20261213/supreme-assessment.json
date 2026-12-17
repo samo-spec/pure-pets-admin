@@ -1,0 +1,11 @@
+{
+  "valid": true,
+  "status": "ADVISORY_REVIEW_READY",
+  "errors": [],
+  "readyForReview": true,
+  "reviewerProvenanceVerified": false,
+  "artifactHashesVerified": false,
+  "marketNoveltyVerified": false,
+  "targetCertified": false,
+  "readOnly": true
+}

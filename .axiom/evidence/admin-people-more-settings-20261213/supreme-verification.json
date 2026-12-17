@@ -1,0 +1,10 @@
+{
+  "valid": true,
+  "status": "ARTIFACT_BYTES_VERIFIED_ADVISORY",
+  "errors": [],
+  "readyForReview": true,
+  "reviewerProvenanceVerified": false,
+  "artifactHashesVerified": true,
+  "marketNoveltyVerified": false,
+  "targetCertified": false
+}

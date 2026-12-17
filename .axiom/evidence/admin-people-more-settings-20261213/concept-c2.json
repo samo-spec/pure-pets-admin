@@ -1,0 +1,443 @@
+{
+  "id": "C2",
+  "round": 1,
+  "name": "Identity Rail",
+  "structuralSignature": {
+    "informationTopology": "A persistent branch-and-role context rail precedes capability lanes; each screen is read as identity, current workspace, then permitted controls.",
+    "dominantRegion": "A compact identity rail anchors the top edge, while one capability lane is highlighted per screen.",
+    "navigationFocusModel": "The first focus target is the active branch or signed-in identity; focus then moves through the currently relevant capability lane.",
+    "disclosureStrategy": "Capability lanes remain visible, but secondary details are collapsed into concise explanatory rows.",
+    "signatureInteraction": "A branch/role context strip acts as a stable reference point across People, More, and Settings.",
+    "motionModel": "The rail stays stationary while the content lane changes; transitions are short fades and positional continuity rather than sliding panels.",
+    "stateRecoveryModel": "Identity and branch context remain visible during failed loads, while task data reports its own loading or retry state.",
+    "adaptationModel": "The rail becomes a horizontal context strip on iPhone and a narrow vertical identity rail on wide iPad layouts."
+  },
+  "invention": {
+    "hypothesis": "A persistent branch and role reference reduces wrong-context actions in a multi-branch admin console, especially when moving between people, communication, and system settings.",
+    "counterfactual": "Instead of treating the branch as a card inside each page, make it a persistent rail that never competes with the page's primary task.",
+    "crossDomainTransfer": "Borrow the context rail from professional editing software, where the active document/workspace is always visible; stop the analogy before adding tool chrome that would consume mobile width.",
+    "falsificationTest": "Ask administrators to switch branch, open a customer directory, and then reach system settings; reject if the rail occupies more space than the context errors it prevents.",
+    "mechanisms": [
+      {
+        "id": "identity-context-rail",
+        "stateOwner": "Existing owners only: CommandCenterState.currentSnapshot, BranchContextStore.shared, AdminSession, and PPSettingsViewController; no duplicated state.",
+        "navigationOwner": "Existing AdminRouter route closures through AdminPeopleDeckView/AdminMoreView, AdminRouteDestinationView, and PPAdminRouteFactory for the Settings UIKit destination.",
+        "userBenefit": "Branch and role context remain continuously legible across related admin tasks.",
+        "nativePrimitive": "SwiftUI HStack, ViewThatFits, accessibilityElement(children:combine)",
+        "integrationSeam": "Compose the existing branch bar and session identity into one shared context component without changing their owners.",
+        "availability": "SwiftUI layout primitives available in the existing target.",
+        "fallback": "On compact widths, collapse to a single 44pt horizontal branch strip and keep the role in the screen header.",
+        "validation": "Verify long branch names, Arabic RTL, English LTR, large text, and branch-switch sheet presentation.",
+        "sourceEvidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "user-supplied-people-more-settings-screenshots"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      },
+      {
+        "id": "capability-lanes",
+        "stateOwner": "Existing owners only: CommandCenterState.currentSnapshot, BranchContextStore.shared, AdminSession, and PPSettingsViewController; no duplicated state.",
+        "navigationOwner": "Existing AdminRouter route closures through AdminPeopleDeckView/AdminMoreView, AdminRouteDestinationView, and PPAdminRouteFactory for the Settings UIKit destination.",
+        "userBenefit": "The administrator sees only capability lanes they can actually open, reducing false affordances.",
+        "nativePrimitive": "SwiftUI Section, Button, ViewThatFits, accessibilitySortPriority",
+        "integrationSeam": "Use the existing per-route authorization booleans; do not infer permissions from role labels.",
+        "availability": "Current AdminRoute authorization contract.",
+        "fallback": "If there are no authorized routes, preserve AdminEmptyRoutesView.",
+        "validation": "Test admin, staff, restricted, and empty-permission sessions against the route matrix.",
+        "sourceEvidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "user-supplied-people-more-settings-screenshots"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "risky",
+      "deploymentCompatibility": "Can be implemented with existing SwiftUI, but a persistent rail needs careful integration with the global navigation host.",
+      "performance": "The rail itself is cheap, but repeating it on every scroll screen may add unnecessary layout and visual weight.",
+      "stateAndConcurrency": "Branch and session are existing state owners; no duplicate state is required.",
+      "accessibilityAndRtl": "The rail can be accessible, but focus order and directionality become more complex on narrow iPhones.",
+      "rollback": "Revert the shared rail composition and restore AdminNextGenBranchHorizonBar at the top of each page."
+    }
+  },
+  "screens": {
+    "people": {
+      "anchor": "Branch and role context strip",
+      "path": [
+        "Persistent branch rail",
+        "People capability lane",
+        "Directory count and action",
+        "Team and support lanes"
+      ],
+      "primaryAction": "Open the current branch's customer directory",
+      "secondaryActions": [
+        "Staff lane",
+        "Support lane"
+      ]
+    },
+    "more": {
+      "anchor": "Signed-in identity and branch rail",
+      "path": [
+        "Persistent identity strip",
+        "Account lane",
+        "Operations lane",
+        "Communication lane",
+        "Governance lane",
+        "Commerce lane"
+      ],
+      "primaryAction": "System settings",
+      "secondaryActions": [
+        "Profile",
+        "Command center",
+        "Broadcast",
+        "Audit"
+      ]
+    },
+    "settings": {
+      "anchor": "Identity-first settings profile",
+      "path": [
+        "Persistent operator identity",
+        "Platform lane",
+        "Appearance lane",
+        "Security and storage lane"
+      ],
+      "primaryAction": "Apply appearance preference",
+      "secondaryActions": [
+        "Firestore check",
+        "Permissions inspector",
+        "Security vault"
+      ]
+    }
+  },
+  "journeys": [
+    {
+      "conceptId": "C2",
+      "nodes": [
+        {
+          "id": "identity-entry",
+          "role": "entry",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "identity-rail",
+          "role": "context",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "branch-detail",
+          "role": "context",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-capability",
+          "role": "task",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-directory",
+          "role": "action",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-directory-done",
+          "role": "completion",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-directory-recovery",
+          "role": "recovery",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "more-context",
+          "role": "context",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "account-capability",
+          "role": "task",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "more-settings",
+          "role": "action",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "more-settings-done",
+          "role": "completion",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "more-settings-recovery",
+          "role": "recovery",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-context",
+          "role": "context",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "platform-capability",
+          "role": "task",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-firestore-check",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-firestore-check-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-firestore-check-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "identity-entry",
+          "to": "identity-rail",
+          "type": "progress"
+        },
+        {
+          "from": "identity-rail",
+          "to": "branch-detail",
+          "type": "progress"
+        },
+        {
+          "from": "branch-detail",
+          "to": "people-capability",
+          "type": "progress"
+        },
+        {
+          "from": "people-capability",
+          "to": "people-directory",
+          "type": "progress"
+        },
+        {
+          "from": "people-directory",
+          "to": "people-directory-done",
+          "type": "success"
+        },
+        {
+          "from": "people-directory",
+          "to": "people-directory-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "people-directory-recovery",
+          "to": "people-directory",
+          "type": "retry"
+        },
+        {
+          "from": "people-directory-done",
+          "to": "more-context",
+          "type": "progress"
+        },
+        {
+          "from": "more-context",
+          "to": "account-capability",
+          "type": "progress"
+        },
+        {
+          "from": "account-capability",
+          "to": "more-settings",
+          "type": "progress"
+        },
+        {
+          "from": "more-settings",
+          "to": "more-settings-done",
+          "type": "success"
+        },
+        {
+          "from": "more-settings",
+          "to": "more-settings-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "more-settings-recovery",
+          "to": "more-settings",
+          "type": "retry"
+        },
+        {
+          "from": "more-settings-done",
+          "to": "settings-context",
+          "type": "progress"
+        },
+        {
+          "from": "settings-context",
+          "to": "platform-capability",
+          "type": "progress"
+        },
+        {
+          "from": "platform-capability",
+          "to": "settings-firestore-check",
+          "type": "progress"
+        },
+        {
+          "from": "settings-firestore-check",
+          "to": "settings-firestore-check-done",
+          "type": "success"
+        },
+        {
+          "from": "settings-firestore-check",
+          "to": "settings-firestore-check-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "settings-firestore-check-recovery",
+          "to": "settings-firestore-check",
+          "type": "retry"
+        }
+      ]
+    }
+  ],
+  "risk": "Medium. Context continuity is valuable, but a permanent rail may consume too much iPhone vertical space.",
+  "antiGenericity": {
+    "productSpecificSignals": [
+      "The active branch is owned by BranchContextStore.shared and the branch switcher presents PPBranchSelectionGateView.",
+      "Customer directory .users and POS customerManagement are distinct routes; customer creation is gated by pos.sell.",
+      "Staff access and support conversations use separate AdminRoute permission checks and existing destinations.",
+      "More includes broadcast notifications, notification inbox, accounting, audit, catalog, listings, and adoption management.",
+      "Settings is a UIKit route with Firestore server-source connectivity check, PPAdminThemeStylePreference, haptics, cache, security vault, and logout."
+    ],
+    "transplantTest": "This structure depends on branch context, POS customer selection, staff permissions, support conversations, and the existing UIKit settings actions; it would not transfer unchanged to a generic dashboard."
+  },
+  "composition": "Branch-aware customer metric or operator identity anchors the screen; the remaining actions follow the exact Pure Pets route taxonomy.",
+  "artDirection": "Beiruti typography, PP semantic surfaces, one controlled crimson primary accent, and neutral status treatment.",
+  "interaction": "Explicit route rows and source-owned state actions; no hidden gestures, no new router, no invented live status.",
+  "colorMaterial": "PP semantic color tokens only; no decorative gradient, no glass, and no success color without a verified state."
+}

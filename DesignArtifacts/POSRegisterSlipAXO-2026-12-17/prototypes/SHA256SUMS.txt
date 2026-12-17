@@ -1,0 +1,11 @@
+6b6444f563073c19e994570fb9fd95c44214b858bded0e058932965c3ee6e301  PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift
+ccf124afd8baef41b464e95a320cdddf78d37c5146ce1103f17aad4e1778a93e  DesignArtifacts/POSRegisterSlipAXO-2026-12-17/prototypes/S1-flush-shadow-ar-light.png
+c5fc41e53657070f6c7e4a33c7aaa897b2641e96d5538adb2709c9885e435011  DesignArtifacts/POSRegisterSlipAXO-2026-12-17/prototypes/S2-slot-collar-ar-light.png
+003f5631b70a2c2d52e0b42994e3dad31efed26f636f0f85fd7ce38f2c9bab0b  DesignArtifacts/POSRegisterSlipAXO-2026-12-17/prototypes/S3-perforated-slip-ar-light.png
+d20e946c85f3d97a44acb06ab5b31854317fbf70ec542d435dcae32c884a4ad8  DesignArtifacts/POSRegisterSlipAXO-2026-12-17/prototypes/S4-tapered-crown-ar-light.png
+d669e887b8978f4f2cfccc622a1890ab7999a5ed98867fee9098cef85ce629b8  DesignArtifacts/POSRegisterSlipAXO-2026-12-17/prototypes/S5-minimal-control-ar-light.png
+abd6ba871880646d440dd265e92d388df8bac884f2995b582aaac62b961aa99e  DesignArtifacts/POSRegisterSlipAXO-2026-12-17/prototypes/S6-emerging-slip-ar-dark.png
+8bb08326bf1addfcb224095af53d7f089d47ddebf195850255787e84652da348  DesignArtifacts/POSRegisterSlipAXO-2026-12-17/prototypes/S6-emerging-slip-ar-expanded.png
+f002e614f473820c38accdcdc1fbc9f7575560d9209c73f9b11eb72e90bd44ff  DesignArtifacts/POSRegisterSlipAXO-2026-12-17/prototypes/S6-emerging-slip-ar-light.png
+599c4675ea849d37e0d6e5d04cd0fab80c26d4ded233c429b69e0f005c3df9f3  DesignArtifacts/POSRegisterSlipAXO-2026-12-17/prototypes/S6-emerging-slip-en-light.png
+9eebce3b2843eca38f1d9e4a70a0b6849cd9cf04ce86d528b8343054bf76c3f5  DesignArtifacts/POSRegisterSlipAXO-2026-12-17/prototypes/S6-emerging-slip-ipad-ar.png

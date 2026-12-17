@@ -1,0 +1,1620 @@
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Hotel/AdminPetsHotelHubView.swift:13:78: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+  11 | public struct AdminPetsHotelHubView: View {
+  12 |     @StateObject private var viewModel = AdminPetsHotelViewModel.shared
+  13 |     @State private var languageCode: String = Language.currentLanguageCode() ?? "en"
+     |                                                                              `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+  14 |     @Environment(\.dismiss) private var dismiss
+  15 |     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+macro expansion @State:2:64: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Hotel/AdminPetsHotelHubView.swift:13:85: note: expanded code originates here
+  11 | public struct AdminPetsHotelHubView: View {
+  12 |     @StateObject private var viewModel = AdminPetsHotelViewModel.shared
+  13 |     @State private var languageCode: String = Language.currentLanguageCode() ?? "en"
+     |     `- note: in expansion of macro 'State' on property 'languageCode' here
+     +--- macro expansion @State ---------------------------------------
+     | 1 | private var __languageCode = SwiftUICore.State._makeStorage(({
+     | 2 |             let value: String = Language.currentLanguageCode() ?? "en"
+     |   |                                                                `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+     | 3 |             return value
+     | 4 |         }))
+     +------------------------------------------------------------------
+  14 |     @Environment(\.dismiss) private var dismiss
+  15 |     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+macro expansion @State:8:80: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Hotel/AdminPetsHotelHubView.swift:13:85: note: expanded code originates here
+  11 | public struct AdminPetsHotelHubView: View {
+  12 |     @StateObject private var viewModel = AdminPetsHotelViewModel.shared
+  13 |     @State private var languageCode: String = Language.currentLanguageCode() ?? "en"
+     |     `- note: in expansion of macro 'State' on property 'languageCode' here
+     +--- macro expansion @State ---------------------------------------
+     | 6 | @SwiftUICore._StatePropertyWrapperStorage(initialValue: "JHMxM1B1cmVQZXRzQWRtaW4wY0IxMkhvdGVsSHViVmlld1YxMmxhbmd1YWdlQ29kZTMzXzBCQzEwRjREMUUxRjM4MDNCREE0QjczOUVERjhDMjkzTEw1U3RhdGVmTXBfMjBfaW5pdGlhbFN0b3JlZFZhbHVlX2ZNdV8=")
+     | 7 | private var _languageCode: SwiftUICore.State<_>! = SwiftUICore._stateNil(of: {
+     | 8 |         SwiftUICore.State<String>(initialValue: Language.currentLanguageCode() ?? "en")
+     |   |                                                                                `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+     | 9 |     })
+     |10 | 
+     +------------------------------------------------------------------
+  14 |     @Environment(\.dismiss) private var dismiss
+  15 |     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+macro expansion @State:12:100: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Hotel/AdminPetsHotelHubView.swift:13:85: note: expanded code originates here
+  11 | public struct AdminPetsHotelHubView: View {
+  12 |     @StateObject private var viewModel = AdminPetsHotelViewModel.shared
+  13 |     @State private var languageCode: String = Language.currentLanguageCode() ?? "en"
+     |     `- note: in expansion of macro 'State' on property 'languageCode' here
+     +--- macro expansion @State ---------------------------------------
+     |10 | 
+     |11 | @SwiftUICore._StateProjectedValue
+     |12 | private var $languageCode = SwiftUICore.State<String>(initialValue: Language.currentLanguageCode() ?? "en").projectedValue
+     |   |                                                                                                    `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+     |13 | 
+     |14 | @SwiftUICore._StateInitialStoredValue("U3dpZnRVSUNvcmUuU3RhdGUuX21ha2VTdG9yYWdlKCh7IGxldCB2YWx1ZTogU3RyaW5nID0gTGFuZ3VhZ2UuY3VycmVudExhbmd1YWdlQ29kZSgpID8/ICJlbiIKcmV0dXJuIHZhbHVlIH0pKQ==")
+     +------------------------------------------------------------------
+  14 |     @Environment(\.dismiss) private var dismiss
+  15 |     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+macro expansion @State:16:60: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Hotel/AdminPetsHotelHubView.swift:13:85: note: expanded code originates here
+  11 | public struct AdminPetsHotelHubView: View {
+  12 |     @StateObject private var viewModel = AdminPetsHotelViewModel.shared
+  13 |     @State private var languageCode: String = Language.currentLanguageCode() ?? "en"
+     |     `- note: in expansion of macro 'State' on property 'languageCode' here
+     +--- macro expansion @State ---------------------------------------
+     |14 | @SwiftUICore._StateInitialStoredValue("U3dpZnRVSUNvcmUuU3RhdGUuX21ha2VTdG9yYWdlKCh7IGxldCB2YWx1ZTogU3RyaW5nID0gTGFuZ3VhZ2UuY3VycmVudExhbmd1YWdlQ29kZSgpID8/ICJlbiIKcmV0dXJuIHZhbHVlIH0pKQ==")
+     |15 | private static var $s13PurePetsAdmin0cB12HotelHubViewV12languageCode33_0BC10F4D1E1F3803BDA4B739EDF8C293LL5StatefMp_20_initialStoredValue_fMu_ = (SwiftUICore.State._makeStorage(initialValue: {
+     |16 |             let x: String = Language.currentLanguageCode() ?? "en"
+     |   |                                                            `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+     |17 |             return x
+     |18 |         }()))
+     +------------------------------------------------------------------
+  14 |     @Environment(\.dismiss) private var dismiss
+  15 |     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/UI/PuryConversationLedger.swift:45:5: warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'DateFormatter', consider removing it
+  43 | /// staff member reading Arabic and a staff member reading English quote the same value.
+  44 | enum PuryClock {
+  45 |     nonisolated(unsafe) private static let formatter: DateFormatter = {
+     |     `- warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'DateFormatter', consider removing it
+  46 |         let formatter = DateFormatter()
+  47 |         formatter.locale = Locale(identifier: "en_US_POSIX")
+
+macro expansion @State:2:40: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:70:73: note: expanded code originates here
+ 68 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 69 |     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 70 |     @State private var language = Language.currentLanguageCode() ?? "ar"
+    |     `- note: in expansion of macro 'State' on property 'language' here
+    +--- macro expansion @State ----------------------------------------
+    | 1 | private var __language = SwiftUICore.State._makeStorage({
+    | 2 |         Language.currentLanguageCode() ?? "ar"
+    |   |                                        `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+    | 3 |     })
+    | 4 | 
+    +-------------------------------------------------------------------
+ 71 |     @State private var showsRecord = false
+ 72 |     @State private var showsSubscription = false
+
+macro expansion @State:7:72: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:70:73: note: expanded code originates here
+ 68 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 69 |     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 70 |     @State private var language = Language.currentLanguageCode() ?? "ar"
+    |     `- note: in expansion of macro 'State' on property 'language' here
+    +--- macro expansion @State ----------------------------------------
+    | 5 | @SwiftUICore._StatePropertyWrapperStorage(initialValue: "JHMxM1B1cmVQZXRzQWRtaW4yMVBQU2VydmljZURldGFpbFNjcmVlbjMzXzczRDlCOTczRDZERUMzMUExQUMyMkM2MEM0MDIyQURCTExWOGxhbmd1YWdlNVN0YXRlZk1wXzIwX2luaXRpYWxTdG9yZWRWYWx1ZV9mTXVf")
+    | 6 | private var _language: SwiftUICore.State<_>! = SwiftUICore._stateNil(of: {
+    | 7 |         SwiftUICore.State(initialValue: Language.currentLanguageCode() ?? "ar")
+    |   |                                                                        `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+    | 8 |     })
+    | 9 | 
+    +-------------------------------------------------------------------
+ 71 |     @State private var showsRecord = false
+ 72 |     @State private var showsSubscription = false
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:70:66: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 68 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 69 |     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 70 |     @State private var language = Language.currentLanguageCode() ?? "ar"
+    |                                                                  `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 71 |     @State private var showsRecord = false
+ 72 |     @State private var showsSubscription = false
+
+macro expansion @State:11:88: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:70:73: note: expanded code originates here
+ 68 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 69 |     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 70 |     @State private var language = Language.currentLanguageCode() ?? "ar"
+    |     `- note: in expansion of macro 'State' on property 'language' here
+    +--- macro expansion @State ----------------------------------------
+    | 9 | 
+    |10 | @SwiftUICore._StateProjectedValue
+    |11 | private var $language = SwiftUICore.State(initialValue: Language.currentLanguageCode() ?? "ar").projectedValue
+    |   |                                                                                        `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+    |12 | 
+    |13 | @SwiftUICore._StateInitialStoredValue("U3dpZnRVSUNvcmUuU3RhdGUuX21ha2VTdG9yYWdlKHsgTGFuZ3VhZ2UuY3VycmVudExhbmd1YWdlQ29kZSgpID8/ICJhciIgfSk=")
+    +-------------------------------------------------------------------
+ 71 |     @State private var showsRecord = false
+ 72 |     @State private var showsSubscription = false
+
+macro expansion @State:14:223: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:70:73: note: expanded code originates here
+ 68 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 69 |     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 70 |     @State private var language = Language.currentLanguageCode() ?? "ar"
+    |     `- note: in expansion of macro 'State' on property 'language' here
+    +--- macro expansion @State ----------------------------------------
+    |12 | 
+    |13 | @SwiftUICore._StateInitialStoredValue("U3dpZnRVSUNvcmUuU3RhdGUuX21ha2VTdG9yYWdlKHsgTGFuZ3VhZ2UuY3VycmVudExhbmd1YWdlQ29kZSgpID8/ICJhciIgfSk=")
+    |14 | private static var $s13PurePetsAdmin21PPServiceDetailScreen33_73D9B973D6DEC31A1AC22C60C4022ADBLLV8language5StatefMp_20_initialStoredValue_fMu_ = (SwiftUICore.State._makeStorage(initialValue: Language.currentLanguageCode() ?? "ar"))
+    |   |                                                                                                                                                                                                                               `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+    +-------------------------------------------------------------------
+ 71 |     @State private var showsRecord = false
+ 72 |     @State private var showsSubscription = false
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPAccessoryVariantSection.swift:5968:35: warning: capture of 'provider' with non-Sendable type 'NSItemProvider' in a '@Sendable' closure [#SendableClosureCaptures]
+5966 |                         if let image = object as? UIImage {
+5967 |                             finish(image)
+5968 |                         } else if provider.hasItemConformingToTypeIdentifier("public.image") {
+     |                                   `- warning: capture of 'provider' with non-Sendable type 'NSItemProvider' in a '@Sendable' closure [#SendableClosureCaptures]
+5969 |                             provider.loadDataRepresentation(forTypeIdentifier: "public.image") { [finish] data, _ in
+5970 |                                 let img = data.flatMap { UIImage(data: $0) }
+
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSItemProvider.h:123:12: note: class 'NSItemProvider' does not conform to the 'Sendable' protocol
+121 | /// A single item provider may use custom blocks to provide its data in many different formats. When configuring an item provider, use the ``registerItem(forTypeIdentifier:loadHandler:)`` method to register your blocks and the formats each one supports. When a client requests data in a particular format, the item provider executes the corresponding block, which is then responsible for coercing the data to the appropriate type and returning it to the client.
+122 | API_AVAILABLE(macos(10.10), ios(8.0), watchos(2.0), tvos(9.0))
+123 | @interface NSItemProvider : NSObject <NSCopying>
+    |            `- note: class 'NSItemProvider' does not conform to the 'Sendable' protocol
+124 | 
+125 | #pragma mark - Binary interface
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/PPScannerView.swift:1852:13: warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'NSLock', consider removing it
+1850 |     var onCameraUnavailable: (() -> Void)?
+1851 | 
+1852 |     private nonisolated(unsafe) let analysisContextLock = NSLock()
+     |             `- warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'NSLock', consider removing it
+1853 |     private nonisolated(unsafe) var analysisContext = PPScannerAnalysisContext()
+1854 |     private nonisolated(unsafe) var lastFrameTime: TimeInterval = 0
+
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/Editor/PuryInlineAuthoringHelper.swift:162:25: warning: initialization of immutable value 'effectiveName' was never used; consider replacing with assignment to '_' or removing it [#NoUsage]
+ 160 |             } catch {
+ 161 |                 if task == .generateDescription {
+ 162 |                     let effectiveName = currentDict["nameAr"]?.isEmpty == false ? (currentDict["nameAr"] ?? "") : (currentDict["nameEn"] ?? "")
+     |                         `- warning: initialization of immutable value 'effectiveName' was never used; consider replacing with assignment to '_' or removing it [#NoUsage]
+ 163 |                     let synth = PuryDescriptionSynthesizer.synthesize(
+ 164 |                         itemType: currentItemType,
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/Editor/PuryInlineAuthoringHelper.swift:831:13: warning: variable 'animalSpeciesEn' was never mutated; consider changing to 'let' constant [#VariableNeverMutated]
+ 829 |         // 4. Animal Species identification
+ 830 |         var animalSpecies: String? = visualClassification.detectedAnimal?.arabicName
+ 831 |         var animalSpeciesEn: String? = visualClassification.detectedAnimal?.englishName
+     |             `- warning: variable 'animalSpeciesEn' was never mutated; consider changing to 'let' constant [#VariableNeverMutated]
+ 832 |         if itemType == "live_pet" && animalSpecies == nil {
+ 833 |             animalSpecies = await performAnimalClassification(on: cgImage, orientation: cgOrientation)
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/UI/PuryCommandCrown.swift:203:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+201 |         .animation(.easeInOut(duration: 0.28), value: signal)
+202 |         .onAppear(perform: restartSweep)
+203 |         .onChange(of: effectivePulse) { _ in restartSweep() }
+    |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+204 |         .accessibilityHidden(true) // the state capsule already announces this in words
+205 |     }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/UI/PuryCommandCrown.swift:320:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+318 |         .animation(motion, value: isScopeExpanded)
+319 |         // A collapsed scope panel must never survive a context change it no longer describes.
+320 |         .onChange(of: scopeLabel) { _ in isScopeExpanded = false }
+    |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+321 |     }
+322 | 
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/UI/PuryConversationLedger.swift:45:5: warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'DateFormatter', consider removing it
+  43 | /// staff member reading Arabic and a staff member reading English quote the same value.
+  44 | enum PuryClock {
+  45 |     nonisolated(unsafe) private static let formatter: DateFormatter = {
+     |     `- warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'DateFormatter', consider removing it
+  46 |         let formatter = DateFormatter()
+  47 |         formatter.locale = Locale(identifier: "en_US_POSIX")
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/UI/PuryAvatar.swift:731:18: warning: main actor-isolated property 'playerLayer' can not be mutated from a nonisolated context
+667 |     override class var layerClass: AnyClass { AVPlayerLayer.self }
+668 | 
+669 |     var playerLayer: AVPlayerLayer {
+    |         `- note: mutation of this property is only permitted within the actor
+670 |         guard let layer = layer as? AVPlayerLayer else {
+671 |             preconditionFailure("PuryPlayerSurfaceView requires AVPlayerLayer")
+    :
+717 |         private var looper: AVPlayerLooper?
+718 | 
+719 |         func play(url: URL, on view: PuryPlayerSurfaceView) {
+    |              `- note: add '@MainActor' to make instance method 'play(url:on:)' part of global actor 'MainActor'
+720 |             stop()
+721 |             let item = AVPlayerItem(url: url)
+    :
+729 |             looper = AVPlayerLooper(player: queue, templateItem: item)
+730 |             currentURL = url
+731 |             view.playerLayer.player = queue
+    |                  `- warning: main actor-isolated property 'playerLayer' can not be mutated from a nonisolated context
+732 |             queue.playImmediately(atRate: 1.0)
+733 |         }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceEditorView.swift:152:34: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 150 | 
+ 151 |         if let s = service {
+ 152 |             self.title = s.title ?? ""
+     |                                  `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 153 |             self.serviceDescription = s.serviceDescriptionText ?? ""
+ 154 |             self.priceText = s.price > 0 ? String(format: "%.2f", s.price) : ""
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceEditorView.swift:153:64: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 151 |         if let s = service {
+ 152 |             self.title = s.title ?? ""
+ 153 |             self.serviceDescription = s.serviceDescriptionText ?? ""
+     |                                                                `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 154 |             self.priceText = s.price > 0 ? String(format: "%.2f", s.price) : ""
+ 155 |             self.serviceType = s.type
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceEditorView.swift:434:117: warning: converting non-Sendable function value to '@Sendable ((any Error)?) -> Void' may introduce data races
+ 432 | 
+ 433 |         if isEditing {
+ 434 |             PPServiceManager.shared().updateService(model, image: selectedImage, auditNote: noteToPass, completion: completion)
+     |                                                                                                                     `- warning: converting non-Sendable function value to '@Sendable ((any Error)?) -> Void' may introduce data races
+ 435 |         } else {
+ 436 |             PPServiceManager.shared().addService(model, image: selectedImage, auditNote: noteToPass, completion: completion)
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceEditorView.swift:436:114: warning: converting non-Sendable function value to '@Sendable ((any Error)?) -> Void' may introduce data races
+ 434 |             PPServiceManager.shared().updateService(model, image: selectedImage, auditNote: noteToPass, completion: completion)
+ 435 |         } else {
+ 436 |             PPServiceManager.shared().addService(model, image: selectedImage, auditNote: noteToPass, completion: completion)
+     |                                                                                                                  `- warning: converting non-Sendable function value to '@Sendable ((any Error)?) -> Void' may introduce data races
+ 437 |         }
+ 438 |     }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceEditorView.swift:467:33: warning: use '#selector' instead of explicitly constructing a 'Selector'
+ 465 |         } else {
+ 466 |             let obj = value as AnyObject
+ 467 |             if obj.responds(to: Selector(("dateValue"))),
+     |                                 `- warning: use '#selector' instead of explicitly constructing a 'Selector'
+ 468 |                let date = obj.perform(Selector(("dateValue")))?.takeUnretainedValue() as? Date {
+ 469 |                 return ISO8601DateFormatter().string(from: date)
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceEditorView.swift:468:39: warning: use '#selector' instead of explicitly constructing a 'Selector'
+ 466 |             let obj = value as AnyObject
+ 467 |             if obj.responds(to: Selector(("dateValue"))),
+ 468 |                let date = obj.perform(Selector(("dateValue")))?.takeUnretainedValue() as? Date {
+     |                                       `- warning: use '#selector' instead of explicitly constructing a 'Selector'
+ 469 |                 return ISO8601DateFormatter().string(from: date)
+ 470 |             }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+[#VariableNeverMutated]: <https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated>
+macro expansion @State:2:40: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:70:73: note: expanded code originates here
+ 68 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 69 |     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 70 |     @State private var language = Language.currentLanguageCode() ?? "ar"
+    |     `- note: in expansion of macro 'State' on property 'language' here
+    +--- macro expansion @State ----------------------------------------
+    | 1 | private var __language = SwiftUICore.State._makeStorage({
+    | 2 |         Language.currentLanguageCode() ?? "ar"
+    |   |                                        `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+    | 3 |     })
+    | 4 | 
+    +-------------------------------------------------------------------
+ 71 |     @State private var showsRecord = false
+ 72 |     @State private var showsSubscription = false
+
+macro expansion @State:7:72: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:70:73: note: expanded code originates here
+ 68 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 69 |     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 70 |     @State private var language = Language.currentLanguageCode() ?? "ar"
+    |     `- note: in expansion of macro 'State' on property 'language' here
+    +--- macro expansion @State ----------------------------------------
+    | 5 | @SwiftUICore._StatePropertyWrapperStorage(initialValue: "JHMxM1B1cmVQZXRzQWRtaW4yMVBQU2VydmljZURldGFpbFNjcmVlbjMzXzczRDlCOTczRDZERUMzMUExQUMyMkM2MEM0MDIyQURCTExWOGxhbmd1YWdlNVN0YXRlZk1wXzIwX2luaXRpYWxTdG9yZWRWYWx1ZV9mTXVf")
+    | 6 | private var _language: SwiftUICore.State<_>! = SwiftUICore._stateNil(of: {
+    | 7 |         SwiftUICore.State(initialValue: Language.currentLanguageCode() ?? "ar")
+    |   |                                                                        `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+    | 8 |     })
+    | 9 | 
+    +-------------------------------------------------------------------
+ 71 |     @State private var showsRecord = false
+ 72 |     @State private var showsSubscription = false
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:70:66: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 68 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 69 |     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 70 |     @State private var language = Language.currentLanguageCode() ?? "ar"
+    |                                                                  `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 71 |     @State private var showsRecord = false
+ 72 |     @State private var showsSubscription = false
+
+macro expansion @State:11:88: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:70:73: note: expanded code originates here
+ 68 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 69 |     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 70 |     @State private var language = Language.currentLanguageCode() ?? "ar"
+    |     `- note: in expansion of macro 'State' on property 'language' here
+    +--- macro expansion @State ----------------------------------------
+    | 9 | 
+    |10 | @SwiftUICore._StateProjectedValue
+    |11 | private var $language = SwiftUICore.State(initialValue: Language.currentLanguageCode() ?? "ar").projectedValue
+    |   |                                                                                        `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+    |12 | 
+    |13 | @SwiftUICore._StateInitialStoredValue("U3dpZnRVSUNvcmUuU3RhdGUuX21ha2VTdG9yYWdlKHsgTGFuZ3VhZ2UuY3VycmVudExhbmd1YWdlQ29kZSgpID8/ICJhciIgfSk=")
+    +-------------------------------------------------------------------
+ 71 |     @State private var showsRecord = false
+ 72 |     @State private var showsSubscription = false
+
+macro expansion @State:14:223: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:70:73: note: expanded code originates here
+ 68 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 69 |     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 70 |     @State private var language = Language.currentLanguageCode() ?? "ar"
+    |     `- note: in expansion of macro 'State' on property 'language' here
+    +--- macro expansion @State ----------------------------------------
+    |12 | 
+    |13 | @SwiftUICore._StateInitialStoredValue("U3dpZnRVSUNvcmUuU3RhdGUuX21ha2VTdG9yYWdlKHsgTGFuZ3VhZ2UuY3VycmVudExhbmd1YWdlQ29kZSgpID8/ICJhciIgfSk=")
+    |14 | private static var $s13PurePetsAdmin21PPServiceDetailScreen33_73D9B973D6DEC31A1AC22C60C4022ADBLLV8language5StatefMp_20_initialStoredValue_fMu_ = (SwiftUICore.State._makeStorage(initialValue: Language.currentLanguageCode() ?? "ar"))
+    |   |                                                                                                                                                                                                                               `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+    +-------------------------------------------------------------------
+ 71 |     @State private var showsRecord = false
+ 72 |     @State private var showsSubscription = false
+
+macro expansion @_StateInitialStoredValue:4:48: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+`- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:70:73: note: expanded code originates here
+ 68 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+ 69 |     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 70 |     @State private var language = Language.currentLanguageCode() ?? "ar"
+    |     `- note: in expansion of macro 'State' on property 'language' here
+    +--- macro expansion @State ----------------------------------------
+    |11 | private var $language = SwiftUICore.State(initialValue: Language.currentLanguageCode() ?? "ar").projectedValue
+    |12 | 
+    |13 | @SwiftUICore._StateInitialStoredValue("U3dpZnRVSUNvcmUuU3RhdGUuX21ha2VTdG9yYWdlKHsgTGFuZ3VhZ2UuY3VycmVudExhbmd1YWdlQ29kZSgpID8/ICJhciIgfSk=")
+    |   | `- note: in expansion of macro '_StateInitialStoredValue' on static property '$s13PurePetsAdmin21PPServiceDetailScreen33_73D9B973D6DEC31A1AC22C60C4022ADBLLV8language5StatefMp_20_initialStoredValue_fMu_' here
+    |14 | private static var $s13PurePetsAdmin21PPServiceDetailScreen33_73D9B973D6DEC31A1AC22C60C4022ADBLLV8language5StatefMp_20_initialStoredValue_fMu_ = (SwiftUICore.State._makeStorage(initialValue: Language.currentLanguageCode() ?? "ar"))
+    |   +--- macro expansion @_StateInitialStoredValue -----------------
+    |   |2 |     get {
+    |   |3 |         SwiftUICore.State._makeStorage({
+    |   |4 |                 Language.currentLanguageCode() ?? "ar"
+    |   |  |                                                `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+    |   |5 |             })
+    |   |6 |     }
+    |   +---------------------------------------------------------------
+    +-------------------------------------------------------------------
+ 71 |     @State private var showsRecord = false
+ 72 |     @State private var showsSubscription = false
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceDetailView.swift:140:55: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+138 |         .environment(\.locale, locale)
+139 |         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("LanguageDidChangeNotification"))) { _ in
+140 |             language = Language.currentLanguageCode() ?? "ar"
+    |                                                       `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+141 |         }
+142 |         .accessibilityIdentifier("admin.service.detail")
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Banners/PPAddBannerEditorView.swift:160:43: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 158 |         // Load existing Group
+ 159 |         if let g = group {
+ 160 |             self.groupID = g.bannerViewID ?? ""
+     |                                           `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 161 |             self.groupVisible = g.bannerViewVisible
+ 162 |             self.groupHolder = g.bannerViewHolder
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Banners/PPAddBannerEditorView.swift:169:42: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 167 |         // Load existing Banner
+ 168 |         if let b = banner {
+ 169 |             self.titleEn = b.titleTextEn ?? ""
+     |                                          `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 170 |             self.titleAr = b.titleTextAr ?? ""
+ 171 |             self.descEn = b.descTextEn ?? ""
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Banners/PPAddBannerEditorView.swift:170:42: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 168 |         if let b = banner {
+ 169 |             self.titleEn = b.titleTextEn ?? ""
+ 170 |             self.titleAr = b.titleTextAr ?? ""
+     |                                          `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 171 |             self.descEn = b.descTextEn ?? ""
+ 172 |             self.descAr = b.descTextAr ?? ""
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Banners/PPAddBannerEditorView.swift:171:40: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 169 |             self.titleEn = b.titleTextEn ?? ""
+ 170 |             self.titleAr = b.titleTextAr ?? ""
+ 171 |             self.descEn = b.descTextEn ?? ""
+     |                                        `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 172 |             self.descAr = b.descTextAr ?? ""
+ 173 |             self.postDate = b.postDate ?? Date()
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Banners/PPAddBannerEditorView.swift:172:40: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 170 |             self.titleAr = b.titleTextAr ?? ""
+ 171 |             self.descEn = b.descTextEn ?? ""
+ 172 |             self.descAr = b.descTextAr ?? ""
+     |                                        `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 173 |             self.postDate = b.postDate ?? Date()
+ 174 |             self.textStyle = b.pannerTextStyle
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Banners/PPAddBannerEditorView.swift:446:94: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 444 |         // Save through PPBannersManager
+ 445 |         if editMode == 4 { // Add to existing group
+ 446 |             PPBannersManager.shared().addChildBanner(child, toGroup: groupModel.bannerViewID ?? groupModel.docID) { [weak self] error in
+     |                                                                                              `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 447 |                 Task { @MainActor in
+ 448 |                     guard let self = self else { return }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Banners/PPAddBannerEditorView.swift:462:60: warning: conditional cast from '[PPBannerViewModel]' to '[PPBannerViewModel]' always succeeds
+ 460 |         } else {
+ 461 |             // Update group with child array
+ 462 |             var updatedChildren = (groupModel.childBanners as? [PPBannerViewModel]) ?? []
+     |                                                            `- warning: conditional cast from '[PPBannerViewModel]' to '[PPBannerViewModel]' always succeeds
+ 463 |             if let orig = originalBanner {
+ 464 |                 if let idx = updatedChildren.firstIndex(where: { $0.bannerID == orig.bannerID }) {
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchContextBridge.swift:99:61: warning: conditional cast from '[PPBranchModel]' to '[PPBranchModel]' always succeeds
+ 97 |         self.activeBranch = manager.activeBranch
+ 98 |         self.systemDefaultBranch = manager.systemDefaultBranch()
+ 99 |         self.availableBranches = (manager.availableBranches as? [PPBranchModel]) ?? []
+    |                                                             `- warning: conditional cast from '[PPBranchModel]' to '[PPBranchModel]' always succeeds
+100 |         self.currentStaff = manager.currentStaff
+101 |         self.isGlobal = manager.isGlobalAccess
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchContextBridge.swift:113:45: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+111 |                 let session = PPBranchSession(
+112 |                     branchId: branchId,
+113 |                     branchCode: branch.code ?? "",
+    |                                             `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+114 |                     branchName: branch.localizedName(),
+115 |                     userId: staffId,
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/ThirdParty/PPStyles/PPHeroApex.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/VeterinarianSection/PPVetsListView.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/VeterinarianSection/PPVetEditorStudioScreen.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/AccessorySection/PPInventoryListView.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPInventoryListView.swift:10670:105: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+10668 | 
+10669 |                 // Branch Location
+10670 |                 let displayBranchID = unit.currentBranchID.isEmpty ? (liveModel.item.resolvedBranchID() ?? liveModel.item.storeID ?? "") : unit.currentBranchID
+      |                                                                                                         `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+10671 |                 if !displayBranchID.isEmpty {
+10672 |                     HStack(spacing: 4) {
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPInventoryListView.swift:13125:16: warning: immutable value 'subSubID' was never used; consider replacing with '_' or removing it [#NoUsage]
+13123 | 
+13124 |     private var currentSubSubKindItemTitle: String {
+13125 |         if let subSubID = selectedSubSubKindID,
+      |                `- warning: immutable value 'subSubID' was never used; consider replacing with '_' or removing it [#NoUsage]
+13126 |            let selected = availableSubSubKindItems.first(where: { $0.numericID == selectedSubSubKindItemID }) {
+13127 |             return selected.localizedName
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPInventoryListView.swift:13723:57: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+13721 |             return raw
+13722 |         }
+13723 |         let itemBranch = (model.item.resolvedBranchID() ?? model.item.storeID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      |                                                         `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+13724 |         if !itemBranch.isEmpty {
+13725 |             if let canonical = PPLivePetInventoryService.canonicalBranch(for: itemBranch, in: model.branches) {
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPInventoryListView.swift:13764:95: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+13762 |         case .reserve(let unit):
+13763 |             let liveUnit = model.units.first(where: { $0.id == unit.id }) ?? unit
+13764 |             let rawBranch = liveUnit.currentBranchID.isEmpty ? (model.item.resolvedBranchID() ?? model.item.storeID ?? "") : liveUnit.currentBranchID
+      |                                                                                               `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+13765 |             let canonical = PPLivePetInventoryService.canonicalBranch(for: rawBranch, in: model.branches)?.id ?? rawBranch
+13766 |             _selectedBranchID = State(initialValue: canonical)
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPInventoryListView.swift:13769:95: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+13767 |         case .transfer(let unit):
+13768 |             let liveUnit = model.units.first(where: { $0.id == unit.id }) ?? unit
+13769 |             let rawBranch = liveUnit.currentBranchID.isEmpty ? (model.item.resolvedBranchID() ?? model.item.storeID ?? "") : liveUnit.currentBranchID
+      |                                                                                               `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+13770 |             let canonicalCurrent = PPLivePetInventoryService.canonicalBranch(for: rawBranch, in: model.branches)?.id ?? rawBranch
+13771 |             let targetBranch = model.branches.first(where: {
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPInventoryListView.swift:13787:92: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+13785 |                 availableBranchIDs: model.branches.map(\.id),
+13786 |                 needsBranchSelection: BranchContextStore.shared.needsBranchSelection
+13787 |             ) ?? PPBranchInventoryResolver.canonicalBranchID(model.item.resolvedBranchID() ?? model.item.storeID) ?? ""
+      |                                                                                            `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+13788 |             let canonicalDefault = PPLivePetInventoryService.canonicalBranch(for: defaultBranch, in: model.branches)?.id ?? defaultBranch
+13789 |             _selectedBranchID = State(initialValue: canonicalDefault)
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPInventoryListView.swift:13961:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+13959 |             normalizeBranchSelection()
+13960 |         }
+13961 |         .onChange(of: model.branches) { _ in
+      |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+13962 |             normalizeBranchSelection()
+13963 |         }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPInventoryListView.swift:13964:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+13962 |             normalizeBranchSelection()
+13963 |         }
+13964 |         .onChange(of: model.units) { _ in
+      |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+13965 |             normalizeBranchSelection()
+13966 |         }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPInventoryListView.swift:17012:167: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+17010 |                     .lineLimit(1)
+17011 | 
+17012 |                 let catDisplay = item.accessoryCategoryName ?? item.category ?? (item.petMainCategoryID > 0 ? (MainKindsModel.kindName(forID: item.petMainCategoryID) ?? "") : (item.storeName ?? ""))
+      |                                                                                                                                                                       `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+17013 |                 HStack(spacing: 6) {
+17014 |                     if !catDisplay.isEmpty {
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+[#UselessAvailabilityCheck]: <https://docs.swift.org/compiler/documentation/diagnostics/useless-availability-check>
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/Features/POS/POSCreditCheckout.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/Features/POS/POSCreditAccount.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/Features/POS/POSCreditAdjustments.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/Features/POS/POSReservedLivePetsView.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/Features/POS/POSCustomerPickerSheet.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/Features/POS/POSHistoryView.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSHistoryView.swift:837:14: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 835 |                 viewModel.load(branchID: branchStore.activeBranch?.branchID)
+ 836 |             }
+ 837 |             .onChange(of: branchStore.activeBranch?.branchID) { branchID in
+     |              `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 838 |                 viewModel.load(branchID: branchID)
+ 839 |             }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSHistoryView.swift:932:17: warning: 'init(isActive:destination:label:)' was deprecated in iOS 16.0: use NavigationLink(value:label:), or navigationDestination(isPresented:destination:), inside a NavigationStack or NavigationSplitView [#DeprecatedDeclaration]
+ 930 |             // Fast Sell Push Navigation
+ 931 |             .background(
+ 932 |                 NavigationLink(
+     |                 `- warning: 'init(isActive:destination:label:)' was deprecated in iOS 16.0: use NavigationLink(value:label:), or navigationDestination(isPresented:destination:), inside a NavigationStack or NavigationSplitView [#DeprecatedDeclaration]
+ 933 |                     isActive: $isShowingFastSell,
+ 934 |                     destination: {
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSHistoryView.swift:1530:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+1528 |             }
+1529 |         }
+1530 |         .onChange(of: feedbackMessage) { message in
+     |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+1531 |             guard let message = message, !message.isEmpty else { return }
+1532 |             PPAlertHelper.showError(
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSHistoryView.swift:1537:17: warning: main actor-isolated property 'feedbackMessage' can not be mutated from a Sendable closure
+1499 |     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+1500 |     @State private var receiptShare: POSHistoryReceiptShare?
+1501 |     @State private var feedbackMessage: String?
+     |                        `- note: mutation of this property is only permitted within the actor
+1502 |     @State private var isPreparingReceipt = false
+1503 |     @State private var shareFailed = false
+     :
+1535 |                 subtitle: message
+1536 |             ) {
+1537 |                 feedbackMessage = nil
+     |                 `- warning: main actor-isolated property 'feedbackMessage' can not be mutated from a Sendable closure
+1538 |             }
+1539 |         }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSHistoryView.swift:3248:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+3246 |             dismiss()
+3247 |         }
+3248 |         .onChange(of: feedbackMessage) { message in
+     |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+3249 |             guard let message = message, !message.isEmpty else { return }
+3250 |             PPAlertHelper.showError(
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSHistoryView.swift:3255:17: warning: main actor-isolated property 'feedbackMessage' can not be mutated from a Sendable closure
+3045 |     @State private var isPreparingWhatsApp = false
+3046 |     @State private var receiptShare: POSHistoryReceiptShare?
+3047 |     @State private var feedbackMessage: String?
+     |                        `- note: mutation of this property is only permitted within the actor
+3048 |     @State private var returnCases: [LivePetReturnCase] = []
+3049 |     @State private var isLoadingReturnCases = false
+     :
+3253 |                 subtitle: message
+3254 |             ) {
+3255 |                 feedbackMessage = nil
+     |                 `- warning: main actor-isolated property 'feedbackMessage' can not be mutated from a Sendable closure
+3256 |             }
+3257 |         }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSHistoryView.swift:3954:71: warning: call to main actor-isolated static method 'quantity' in a synchronous nonisolated context [#ActorIsolatedCall]
+3952 |             guard didConfirm, let text = text else { return }
+3953 |             if let value = ProformaDecimal.parse(text, scale: 3),
+3954 |                value >= 0, value <= (Decimal(string: POSReceiptFormat.quantity(available)) ?? 0) {
+     |                                                                       `- warning: call to main actor-isolated static method 'quantity' in a synchronous nonisolated context [#ActorIsolatedCall]
+3955 |                 Task { @MainActor in
+3956 |                     self.itemQuantities[id] = POSReceiptFormat.quantizedQuantity(NSDecimalNumber(decimal: value).doubleValue)
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSReceiptDocument.swift:981:17: note: calls to static method 'quantity' from outside of its actor context are implicitly asynchronous
+ 979 |     }
+ 980 | 
+ 981 |     static func quantity(_ value: Double) -> String {
+     |                 `- note: calls to static method 'quantity' from outside of its actor context are implicitly asynchronous
+ 982 |         let formatter = NumberFormatter()
+ 983 |         formatter.locale = Locale(identifier: "en_US_POSIX")
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/ProformaInvoicesView.swift:511:42: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 509 |             let item = PFMainKindItem(
+ 510 |                 id: Int(m.id),
+ 511 |                 documentID: m.documentID ?? "\(m.id)",
+     |                                          `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 512 |                 nameAr: m.kindNameAr ?? "",
+ 513 |                 nameEn: m.kindNameEn ?? "",
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/ProformaInvoicesView.swift:512:38: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 510 |                 id: Int(m.id),
+ 511 |                 documentID: m.documentID ?? "\(m.id)",
+ 512 |                 nameAr: m.kindNameAr ?? "",
+     |                                      `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 513 |                 nameEn: m.kindNameEn ?? "",
+ 514 |                 imageUrl: m.kindImageUrl,
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/ProformaInvoicesView.swift:513:38: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 511 |                 documentID: m.documentID ?? "\(m.id)",
+ 512 |                 nameAr: m.kindNameAr ?? "",
+ 513 |                 nameEn: m.kindNameEn ?? "",
+     |                                      `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 514 |                 imageUrl: m.kindImageUrl,
+ 515 |                 iconName: m.kindIconName,
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/ProformaInvoicesView.swift:3547:35: warning: consider using asynchronous alternative function
+3545 | 
+3546 |         if let convertedID = store.selected?.convertedTransactionId ?? store.invoices.first(where: { $0.id == invoice.id })?.convertedTransactionId {
+3547 |             PPPOSService.shared().fetchPOSReceipt(forTransactionID: convertedID) { receipt, error in
+     |                                   `- warning: consider using asynchronous alternative function
+3548 |                 Task { @MainActor in
+3549 |                     if let receipt {
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/POS/PPPOSService.h:235:1: note: 'fetchPOSReceipt(forTransactionID:)' declared here
+233 |                                              NSError * _Nullable error))completion
+234 |     NS_SWIFT_NAME(fetchPOSHistory(branchID:completion:));
+235 | - (void)fetchPOSReceiptForTransactionID:(NSString *)transactionID
+    | `- note: 'fetchPOSReceipt(forTransactionID:)' declared here
+236 |                              completion:(void(^)(PPPOSReceipt * _Nullable receipt,
+237 |                                                  NSError * _Nullable error))completion;
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/PPScannerView.swift:1852:13: warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'NSLock', consider removing it
+1850 |     var onCameraUnavailable: (() -> Void)?
+1851 | 
+1852 |     private nonisolated(unsafe) let analysisContextLock = NSLock()
+     |             `- warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'NSLock', consider removing it
+1853 |     private nonisolated(unsafe) var analysisContext = PPScannerAnalysisContext()
+1854 |     private nonisolated(unsafe) var lastFrameTime: TimeInterval = 0
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/PPScannerView.swift:1687:21: warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'UIImage?', consider removing it
+1685 |             if provider.canLoadObject(ofClass: UIImage.self) {
+1686 |                 provider.loadObject(ofClass: UIImage.self) { object, _ in
+1687 |                     nonisolated(unsafe) let image = object as? UIImage
+     |                     `- warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'UIImage?', consider removing it
+1688 |                     Task { @MainActor in
+1689 |                         callback(image)
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/PPScannerView.swift:1694:21: warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'Data?', consider removing it
+1692 |             } else if provider.hasItemConformingToTypeIdentifier("public.image") {
+1693 |                 provider.loadDataRepresentation(forTypeIdentifier: "public.image") { data, _ in
+1694 |                     nonisolated(unsafe) let rawData = data
+     |                     `- warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'Data?', consider removing it
+1695 |                     Task { @MainActor in
+1696 |                         let image = rawData.flatMap { UIImage(data: $0) }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/PPScannerView.swift:2735:13: warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'UIImage', consider removing it
+2733 |     ) {
+2734 |         guard let cgImage = image.cgImage else {
+2735 |             nonisolated(unsafe) let safeImage = image
+     |             `- warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'UIImage', consider removing it
+2736 |             Task { @MainActor in
+2737 |                 completion(PPScannedCheque(image: safeImage))
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/PPScannerView.swift:2784:13: warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'UIImage', consider removing it
+2782 |             let rawText = recognition?.lines.map(\.text).joined(separator: "\n") ?? ""
+2783 |             let parsed = recognition?.fields
+2784 |             nonisolated(unsafe) let safeImage = image
+     |             `- warning: 'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'UIImage', consider removing it
+2785 |             Task { @MainActor in
+2786 |                 let result = PPScannedCheque(
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/PPScannerView.swift:2767:33: warning: reference to captured var 'context' in concurrently-executing code [#SendableClosureCaptures]
+2765 |                 using: handler,
+2766 |                 regionOfInterest: primaryRegion,
+2767 |                 expectedAmount: context.expectedAmount
+     |                                 `- warning: reference to captured var 'context' in concurrently-executing code [#SendableClosureCaptures]
+2768 |             )
+2769 | 
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/PPScannerView.swift:2776:37: warning: reference to captured var 'context' in concurrently-executing code [#SendableClosureCaptures]
+2774 |                     using: handler,
+2775 |                     regionOfInterest: fullImageRegion,
+2776 |                     expectedAmount: context.expectedAmount
+     |                                     `- warning: reference to captured var 'context' in concurrently-executing code [#SendableClosureCaptures]
+2777 |                ),
+2778 |                fallback.fields.evidenceScore > (recognition?.fields.evidenceScore ?? -1) {
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Inventory/InventoryView.swift:260:35: warning: 'deleteAccessory(withID:completion:)' is deprecated: Use validateInventoryChange with action delete instead. [#DeprecatedDeclaration]
+ 258 |             return
+ 259 |         }
+ 260 |         AccessoryManager.shared().deleteAccessory(withID: docID) { [weak self] error in
+     |                                   `- warning: 'deleteAccessory(withID:completion:)' is deprecated: Use validateInventoryChange with action delete instead. [#DeprecatedDeclaration]
+ 261 |             Task { @MainActor in
+ 262 |                 if let error {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Hotel/AdminPetsHotelReservationsManagementViews.swift:5103:14: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+5101 |             .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+5102 |             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
+5103 |             .onChange(of: newDepartureDate) { _ in
+     |              `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+5104 |                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
+5105 |                 // If user picked custom date via picker, check if matches any preset
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Hotel/AdminHotelDateRangePicker.swift:125:82: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+123 |         }
+124 |         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+125 |         .environment(\.locale, Locale(identifier: Language.currentLanguageCode() ?? "ar"))
+    |                                                                                  `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+126 |         .onChange(of: [arrivalDate, departureDate]) { _ in
+127 |             onRangeChanged?(arrivalDate, departureDate)
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Hotel/AdminHotelDateRangePicker.swift:126:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+124 |         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+125 |         .environment(\.locale, Locale(identifier: Language.currentLanguageCode() ?? "ar"))
+126 |         .onChange(of: [arrivalDate, departureDate]) { _ in
+    |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+127 |             onRangeChanged?(arrivalDate, departureDate)
+128 |         }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Hotel/AdminHotelDateRangePicker.swift:561:78: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+559 |     private func fullDateLabel(_ date: Date) -> String {
+560 |         let formatter = DateFormatter()
+561 |         formatter.locale = Locale(identifier: Language.currentLanguageCode() ?? "ar")
+    |                                                                              `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+562 |         formatter.dateStyle = .full
+563 |         return formatter.string(from: date)
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/UI/PuryAssistantSheetView.swift:166:18: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 164 |                     .allowsHitTesting(false)
+ 165 |                 }
+ 166 |                 .onChange(of: store.messages.count) { _ in
+     |                  `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 167 |                     scrollToLatest(proxy: proxy)
+ 168 |                 }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/UI/PuryAssistantSheetView.swift:169:18: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 167 |                     scrollToLatest(proxy: proxy)
+ 168 |                 }
+ 169 |                 .onChange(of: store.state) { _ in
+     |                  `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 170 |                     scrollToLatest(proxy: proxy)
+ 171 |                 }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/UI/PuryAssistantSheetView.swift:172:18: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 170 |                     scrollToLatest(proxy: proxy)
+ 171 |                 }
+ 172 |                 .onChange(of: clarificationDraft?.id) { identifier in
+     |                  `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 173 |                     guard identifier != nil else { return }
+ 174 |                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/UI/PuryAssistantSheetView.swift:178:18: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 176 |                     }
+ 177 |                 }
+ 178 |                 .onChange(of: pendingScrollTarget) { target in
+     |                  `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 179 |                     guard let target else { return }
+ 180 |                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Pury/UI/PuryAssistantSheetView.swift:2460:13: warning: initialization of immutable value 'language' was never used; consider replacing with assignment to '_' or removing it [#NoUsage]
+2458 | 
+2459 |     private static func parseMetricLine(_ line: String, isRTL: Bool) -> PuryTelemetryItem? {
+2460 |         let language = isRTL ? "ar" : "en"
+     |             `- warning: initialization of immutable value 'language' was never used; consider replacing with assignment to '_' or removing it [#NoUsage]
+2461 |         guard line.hasPrefix("*") || line.hasPrefix("-") || line.hasPrefix("•") else {
+2462 |             return nil
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/AccessorySection/PPAccessoryEditorView.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/AccessorySection/PPLivePetBasicDataEditorView.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/Features/Payments/PaymentSettingsView.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/Features/Fulfillment/FulfillmentListView.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/Features/Delivery/DeliveryListView.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/Features/POS/POSFastSellView.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/Features/POS/POSReceiptDocument.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSFastSellView.swift:7079:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 7077 |         .onChange(of: totalAmountText) { _ in invalidateIntent() }
+ 7078 |         .onChange(of: hasItems) { _ in invalidateIntent() }
+ 7079 |         .onChange(of: layoutDirection) { _ in invalidateIntent() }
+      |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 7080 |         .onChange(of: dynamicTypeSize) { _ in invalidateIntent() }
+ 7081 |         .onChange(of: isCheckoutBusy) { busy in
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSFastSellView.swift:7080:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 7078 |         .onChange(of: hasItems) { _ in invalidateIntent() }
+ 7079 |         .onChange(of: layoutDirection) { _ in invalidateIntent() }
+ 7080 |         .onChange(of: dynamicTypeSize) { _ in invalidateIntent() }
+      |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 7081 |         .onChange(of: isCheckoutBusy) { busy in
+ 7082 |             invalidateIntent()
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSFastSellView.swift:7081:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 7079 |         .onChange(of: layoutDirection) { _ in invalidateIntent() }
+ 7080 |         .onChange(of: dynamicTypeSize) { _ in invalidateIntent() }
+ 7081 |         .onChange(of: isCheckoutBusy) { busy in
+      |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 7082 |             invalidateIntent()
+ 7083 |             if !busy { isSubmissionPending = false }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSFastSellView.swift:7085:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 7083 |             if !busy { isSubmissionPending = false }
+ 7084 |         }
+ 7085 |         .onChange(of: gestureIsActive) { active in
+      |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 7086 |             guard !active else { return }
+ 7087 |             // GestureState also resets when the system cancels a gesture, where
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSFastSellView.swift:7260:14: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 7258 |                 .disabled(!canSubmit)
+ 7259 |             }
+ 7260 |             .onChange(of: geometry.size.width) { _ in invalidateIntent() }
+      |              `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 7261 |         }
+ 7262 |         .frame(height: trackHeight)
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSFastSellView.swift:10601:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+10599 |             }
+10600 |         }
+10601 |         .onChange(of: items.count) { count in
+      |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+10602 |             guard count <= 1, isExpanded else { return }
+10603 |             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSFastSellView.swift:11412:26: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+11410 |                         .multilineTextAlignment(Language.isRTL() ? .trailing : .leading)
+11411 |                         .focused($isFieldFocused)
+11412 |                         .onChange(of: feeText) { newText in
+      |                          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+11413 |                             let val = POSMoney.parse(newText)
+11414 |                             selectedPreset = presets.first { POSMoney.matches($0, val) }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSFastSellView.swift:13869:14: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+13867 |             }
+13868 |             .task { await loadBranches() }
+13869 |             .onChange(of: branchID) { newValue in
+      |              `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+13870 |                 requests = []
+13871 |                 requestError = nil
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSReceiptDocument.swift:287:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 285 |             }
+ 286 |         }
+ 287 |         .onChange(of: feedbackMessage) { message in
+     |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 288 |             guard let message = message, !message.isEmpty else { return }
+ 289 |             PPAlertHelper.showError(
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/POS/POSReceiptDocument.swift:294:17: warning: main actor-isolated property 'feedbackMessage' can not be mutated from a Sendable closure
+ 250 |     @State private var temporaryReceiptURL: URL?
+ 251 |     @State private var isSharing = false
+ 252 |     @State private var feedbackMessage: String?
+     |                        `- note: mutation of this property is only permitted within the actor
+ 253 |     @State private var copiedLabel: String?
+ 254 |     @State private var copiedToastTask: Task<Void, Never>?
+     :
+ 292 |                 subtitle: message
+ 293 |             ) {
+ 294 |                 feedbackMessage = nil
+     |                 `- warning: main actor-isolated property 'feedbackMessage' can not be mutated from a Sendable closure
+ 295 |             }
+ 296 |         }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPAccessoryEditorView.swift:4348:39: warning: will never be executed
+ 4346 |         accessory.showInAppMarket = showInAppMarket
+ 4347 |         
+ 4348 |         if accessory.createdAt == nil {
+      |                                |      `- warning: will never be executed
+      |                                `- note: condition always evaluates to false
+ 4349 |             accessory.createdAt = Date()
+ 4350 |         }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+[#VariableNeverMutated]: <https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated>
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Inventory/InventoryLotsSheet.swift:96:82: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+  94 |             availableBranchIDs: BranchContextStore.shared.availableBranches.map(\.branchID),
+  95 |             needsBranchSelection: BranchContextStore.shared.needsBranchSelection
+  96 |         ) ?? PPBranchInventoryResolver.canonicalBranchID(item.resolvedBranchID() ?? item.storeID) ?? ""
+     |                                                                                  `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+  97 |     }
+  98 | 
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Inventory/InventoryLotsSheet.swift:2889:22: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+2887 |                     .padding(.vertical, 8)
+2888 |                     .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+2889 |                     .onChange(of: manualQuantityInput) { newValue in
+     |                      `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+2890 |                         let cleaned = newValue.normalizedEnglishDigits.filter { "0123456789".contains($0) }
+2891 |                         if let parsed = Int(cleaned) {
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Inventory/QuarantineStudioSheet.swift:227:82: warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 225 |             availableBranchIDs: BranchContextStore.shared.availableBranches.map(\.branchID),
+ 226 |             needsBranchSelection: BranchContextStore.shared.needsBranchSelection
+ 227 |         ) ?? PPBranchInventoryResolver.canonicalBranchID(item.resolvedBranchID() ?? item.storeID) ?? ""
+     |                                                                                  `- warning: left side of nil coalescing operator '??' has non-optional type 'String', so the right side is never used
+ 228 |     }
+ 229 | 
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Features/Inventory/QuarantineStudioSheet.swift:360:14: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 358 |                 normalizeInitialSelection()
+ 359 |             }
+ 360 |             .onChange(of: branchRecord) { _ in
+     |              `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 361 |                 normalizeInitialSelection(force: false)
+ 362 |             }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchSelectionGateView.swift:101:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 99 |         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+100 |         .onAppear { contextStore.reload() }
+101 |         .onChange(of: contextStore.availableBranches.count) { _ in selectionError = nil }
+    |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+102 |     }
+103 | 
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPAdminBranchSwitcherBar.swift:65:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 63 |             configureBeaconMotion()
+ 64 |         }
+ 65 |         .onChange(of: accessibilityReduceMotion) { _ in
+    |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 66 |             configureBeaconMotion()
+ 67 |         }
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PPComponent/PPGlobalNavigation.swift:494:14: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 492 |             .frame(width: width, alignment: .top)
+ 493 |             .animation(reduceMotion ? nil : motion, value: mode)
+ 494 |             .onChange(of: mode, perform: handleModeChange)
+     |              `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 495 |             .onAppear {
+ 496 |                 latchedMode = mode
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PPComponent/PPGlobalNavigation.swift:1015:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+1013 |             isHovering = hovering
+1014 |         }
+1015 |         .onChange(of: pressed, perform: handlePressedChange)
+     |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+1016 |     }
+1017 | 
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PPComponent/PPGlobalNavigation.swift:1111:10: warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+1109 |             isHovering = hovering
+1110 |         }
+1111 |         .onChange(of: pressed, perform: handlePressedChange)
+     |          `- warning: 'onChange(of:perform:)' was deprecated in iOS 17.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+1112 |     }
+1113 | 
+
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PPComponent/PPGlobalNavigation.swift:2130:15: warning: 'traitCollectionDidChange' was deprecated in iOS 17.0: Use the trait change registration APIs declared in the UITraitChangeObservable protocol [#DeprecatedDeclaration]
+2128 | 
+2129 |     public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+2130 |         super.traitCollectionDidChange(previousTraitCollection)
+     |               `- warning: 'traitCollectionDidChange' was deprecated in iOS 17.0: Use the trait change registration APIs declared in the UITraitChangeObservable protocol [#DeprecatedDeclaration]
+2131 |         guard previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory else {
+2132 |             return
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPImagePicker+Viewer/QB.m:233:28: warning: unused variable 'cfg' [-Wunused-variable]
+  233 |     UIButtonConfiguration *cfg;
+      |                            ^~~
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BasicClasses/PetAccessory.m:1311:9: warning: logical not is only applied to the left hand side of this comparison [-Wlogical-not-parentheses]
+ 1311 |         ![self.storeName caseInsensitiveCompare:@"main store"] == NSOrderedSame) {
+      |         ^                                                      ~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BasicClasses/PetAccessory.m:1311:9: note: add parentheses after the '!' to evaluate the comparison first
+ 1311 |         ![self.storeName caseInsensitiveCompare:@"main store"] == NSOrderedSame) {
+      |         ^                                                                      
+      |          (                                                                     )
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BasicClasses/PetAccessory.m:1311:9: note: add parentheses around left hand side expression to silence this warning
+ 1311 |         ![self.storeName caseInsensitiveCompare:@"main store"] == NSOrderedSame) {
+      |         ^
+      |         (                                                     )
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPStyles/PPUserCell.m:160:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  160 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit' imported from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PrefixHeader.pch:13:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.m:79:9: warning: property access result unused - getters should not be used for side effects [-Wunused-getter-return-value]
+   79 |         [(UITableViewController *)self tableView].visibleCells;
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.m:100:28: warning: undeclared selector 'pp_swizzled_traitCollectionDidChange:' [-Wundeclared-selector]
+  100 |         SEL swizzledSel = @selector(pp_swizzled_traitCollectionDidChange:);
+      |                            ^
+2 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/UserController/PPStaffPreviewViewController.m:255:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  255 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/UserController/PPStaffManagementViewController.m:276:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  276 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+1 warning generated.
+In file included from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuth.m:9:
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:10:10: warning: pointer is missing a nullability type specifier (_Nonnull, _Nullable, or _Null_unspecified) [-Wnullability-completeness]
+   10 | NSString * const PPStaffIAMPolicyVersion = @"2.0.0-draft.1";
+      |          ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:10:10: note: insert '_Nullable' if the pointer may be null
+   10 | NSString * const PPStaffIAMPolicyVersion = @"2.0.0-draft.1";
+      |          ^
+      |            _Nullable
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:10:10: note: insert '_Nonnull' if the pointer should never be null
+   10 | NSString * const PPStaffIAMPolicyVersion = @"2.0.0-draft.1";
+      |          ^
+      |            _Nonnull
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:829:56: warning: pointer is missing a nullability type specifier (_Nonnull, _Nullable, or _Null_unspecified) [-Wnullability-completeness]
+  829 | NSArray<NSString *> * PPStaffDefaultPermissionsForRole(PPStaffRole role) {
+      |                                                        ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:829:56: note: insert '_Nullable' if the pointer may be null
+  829 | NSArray<NSString *> * PPStaffDefaultPermissionsForRole(PPStaffRole role) {
+      |                                                        ^
+      |                                                                    _Nullable
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:829:56: note: insert '_Nonnull' if the pointer should never be null
+  829 | NSArray<NSString *> * PPStaffDefaultPermissionsForRole(PPStaffRole role) {
+      |                                                        ^
+      |                                                                    _Nonnull
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:829:21: warning: pointer is missing a nullability type specifier (_Nonnull, _Nullable, or _Null_unspecified) [-Wnullability-completeness]
+  829 | NSArray<NSString *> * PPStaffDefaultPermissionsForRole(PPStaffRole role) {
+      |                     ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:829:21: note: insert '_Nullable' if the pointer may be null
+  829 | NSArray<NSString *> * PPStaffDefaultPermissionsForRole(PPStaffRole role) {
+      |                     ^
+      |                       _Nullable
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:829:21: note: insert '_Nonnull' if the pointer should never be null
+  829 | NSArray<NSString *> * PPStaffDefaultPermissionsForRole(PPStaffRole role) {
+      |                     ^
+      |                       _Nonnull
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:1337:37: warning: pointer is missing a nullability type specifier (_Nonnull, _Nullable, or _Null_unspecified) [-Wnullability-completeness]
+ 1337 | NSString * PPStaffLocalizedRoleName(PPStaffRole role) {
+      |                                     ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:1337:37: note: insert '_Nullable' if the pointer may be null
+ 1337 | NSString * PPStaffLocalizedRoleName(PPStaffRole role) {
+      |                                     ^
+      |                                                 _Nullable
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:1337:37: note: insert '_Nonnull' if the pointer should never be null
+ 1337 | NSString * PPStaffLocalizedRoleName(PPStaffRole role) {
+      |                                     ^
+      |                                                 _Nonnull
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:1337:10: warning: pointer is missing a nullability type specifier (_Nonnull, _Nullable, or _Null_unspecified) [-Wnullability-completeness]
+ 1337 | NSString * PPStaffLocalizedRoleName(PPStaffRole role) {
+      |          ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:1337:10: note: insert '_Nullable' if the pointer may be null
+ 1337 | NSString * PPStaffLocalizedRoleName(PPStaffRole role) {
+      |          ^
+      |            _Nullable
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m:1337:10: note: insert '_Nonnull' if the pointer should never be null
+ 1337 | NSString * PPStaffLocalizedRoleName(PPStaffRole role) {
+      |          ^
+      |            _Nonnull
+5 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.m:1338:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+ 1338 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceCell.m:102:22: warning: incompatible pointer types assigning to 'PPPaddingLabel *' from 'UILabel *' [-Wincompatible-pointer-types]
+  102 |     self.statusBadge = [self pp_pillLabel];
+      |                      ^ ~~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceCell.m:103:28: warning: incompatible pointer types assigning to 'PPPaddingLabel *' from 'UILabel *' [-Wincompatible-pointer-types]
+  103 |     self.verificationBadge = [self pp_pillLabel];
+      |                            ^ ~~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ServicesSection/PPServiceCell.m:104:28: warning: incompatible pointer types assigning to 'PPPaddingLabel *' from 'UILabel *' [-Wincompatible-pointer-types]
+  104 |     self.subscriptionBadge = [self pp_pillLabel];
+      |                            ^ ~~~~~~~~~~~~~~~~~~~
+3 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/NotificationsSection/PPSelectUsersViewController.m:39:34: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   39 |                              row:nil
+      |                                  ^~~
+In module 'UIKit':
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module 'Darwin' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CFBase.h:75:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/usr/include/MacTypes.h:96:19: note: expanded from macro 'nil'
+   96 |       #define nil __DARWIN_NULL
+      |                   ^~~~~~~~~~~~~
+In module 'UIKit':
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/usr/include/sys/_types.h:52:23: note: expanded from macro '__DARWIN_NULL'
+   52 | #define __DARWIN_NULL NULL
+      |                       ^~~~
+In module 'UIKit':
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+In module '_Builtin_stddef' imported from /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h:93:
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/__stddef_null.h:26:14: note: expanded from macro 'NULL'
+   26 | #define NULL ((void*)0)
+      |              ^~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/NotificationsSection/PPSelectUsersViewController.m:67:34: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   67 |                              row:nil
+      |                                  ^~~
+In module 'UIKit':
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module 'Darwin' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CFBase.h:75:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/usr/include/MacTypes.h:96:19: note: expanded from macro 'nil'
+   96 |       #define nil __DARWIN_NULL
+      |                   ^~~~~~~~~~~~~
+In module 'UIKit':
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/usr/include/sys/_types.h:52:23: note: expanded from macro '__DARWIN_NULL'
+   52 | #define __DARWIN_NULL NULL
+      |                       ^~~~
+In module 'UIKit':
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+In module '_Builtin_stddef' imported from /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h:93:
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/__stddef_null.h:26:14: note: expanded from macro 'NULL'
+   26 | #define NULL ((void*)0)
+      |              ^~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/NotificationsSection/PPSelectUsersViewController.m:176:27: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+  176 |     self.selectedOption = nil;
+      |                           ^~~
+In module 'UIKit':
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module 'Darwin' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CFBase.h:75:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/usr/include/MacTypes.h:96:19: note: expanded from macro 'nil'
+   96 |       #define nil __DARWIN_NULL
+      |                   ^~~~~~~~~~~~~
+In module 'UIKit':
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/usr/include/sys/_types.h:52:23: note: expanded from macro '__DARWIN_NULL'
+   52 | #define __DARWIN_NULL NULL
+      |                       ^~~~
+In module 'UIKit':
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+In module '_Builtin_stddef' imported from /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h:93:
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/__stddef_null.h:26:14: note: expanded from macro 'NULL'
+   26 | #define NULL ((void*)0)
+      |              ^~~~~~~~~~
+3 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPStyles/PPSelectOptionViewController.m:34:34: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   34 |                              row:nil
+      |                                  ^~~
+In module 'UIKit' imported from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PrefixHeader.pch:13:
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module 'Darwin' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CFBase.h:75:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/usr/include/MacTypes.h:96:19: note: expanded from macro 'nil'
+   96 |       #define nil __DARWIN_NULL
+      |                   ^~~~~~~~~~~~~
+In module 'UIKit' imported from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PrefixHeader.pch:13:
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/usr/include/sys/_types.h:52:23: note: expanded from macro '__DARWIN_NULL'
+   52 | #define __DARWIN_NULL NULL
+      |                       ^~~~
+In module 'UIKit' imported from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PrefixHeader.pch:13:
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+In module '_Builtin_stddef' imported from /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h:93:
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/__stddef_null.h:26:14: note: expanded from macro 'NULL'
+   26 | #define NULL ((void*)0)
+      |              ^~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPStyles/PPSelectOptionViewController.m:60:34: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   60 |                              row:nil
+      |                                  ^~~
+In module 'UIKit' imported from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PrefixHeader.pch:13:
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module 'Darwin' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CFBase.h:75:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/usr/include/MacTypes.h:96:19: note: expanded from macro 'nil'
+   96 |       #define nil __DARWIN_NULL
+      |                   ^~~~~~~~~~~~~
+In module 'UIKit' imported from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PrefixHeader.pch:13:
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/usr/include/sys/_types.h:52:23: note: expanded from macro '__DARWIN_NULL'
+   52 | #define __DARWIN_NULL NULL
+      |                       ^~~~
+In module 'UIKit' imported from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PrefixHeader.pch:13:
+In module 'Foundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h:8:
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+In module '_Builtin_stddef' imported from /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h:93:
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/__stddef_null.h:26:14: note: expanded from macro 'NULL'
+   26 | #define NULL ((void*)0)
+      |              ^~~~~~~~~~
+2 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderSubscriptionsViewController.m:553:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  553 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderSubscriptionPresentation.m:201:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  201 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderService.m:154:105: warning: conflicting parameter types in implementation of 'fetchSubscriptionWorkspace:completion:': 'void (^ _Nonnull __strong)(NSDictionary<NSString *,id> * _Nullable __strong, NSError * _Nullable __strong)' vs 'void (^__strong _Nonnull)(NSDictionary *__strong, NSError *__strong)' [-Wmismatched-parameter-types]
+  154 | - (void)fetchSubscriptionWorkspace:(NSDictionary *)query completion:(void(^)(NSDictionary *, NSError *))completion {
+      |                                                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ^
+In file included from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderService.m:1:
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderService.h:73:170: note: previous definition is here
+   73 | - (void)fetchSubscriptionWorkspace:(NSDictionary<NSString *, id> *)query completion:(void(^)(NSDictionary<NSString *, id> * _Nullable result, NSError * _Nullable error))completion;
+      |                                                                                      ~~~~~~                                                                              ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderService.m:159:71: warning: conflicting parameter types in implementation of 'fetchSubscriptionWorkspace:shouldContinue:completion:': 'void (^ _Nonnull __strong)(NSDictionary<NSString *,id> * _Nullable __strong, NSError * _Nullable __strong)' vs 'void (^__strong _Nonnull)(NSDictionary *__strong, NSError *__strong)' [-Wmismatched-parameter-types]
+  159 |                        completion:(void(^)(NSDictionary *, NSError *))completion {
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ^
+In file included from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderService.m:1:
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderService.h:78:120: note: previous definition is here
+   78 |                        completion:(void(^)(NSDictionary<NSString *, id> * _Nullable result, NSError * _Nullable error))completion;
+      |                                    ~~~~~~                                                                              ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderService.m:215:107: warning: conflicting parameter types in implementation of 'executeSubscriptionCommand:completion:': 'void (^ _Nonnull __strong)(NSDictionary<NSString *,id> * _Nullable __strong, NSError * _Nullable __strong)' vs 'void (^__strong _Nonnull)(NSDictionary *__strong, NSError *__strong)' [-Wmismatched-parameter-types]
+  215 | - (void)executeSubscriptionCommand:(NSDictionary *)command completion:(void(^)(NSDictionary *, NSError *))completion {
+      |                                                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ^
+In file included from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderService.m:1:
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderService.h:79:172: note: previous definition is here
+   79 | - (void)executeSubscriptionCommand:(NSDictionary<NSString *, id> *)command completion:(void(^)(NSDictionary<NSString *, id> * _Nullable result, NSError * _Nullable error))completion;
+      |                                                                                        ~~~~~~                                                                              ^
+3 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderFeatureAccessViewController.m:18:23: warning: unused function 'PPAppFontSemiBold' [-Wunused-function]
+   18 | static inline UIFont *PPAppFontSemiBold(CGFloat size) {
+      |                       ^~~~~~~~~~~~~~~~~
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderApplicationsViewController.m:826:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  826 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Providers/PPProviderApplicationsViewController.m:1691:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+ 1691 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+2 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Payments/PPPaymentManagementService.m:349:21: warning: capturing 'fetchNextBatch' strongly in this block is likely to lead to a retain cycle [-Warc-retain-cycles]
+  349 |                     fetchNextBatch();
+      |                     ^~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Payments/PPPaymentManagementService.m:244:20: note: block will be retained by the captured object
+  244 |     __block void (^fetchNextBatch)(void) = ^{
+      |     ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Payments/PPPaymentManagementService.m:598:33: warning: expression which evaluates to zero treated as a null pointer constant of type 'NSString * _Nonnull' [-Wnon-literal-null-conversion]
+  598 |     if ([domain isEqualToString:FIRFunctionsErrorCodeOK] || [domain isEqualToString:@"com.firebase.functions"]) {
+      |                                 ^~~~~~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Payments/PPPaymentManagementService.m:598:33: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+  598 |     if ([domain isEqualToString:FIRFunctionsErrorCodeOK] || [domain isEqualToString:@"com.firebase.functions"]) {
+      |                                 ^~~~~~~~~~~~~~~~~~~~~~~
+3 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Payments/PPPaymentManagementRecordCell.m:171:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  171 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Payments/PPPaymentDetailsViewController.m:220:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  220 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Payments/PPPaymentBasicsSettingsViewController.m:128:82: warning: undeclared selector 'pp_saveButtonTapped:' [-Wundeclared-selector]
+  128 |     UIButton *saveActionBtn = [self pp_ButtonWithSystemName:@"checkmark" action:@selector(pp_saveButtonTapped:)];
+      |                                                                                  ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/NotificationsSection/PPNotificationsManager.m:481:40: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+  481 |                             completion:nil];
+      |                                        ^~~
+In module 'Foundation':
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module 'Darwin' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CFBase.h:75:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/usr/include/MacTypes.h:96:19: note: expanded from macro 'nil'
+   96 |       #define nil __DARWIN_NULL
+      |                   ^~~~~~~~~~~~~
+In module 'Foundation':
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/usr/include/sys/_types.h:52:23: note: expanded from macro '__DARWIN_NULL'
+   52 | #define __DARWIN_NULL NULL
+      |                       ^~~~
+In module 'Foundation':
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module '_DarwinFoundation2' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+In module '_Builtin_stddef' imported from /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/stddef.h:93:
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/include/__stddef_null.h:26:14: note: expanded from macro 'NULL'
+   26 | #define NULL ((void*)0)
+      |              ^~~~~~~~~~
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPMediaPicker/PPMediaReviewController.m:127:32: warning: incompatible pointer types initializing 'PHVideoRequestOptions *' with an expression of type 'PHImageRequestOptions *' [-Wincompatible-pointer-types]
+  127 |         PHVideoRequestOptions *options = [PHImageRequestOptions new];
+      |                                ^         ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In module 'Foundation':
+In module 'CoreFoundation' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In module 'Dispatch' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CFStream.h:20:
+In module 'os_object' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/usr/include/dispatch/dispatch.h:63:
+In module 'ObjectiveC' imported from /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/usr/include/os/object.h:114:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/usr/include/objc/NSObject.h:72:1: note: class method 'new' is assumed to return an instance of its receiver type ('PHImageRequestOptions *')
+   72 | + (instancetype)new OBJC_SWIFT_UNAVAILABLE("use object initializers instead");
+      | ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Banners/BannersHelpers/PPImageEditorViewController.m:40:16: warning: unused variable 'block' [-Wunused-variable]
+   40 |         void (^block)(UIImage * (^)(UIImage *), void(^)(UIImage *, NSError *)) = ^(UIImage * (^p)(UIImage *), void (^c)(UIImage *, NSError *)) {
+      |                ^~~~~
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPImagePicker+Viewer/PPImageCollection.m:663:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  663 | - (NSIndexPath *)collectionView:(UICollectionView *)collectionView
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UICollectionView.h:189:1: note: method 'collectionView:targetIndexPathForMoveFromItemAtIndexPath:toProposedIndexPath:' declared here
+  189 | - (NSIndexPath *)collectionView:(UICollectionView *)collectionView targetIndexPathForMoveFromItemAtIndexPath:(NSIndexPath *)currentIndexPath toProposedIndexPath:(NSIndexPath *)proposedIndexPath API_DEPRECATED_WITH_REPLACEMENT("collectionView:targetIndexPathForMoveOfItemFromOriginalIndexPath:atCurrentIndexPath:toProposedIndexPath:", ios(9.0, 15.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPStyles/PPHUD.m:162:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  162 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection
+      | ^
+In module 'UIKit' imported from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PrefixHeader.pch:13:
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Delivery/PPDriverWorkspaceViewController.m:726:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  726 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Delivery/PPDriverWorkspaceViewController.m:101:18: warning: unused function 'DStatus' [-Wunused-function]
+  101 | static NSString *DStatus(NSString *status) {
+      |                  ^~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Delivery/PPDriverWorkspaceViewController.m:123:17: warning: unused function 'DStatusColor' [-Wunused-function]
+  123 | static UIColor *DStatusColor(NSString *status) {
+      |                 ^~~~~~~~~~~~
+3 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Delivery/PPDeliveryManagementViewController.m:761:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  761 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Banners/BannersHelpers/PPColorUtils.m:109:50: warning: implicit conversion from enumeration type 'enum CGImageAlphaInfo' to different enumeration type 'CGBitmapInfo' (aka 'enum CGBitmapInfo') [-Wimplicit-enum-enum-cast]
+  107 |     CGContextRef bitmap = CGBitmapContextCreate(pixel, 1, 1, 8, 4,
+      |                           ~~~~~~~~~~~~~~~~~~~~~
+  108 |                                                  CGColorSpaceCreateDeviceRGB(),
+  109 |                                                  kCGImageAlphaPremultipliedLast);
+      |                                                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPCells/PPChatsViewController.m:494:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  494 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPCells/PPChatsViewController.m:760:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  760 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPCells/PPChatsViewController.m:1449:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+ 1449 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPCells/PPChatsViewController.m:153:13: warning: unused function 'PPChatsTargetsSupportOfficial' [-Wunused-function]
+  153 | static BOOL PPChatsTargetsSupportOfficial(NSDictionary *data) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPCells/PPChatsViewController.m:311:29: warning: unused function 'PPChatsSupportOutgoingThreadFields' [-Wunused-function]
+  311 | static NSMutableDictionary *PPChatsSupportOutgoingThreadFields(NSString *threadID, NSString *customerUID, NSString *staffUID) {
+      |                             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPCells/PPChatsViewController.m:322:29: warning: unused function 'PPChatsSupportOutgoingMessageFields' [-Wunused-function]
+  322 | static NSMutableDictionary *PPChatsSupportOutgoingMessageFields(NSString *threadID, NSString *messageID, NSString *customerUID, NSString *staffUID) {
+      |                             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPCells/PPChatsViewController.m:338:22: warning: unused function 'PPChatsReadV2Fields' [-Wunused-function]
+  338 | static NSDictionary *PPChatsReadV2Fields(NSString *staffUID) {
+      |                      ^~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/ThirdParty/PPCells/PPChatsViewController.m:347:22: warning: unused function 'PPChatsMessageReadV2Fields' [-Wunused-function]
+  347 | static NSDictionary *PPChatsMessageReadV2Fields(NSString *staffUID) {
+      |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~
+8 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchesViewController.m:158:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  158 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchesViewController.m:432:48: warning: assigning to 'id<UISearchResultsUpdating> _Nullable' from incompatible type 'PPBranchesViewController *const __strong'
+  432 |     self.searchController.searchResultsUpdater = self;
+      |                                                ^ ~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchesViewController.m:786:5: warning: unused variable 'weak_self' [-Wunused-variable]
+  786 |     PPweakify(self);
+      |     ^~~~~~~~~~~~~~~
+In file included from /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchesViewController.m:1:
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/PrefixHeader.pch:257:53: note: expanded from macro 'PPweakify'
+  257 | #define PPweakify(object) __weak __typeof__(object) weak##_##object = object;
+      |                                                     ^~~~~~~~~~~~~~~
+<scratch space>:19:1: note: expanded from here
+   19 | weak_self
+      | ^~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchesViewController.m:1025:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+ 1025 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+4 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchEditorViewController.m:647:41: warning: capturing 'newDocRef' strongly in this block is likely to lead to a retain cycle [-Warc-retain-cycles]
+  647 |                                branchID:newDocRef.documentID
+      |                                         ^~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchEditorViewController.m:645:10: note: block will be retained by the captured object
+  645 |         [newDocRef setData:payload completion:^(NSError *error) {
+      |          ^~~~~~~~~
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchContextManager.m:233:13: warning: logical not is only applied to the left hand side of this comparison [-Wlogical-not-parentheses]
+  233 |             ![fallback caseInsensitiveCompare:@"main store"] == NSOrderedSame) {
+      |             ^                                                ~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchContextManager.m:233:13: note: add parentheses after the '!' to evaluate the comparison first
+  233 |             ![fallback caseInsensitiveCompare:@"main store"] == NSOrderedSame) {
+      |             ^                                                                
+      |              (                                                               )
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BranchSection/PPBranchContextManager.m:233:13: note: add parentheses around left hand side expression to silence this warning
+  233 |             ![fallback caseInsensitiveCompare:@"main store"] == NSOrderedSame) {
+      |             ^
+      |             (                                               )
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Banners/PPBannerCell.m:90:81: warning: bitwise operation between different enumeration types ('enum CGImageAlphaInfo' and 'enum CGBitmapInfo') [-Wenum-enum-conversion]
+   90 |                                                  kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+      |                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ^ ~~~~~~~~~~~~~~~~~~~~~~~
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AgentSection/PPAgentsViewController.m:68:48: warning: assigning to 'id<UISearchResultsUpdating> _Nullable' from incompatible type 'PPAgentsViewController *const __strong'
+   68 |     self.searchController.searchResultsUpdater = self;
+      |                                                ^ ~~~~
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/Accounting/PPAccountingService.m:23:25: warning: unused variable 'PPAccountingScopeChunkLimit' [-Wunused-const-variable]
+   23 | static NSUInteger const PPAccountingScopeChunkLimit = 30;
+      |                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BasicClasses/MainKindsArrayManager.m:826:17: warning: capturing 'attemptDocumentAtIndex' strongly in this block is likely to lead to a retain cycle [-Warc-retain-cycles]
+  826 |                 attemptDocumentAtIndex(index + 1);
+      |                 ^~~~~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/BasicClasses/MainKindsArrayManager.m:814:5: note: block will be retained by the captured object
+  814 |     attemptDocumentAtIndex = ^(NSUInteger index) {
+      |     ^~~~~~~~~~~~~~~~~~~~~~
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AppManager.m:281:51: warning: @available does not guard availability here; use if (@available) instead [-Wunsupported-availability-guard]
+  281 |     if (PPShouldUseAppAttestAppCheckProvider() && @available(iOS 14.0, *)) {
+      |                                                   ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AppManager.m:44:18: warning: unused function 'PPAdminSafeClaimString' [-Wunused-function]
+   44 | static NSString *PPAdminSafeClaimString(id value)
+      |                  ^~~~~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AppManager.m:57:13: warning: unused function 'PPAdminSafeClaimBoolValue' [-Wunused-function]
+   57 | static BOOL PPAdminSafeClaimBoolValue(id value)
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AppManager.m:155:13: warning: function 'PPAppCheckErrorLooksLikeAppAttestFailure' is not needed and will not be emitted [-Wunneeded-internal-declaration]
+  155 | static BOOL PPAppCheckErrorLooksLikeAppAttestFailure(NSError *error) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+4 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AppDelegate.m:441:19: warning: unused variable 'currentUID' [-Wunused-variable]
+  441 |         NSString *currentUID = PPAdminRouteTrimmedString([FIRAuth auth].currentUser.uid);
+      |                   ^~~~~~~~~~
+1 warning generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AdminDashboardViewController.m:403:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  403 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AdminDashboardViewController.m:563:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  563 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AdminDashboardViewController.m:4205:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+ 4205 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AdminDashboardViewController.m:1417:17: warning: class 'AdminDashboardViewController' does not conform to protocol 'PHPickerViewControllerDelegate' [-Wprotocol]
+ 1417 | @implementation AdminDashboardViewController
+      |                 ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AdminDashboardViewController.m:1417:17: note: add stubs for missing protocol requirements
+ 1417 | @implementation AdminDashboardViewController
+      |                 ^
+4 warnings generated.
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/UserController/AddUserViewController.m:229:1: warning: implementing deprecated method [-Wdeprecated-implementations]
+  229 | - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+      | ^
+In module 'UIKit':
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UIKit.framework/Headers/UITraitCollection.h:221:1: note: method 'traitCollectionDidChange:' declared here
+  221 | - (void)traitCollectionDidChange:(nullable UITraitCollection *)previousTraitCollection API_DEPRECATED("Use the trait change registration APIs declared in the UITraitChangeObservable protocol", ios(8.0, 17.0), visionos(1.0, 1.0)) API_UNAVAILABLE(watchos);
+      | ^
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/UsersSection/UserController/AddUserViewController.m:1075:14: warning: unused variable 'accentColor' [-Wunused-variable]
+ 1075 |     UIColor *accentColor = PPAddUserPrimaryColor();
+      |              ^~~~~~~~~~~
+2 warnings generated.
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure\ Pets\ Admin/PurePetsAdmin/AccessorySection/PPAccessoryVariantMediaService.swift (in target 'PurePetsAdmin' from project 'PurePetsAdmin')
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPAccessoryVariantMediaService.swift:280:35: warning: no calls to throwing functions occur within 'try' expression [#UnnecessaryEffectMarker]
+278 |     func deleteOrphans(_ urls: [String]) async {
+279 |         for url in urls where !url.isEmpty {
+280 |             guard let reference = try? storage.reference(forURL: url) else { continue }
+    |                                   `- warning: no calls to throwing functions occur within 'try' expression [#UnnecessaryEffectMarker]
+281 |             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+282 |                 reference.delete { _ in continuation.resume() }
+
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin.xcodeproj: PurePetsAdmin: ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.2.47.0.9n0eLy/Metal.xctoolchain/usr/lib/swift/iphoneos' not found
+note: Using codesigning identity override: Apple Development

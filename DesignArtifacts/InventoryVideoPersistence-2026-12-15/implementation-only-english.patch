@@ -1,0 +1,8 @@
+--- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/DesignArtifacts/InventoryVideoPersistence-2026-12-15/baseline/Localizable.en.strings	2026-12-15 19:07:21
++++ /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/en.lproj/Localizable.strings	2026-12-15 19:08:40
+@@ -14275,3 +14275,5 @@
+ "SupportTopic_Hub" = "Support hub";
+ "SupportTopic_Label" = "Topic";
+ "SupportTopic_NoOrder" = "No linked order";
++
++"Inventory_VideoPersistenceNotConfirmed" = "The product was saved, but the catalog service did not confirm the video metadata. The uploaded video is retained. Do not upload it again. Update the catalog service, then tap Save to sync the video.";

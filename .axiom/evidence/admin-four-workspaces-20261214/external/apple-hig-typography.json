@@ -1,0 +1,9 @@
+{
+  "id": "apple-hig-typography",
+  "title": "Apple Human Interface Guidelines — Typography",
+  "url": "https://developer.apple.com/design/human-interface-guidelines/typography",
+  "sourceRef": "turn559438view1",
+  "locator": "Lines 17-34, 56-60 and 65-83",
+  "observation": "Apple recommends legible weights and hierarchy, custom-font accessibility behavior, Dynamic Type, minimal truncation and fewer columns at large accessibility sizes. This supports Beiruti with scalable styles, flexible row heights and collapsing the iPad split at AX5.",
+  "use": "Preserve Beiruti but require Dynamic Type, multiline rows and a one-column AX5 fallback."
+}

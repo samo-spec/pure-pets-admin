@@ -1,0 +1,99 @@
+{
+  "schema": "axiom.decision-record/1",
+  "target": "AdminPaymentDetailView actions section",
+  "decision": "Action on Drag — one shared reusable AdminSlideActionButton; retain all current actions and action ordering, but replace mutation CTA tap/alert with a slider.",
+  "alternatives": [
+    {
+      "id": "A",
+      "name": "Action on Drag",
+      "mechanism": "A compact action card with current action title, context, and a direction-aware slide track; one shared note editor above the available action list.",
+      "pros": [
+        "Directly reuses the established POS interaction grammar without coupling to the private POS view.",
+        "One note field avoids repeating note editors for every action.",
+        "Slide is an intentional gesture; no separate confirmation alert.",
+        "RTL and accessibility fallbacks are first-class."
+      ],
+      "cons": [
+        "Every available mutation is a separate slider and increases vertical height.",
+        "Requires a pickup-store preselection pass for request_delivery."
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Tap then slide sheet",
+      "mechanism": "Tap an action row to open a dedicated confirmation sheet containing note field and slider.",
+      "pros": [
+        "Only one slider visible at a time.",
+        "Can devote more space to context and audit details."
+      ],
+      "cons": [
+        "Still uses a tap-first action selection, adds a modal interruption, and makes status transitions less discoverable."
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Single command dock",
+      "mechanism": "Select a next-state command from a segmented list, then one shared slider.",
+      "pros": [
+        "One slider and one note field.",
+        "Lower repeated vertical space."
+      ],
+      "cons": [
+        "Changes the current list-of-actions presentation into a new selection model; introduces extra selection state and action identity drift risk."
+      ]
+    },
+    {
+      "id": "D",
+      "name": "Swipe-to-confirm row",
+      "mechanism": "Swipe each action card directly.",
+      "pros": [
+        "Low visual footprint."
+      ],
+      "cons": [
+        "Gesture discoverability and accessibility are weaker; conflicts with scroll gestures."
+      ]
+    },
+    {
+      "id": "E",
+      "name": "Press-and-hold action",
+      "mechanism": "Long-press each action card to confirm.",
+      "pros": [
+        "No slider geometry."
+      ],
+      "cons": [
+        "Hidden affordance, timing-sensitive, weak VoiceOver/Switch Control parity."
+      ]
+    }
+  ],
+  "selection": {
+    "id": "A",
+    "reason": "Best balance of intentionality, existing product grammar, low modal friction, action identity clarity, and preserved backend contracts. One shared audit note field limits vertical repetition."
+  },
+  "hardConstraints": [
+    "Do not edit POSFastSellView.swift or POSSlideToSaleButton.",
+    "Do not change company-delivery handoff, refresh, retry, copy or item disclosure.",
+    "Do not alter action identifiers, permission checks, service methods, Firestore, models or backend.",
+    "Preserve optional note, generated default note, and minimum length validation.",
+    "request_delivery requires confirmed pickup-store branchID and a second slide before mutation.",
+    "Do not report runtime validation without Xcode/device evidence."
+  ],
+  "scorecard": {
+    "usefulness": 97,
+    "discoverability": 94,
+    "brandIntelligence": 96,
+    "interaction": 97,
+    "accessibilityAndRTL": 95,
+    "contractSafety": 99,
+    "performance": 96,
+    "recovery": 96,
+    "implementationFeasibility": 97,
+    "overall": 96,
+    "scale": "Model-led comparative judgment; not an independently measured 1000-point benchmark."
+  },
+  "modelSwitch": {
+    "userConfirmed": true,
+    "requestedTier": "highest",
+    "modelIdentityHostAttested": false,
+    "limitation": "The host does not expose independent model-identity attestation. Do not claim an externally verified model switch."
+  }
+}

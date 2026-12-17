@@ -1,0 +1,9 @@
+{
+  "id": "apple-hig-split-views",
+  "title": "Apple Human Interface Guidelines — Split views",
+  "url": "https://developer.apple.com/design/human-interface-guidelines/split-views",
+  "sourceRef": "turn581624search1",
+  "locator": "Best practices and iOS/iPadOS platform considerations",
+  "observation": "Apple positions split views for showing multiple hierarchy levels at once, with primary-pane selection updating the secondary pane, and recommends them in regular rather than compact environments. This supports a real iPad section-index/content-pane adaptation and a one-column phone fallback.",
+  "use": "Use the section index only on iPad regular widths; selecting a section updates the content pane, not a second route stack."
+}

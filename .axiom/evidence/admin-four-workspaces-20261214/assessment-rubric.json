@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "frozenBeforeConcepts": true,
+  "dimensions": [
+    "taskClarity",
+    "productDnaFit",
+    "informationArchitecture",
+    "visualHierarchy",
+    "typographyCraft",
+    "colorMaterialIconography",
+    "nativeAppleBehavior",
+    "interactionDelight",
+    "accessibilityRtlResilience",
+    "reachableStateCompleteness",
+    "motionMeaning",
+    "animationCraft",
+    "performanceFeasibility",
+    "migrationSafety",
+    "antiGenericity",
+    "longTermProductLeverage"
+  ],
+  "reviewPolicy": "Qualitative pass/fail/unverified only; sequential same-host adversarial review, not independent provenance."
+}

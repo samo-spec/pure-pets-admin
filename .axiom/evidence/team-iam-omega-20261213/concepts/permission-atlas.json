@@ -1,0 +1,60 @@
+{
+  "id": "permission-atlas",
+  "round": 2,
+  "name": "Permission Atlas",
+  "composition": "A matrix-first governance canvas places permission domains across columns and roles down rows. Selecting a cell or role opens the existing permission inspector and assigned-staff sheet.",
+  "artDirection": "A high-contrast audit surface with neutral matrix cells, tiny semantic grant marks and strong text labels; no colored heatmap that implies risk or authority.",
+  "interaction": "The administrator scans modules horizontally, selects a role row, and inspects granted permissions. On iPhone, the matrix becomes a module-by-module vertical list.",
+  "colorMaterial": "PP semantic surfaces and text dominate; granted/ungranted states use explicit checkmark/empty labels and restrained neutral contrast.",
+  "antiGenericity": {
+    "productSpecificSignals": [
+      "Permission domains are derived from SecurityPermissionCatalog moduleKey and role.permissions keys.",
+      "Role assignment counts remain visible so permission grants can be interpreted in the context of actual assignees.",
+      "The existing RolePermissionsMatrixSheet is the authoritative inspector; this concept changes its prominence, not its data owner."
+    ]
+  },
+  "structuralSignature": {
+    "informationTopology": "A role-by-permission-domain matrix replaces the role list as the primary information structure.",
+    "dominantRegion": "A horizontally navigable grid with role rows and permission module columns.",
+    "navigationFocusModel": "The user navigates by permission module first, then role row, then assigned staff or permission details.",
+    "disclosureStrategy": "Permission modules group multiple canonical keys and reveal exact grants when a role is selected.",
+    "signatureInteraction": "Selecting a module highlights the roles that include its permissions, while selecting a role opens the existing matrix inspector.",
+    "motionModel": "Cell focus and selected row update without animated grid rearrangement; scrolling remains stable.",
+    "stateRecoveryModel": "Selected role/module and horizontal scroll are preserved while listeners update the role catalog.",
+    "adaptationModel": "iPad uses a wider matrix; iPhone uses a vertical module list with role selection to avoid an unreadable miniature table."
+  },
+  "invention": {
+    "hypothesis": "A permission-domain view can make role differences and overbroad grants more visible than isolated role cards when the administrator is comparing multiple roles.",
+    "counterfactual": "What if the role was not the primary object and the permission module became the primary object?",
+    "crossDomainTransfer": "Borrow the capability matrix from enterprise access governance, where roles are compared across the same permission domains.",
+    "falsificationTest": "Ask an administrator to inspect one role, compare two roles and locate one exact permission key on an iPhone; reject if horizontal navigation, cell semantics or screen-reader traversal becomes slower than the current matrix sheet.",
+    "mechanisms": [
+      {
+        "id": "role-permission-domain-grid",
+        "userBenefit": "A consistent module grid makes permission overlap and gaps comparable across roles.",
+        "nativePrimitive": "SwiftUI LazyVGrid or accessible table-like LazyVStack with horizontal ScrollView and native selection controls.",
+        "integrationSeam": "Read canonical SecurityPermissionCatalog items and PlatformRoleModel.permissions; keep existing RolePermissionsMatrixSheet for exact permission inspection.",
+        "stateOwner": "AdminRoleRankViewModel owns role data; SecurityPermissionCatalog owns permission modules.",
+        "navigationOwner": "Existing matrix and assigned-staff item sheets remain authoritative detail routes.",
+        "availability": "All data comes from the current canonical permission catalog and role model; no new backend field is needed.",
+        "fallback": "On compact width, switch to a module-by-module list instead of shrinking columns below readable size.",
+        "validation": "Verify all permissions remain discoverable, cells have accessible names/values, and role assignment count is not hidden.",
+        "sourceEvidenceIds": [
+          "iam-role-source",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "risky",
+      "deploymentCompatibility": "Uses existing role and permission models, but changes the default task hierarchy and needs a careful compact-width alternative.",
+      "performance": "Matrix virtualization and bounded module columns are required; avoid a full nested grid of all permission keys.",
+      "stateAndConcurrency": "Role selection is local UI state; the ViewModel remains owner of role data and listeners.",
+      "accessibilityAndRtl": "A matrix requires explicit VoiceOver row/column semantics and an alternate list on iPhone; color-only grant marks are prohibited.",
+      "rollback": "Keep the existing role list and permission matrix sheet as a reversible fallback."
+    }
+  }
+}

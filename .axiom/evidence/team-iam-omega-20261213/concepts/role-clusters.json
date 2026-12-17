@@ -1,0 +1,60 @@
+{
+  "id": "role-clusters",
+  "round": 1,
+  "name": "Role Clusters",
+  "composition": "The roster is partitioned into collapsible role groups. Each group owns its count and member rows, turning the staff list into a role-oriented roster rather than a flat people register.",
+  "artDirection": "A structured directory with understated role headers, small role-color keys and generous group separation; member identity remains more prominent than the role label.",
+  "interaction": "Search and status filtering happen before local grouping. Tapping a group expands/collapses it; tapping a member follows the existing editor route.",
+  "colorMaterial": "Use role accent as a 2pt group key only; all text remains PP primary/secondary semantic text with explicit role labels.",
+  "antiGenericity": {
+    "productSpecificSignals": [
+      "Groups use each member roleIdentifier and existing localizedRoleName helper, not guessed tier mapping.",
+      "Group counts are derived from filtered staff records, never stored or written.",
+      "Custom role IDs remain visible as localized helper output or a safe identifier fallback."
+    ]
+  },
+  "structuralSignature": {
+    "informationTopology": "Filtered members are grouped by roleIdentifier into independent sections, each with a local member count.",
+    "dominantRegion": "Role section headers and their expandable member sublists occupy the vertical reading path.",
+    "navigationFocusModel": "The operator chooses a role group first, then selects a person and enters the existing member editor.",
+    "disclosureStrategy": "Each role group collapses its member rows while retaining the group title and count; member details stay inline when expanded.",
+    "signatureInteraction": "A role-group disclosure reveals the members assigned to that role without changing the underlying filter.",
+    "motionModel": "One controlled disclosure spring expands the chosen group; filter replacement remains a separate ease-out.",
+    "stateRecoveryModel": "Expanded role IDs are stored in local view state while the ViewModel remains owner of staff data and filtering.",
+    "adaptationModel": "Role groups stack on iPhone and remain a single-column grouped directory on iPad to preserve predictable reading order."
+  },
+  "invention": {
+    "hypothesis": "When administrators think in terms of responsibilities, grouping members by assigned role can reduce repeated role scanning and reveal staffing distribution.",
+    "counterfactual": "What if the directory were organized around responsibility groups rather than individual people?",
+    "crossDomainTransfer": "Borrow the team roster model from operations scheduling, where workers are grouped by the assignment that determines their daily work.",
+    "falsificationTest": "Ask an administrator to find a named person, a disabled person and a role with one member; reject if group expansion adds more steps than the flat register or makes search results harder to scan.",
+    "mechanisms": [
+      {
+        "id": "local-role-groups",
+        "userBenefit": "Role-based sections expose how many staff hold each role and make responsibility clusters easier to scan.",
+        "nativePrimitive": "SwiftUI LazyVStack sections with native DisclosureGroup or explicit accessible disclosure Button.",
+        "integrationSeam": "Group the already-filtered PPStaffDoc array by roleIdentifier locally; use PPAdminSessionBridge.localizedRoleName for labels.",
+        "stateOwner": "AdminStaffManagementViewModel remains the staff/filter owner; a small local Set<String> tracks expanded role IDs.",
+        "navigationOwner": "Existing NavigationLink state remains the only member editor route.",
+        "availability": "Uses the existing roleIdentifier and localizedRoleName helper; no additional listener is needed.",
+        "fallback": "If a role identifier has no localized title, show a readable identifier fallback and do not infer a tier or permission set.",
+        "validation": "Verify custom roles, unknown role identifiers, search returning one group, and VoiceOver disclosure state.",
+        "sourceEvidenceIds": [
+          "staff-management-source",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "feasible",
+      "deploymentCompatibility": "Local grouping uses current roleIdentifier data and existing localization helper.",
+      "performance": "Grouping is O(n) per filtered change and remains bounded by the staff array; memoize derived groups if profiling requires it.",
+      "stateAndConcurrency": "Expanded role IDs are view-local; member data and filters remain ViewModel-owned.",
+      "accessibilityAndRtl": "Disclosure must expose expanded/collapsed state to VoiceOver and preserve logical reading order in RTL.",
+      "rollback": "Remove the grouping layer without changing staff source or navigation."
+    }
+  }
+}

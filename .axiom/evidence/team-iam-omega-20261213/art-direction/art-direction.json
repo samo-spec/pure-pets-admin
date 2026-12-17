@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-13T19:55:05.784Z",
+  "status": "provisional art direction; final selection waits for comparative prototypes",
+  "conceptPair": {
+    "teamMembers": "roster-ledger",
+    "iam": "authority-spine",
+    "reason": "The two tasks have different dominant questions—who is this person and what authority does this role hold—but share a single semantic visual grammar."
+  },
+  "hierarchy": {
+    "shared": [
+      "One native navigation header with title/subtitle and only necessary trailing actions.",
+      "One clear primary action: Create account on Team Members; Add role on IAM.",
+      "Search directly above the collection it filters.",
+      "One compact scope/filter rail immediately adjacent to its collection.",
+      "The collection owns the largest visual area.",
+      "No duplicated hero title, no duplicate create action, no decorative summary panel."
+    ],
+    "teamMembers": [
+      "Identity and contact lead each row.",
+      "Status is a text+dot fact, not a color-only badge.",
+      "Role, permission count and scope form one secondary authority line.",
+      "Rows share one baseline and use separators rather than floating cards.",
+      "IAM matrix navigation is a secondary text action, not a competing hero."
+    ],
+    "iam": [
+      "Rank is the numeric anchor; role title is the primary text.",
+      "Tier and built-in/custom/modified provenance are explicit and secondary.",
+      "Assigned-staff count is an actionable control.",
+      "Permission coverage is a labeled progress track with exact numerator/denominator; never call it an authority score.",
+      "Permission matrix is the direct inspection action; edit/clone/reset/delete are grouped in a labeled More menu."
+    ]
+  },
+  "spacing": {
+    "grid": "8pt",
+    "screenMargin": "20pt compact / 32pt regular",
+    "sectionGap": "20–24pt",
+    "rowPadding": "14–16pt vertical",
+    "touchTarget": "44pt minimum; 48pt preferred",
+    "radius": "12–16pt for controls/surfaces; no stacked card nesting",
+    "separator": "0.5–1pt semantic hairline"
+  },
+  "typography": {
+    "font": "Existing Beiruti family only",
+    "roles": {
+      "screenTitle": "AdminType.title3",
+      "sectionHeading": "AdminType.headline",
+      "rowTitle": "AdminType.subheadlineBold",
+      "body": "AdminType.callout",
+      "secondary": "AdminType.footnote",
+      "metadata": "AdminType.caption"
+    },
+    "rules": [
+      "Text sizes remain Dynamic Type-relative.",
+      "Critical role names, user names, email and scope are never forced into one line.",
+      "Use numeric monospaced styling only for rank or IDs where it improves scanning.",
+      "Arabic uses natural Beiruti shaping; Latin email/phone/permission keys use isolated LTR direction."
+    ]
+  },
+  "colorAndMaterial": {
+    "authoritativeTokens": [
+      "UIColor.ppPrimary #CB2654",
+      "UIColor.ppPressedAction #A91E46",
+      "UIColor.ppBackground #F8F8F9 light / #000000 dark",
+      "UIColor.ppSurface #FFFFFF light / #141416 dark",
+      "UIColor.ppTextPrimary #2A1D21 light / #F4F4F6 dark",
+      "UIColor.ppTextSecondary #75666B light / #A1A1AA dark",
+      "UIColor.ppSurfaceBorder #EEDDE3 light / #2A2A30 dark"
+    ],
+    "brandUse": "PP crimson only for primary action, selected scope, focus and confirmation; no full-width crimson surfaces.",
+    "semanticUse": "Active/disabled and tier accents are small secondary markers paired with readable text. Tier colors come from SecurityClearanceTier.",
+    "materials": "Opaque semantic surfaces, hairlines and native system materials only where an actual overlay requires them.",
+    "antiGoals": [
+      "No ornamental gradient or holographic crest.",
+      "No glass cards or stacked shadows.",
+      "No color-coded authority score.",
+      "No badge for every piece of metadata.",
+      "No fake live/online indicator unless sourced from an actual state."
+    ]
+  },
+  "motion": {
+    "principle": "Motion communicates replacement, selection and disclosure; it never performs decoration.",
+    "tokens": {
+      "filter": "AdminAnimation.filterSwap (0.22s ease-out)",
+      "disclosure": "AdminAnimation.disclosure only if a disclosure group survives final selection",
+      "press": "Native button feedback with Reduce Motion support",
+      "entrance": "No cascading entrance on a long roster or role list"
+    },
+    "states": [
+      "Filter changes replace the visible collection without row reordering bounce.",
+      "Selected filter updates immediately and remains selected if the listener refreshes.",
+      "Menu presentation uses native system behavior.",
+      "Navigation and sheet transitions remain owned by existing navigation components.",
+      "Reduce Motion removes spatial movement but preserves selected state, completion and focus.",
+      "Cancel/background/reverse leaves the same committed state and never duplicates a mutation."
+    ]
+  },
+  "states": {
+    "loading": "Retain a calm progress indicator and descriptive loading label; do not flash empty state while listeners initialize.",
+    "empty": "Explain there are no staff/roles yet and show create action only if authorized.",
+    "noResults": "Differentiate no records from no search/filter matches; provide clear-search action.",
+    "error": "Use existing AdminErrorBanner with retry wired to the current listener owner.",
+    "success": "Keep existing toast/success feedback; avoid blocking alerts for non-destructive completion.",
+    "destructive": "Use existing confirmation flows; destructive action at the end of More menu and marked destructive."
+  },
+  "adaptive": {
+    "iphone": "One-column list, inline search and horizontally scrollable scopes only when needed; no split pane.",
+    "ipad": "Centered readable register with wider alignment and no unnecessary two-pane navigation; preserve current host route.",
+    "dynamicType": "Rows grow vertically and metadata wraps; no fixed card height.",
+    "rtl": "Use semantic leading/trailing alignment; do not manually mirror SF Symbols unless icon meaning requires it.",
+    "mixedScript": "Emails, phone numbers, UIDs and permission keys remain LTR islands inside RTL content."
+  },
+  "accessibility": {
+    "voiceOver": "One meaningful element per row action; explicit labels for status, role, permission count, scope, rank and coverage; menu actions named by verb.",
+    "switchAndKeyboard": "All actions available without long-press or drag gestures.",
+    "contrast": "Normal text 4.5:1; large text 3:1; do not rely on muted accent text for essential values.",
+    "hitTargets": "44pt minimum for every actionable control.",
+    "reduceMotion": "Same task completion and focus, without movement.",
+    "focus": "Returning from editor or sheet restores focus/context to the selected member or role."
+  },
+  "performance": {
+    "list": "LazyVStack with stable UID/role IDs; no eager large VStack of all members.",
+    "rowWork": "Precompute or reuse role presentation data; do not build builtInFoundationRoles for every member row.",
+    "images": "Use existing AdminRemoteImage and existing image caching; fixed avatar frames to avoid row layout jumps.",
+    "animations": "No per-row infinite pulse or unbounded stagger.",
+    "concurrency": "Keep all listener and mutation state in existing @MainActor ViewModels."
+  },
+  "unresolved": [
+    "No six same-viewport rendered candidate prototypes yet.",
+    "No physical-device capture or VoiceOver/motion/performance proof yet.",
+    "No independent external creative reviewer available; sequential critique only."
+  ]
+}

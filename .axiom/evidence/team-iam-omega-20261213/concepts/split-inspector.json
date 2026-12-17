@@ -1,0 +1,60 @@
+{
+  "id": "split-inspector",
+  "round": 3,
+  "name": "Split Inspector",
+  "composition": "A master list stays visible while a selected member or role appears in a persistent detail inspector on iPad. On iPhone, the same selection becomes a pushed detail route.",
+  "artDirection": "A calm workspace split with a narrow list surface and a spacious inspector; separators define panes instead of floating cards.",
+  "interaction": "Select a row to update the inspector without leaving the list. iPhone uses the existing push route. Inspector actions remain explicit buttons.",
+  "colorMaterial": "Neutral surfaces and separators distinguish panes; the PP primary color marks the selected row and primary action only.",
+  "antiGenericity": {
+    "productSpecificSignals": [
+      "Staff inspector summarizes existing member identity, role, permission count and scope.",
+      "Role inspector reuses existing permission and assignee sheet models.",
+      "The design must not create a parallel NavigationStack inside the UIKit-hosted Admin flow."
+    ]
+  },
+  "structuralSignature": {
+    "informationTopology": "Master list and persistent detail pane show two levels of the same hierarchy simultaneously.",
+    "dominantRegion": "A two-pane workspace with a compact master list and a wider selected-item inspector.",
+    "navigationFocusModel": "Selection remains in the master list while the inspector updates; compact width pushes the existing detail route.",
+    "disclosureStrategy": "Details are persistently visible in the inspector; deeper permission/assignee content stays in existing sheets.",
+    "signatureInteraction": "Selecting a row pins it in the list and refreshes the inspector without a full-screen transition on iPad.",
+    "motionModel": "The inspector content changes with a short crossfade while the selected row receives a clear selected state.",
+    "stateRecoveryModel": "The selected UID/role ID is retained across listener refresh and restored when returning from nested sheets.",
+    "adaptationModel": "Regular iPad uses two panes; compact iPhone uses a single list and existing push navigation."
+  },
+  "invention": {
+    "hypothesis": "Persistent detail reduces repeated navigation when administrators compare staff or roles because the selected entity remains visible beside its context.",
+    "counterfactual": "What if the user never left the list when inspecting an entity?",
+    "crossDomainTransfer": "Borrow the inspector pane from desktop creative and data tools, where selection and details remain adjacent.",
+    "falsificationTest": "Compare edit/inspect/return workflows on iPhone and iPad; reject if nested navigation becomes ambiguous, selection restoration fails, or the inspector consumes too much width for long Arabic content.",
+    "mechanisms": [
+      {
+        "id": "persistent-entity-inspector",
+        "userBenefit": "A stable inspector preserves list context while exposing the selected member or role details.",
+        "nativePrimitive": "SwiftUI NavigationSplitView or adaptive HStack with a dedicated inspector and regular/compact size-class switch.",
+        "integrationSeam": "Would add selected UID/role ID and detail composition to the screen layer while keeping existing view models and sheet actions.",
+        "stateOwner": "AdminStaffManagementViewModel and AdminRoleRankViewModel remain data owners; selection would be local @State owned by the screen.",
+        "navigationOwner": "Must preserve the existing UIKit-hosted navigation route; no second NavigationStack and no replacement of existing editor/sheet owners.",
+        "availability": "SwiftUI split views are available on iOS 17, but host navigation interaction has not been validated.",
+        "fallback": "If the host navigation or compact layout conflicts, retain the current single-column list and existing push routes.",
+        "validation": "Verify iPad selection, iPhone push behavior, return focus, nested sheets, keyboard, RTL pane order and window size changes.",
+        "sourceEvidenceIds": [
+          "staff-management-source",
+          "iam-role-source",
+          "pure-pets-brand-tokens"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "risky",
+      "deploymentCompatibility": "Native API is available on iOS 17, but integration with the existing UIKit-hosted navigation must be proven before adoption.",
+      "performance": "Two panes can increase view recomputation and image loading; keep the master list lazy and detail updates scoped.",
+      "stateAndConcurrency": "Selection state is new local view state; source data and all mutations remain in existing ViewModels.",
+      "accessibilityAndRtl": "Pane order must reverse in RTL without reversing numeric/email content; compact mode must not truncate critical details.",
+      "rollback": "Can be disabled by restoring the current single-column root view and existing NavigationLink routes."
+    }
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "valid": true,
+  "status": "PLAN_READY",
+  "requestSha256": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+  "specialists": [
+    {
+      "id": "axiom",
+      "title": "Orchestration",
+      "criteria": [
+        "scope-ownership",
+        "source-baseline",
+        "omega-plan",
+        "defect-convergence",
+        "handoff"
+      ],
+      "target": 100
+    },
+    {
+      "id": "axiom-brand-steward",
+      "title": "Brand Steward",
+      "criteria": [
+        "token-provenance",
+        "contrast-states",
+        "type-locale",
+        "asset-authority",
+        "cross-screen-identity"
+      ],
+      "target": 100
+    },
+    {
+      "id": "axiom-creative-director",
+      "title": "Creative Director",
+      "criteria": [
+        "product-dna",
+        "mechanism-divergence",
+        "comparative-falsification",
+        "rendered-critique",
+        "concept-synthesis"
+      ],
+      "target": 100
+    },
+    {
+      "id": "axiom-motion-director",
+      "title": "Motion Director",
+      "criteria": [
+        "causal-transition",
+        "interrupt-reversal",
+        "reduce-motion",
+        "frame-profile",
+        "lifecycle-cancellation"
+      ],
+      "target": 100
+    },
+    {
+      "id": "axiom-native-ux-intelligence",
+      "title": "Native UX Intelligence",
+      "criteria": [
+        "task-navigation",
+        "async-recovery",
+        "focus-ime",
+        "assistive-technology",
+        "adaptive-rtl"
+      ],
+      "target": 100
+    },
+    {
+      "id": "axiom-parity",
+      "title": "Parity",
+      "criteria": [
+        "behavior-ledger",
+        "contract-preservation",
+        "action-coverage",
+        "state-owner",
+        "regression-diff"
+      ],
+      "target": 100
+    },
+    {
+      "id": "axiom-proof",
+      "title": "Independent Proof",
+      "criteria": [
+        "artifact-integrity",
+        "target-binding",
+        "attester-independence",
+        "freshness",
+        "zero-open-defects"
+      ],
+      "target": 100
+    },
+    {
+      "id": "axiom-studio",
+      "title": "Native Studio",
+      "criteria": [
+        "native-source",
+        "component-integration",
+        "state-coverage",
+        "build-test",
+        "performance"
+      ],
+      "target": 100
+    },
+    {
+      "id": "axiom-visual-lab",
+      "title": "Visual Lab",
+      "criteria": [
+        "actual-render",
+        "appearance-pair",
+        "locale-size-matrix",
+        "pixel-regions",
+        "capture-provenance"
+      ],
+      "target": 100
+    }
+  ],
+  "targetCertified": false,
+  "verifiedScore": null,
+  "errors": [],
+  "readOnly": true
+}

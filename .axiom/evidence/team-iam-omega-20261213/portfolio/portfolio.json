@@ -1,0 +1,2780 @@
+{
+  "request": {
+    "target": "Pure Pets Admin iOS — Team Members and IAM Role Management screens",
+    "platform": "ios",
+    "profile": "OMEGA",
+    "mode": "redesign",
+    "kind": "redesign",
+    "risk": "high",
+    "uncertainty": "high",
+    "budgetMinutes": 120,
+    "domain": "Enterprise staff administration and role-based access governance for Pure Pets Admin",
+    "purpose": "Enable authorized administrators to understand team composition, provision and manage staff, and govern role hierarchy and permissions with high confidence and low cognitive cost.",
+    "primaryOutcome": "Find the right staff member or role, understand its access and authority, and perform an authorized management action without ambiguity or accidental privilege escalation.",
+    "constraints": [
+      "Local Pure Pets Admin iOS repository only.",
+      "Preserve existing Objective-C/SwiftUI navigation, Firebase listener ownership, model ownership, localization and service boundaries.",
+      "Arabic RTL and English LTR are first-class.",
+      "Use the existing Beiruti font and verified Pure Pets design tokens.",
+      "Support iPhone and iPad adaptive compositions, Dynamic Type, VoiceOver and Reduce Motion.",
+      "Do not modify backend, Firebase rules, Users app, production configuration or deploy."
+    ],
+    "preservedContracts": [
+      "PPStaffAuth.listenAllStaff and PPStaffDoc remain the source of staff list data.",
+      "AdminStaffManagementViewModel remains the staff-list state owner and permission gate.",
+      "AdminService IAM callable names, payload keys, idempotencyKey, expectedRevision and reason semantics remain unchanged.",
+      "PPStaffAuthCatalog.generated.m and central IAM permission catalog remain authoritative; generated files are not edited.",
+      "AdminRoleRankSecurityLevelsViewModel and existing role mutation/listener owners remain authoritative.",
+      "No UI affordance may imply a permission grant or action beyond the existing authorization checks."
+    ],
+    "sourceEvidenceIds": [
+      "staff-management-source",
+      "iam-role-source",
+      "admin-service-contract",
+      "generated-iam-catalog",
+      "pure-pets-brand-tokens"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": true,
+      "renderer": false,
+      "nativeBuild": false,
+      "deviceRuntime": false,
+      "independentAgents": false
+    }
+  },
+  "concepts": [
+    {
+      "id": "roster-ledger",
+      "round": 1,
+      "name": "Roster Ledger",
+      "composition": "A single people-first register. The list is the dominant region; search and status scopes sit directly above it. Every member appears as a calm ledger row separated by one hairline, not a floating card.",
+      "artDirection": "Quiet operational precision: white and porcelain surfaces, one semantic crimson action, charcoal Beiruti typography, role color only as a small identifier. No glass, no glow, no hero gradient.",
+      "interaction": "Search is live and scoped to members. All/active/disabled counts become the only filter rail. A row opens the existing member editor; the IAM link is a secondary navigation affordance.",
+      "colorMaterial": "Use PP semantic light/dark surfaces, text and border tokens. Crimson is reserved for create and selected filter; green/amber indicate active/disabled with text labels as well as dots.",
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Roster fields are sourced from PPStaffDoc: identity, verification, status, roleIdentifier, permissions, global scope and branch IDs.",
+          "The roster row exposes role permission count and branch/global scope without deriving access from color or an invented role score.",
+          "Member editing and IAM navigation retain the existing UIKit-hosted NavigationLink owner."
+        ]
+      },
+      "structuralSignature": {
+        "informationTopology": "A flat people-first register with one list and local status/search scopes; no role grouping or secondary data source.",
+        "dominantRegion": "One continuous roster ledger with stable row columns and hairline separators rather than a card wall.",
+        "navigationFocusModel": "Selecting a member row opens the existing AdminStaffMemberEditorView route and restores the same UID row on return.",
+        "disclosureStrategy": "Identity, contact, status, role, permission count and available scope remain visible; infrequent mutation controls stay inside the existing editor.",
+        "signatureInteraction": "A live query field paired with count-bearing All, Active and Disabled scopes filters the existing filteredStaff collection.",
+        "motionModel": "A short ease-out replaces filtered rows and moves the selected scope marker; no cascading row animation or decorative parallax.",
+        "stateRecoveryModel": "The existing ViewModel owns query and status; listener refresh preserves them, retry reuses startListening, and editor return does not create duplicate writes.",
+        "adaptationModel": "Compact iPhone rows stack identity and authority metadata; regular iPad rows align those facts horizontally while AX5 reflows labels without clipping."
+      },
+      "invention": {
+        "hypothesis": "Removing nested cards and repeated headings will make member identity and access facts faster to compare because each row shares one consistent reading baseline.",
+        "counterfactual": "What if the screen stopped treating every member as an individual card and instead treated the entire roster as one inspectable register?",
+        "crossDomainTransfer": "Borrow the ledger principle from accounting: keep identity, state and authority as separate aligned facts so the operator can scan differences without reading a paragraph.",
+        "falsificationTest": "Compare lookup of a named member, disabled member and branch-scoped member at compact width and AX5; reject if status, scope or permission count becomes harder to locate than in the current card layout.",
+        "mechanisms": [
+          {
+            "id": "semantic-roster-row",
+            "userBenefit": "The operator can compare people and authority facts without opening each member because every row exposes the same stable fields.",
+            "nativePrimitive": "SwiftUI Button rows inside LazyVStack, HStack/VStack reflow, AsyncImage-compatible avatar and semantic accessibility labels.",
+            "integrationSeam": "Replace only the staff list row presentation; consume the existing filteredStaff array and member properties.",
+            "stateOwner": "AdminStaffManagementViewModel owns staff, filteredStaff, search, status and permissions; row view is presentation-only.",
+            "navigationOwner": "Existing hidden NavigationLink state in AdminStaffManagementView routes to AdminStaffMemberEditorView.",
+            "availability": "Uses existing PPStaffDoc fields, roleTitle helper, permission count, hasGlobalScope and assignedBranchIDs.",
+            "fallback": "If a contact or scope value is absent, omit that fact rather than inventing a placeholder or inferred tier.",
+            "validation": "Verify all/active/disabled, search, current-user editability, verified state, long Arabic names, mixed email direction and row reuse.",
+            "sourceEvidenceIds": [
+              "staff-management-source",
+              "admin-service-contract",
+              "pure-pets-brand-tokens"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "counted-status-scopes",
+            "userBenefit": "Status filters become a compact control that communicates the number of active, disabled and total staff while remaining directly actionable.",
+            "nativePrimitive": "SwiftUI Button scope controls with selected-state underline/background and Reduce Motion-aware ease-out.",
+            "integrationSeam": "Bind directly to selectedFilter and the existing totalCount/activeCount/disabledCount computed properties.",
+            "stateOwner": "AdminStaffManagementViewModel remains the sole filter and count owner.",
+            "navigationOwner": "No new navigation; filters only mutate selectedFilter.",
+            "availability": "All counts and filters already exist in the ViewModel.",
+            "fallback": "Keep the current status selection if counts update; never reset the search query on filter changes.",
+            "validation": "Verify status counts after live listener updates and keyboard/search interaction.",
+            "sourceEvidenceIds": [
+              "staff-management-source",
+              "pure-pets-brand-tokens"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "feasible",
+          "deploymentCompatibility": "Uses the existing iOS 17 SwiftUI screen and existing data/navigation owners; no project or backend contract changes.",
+          "performance": "LazyVStack with stable PPStaffDoc UID identity; avoid building role catalogs inside every row.",
+          "stateAndConcurrency": "Single ViewModel continues to own listeners and filters; presentation rows do not mutate state.",
+          "accessibilityAndRtl": "44pt controls, explicit status labels, Beiruti dynamic type, logical RTL/LTR and no color-only meaning.",
+          "rollback": "Revert only the staff listing section and row component; member editor and service APIs remain untouched."
+        }
+      }
+    },
+    {
+      "id": "role-clusters",
+      "round": 1,
+      "name": "Role Clusters",
+      "composition": "The roster is partitioned into collapsible role groups. Each group owns its count and member rows, turning the staff list into a role-oriented roster rather than a flat people register.",
+      "artDirection": "A structured directory with understated role headers, small role-color keys and generous group separation; member identity remains more prominent than the role label.",
+      "interaction": "Search and status filtering happen before local grouping. Tapping a group expands/collapses it; tapping a member follows the existing editor route.",
+      "colorMaterial": "Use role accent as a 2pt group key only; all text remains PP primary/secondary semantic text with explicit role labels.",
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Groups use each member roleIdentifier and existing localizedRoleName helper, not guessed tier mapping.",
+          "Group counts are derived from filtered staff records, never stored or written.",
+          "Custom role IDs remain visible as localized helper output or a safe identifier fallback."
+        ]
+      },
+      "structuralSignature": {
+        "informationTopology": "Filtered members are grouped by roleIdentifier into independent sections, each with a local member count.",
+        "dominantRegion": "Role section headers and their expandable member sublists occupy the vertical reading path.",
+        "navigationFocusModel": "The operator chooses a role group first, then selects a person and enters the existing member editor.",
+        "disclosureStrategy": "Each role group collapses its member rows while retaining the group title and count; member details stay inline when expanded.",
+        "signatureInteraction": "A role-group disclosure reveals the members assigned to that role without changing the underlying filter.",
+        "motionModel": "One controlled disclosure spring expands the chosen group; filter replacement remains a separate ease-out.",
+        "stateRecoveryModel": "Expanded role IDs are stored in local view state while the ViewModel remains owner of staff data and filtering.",
+        "adaptationModel": "Role groups stack on iPhone and remain a single-column grouped directory on iPad to preserve predictable reading order."
+      },
+      "invention": {
+        "hypothesis": "When administrators think in terms of responsibilities, grouping members by assigned role can reduce repeated role scanning and reveal staffing distribution.",
+        "counterfactual": "What if the directory were organized around responsibility groups rather than individual people?",
+        "crossDomainTransfer": "Borrow the team roster model from operations scheduling, where workers are grouped by the assignment that determines their daily work.",
+        "falsificationTest": "Ask an administrator to find a named person, a disabled person and a role with one member; reject if group expansion adds more steps than the flat register or makes search results harder to scan.",
+        "mechanisms": [
+          {
+            "id": "local-role-groups",
+            "userBenefit": "Role-based sections expose how many staff hold each role and make responsibility clusters easier to scan.",
+            "nativePrimitive": "SwiftUI LazyVStack sections with native DisclosureGroup or explicit accessible disclosure Button.",
+            "integrationSeam": "Group the already-filtered PPStaffDoc array by roleIdentifier locally; use PPAdminSessionBridge.localizedRoleName for labels.",
+            "stateOwner": "AdminStaffManagementViewModel remains the staff/filter owner; a small local Set<String> tracks expanded role IDs.",
+            "navigationOwner": "Existing NavigationLink state remains the only member editor route.",
+            "availability": "Uses the existing roleIdentifier and localizedRoleName helper; no additional listener is needed.",
+            "fallback": "If a role identifier has no localized title, show a readable identifier fallback and do not infer a tier or permission set.",
+            "validation": "Verify custom roles, unknown role identifiers, search returning one group, and VoiceOver disclosure state.",
+            "sourceEvidenceIds": [
+              "staff-management-source",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "feasible",
+          "deploymentCompatibility": "Local grouping uses current roleIdentifier data and existing localization helper.",
+          "performance": "Grouping is O(n) per filtered change and remains bounded by the staff array; memoize derived groups if profiling requires it.",
+          "stateAndConcurrency": "Expanded role IDs are view-local; member data and filters remain ViewModel-owned.",
+          "accessibilityAndRtl": "Disclosure must expose expanded/collapsed state to VoiceOver and preserve logical reading order in RTL.",
+          "rollback": "Remove the grouping layer without changing staff source or navigation."
+        }
+      }
+    },
+    {
+      "id": "clearance-lanes",
+      "round": 2,
+      "name": "Clearance Lanes",
+      "composition": "The screen becomes four stacked clearance lanes. Each lane groups roles by tier and shows the roles and assigned members within that security level.",
+      "artDirection": "A restrained four-tone security taxonomy: crimson, sapphire, emerald and slate appear only as small lane keys and rank markers.",
+      "interaction": "Tap a tier lane to expand its roles; tap a role to inspect permissions or assignees. The tier overview acts as both summary and filter.",
+      "colorMaterial": "Tier colors come from SecurityClearanceTier; no extra gradient, glow or color-only encoding.",
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Four lanes map exactly to SecurityClearanceTier.tier1...tier4 and existing rank thresholds.",
+          "Role counts and assignments derive from AdminRoleRankViewModel.allRoles and assignedStaffUids.",
+          "Staff directory grouping by clearance is rejected unless the screen has a trustworthy custom-role tier source."
+        ]
+      },
+      "structuralSignature": {
+        "informationTopology": "Roles are partitioned into four clearance-tier sections with each tier acting as the first-level navigation.",
+        "dominantRegion": "A vertical hierarchy of four clearance lanes, each containing its role sequence.",
+        "navigationFocusModel": "The administrator selects a tier, then a role, then the existing permissions or assigned-staff sheet.",
+        "disclosureStrategy": "Tier sections collapse/expand while preserving tier label, role count and highest rank context.",
+        "signatureInteraction": "A four-lane tier overview drives expansion and filtering of the role hierarchy.",
+        "motionModel": "Tier selection and lane disclosure use one short state transition with no moving decorative spine.",
+        "stateRecoveryModel": "The selected tier and expanded lane persist while role and staff listeners recompute their data.",
+        "adaptationModel": "Four lanes become stacked sections on iPhone; iPad can show tier navigation beside one role list only if the existing host navigation remains intact."
+      },
+      "invention": {
+        "hypothesis": "A tier-first hierarchy makes security boundaries explicit before administrators inspect individual roles, reducing accidental confusion between rank bands.",
+        "counterfactual": "What if the role list did not start with the highest-ranked role but started with the four security boundaries?",
+        "crossDomainTransfer": "Borrow the clearance-zone model from physical access control: the boundary is understood before the individual credential.",
+        "falsificationTest": "Ask an operator to locate a custom role, a modified built-in role and a low-rank role quickly; reject if tier grouping hides provenance or makes the full rank order harder to understand.",
+        "mechanisms": [
+          {
+            "id": "tier-first-role-lanes",
+            "userBenefit": "Tier sections communicate the four security levels as real governance boundaries, not decorative colors.",
+            "nativePrimitive": "SwiftUI Section/LazyVStack with native disclosure and four-tier Button scope controls.",
+            "integrationSeam": "Use existing PlatformRoleModel.clearanceTier and AdminRoleRankViewModel.filteredRoles; do not infer staff tier from role string.",
+            "stateOwner": "AdminRoleRankViewModel owns canonical role rank/tier data; AdminStaffManagementViewModel remains staff-list source.",
+            "navigationOwner": "Existing RolePermissionsMatrixSheet, RoleAssignedStaffSheet and RoleRankEditorSheet remain the detail/navigation owners.",
+            "availability": "The role screen already contains canonical tier and rank values for built-in, custom and override roles.",
+            "fallback": "The Team Members screen remains a people-first roster; do not add a second Firestore listener just to derive custom-role tiers.",
+            "validation": "Verify custom role tier fallback, built-in overrides, rank sorting, selected tier filter and all-tier view.",
+            "sourceEvidenceIds": [
+              "iam-role-source",
+              "generated-iam-catalog",
+              "admin-service-contract"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "risky",
+          "deploymentCompatibility": "Feasible on the IAM screen, but not as a shared Team Members grouping without introducing a new role-resolution dependency.",
+          "performance": "Four sections are bounded; expanded content should remain lazy and not rebuild permission matrices per row.",
+          "stateAndConcurrency": "AdminRoleRankViewModel owns tier data; no second owner may be introduced into the staff screen.",
+          "accessibilityAndRtl": "Tier color always pairs with textual tier label; disclosure must be operable without gestures.",
+          "rollback": "Can be rolled back to a rank-sorted role list while preserving the same ViewModel filters."
+        }
+      }
+    },
+    {
+      "id": "permission-atlas",
+      "round": 2,
+      "name": "Permission Atlas",
+      "composition": "A matrix-first governance canvas places permission domains across columns and roles down rows. Selecting a cell or role opens the existing permission inspector and assigned-staff sheet.",
+      "artDirection": "A high-contrast audit surface with neutral matrix cells, tiny semantic grant marks and strong text labels; no colored heatmap that implies risk or authority.",
+      "interaction": "The administrator scans modules horizontally, selects a role row, and inspects granted permissions. On iPhone, the matrix becomes a module-by-module vertical list.",
+      "colorMaterial": "PP semantic surfaces and text dominate; granted/ungranted states use explicit checkmark/empty labels and restrained neutral contrast.",
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Permission domains are derived from SecurityPermissionCatalog moduleKey and role.permissions keys.",
+          "Role assignment counts remain visible so permission grants can be interpreted in the context of actual assignees.",
+          "The existing RolePermissionsMatrixSheet is the authoritative inspector; this concept changes its prominence, not its data owner."
+        ]
+      },
+      "structuralSignature": {
+        "informationTopology": "A role-by-permission-domain matrix replaces the role list as the primary information structure.",
+        "dominantRegion": "A horizontally navigable grid with role rows and permission module columns.",
+        "navigationFocusModel": "The user navigates by permission module first, then role row, then assigned staff or permission details.",
+        "disclosureStrategy": "Permission modules group multiple canonical keys and reveal exact grants when a role is selected.",
+        "signatureInteraction": "Selecting a module highlights the roles that include its permissions, while selecting a role opens the existing matrix inspector.",
+        "motionModel": "Cell focus and selected row update without animated grid rearrangement; scrolling remains stable.",
+        "stateRecoveryModel": "Selected role/module and horizontal scroll are preserved while listeners update the role catalog.",
+        "adaptationModel": "iPad uses a wider matrix; iPhone uses a vertical module list with role selection to avoid an unreadable miniature table."
+      },
+      "invention": {
+        "hypothesis": "A permission-domain view can make role differences and overbroad grants more visible than isolated role cards when the administrator is comparing multiple roles.",
+        "counterfactual": "What if the role was not the primary object and the permission module became the primary object?",
+        "crossDomainTransfer": "Borrow the capability matrix from enterprise access governance, where roles are compared across the same permission domains.",
+        "falsificationTest": "Ask an administrator to inspect one role, compare two roles and locate one exact permission key on an iPhone; reject if horizontal navigation, cell semantics or screen-reader traversal becomes slower than the current matrix sheet.",
+        "mechanisms": [
+          {
+            "id": "role-permission-domain-grid",
+            "userBenefit": "A consistent module grid makes permission overlap and gaps comparable across roles.",
+            "nativePrimitive": "SwiftUI LazyVGrid or accessible table-like LazyVStack with horizontal ScrollView and native selection controls.",
+            "integrationSeam": "Read canonical SecurityPermissionCatalog items and PlatformRoleModel.permissions; keep existing RolePermissionsMatrixSheet for exact permission inspection.",
+            "stateOwner": "AdminRoleRankViewModel owns role data; SecurityPermissionCatalog owns permission modules.",
+            "navigationOwner": "Existing matrix and assigned-staff item sheets remain authoritative detail routes.",
+            "availability": "All data comes from the current canonical permission catalog and role model; no new backend field is needed.",
+            "fallback": "On compact width, switch to a module-by-module list instead of shrinking columns below readable size.",
+            "validation": "Verify all permissions remain discoverable, cells have accessible names/values, and role assignment count is not hidden.",
+            "sourceEvidenceIds": [
+              "iam-role-source",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "risky",
+          "deploymentCompatibility": "Uses existing role and permission models, but changes the default task hierarchy and needs a careful compact-width alternative.",
+          "performance": "Matrix virtualization and bounded module columns are required; avoid a full nested grid of all permission keys.",
+          "stateAndConcurrency": "Role selection is local UI state; the ViewModel remains owner of role data and listeners.",
+          "accessibilityAndRtl": "A matrix requires explicit VoiceOver row/column semantics and an alternate list on iPhone; color-only grant marks are prohibited.",
+          "rollback": "Keep the existing role list and permission matrix sheet as a reversible fallback."
+        }
+      }
+    },
+    {
+      "id": "split-inspector",
+      "round": 3,
+      "name": "Split Inspector",
+      "composition": "A master list stays visible while a selected member or role appears in a persistent detail inspector on iPad. On iPhone, the same selection becomes a pushed detail route.",
+      "artDirection": "A calm workspace split with a narrow list surface and a spacious inspector; separators define panes instead of floating cards.",
+      "interaction": "Select a row to update the inspector without leaving the list. iPhone uses the existing push route. Inspector actions remain explicit buttons.",
+      "colorMaterial": "Neutral surfaces and separators distinguish panes; the PP primary color marks the selected row and primary action only.",
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "Staff inspector summarizes existing member identity, role, permission count and scope.",
+          "Role inspector reuses existing permission and assignee sheet models.",
+          "The design must not create a parallel NavigationStack inside the UIKit-hosted Admin flow."
+        ]
+      },
+      "structuralSignature": {
+        "informationTopology": "Master list and persistent detail pane show two levels of the same hierarchy simultaneously.",
+        "dominantRegion": "A two-pane workspace with a compact master list and a wider selected-item inspector.",
+        "navigationFocusModel": "Selection remains in the master list while the inspector updates; compact width pushes the existing detail route.",
+        "disclosureStrategy": "Details are persistently visible in the inspector; deeper permission/assignee content stays in existing sheets.",
+        "signatureInteraction": "Selecting a row pins it in the list and refreshes the inspector without a full-screen transition on iPad.",
+        "motionModel": "The inspector content changes with a short crossfade while the selected row receives a clear selected state.",
+        "stateRecoveryModel": "The selected UID/role ID is retained across listener refresh and restored when returning from nested sheets.",
+        "adaptationModel": "Regular iPad uses two panes; compact iPhone uses a single list and existing push navigation."
+      },
+      "invention": {
+        "hypothesis": "Persistent detail reduces repeated navigation when administrators compare staff or roles because the selected entity remains visible beside its context.",
+        "counterfactual": "What if the user never left the list when inspecting an entity?",
+        "crossDomainTransfer": "Borrow the inspector pane from desktop creative and data tools, where selection and details remain adjacent.",
+        "falsificationTest": "Compare edit/inspect/return workflows on iPhone and iPad; reject if nested navigation becomes ambiguous, selection restoration fails, or the inspector consumes too much width for long Arabic content.",
+        "mechanisms": [
+          {
+            "id": "persistent-entity-inspector",
+            "userBenefit": "A stable inspector preserves list context while exposing the selected member or role details.",
+            "nativePrimitive": "SwiftUI NavigationSplitView or adaptive HStack with a dedicated inspector and regular/compact size-class switch.",
+            "integrationSeam": "Would add selected UID/role ID and detail composition to the screen layer while keeping existing view models and sheet actions.",
+            "stateOwner": "AdminStaffManagementViewModel and AdminRoleRankViewModel remain data owners; selection would be local @State owned by the screen.",
+            "navigationOwner": "Must preserve the existing UIKit-hosted navigation route; no second NavigationStack and no replacement of existing editor/sheet owners.",
+            "availability": "SwiftUI split views are available on iOS 17, but host navigation interaction has not been validated.",
+            "fallback": "If the host navigation or compact layout conflicts, retain the current single-column list and existing push routes.",
+            "validation": "Verify iPad selection, iPhone push behavior, return focus, nested sheets, keyboard, RTL pane order and window size changes.",
+            "sourceEvidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "pure-pets-brand-tokens"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "risky",
+          "deploymentCompatibility": "Native API is available on iOS 17, but integration with the existing UIKit-hosted navigation must be proven before adoption.",
+          "performance": "Two panes can increase view recomputation and image loading; keep the master list lazy and detail updates scoped.",
+          "stateAndConcurrency": "Selection state is new local view state; source data and all mutations remain in existing ViewModels.",
+          "accessibilityAndRtl": "Pane order must reverse in RTL without reversing numeric/email content; compact mode must not truncate critical details.",
+          "rollback": "Can be disabled by restoring the current single-column root view and existing NavigationLink routes."
+        }
+      }
+    },
+    {
+      "id": "authority-spine",
+      "round": 3,
+      "name": "Authority Spine",
+      "composition": "The role catalog becomes a rank-sorted authority register. A narrow rank column and tier key form a quiet spine; each role row shows provenance, assignment count and permission coverage.",
+      "artDirection": "The strongest hierarchy comes from typography and alignment: rank is a numeric anchor, role name is the headline, tier is a restrained semantic key, and coverage is a single low-noise progress track.",
+      "interaction": "The tier summary becomes the filter rail. Search filters title/description/rank/permission. Each row has a direct permission inspector and assignee count; infrequent edit/clone/reset/delete actions are grouped in a labeled More menu.",
+      "colorMaterial": "Use SecurityClearanceTier colors as small rail markers, PP surfaces and hairlines for structure, and PP primary for the create action and selected filter. Progress bars are single-color, not gradients.",
+      "antiGenericity": {
+        "productSpecificSignals": [
+          "The rank spine uses the existing role.rank ordering and SecurityClearanceTier mapping.",
+          "Coverage is explicitly permissions.count divided by SecurityPermissionCatalog.totalPermissionsCount, never described as authority or safety score.",
+          "Built-in, custom and modified-built-in provenance remain distinct, and assigned staff count is actionable."
+        ]
+      },
+      "structuralSignature": {
+        "informationTopology": "A single descending rank register with tier filters and permission-coverage facts on each role row.",
+        "dominantRegion": "One role list anchored by a narrow numeric rank column and tier marker, with coverage track aligned beneath each role identity.",
+        "navigationFocusModel": "The operator filters by tier/search, selects a role row to inspect permissions, or selects the assignee count to inspect staff.",
+        "disclosureStrategy": "Role identity, rank, tier, provenance, description, assignment count and permission coverage stay visible; secondary mutations live in a labeled contextual menu.",
+        "signatureInteraction": "The four-tier overview doubles as the primary filter and the rank spine keeps the selected hierarchy position legible.",
+        "motionModel": "Only selected tier state, list replacement and numeric count changes animate; no moving rail, staggered card entrance or ornamental pulse.",
+        "stateRecoveryModel": "The existing role ViewModel preserves search and selectedTierFilter across listener updates; sheets return to the same rank-sorted list.",
+        "adaptationModel": "One-column role register on iPhone and a wider aligned register on iPad; descriptions wrap and actions remain at least 44pt."
+      },
+      "invention": {
+        "hypothesis": "A rank spine gives administrators a stable mental model of authority while reducing card chrome and keeping permission coverage and assigned people visible.",
+        "counterfactual": "What if rank, not a large colored role badge, became the primary spatial anchor?",
+        "crossDomainTransfer": "Borrow the ranked register from a policy catalog: each item has a stable position, a concise identity and a measurable scope footprint.",
+        "falsificationTest": "Ask an administrator to locate the highest authority role, compare a custom role with a modified built-in role, inspect assigned staff and open the permission matrix at compact width; reject if provenance or action discovery becomes less clear.",
+        "mechanisms": [
+          {
+            "id": "rank-spine-role-register",
+            "userBenefit": "A stable rank column makes hierarchy scannable while preserving role identity and permission facts.",
+            "nativePrimitive": "SwiftUI LazyVStack rows with aligned rank column, semantic tier marker and native ProgressView.",
+            "integrationSeam": "Replace only SovereignRoleRankCard and the role list composition; consume existing filteredRoles and PlatformRoleModel fields.",
+            "stateOwner": "AdminRoleRankViewModel owns allRoles, filteredRoles, selectedTierFilter, searchText and role mutation permissions.",
+            "navigationOwner": "Existing RolePermissionsMatrixSheet, RoleAssignedStaffSheet, RoleRankEditorSheet and RoleCloneSheet remain the detail/navigation owners.",
+            "availability": "All role rank, tier, provenance, permissions, assignments and coverage values already exist in the current model.",
+            "fallback": "If the iPhone width is too narrow, stack description and coverage under the identity without shrinking the action hit targets.",
+            "validation": "Verify descending rank, tier filters, custom/modified badges, permission count/coverage, assigned staff, and all role actions.",
+            "sourceEvidenceIds": [
+              "iam-role-source",
+              "generated-iam-catalog",
+              "admin-service-contract",
+              "pure-pets-brand-tokens"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          },
+          {
+            "id": "permission-footprint-track",
+            "userBenefit": "A restrained track exposes the actual share of canonical permissions included by a role without implying an authority score.",
+            "nativePrimitive": "SwiftUI ProgressView(value:) with an explicit text label and accessibility value.",
+            "integrationSeam": "Bind to existing role.coveragePercentage and SecurityPermissionCatalog.shared.totalPermissionsCount.",
+            "stateOwner": "AdminRoleRankViewModel owns role records; SecurityPermissionCatalog owns the total permission count.",
+            "navigationOwner": "Existing permission matrix sheet remains the exact-detail route.",
+            "availability": "Coverage numerator and denominator are already calculated by PlatformRoleModel.",
+            "fallback": "Always show the numeric count and percentage; never rely on color or bar length alone.",
+            "validation": "Verify zero permissions, full permissions, custom role coverage and VoiceOver value.",
+            "sourceEvidenceIds": [
+              "iam-role-source",
+              "generated-iam-catalog"
+            ],
+            "requiresNewBackend": false,
+            "incompatibleWith": []
+          }
+        ],
+        "feasibility": {
+          "status": "feasible",
+          "deploymentCompatibility": "Uses only existing SwiftUI role list, current models, existing sheets and iOS 17 native controls.",
+          "performance": "LazyVStack, stable role.id, no per-row full role catalog construction; progress values are precomputed model properties.",
+          "stateAndConcurrency": "No new state owner; the ViewModel remains owner of filters and data.",
+          "accessibilityAndRtl": "Role rank is text, tier is text plus color, progress has numeric accessibility value, and menu actions have explicit labels.",
+          "rollback": "Revert only role list and card component; view model, role editor, sheets and callable paths remain untouched."
+        }
+      }
+    }
+  ],
+  "selection": {
+    "creativeAuthorId": "host-model-creative-author",
+    "assessmentReviewerId": "host-model-sequential-critic",
+    "implementationOwnerId": "axiom-studio-native-owner",
+    "criteriaFrozenBeforeConcepts": true,
+    "assessments": [
+      {
+        "conceptId": "roster-ledger",
+        "dimensions": {
+          "taskClarity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: taskClarity for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: productDnaFit for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "informationArchitecture": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: informationArchitecture for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "visualHierarchy": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: visualHierarchy for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: typographyCraft for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: colorMaterialIconography for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: nativeAppleBehavior for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: interactionDelight for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: accessibilityRtlResilience for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: reachableStateCompleteness for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: motionMeaning for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: animationCraft for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: performanceFeasibility for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: migrationSafety for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: antiGenericity for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: longTermProductLeverage for Roster Ledger cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          }
+        }
+      },
+      {
+        "conceptId": "role-clusters",
+        "dimensions": {
+          "taskClarity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: taskClarity for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: productDnaFit for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "informationArchitecture": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: informationArchitecture for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "visualHierarchy": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: visualHierarchy for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: typographyCraft for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: colorMaterialIconography for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: nativeAppleBehavior for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: interactionDelight for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: accessibilityRtlResilience for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: reachableStateCompleteness for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: motionMeaning for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: animationCraft for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: performanceFeasibility for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: migrationSafety for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: antiGenericity for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: longTermProductLeverage for Role Clusters cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          }
+        }
+      },
+      {
+        "conceptId": "clearance-lanes",
+        "dimensions": {
+          "taskClarity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: taskClarity for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: productDnaFit for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "informationArchitecture": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: informationArchitecture for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "visualHierarchy": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: visualHierarchy for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: typographyCraft for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: colorMaterialIconography for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: nativeAppleBehavior for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: interactionDelight for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: accessibilityRtlResilience for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: reachableStateCompleteness for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: motionMeaning for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: animationCraft for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: performanceFeasibility for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: migrationSafety for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: antiGenericity for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: longTermProductLeverage for Clearance Lanes cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          }
+        }
+      },
+      {
+        "conceptId": "permission-atlas",
+        "dimensions": {
+          "taskClarity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: taskClarity for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: productDnaFit for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "informationArchitecture": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: informationArchitecture for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "visualHierarchy": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: visualHierarchy for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: typographyCraft for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: colorMaterialIconography for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: nativeAppleBehavior for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: interactionDelight for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: accessibilityRtlResilience for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: reachableStateCompleteness for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: motionMeaning for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: animationCraft for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: performanceFeasibility for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: migrationSafety for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: antiGenericity for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: longTermProductLeverage for Permission Atlas cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          }
+        }
+      },
+      {
+        "conceptId": "split-inspector",
+        "dimensions": {
+          "taskClarity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: taskClarity for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: productDnaFit for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "informationArchitecture": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: informationArchitecture for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "visualHierarchy": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: visualHierarchy for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: typographyCraft for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: colorMaterialIconography for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: nativeAppleBehavior for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: interactionDelight for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: accessibilityRtlResilience for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: reachableStateCompleteness for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: motionMeaning for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: animationCraft for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: performanceFeasibility for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: migrationSafety for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: antiGenericity for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: longTermProductLeverage for Split Inspector cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          }
+        }
+      },
+      {
+        "conceptId": "authority-spine",
+        "dimensions": {
+          "taskClarity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: taskClarity for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "productDnaFit": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: productDnaFit for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "informationArchitecture": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: informationArchitecture for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "visualHierarchy": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: visualHierarchy for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "typographyCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: typographyCraft for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "colorMaterialIconography": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: colorMaterialIconography for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "nativeAppleBehavior": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: nativeAppleBehavior for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "interactionDelight": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: interactionDelight for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "accessibilityRtlResilience": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: accessibilityRtlResilience for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "reachableStateCompleteness": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: reachableStateCompleteness for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "motionMeaning": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: motionMeaning for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "animationCraft": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: animationCraft for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "performanceFeasibility": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: performanceFeasibility for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "migrationSafety": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: migrationSafety for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "antiGenericity": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: antiGenericity for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          },
+          "longTermProductLeverage": {
+            "status": "unverified",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ],
+            "observation": "Source-level hypothesis only: longTermProductLeverage for Authority Spine cannot be verified without a same-viewport rendered prototype and native runtime evidence."
+          }
+        }
+      }
+    ],
+    "selectedConceptId": "authority-spine",
+    "rejectedConcepts": [
+      {
+        "conceptId": "roster-ledger",
+        "rationale": "Not selected as the provisional system direction: Roster Ledger has a meaningful task mechanism, but source-level tradeoffs indicate a greater cost in separating people identity from access facts than the rank-register approach. This is provisional until rendered comparison."
+      },
+      {
+        "conceptId": "role-clusters",
+        "rationale": "Not selected as the provisional system direction: Role Clusters has a meaningful task mechanism, but source-level tradeoffs indicate a greater cost in cross-role person lookup than the rank-register approach. This is provisional until rendered comparison."
+      },
+      {
+        "conceptId": "clearance-lanes",
+        "rationale": "Not selected as the provisional system direction: Clearance Lanes has a meaningful task mechanism, but source-level tradeoffs indicate a greater cost in custom-role tier resolution than the rank-register approach. This is provisional until rendered comparison."
+      },
+      {
+        "conceptId": "permission-atlas",
+        "rationale": "Not selected as the provisional system direction: Permission Atlas has a meaningful task mechanism, but source-level tradeoffs indicate a greater cost in compact-width scanability than the rank-register approach. This is provisional until rendered comparison."
+      },
+      {
+        "conceptId": "split-inspector",
+        "rationale": "Not selected as the provisional system direction: Split Inspector has a meaningful task mechanism, but source-level tradeoffs indicate a greater cost in navigation ownership than the rank-register approach. This is provisional until rendered comparison."
+      }
+    ],
+    "rationale": "Authority Spine is the provisional IAM direction because it uses existing rank/tier/permission data and current ViewModel ownership. Pair it with Roster Ledger for Team Members. This is not a final selection: no candidate PNGs or native captures exist, so every comparative design dimension remains unverified."
+  },
+  "explorationLog": [
+    {
+      "round": 1,
+      "conceptIds": [
+        "roster-ledger",
+        "role-clusters"
+      ],
+      "marginalValue": "high",
+      "unresolvedQuestions": [
+        "Does role grouping reduce repeated scanning or make a named person harder to find?",
+        "Which role/contact facts remain legible at compact width and AX5?"
+      ],
+      "rationale": "Round 1 diverged between a flat people-first register and role-grouped staffing. They change the first decision and disclosure topology, not the color treatment."
+    },
+    {
+      "round": 2,
+      "conceptIds": [
+        "clearance-lanes",
+        "permission-atlas"
+      ],
+      "marginalValue": "high",
+      "unresolvedQuestions": [
+        "Can four-tier grouping stay truthful for custom roles in the Team Members surface without adding a second role data owner?",
+        "Does a permission matrix remain usable at iPhone width and with VoiceOver row/column navigation?"
+      ],
+      "rationale": "Round 2 challenged the directory-first assumptions by moving authority boundaries and permission domains to the dominant region. Both mechanisms expose meaningful governance information but increase task cost for person lookup."
+    },
+    {
+      "round": 3,
+      "conceptIds": [
+        "split-inspector",
+        "authority-spine"
+      ],
+      "marginalValue": "low",
+      "unresolvedQuestions": [
+        "Render all six concepts at one viewport and same content before final selection.",
+        "Validate RTL/LTR, Dynamic Type AX5, dark mode, VoiceOver, menu discoverability, interruption and physical-device performance in the user-owned Xcode GUI."
+      ],
+      "rationale": "Round 3 compared persistent context with a rank-anchored register. Authority Spine has the cleanest current-source seam; Split Inspector introduces a new selection state and risks nested navigation. The remaining uncertainty is visual and runtime evidence, so convergence is intentionally withheld."
+    }
+  ],
+  "qualityPacket": {
+    "conceptId": "authority-spine",
+    "evidenceIds": [
+      "staff-management-source",
+      "iam-role-source",
+      "admin-service-contract",
+      "generated-iam-catalog",
+      "pure-pets-brand-tokens"
+    ],
+    "lensFindings": {
+      "first-principles": {
+        "status": "unverified",
+        "evidenceIds": [
+          "staff-management-source",
+          "iam-role-source",
+          "admin-service-contract",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "observation": "The first-principles direction is documented for Authority Spine, but cannot be accepted without comparable rendered candidates and physical-device evidence."
+      },
+      "category-invention": {
+        "status": "unverified",
+        "evidenceIds": [
+          "staff-management-source",
+          "iam-role-source",
+          "admin-service-contract",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "observation": "The category-invention direction is documented for Authority Spine, but cannot be accepted without comparable rendered candidates and physical-device evidence."
+      },
+      "cross-domain-transfer": {
+        "status": "unverified",
+        "evidenceIds": [
+          "staff-management-source",
+          "iam-role-source",
+          "admin-service-contract",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "observation": "The cross-domain-transfer direction is documented for Authority Spine, but cannot be accepted without comparable rendered candidates and physical-device evidence."
+      },
+      "art-direction": {
+        "status": "unverified",
+        "evidenceIds": [
+          "staff-management-source",
+          "iam-role-source",
+          "admin-service-contract",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "observation": "The art-direction direction is documented for Authority Spine, but cannot be accepted without comparable rendered candidates and physical-device evidence."
+      },
+      "optical-composition": {
+        "status": "unverified",
+        "evidenceIds": [
+          "staff-management-source",
+          "iam-role-source",
+          "admin-service-contract",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "observation": "The optical-composition direction is documented for Authority Spine, but cannot be accepted without comparable rendered candidates and physical-device evidence."
+      },
+      "typography": {
+        "status": "unverified",
+        "evidenceIds": [
+          "staff-management-source",
+          "iam-role-source",
+          "admin-service-contract",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "observation": "The typography direction is documented for Authority Spine, but cannot be accepted without comparable rendered candidates and physical-device evidence."
+      },
+      "signature-interaction": {
+        "status": "unverified",
+        "evidenceIds": [
+          "staff-management-source",
+          "iam-role-source",
+          "admin-service-contract",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "observation": "The signature-interaction direction is documented for Authority Spine, but cannot be accepted without comparable rendered candidates and physical-device evidence."
+      },
+      "native-craft": {
+        "status": "unverified",
+        "evidenceIds": [
+          "staff-management-source",
+          "iam-role-source",
+          "admin-service-contract",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "observation": "The native-craft direction is documented for Authority Spine, but cannot be accepted without comparable rendered candidates and physical-device evidence."
+      },
+      "accessibility": {
+        "status": "unverified",
+        "evidenceIds": [
+          "staff-management-source",
+          "iam-role-source",
+          "admin-service-contract",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "observation": "The accessibility direction is documented for Authority Spine, but cannot be accepted without comparable rendered candidates and physical-device evidence."
+      },
+      "adversarial-critique": {
+        "status": "unverified",
+        "evidenceIds": [
+          "staff-management-source",
+          "iam-role-source",
+          "admin-service-contract",
+          "generated-iam-catalog",
+          "pure-pets-brand-tokens"
+        ],
+        "observation": "The adversarial-critique direction is documented for Authority Spine, but cannot be accepted without comparable rendered candidates and physical-device evidence."
+      }
+    },
+    "composition": {
+      "viewport": {
+        "width": 393,
+        "height": 852
+      },
+      "controls": [
+        {
+          "id": "back",
+          "role": "secondary",
+          "x": 16,
+          "y": 60,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "id": "refresh",
+          "role": "secondary",
+          "x": 68,
+          "y": 60,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "id": "create-role",
+          "role": "primary",
+          "x": 257,
+          "y": 60,
+          "width": 120,
+          "height": 44
+        },
+        {
+          "id": "search",
+          "role": "secondary",
+          "x": 16,
+          "y": 120,
+          "width": 361,
+          "height": 48
+        },
+        {
+          "id": "tier-scope",
+          "role": "secondary",
+          "x": 16,
+          "y": 178,
+          "width": 361,
+          "height": 48
+        },
+        {
+          "id": "role-row-inspect",
+          "role": "secondary",
+          "x": 16,
+          "y": 240,
+          "width": 361,
+          "height": 60
+        }
+      ],
+      "textPairs": [
+        {
+          "id": "primary-on-surface",
+          "foreground": "#2A1D21",
+          "background": "#FFFFFF",
+          "large": false
+        },
+        {
+          "id": "secondary-on-surface",
+          "foreground": "#75666B",
+          "background": "#FFFFFF",
+          "large": false
+        },
+        {
+          "id": "accent-on-surface",
+          "foreground": "#CB2654",
+          "background": "#FFFFFF",
+          "large": false
+        },
+        {
+          "id": "inverse-primary",
+          "foreground": "#FFFFFF",
+          "background": "#CB2654",
+          "large": false
+        }
+      ]
+    },
+    "journeys": [
+      {
+        "conceptId": "roster-ledger",
+        "nodes": [
+          {
+            "id": "roster-ledger-entry-0",
+            "role": "entry",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "roster-ledger-context-1",
+            "role": "context",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "roster-ledger-task-2",
+            "role": "task",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "roster-ledger-detail-3",
+            "role": "detail",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "roster-ledger-action-4",
+            "role": "action",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "roster-ledger-recovery-5",
+            "role": "recovery",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "roster-ledger-completion-6",
+            "role": "completion",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "roster-ledger-entry-0",
+            "to": "roster-ledger-context-1",
+            "type": "progress"
+          },
+          {
+            "from": "roster-ledger-context-1",
+            "to": "roster-ledger-task-2",
+            "type": "progress"
+          },
+          {
+            "from": "roster-ledger-task-2",
+            "to": "roster-ledger-detail-3",
+            "type": "progress"
+          },
+          {
+            "from": "roster-ledger-detail-3",
+            "to": "roster-ledger-action-4",
+            "type": "progress"
+          },
+          {
+            "from": "roster-ledger-recovery-5",
+            "to": "roster-ledger-completion-6",
+            "type": "progress"
+          },
+          {
+            "from": "roster-ledger-action-4",
+            "to": "roster-ledger-completion-6",
+            "type": "success"
+          },
+          {
+            "from": "roster-ledger-action-4",
+            "to": "roster-ledger-recovery-5",
+            "type": "failure"
+          },
+          {
+            "from": "roster-ledger-recovery-5",
+            "to": "roster-ledger-action-4",
+            "type": "retry"
+          }
+        ]
+      },
+      {
+        "conceptId": "role-clusters",
+        "nodes": [
+          {
+            "id": "role-clusters-entry-0",
+            "role": "entry",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "role-clusters-task-1",
+            "role": "task",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "role-clusters-context-2",
+            "role": "context",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "role-clusters-detail-3",
+            "role": "detail",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "role-clusters-action-4",
+            "role": "action",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "role-clusters-recovery-5",
+            "role": "recovery",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "role-clusters-completion-6",
+            "role": "completion",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "role-clusters-entry-0",
+            "to": "role-clusters-task-1",
+            "type": "progress"
+          },
+          {
+            "from": "role-clusters-task-1",
+            "to": "role-clusters-context-2",
+            "type": "progress"
+          },
+          {
+            "from": "role-clusters-context-2",
+            "to": "role-clusters-detail-3",
+            "type": "progress"
+          },
+          {
+            "from": "role-clusters-detail-3",
+            "to": "role-clusters-action-4",
+            "type": "progress"
+          },
+          {
+            "from": "role-clusters-recovery-5",
+            "to": "role-clusters-completion-6",
+            "type": "progress"
+          },
+          {
+            "from": "role-clusters-action-4",
+            "to": "role-clusters-completion-6",
+            "type": "success"
+          },
+          {
+            "from": "role-clusters-action-4",
+            "to": "role-clusters-recovery-5",
+            "type": "failure"
+          },
+          {
+            "from": "role-clusters-recovery-5",
+            "to": "role-clusters-action-4",
+            "type": "retry"
+          }
+        ]
+      },
+      {
+        "conceptId": "clearance-lanes",
+        "nodes": [
+          {
+            "id": "clearance-lanes-entry-0",
+            "role": "entry",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "clearance-lanes-context-1",
+            "role": "context",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "clearance-lanes-detail-2",
+            "role": "detail",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "clearance-lanes-task-3",
+            "role": "task",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "clearance-lanes-action-4",
+            "role": "action",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "clearance-lanes-recovery-5",
+            "role": "recovery",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "clearance-lanes-completion-6",
+            "role": "completion",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "clearance-lanes-entry-0",
+            "to": "clearance-lanes-context-1",
+            "type": "progress"
+          },
+          {
+            "from": "clearance-lanes-context-1",
+            "to": "clearance-lanes-detail-2",
+            "type": "progress"
+          },
+          {
+            "from": "clearance-lanes-detail-2",
+            "to": "clearance-lanes-task-3",
+            "type": "progress"
+          },
+          {
+            "from": "clearance-lanes-task-3",
+            "to": "clearance-lanes-action-4",
+            "type": "progress"
+          },
+          {
+            "from": "clearance-lanes-recovery-5",
+            "to": "clearance-lanes-completion-6",
+            "type": "progress"
+          },
+          {
+            "from": "clearance-lanes-action-4",
+            "to": "clearance-lanes-completion-6",
+            "type": "success"
+          },
+          {
+            "from": "clearance-lanes-action-4",
+            "to": "clearance-lanes-recovery-5",
+            "type": "failure"
+          },
+          {
+            "from": "clearance-lanes-recovery-5",
+            "to": "clearance-lanes-action-4",
+            "type": "retry"
+          }
+        ]
+      },
+      {
+        "conceptId": "permission-atlas",
+        "nodes": [
+          {
+            "id": "permission-atlas-entry-0",
+            "role": "entry",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "permission-atlas-detail-1",
+            "role": "detail",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "permission-atlas-context-2",
+            "role": "context",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "permission-atlas-task-3",
+            "role": "task",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "permission-atlas-action-4",
+            "role": "action",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "permission-atlas-recovery-5",
+            "role": "recovery",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "permission-atlas-completion-6",
+            "role": "completion",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "permission-atlas-entry-0",
+            "to": "permission-atlas-detail-1",
+            "type": "progress"
+          },
+          {
+            "from": "permission-atlas-detail-1",
+            "to": "permission-atlas-context-2",
+            "type": "progress"
+          },
+          {
+            "from": "permission-atlas-context-2",
+            "to": "permission-atlas-task-3",
+            "type": "progress"
+          },
+          {
+            "from": "permission-atlas-task-3",
+            "to": "permission-atlas-action-4",
+            "type": "progress"
+          },
+          {
+            "from": "permission-atlas-recovery-5",
+            "to": "permission-atlas-completion-6",
+            "type": "progress"
+          },
+          {
+            "from": "permission-atlas-action-4",
+            "to": "permission-atlas-completion-6",
+            "type": "success"
+          },
+          {
+            "from": "permission-atlas-action-4",
+            "to": "permission-atlas-recovery-5",
+            "type": "failure"
+          },
+          {
+            "from": "permission-atlas-recovery-5",
+            "to": "permission-atlas-action-4",
+            "type": "retry"
+          }
+        ]
+      },
+      {
+        "conceptId": "split-inspector",
+        "nodes": [
+          {
+            "id": "split-inspector-entry-0",
+            "role": "entry",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "split-inspector-context-1",
+            "role": "context",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "split-inspector-task-2",
+            "role": "task",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "split-inspector-action-3",
+            "role": "action",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "split-inspector-detail-4",
+            "role": "detail",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "split-inspector-recovery-5",
+            "role": "recovery",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "split-inspector-completion-6",
+            "role": "completion",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "split-inspector-entry-0",
+            "to": "split-inspector-context-1",
+            "type": "progress"
+          },
+          {
+            "from": "split-inspector-context-1",
+            "to": "split-inspector-task-2",
+            "type": "progress"
+          },
+          {
+            "from": "split-inspector-task-2",
+            "to": "split-inspector-action-3",
+            "type": "progress"
+          },
+          {
+            "from": "split-inspector-detail-4",
+            "to": "split-inspector-recovery-5",
+            "type": "progress"
+          },
+          {
+            "from": "split-inspector-recovery-5",
+            "to": "split-inspector-completion-6",
+            "type": "progress"
+          },
+          {
+            "from": "split-inspector-action-3",
+            "to": "split-inspector-completion-6",
+            "type": "success"
+          },
+          {
+            "from": "split-inspector-action-3",
+            "to": "split-inspector-recovery-5",
+            "type": "failure"
+          },
+          {
+            "from": "split-inspector-recovery-5",
+            "to": "split-inspector-action-3",
+            "type": "retry"
+          },
+          {
+            "from": "split-inspector-action-3",
+            "to": "split-inspector-detail-4",
+            "type": "progress"
+          },
+          {
+            "from": "split-inspector-detail-4",
+            "to": "split-inspector-completion-6",
+            "type": "success"
+          }
+        ]
+      },
+      {
+        "conceptId": "authority-spine",
+        "nodes": [
+          {
+            "id": "authority-spine-entry-0",
+            "role": "entry",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "authority-spine-task-1",
+            "role": "task",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "authority-spine-detail-2",
+            "role": "detail",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "authority-spine-context-3",
+            "role": "context",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "authority-spine-action-4",
+            "role": "action",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "authority-spine-recovery-5",
+            "role": "recovery",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          },
+          {
+            "id": "authority-spine-completion-6",
+            "role": "completion",
+            "evidenceIds": [
+              "staff-management-source",
+              "iam-role-source",
+              "admin-service-contract",
+              "generated-iam-catalog",
+              "pure-pets-brand-tokens"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "authority-spine-entry-0",
+            "to": "authority-spine-task-1",
+            "type": "progress"
+          },
+          {
+            "from": "authority-spine-task-1",
+            "to": "authority-spine-detail-2",
+            "type": "progress"
+          },
+          {
+            "from": "authority-spine-detail-2",
+            "to": "authority-spine-context-3",
+            "type": "progress"
+          },
+          {
+            "from": "authority-spine-context-3",
+            "to": "authority-spine-action-4",
+            "type": "progress"
+          },
+          {
+            "from": "authority-spine-recovery-5",
+            "to": "authority-spine-completion-6",
+            "type": "progress"
+          },
+          {
+            "from": "authority-spine-action-4",
+            "to": "authority-spine-completion-6",
+            "type": "success"
+          },
+          {
+            "from": "authority-spine-action-4",
+            "to": "authority-spine-recovery-5",
+            "type": "failure"
+          },
+          {
+            "from": "authority-spine-recovery-5",
+            "to": "authority-spine-action-4",
+            "type": "retry"
+          }
+        ]
+      }
+    ]
+  },
+  "axiomComparisons": [
+    {
+      "conceptIds": [
+        "roster-ledger",
+        "role-clusters"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Roster Ledger centers A flat people-first register with one list and local status/search scopes; no role grouping or secondary data source. while Role Clusters centers Filtered members are grouped by roleIdentifier into independent sections, each with a local member count.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Role Clusters mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Roster Ledger preference is falsified; if it hides source facts or makes the task slower, reject Role Clusters.",
+      "artifactPath": "comparisons/roster-ledger--role-clusters.json",
+      "artifactSha256": "f662a3c5867eb6828b2bf0afd018ce542a8eed23ec43eb65cba48d868d1d3f2a"
+    },
+    {
+      "conceptIds": [
+        "roster-ledger",
+        "clearance-lanes"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Roster Ledger centers A flat people-first register with one list and local status/search scopes; no role grouping or secondary data source. while Clearance Lanes centers Roles are partitioned into four clearance-tier sections with each tier acting as the first-level navigation.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Clearance Lanes mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Roster Ledger preference is falsified; if it hides source facts or makes the task slower, reject Clearance Lanes.",
+      "artifactPath": "comparisons/roster-ledger--clearance-lanes.json",
+      "artifactSha256": "e5e1ff3fdf5787b99c5df35a51e36ceabf5e9dcff881f4ad3065bff5f5680250"
+    },
+    {
+      "conceptIds": [
+        "roster-ledger",
+        "permission-atlas"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Roster Ledger centers A flat people-first register with one list and local status/search scopes; no role grouping or secondary data source. while Permission Atlas centers A role-by-permission-domain matrix replaces the role list as the primary information structure.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Permission Atlas mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Roster Ledger preference is falsified; if it hides source facts or makes the task slower, reject Permission Atlas.",
+      "artifactPath": "comparisons/roster-ledger--permission-atlas.json",
+      "artifactSha256": "2f22c0497d16e19eb3a4549bf64de9bc566537e00e81655cd5955067e4566ffe"
+    },
+    {
+      "conceptIds": [
+        "roster-ledger",
+        "split-inspector"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Roster Ledger centers A flat people-first register with one list and local status/search scopes; no role grouping or secondary data source. while Split Inspector centers Master list and persistent detail pane show two levels of the same hierarchy simultaneously.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Split Inspector mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Roster Ledger preference is falsified; if it hides source facts or makes the task slower, reject Split Inspector.",
+      "artifactPath": "comparisons/roster-ledger--split-inspector.json",
+      "artifactSha256": "8f75c331420ab56944fda96873a66df3c60f6b148b7529e6f4c8bb086f47918d"
+    },
+    {
+      "conceptIds": [
+        "roster-ledger",
+        "authority-spine"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Roster Ledger centers A flat people-first register with one list and local status/search scopes; no role grouping or secondary data source. while Authority Spine centers A single descending rank register with tier filters and permission-coverage facts on each role row.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Authority Spine mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Roster Ledger preference is falsified; if it hides source facts or makes the task slower, reject Authority Spine.",
+      "artifactPath": "comparisons/roster-ledger--authority-spine.json",
+      "artifactSha256": "391647977c2622084a3ba7c78aa11d2b4b4fcd286e261b8677bf24955a64e7b6"
+    },
+    {
+      "conceptIds": [
+        "role-clusters",
+        "clearance-lanes"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Role Clusters centers Filtered members are grouped by roleIdentifier into independent sections, each with a local member count. while Clearance Lanes centers Roles are partitioned into four clearance-tier sections with each tier acting as the first-level navigation.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Clearance Lanes mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Role Clusters preference is falsified; if it hides source facts or makes the task slower, reject Clearance Lanes.",
+      "artifactPath": "comparisons/role-clusters--clearance-lanes.json",
+      "artifactSha256": "c93898cd3c386bdda6007f509eac80a901112e0434a6afdb1eadb838bce3157a"
+    },
+    {
+      "conceptIds": [
+        "role-clusters",
+        "permission-atlas"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Role Clusters centers Filtered members are grouped by roleIdentifier into independent sections, each with a local member count. while Permission Atlas centers A role-by-permission-domain matrix replaces the role list as the primary information structure.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Permission Atlas mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Role Clusters preference is falsified; if it hides source facts or makes the task slower, reject Permission Atlas.",
+      "artifactPath": "comparisons/role-clusters--permission-atlas.json",
+      "artifactSha256": "3f85045de115998da6cffb453397d14ffdaa1da66329ab3e792a17f32aec1a6c"
+    },
+    {
+      "conceptIds": [
+        "role-clusters",
+        "split-inspector"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Role Clusters centers Filtered members are grouped by roleIdentifier into independent sections, each with a local member count. while Split Inspector centers Master list and persistent detail pane show two levels of the same hierarchy simultaneously.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Split Inspector mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Role Clusters preference is falsified; if it hides source facts or makes the task slower, reject Split Inspector.",
+      "artifactPath": "comparisons/role-clusters--split-inspector.json",
+      "artifactSha256": "0c766003df29c6e8361627691d11971a73c5d01ee2d849969ea5e09c0f41c4ed"
+    },
+    {
+      "conceptIds": [
+        "role-clusters",
+        "authority-spine"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Role Clusters centers Filtered members are grouped by roleIdentifier into independent sections, each with a local member count. while Authority Spine centers A single descending rank register with tier filters and permission-coverage facts on each role row.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Authority Spine mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Role Clusters preference is falsified; if it hides source facts or makes the task slower, reject Authority Spine.",
+      "artifactPath": "comparisons/role-clusters--authority-spine.json",
+      "artifactSha256": "278ae43957a51d423bdcd7bc1453b4872a143c3d6eacdd0182d3e312faae6cf5"
+    },
+    {
+      "conceptIds": [
+        "clearance-lanes",
+        "permission-atlas"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Clearance Lanes centers Roles are partitioned into four clearance-tier sections with each tier acting as the first-level navigation. while Permission Atlas centers A role-by-permission-domain matrix replaces the role list as the primary information structure.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Permission Atlas mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Clearance Lanes preference is falsified; if it hides source facts or makes the task slower, reject Permission Atlas.",
+      "artifactPath": "comparisons/clearance-lanes--permission-atlas.json",
+      "artifactSha256": "cb9f9ec031079c47de38641c6e92eedb82fbd4d6000f786ed47bbb9491dcebeb"
+    },
+    {
+      "conceptIds": [
+        "clearance-lanes",
+        "split-inspector"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Clearance Lanes centers Roles are partitioned into four clearance-tier sections with each tier acting as the first-level navigation. while Split Inspector centers Master list and persistent detail pane show two levels of the same hierarchy simultaneously.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Split Inspector mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Clearance Lanes preference is falsified; if it hides source facts or makes the task slower, reject Split Inspector.",
+      "artifactPath": "comparisons/clearance-lanes--split-inspector.json",
+      "artifactSha256": "1e82b09c28c78484b9e9ae3e3b3a20f85e9bfaa29b420dd1765de12ad4d40ace"
+    },
+    {
+      "conceptIds": [
+        "clearance-lanes",
+        "authority-spine"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Clearance Lanes centers Roles are partitioned into four clearance-tier sections with each tier acting as the first-level navigation. while Authority Spine centers A single descending rank register with tier filters and permission-coverage facts on each role row.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Authority Spine mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Clearance Lanes preference is falsified; if it hides source facts or makes the task slower, reject Authority Spine.",
+      "artifactPath": "comparisons/clearance-lanes--authority-spine.json",
+      "artifactSha256": "ec6e49bd79b9e070cae90b3ae63c64ea7d8b0120997789382ced54177b45d3a4"
+    },
+    {
+      "conceptIds": [
+        "permission-atlas",
+        "split-inspector"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Permission Atlas centers A role-by-permission-domain matrix replaces the role list as the primary information structure. while Split Inspector centers Master list and persistent detail pane show two levels of the same hierarchy simultaneously.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Split Inspector mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Permission Atlas preference is falsified; if it hides source facts or makes the task slower, reject Split Inspector.",
+      "artifactPath": "comparisons/permission-atlas--split-inspector.json",
+      "artifactSha256": "545436532c9fe7430e16272679e301d784387fc74be5570eaa3b79e8cdc7297d"
+    },
+    {
+      "conceptIds": [
+        "permission-atlas",
+        "authority-spine"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Permission Atlas centers A role-by-permission-domain matrix replaces the role list as the primary information structure. while Authority Spine centers A single descending rank register with tier filters and permission-coverage facts on each role row.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Authority Spine mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Permission Atlas preference is falsified; if it hides source facts or makes the task slower, reject Authority Spine.",
+      "artifactPath": "comparisons/permission-atlas--authority-spine.json",
+      "artifactSha256": "1ba0f970e624303c16a261ab97355e4fca8a4ee7dd1c3ee1d8484141177b214f"
+    },
+    {
+      "conceptIds": [
+        "split-inspector",
+        "authority-spine"
+      ],
+      "sameMechanism": false,
+      "taskDifference": "Split Inspector centers Master list and persistent detail pane show two levels of the same hierarchy simultaneously. while Authority Spine centers A single descending rank register with tier filters and permission-coverage facts on each role row.; the dominant region and disclosure path change, not merely the styling.",
+      "falsifier": "If the Authority Spine mechanism improves task completion and authority comprehension at the same viewport without adding a data owner or navigation seam, the Split Inspector preference is falsified; if it hides source facts or makes the task slower, reject Authority Spine.",
+      "artifactPath": "comparisons/split-inspector--authority-spine.json",
+      "artifactSha256": "a982f890e21bb5931d1d9c2d9a972b25825868b6893fe08b43ac2e9131508648"
+    }
+  ],
+  "externalComparisons": [
+    {
+      "id": "apple-search-fields",
+      "reference": "Apple Human Interface Guidelines: Search fields",
+      "differentiator": "Apple recommends keeping inline search adjacent to the collection it filters, making scope clear; this supports a local member/role search rather than a global-looking search affordance.",
+      "artifactPath": "references/apple-search-fields.json",
+      "artifactSha256": "ce5920bf8a1f32d3168eeb181a888e0225f44479c2e683564cc13b40f3a4284e"
+    },
+    {
+      "id": "apple-context-menus",
+      "reference": "Apple Human Interface Guidelines: Context menus",
+      "differentiator": "Apple describes context menus as shortcuts to task-specific commands and recommends placing destructive actions at the end with destructive treatment.",
+      "artifactPath": "references/apple-context-menus.json",
+      "artifactSha256": "a1cff2ffb3055a3e0d220d099e08bb10ef35eb4a03e9dfc301e03983e71c5fd1"
+    },
+    {
+      "id": "github-org-roles",
+      "reference": "GitHub organization roles and assignments",
+      "differentiator": "GitHub separates role permission inspection from role assignment/assignee inspection and explains roles as scoped permission bundles rather than undifferentiated ranks.",
+      "artifactPath": "references/github-org-roles.json",
+      "artifactSha256": "6590986bd50aadc06cf8583bfd44b3266e6e6976f93808f0fb46a8a0708a1312"
+    },
+    {
+      "id": "apple-split-views",
+      "reference": "Apple Human Interface Guidelines: Split views",
+      "differentiator": "Apple recommends split views in regular environments and avoiding multi-pane layouts in compact iPhone environments.",
+      "artifactPath": "references/apple-split-views.json",
+      "artifactSha256": "1e7ffbf0f1452a5a166a635426cb80765da4ceda341dd5426ebc0656f7435443"
+    }
+  ],
+  "baseline": {
+    "status": "user-provided-current-screen-captures",
+    "screenshots": [
+      {
+        "screen": "Team Members",
+        "filename": "Screenshot 2026-12-13 at 21.19.42.png",
+        "width": 1050,
+        "height": 2048,
+        "sha256": "74630dc30cbcae815e03004a36d1da6c908c2d4552bf5f97dfa15dc14b5e21a3"
+      },
+      {
+        "screen": "IAM Role Management",
+        "filename": "Screenshot 2026-12-13 at 21.20.06.png",
+        "width": 1050,
+        "height": 2048,
+        "sha256": "31a8bf949171a6f3263c65e4b37def97f6939ae6473b100366caf782f93f64dd"
+      }
+    ],
+    "observation": "The supplied screenshots match the current source structure and are treated as the baseline captures. They are user-provided conversation assets; the local evidence folder records their hashes and metadata, not copied image bytes.",
+    "limitations": "These captures establish composition only; they do not establish runtime, VoiceOver, motion, performance or current live data."
+  }
+}

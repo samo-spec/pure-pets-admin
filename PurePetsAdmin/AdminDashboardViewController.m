@@ -2621,6 +2621,11 @@ static NSArray<NSString *> *PPAdminCommandTrackedFeedAreas(void) {
     return [self pp_commandItemForTag:tag] != nil;
 }
 
+- (BOOL)pp_commandCanOpenPayments {
+    return [self pp_commandAllowsTag:@"payments"] &&
+        [[PPPaymentManagementService shared] currentAdminCanViewPayments];
+}
+
 - (BOOL)pp_commandCanOpenWantedPets {
     return [self pp_commandAllowsTag:@"wantedPets"] &&
         [self pp_canAccessAnyPermissions:@[kStaffPermStockView, kStaffPermStockManage]];
@@ -2878,6 +2883,9 @@ static NSArray<NSString *> *PPAdminCommandTrackedFeedAreas(void) {
     [self.pp_commandOrbitController applyHotelAccess:[self pp_canAccessPermission:kStaffPermHotelView]];
     [self.pp_commandOrbitController applyWantedPetsAccess:[self pp_commandCanOpenWantedPets]];
     [self.pp_commandOrbitController applyServicesAccess:[self pp_commandCanOpenServices]];
+    [self.pp_commandOrbitController applyWorkAccessWithPayments:[self pp_commandCanOpenPayments]
+                                                        delivery:[self pp_commandAllowsTag:@"delivery"]
+                                                     fulfillment:[self pp_commandAllowsTag:@"fulfillment"]];
     [self pp_pushCommandReadiness];
 }
 
@@ -2918,11 +2926,9 @@ static NSArray<NSString *> *PPAdminCommandTrackedFeedAreas(void) {
         self.pp_feedStatusByArea = [NSMutableDictionary dictionary];
     }
     for (NSString *area in PPAdminCommandTrackedFeedAreas()) {
-        BOOL allowed = [self pp_commandAllowsTag:area];
-        if (allowed && [area isEqualToString:@"payments"] &&
-            ![[PPPaymentManagementService shared] currentAdminCanViewPayments]) {
-            allowed = NO;
-        }
+        BOOL allowed = [area isEqualToString:@"payments"]
+            ? [self pp_commandCanOpenPayments]
+            : [self pp_commandAllowsTag:area];
         if (allowed) {
             if (self.pp_feedStatusByArea[area] == nil) {
                 self.pp_feedStatusByArea[area] = kPPAdminCommandFeedPending;
@@ -3589,6 +3595,15 @@ void PPAdminRefreshCommandSpineDashboard(UIViewController *controller) {
         return;
     }
     if ([tag isEqualToString:@"services"] && ![self pp_commandCanOpenServices]) {
+        [self pp_refreshCommandOrbitSnapshot];
+        return;
+    }
+    if ([tag isEqualToString:@"payments"] && ![self pp_commandCanOpenPayments]) {
+        [self pp_refreshCommandOrbitSnapshot];
+        return;
+    }
+    if (([tag isEqualToString:@"delivery"] || [tag isEqualToString:@"fulfillment"]) &&
+        ![self pp_commandAllowsTag:tag]) {
         [self pp_refreshCommandOrbitSnapshot];
         return;
     }

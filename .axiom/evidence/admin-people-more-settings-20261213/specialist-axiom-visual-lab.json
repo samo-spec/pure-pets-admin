@@ -1,0 +1,70 @@
+{
+  "specialistId": "axiom-visual-lab",
+  "requestSha256": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+  "criteria": [
+    {
+      "id": "actual-render",
+      "passed": true,
+      "observation": "Six actual SVG-to-PNG concept renders exist with consistent triptych dimensions and Beiruti Arabic text.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "appearance-pair",
+      "passed": false,
+      "observation": "A dark-mode selected prototype pair has not yet been rendered.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "locale-size-matrix",
+      "passed": false,
+      "observation": "The native app has not been captured in English LTR and accessibility text sizes.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "pixel-regions",
+      "passed": true,
+      "observation": "All six prototype images use the same 393x852 screen panel viewport and consistent composite dimensions.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "capture-provenance",
+      "passed": true,
+      "observation": "Prototype outputs and user reference screenshots are recorded with exact file names and SHA-256 values.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    }
+  ],
+  "openDefects": [
+    "appearance-pair",
+    "locale-size-matrix"
+  ]
+}

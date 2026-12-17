@@ -1,0 +1,7 @@
+{
+  "reference": "Apple Human Interface Guidelines — Tab bars",
+  "url": "https://developer.apple.com/design/human-interface-guidelines/tab-bars",
+  "citation": "turn604258search2",
+  "observation": "Apple positions tab bars as top-level navigation, not action controls, recommends labels, and cautions against hiding important destinations. The redesign preserves the existing tab bar and keeps actions inside screen content.",
+  "differentiator": "The redesign does not repurpose the More tab as a command launcher; it remains a top-level section with explicit task actions inside the page."
+}

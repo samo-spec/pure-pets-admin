@@ -1,0 +1,210 @@
+{
+  "identity": "axiom",
+  "schemaVersion": 1,
+  "request": {
+    "target": "Pure Pets Admin iOS — People, Work, Operations, and More workspace screens",
+    "domain": "Arabic-first branch-aware staff administration spanning customer relationships, point of sale, fulfillment, inventory, logistics, providers, veterinary care, branch infrastructure, governance, and communication.",
+    "purpose": "Help staff reach the correct permitted task quickly while keeping branch context, task state, and recovery visible across four distinct workspaces.",
+    "primaryOutcome": "Complete the intended administrative action in the correct branch and permission context with a clear next step, truthful status, and safe recovery.",
+    "platform": "ios",
+    "profile": "OMEGA",
+    "mode": "redesign",
+    "kind": "redesign",
+    "risk": "high",
+    "uncertainty": "high",
+    "budgetMinutes": 150,
+    "constraints": [
+      "Use the four user-provided iPhone screenshots as content and workflow references, not as a visual template.",
+      "Reinvent People, Work, Operations and More as four distinct but coherent native workspaces.",
+      "Preserve Arabic RTL as primary, English LTR, mixed-script identifiers, and the existing Beiruti font family.",
+      "Use source-owned PP semantic tokens; keep PP primary #CB2654 for primary actions, selected states and focus only.",
+      "Adapt iPhone, iPad portrait and iPad landscape, narrow widths, safe areas, keyboard and Dynamic Type through AX5.",
+      "Preserve SwiftUI ownership in AdminAppShell, AdminRoute/AdminRouter navigation, BranchContextStore, CommandCenterState, AdminSession and the current UIKit boundaries.",
+      "Do not invent operational counts, live states, connectivity, shift status, inventory synchronization or backend capabilities.",
+      "Preserve all current routes, permission filtering, action destinations, data owners and route identifiers.",
+      "No Firebase, backend, data-model, security-rule, deployment, production-data or API contract changes.",
+      "No Xcode build, test, simulator, install, launch or compile-triggering preview; Xcode is user-owned and reserved for the user.",
+      "Preserve all pre-existing uncommitted work and store task evidence only under this task-owned .axiom directory."
+    ],
+    "preservedContracts": [
+      "AdminTab persisted identifiers, initial tab selection, driver-specific behavior, available-tab filtering and existing bottom navigation behavior.",
+      "AdminRoute identifiers, AdminRoute.isAuthorized(for:session), AdminRouter, AdminRouteDestinationView and all existing destination closures.",
+      "People: .users directory, .customerManagement POS picker, .staff team access and .chats support remain distinct routes.",
+      "Work: .pointOfSale, .fulfillment, .pointOfSaleHistory, .payments, .paymentSettings, .accessories, .food, .livePets, .pharmacy and .wantedPets remain distinct routes.",
+      "Operations: .delivery, .driverWorkspace, provider routes, .branches, .agents, .homeControl, .services, .veterinarians, .moderation, .community, .adoptionManager and .hotel remain distinct routes.",
+      "More: .account, .settings, notification composer/inbox/settings, accounting, audit, categories, banners, listings, adoption, language switching and logout remain reachable under existing rules.",
+      "BranchContextStore.shared remains the owner of active branch and branch switching.",
+      "CommandCenterState remains the owner of customer metrics, fulfillment metrics, operational health and refresh state.",
+      "AdminSession remains the owner of identity, role and permissions.",
+      "Current Beiruti typography, PP semantic color roles, app identity and localization authority."
+    ],
+    "sourceEvidenceIds": [
+      "admin-app-shell-source",
+      "admin-branch-context",
+      "admin-brand-font",
+      "admin-brand-tokens",
+      "admin-command-center-state",
+      "admin-global-navigation",
+      "admin-route-destination-contract",
+      "admin-route-permission-contracts",
+      "admin-tab-route-contract",
+      "apple-hig-split-views",
+      "apple-hig-tab-bars",
+      "apple-hig-typography"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": true,
+      "renderer": true,
+      "nativeBuild": false,
+      "deviceRuntime": false
+    }
+  },
+  "host": {
+    "independentAgents": false
+  },
+  "material": true,
+  "readOnlyMission": false,
+  "phases": [
+    {
+      "id": "inspect",
+      "tier": "inspection",
+      "purpose": "Capture source authority, target revision, owner chain and preserved behavior; extract facts without design decisions.",
+      "required": {
+        "source-snapshot": 1,
+        "behavior-ledger": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "context",
+      "tier": "highest",
+      "purpose": "Validate inspection against the actual source; resolve missing critical contracts, first-principles task and acceptance criteria.",
+      "required": {
+        "context-validation": 1,
+        "acceptance-criteria": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "explore",
+      "tier": "highest",
+      "purpose": "Generate genuinely different task architectures in isolated contexts, then run inherited adaptive invention rounds.",
+      "required": {
+        "concept": 6
+      },
+      "agent": true
+    },
+    {
+      "id": "art-direction",
+      "tier": "highest",
+      "purpose": "Explore product-specific visual language, optical hierarchy, expressive accessible typography and interaction mechanisms.",
+      "required": {
+        "art-direction": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "prototype",
+      "tier": "highest",
+      "purpose": "Render every competing concept at a common viewport; compare actual images before writing production source.",
+      "required": {
+        "prototype": 6
+      },
+      "agent": false
+    },
+    {
+      "id": "competition",
+      "tier": "highest",
+      "purpose": "Blind and adversarial comparison against usability, originality, accessibility, feasibility and contract vetoes.",
+      "required": {
+        "comparative-review": 1
+      },
+      "agent": true
+    },
+    {
+      "id": "synthesis",
+      "tier": "highest",
+      "purpose": "Select and synthesize the strongest coherent direction; record rejected alternatives and exact visual and motion specification.",
+      "required": {
+        "design-spec": 1,
+        "selection-record": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "architecture",
+      "tier": "highest",
+      "purpose": "Resolve real native ownership seams, states, motion, integration, performance and security constraints.",
+      "required": {
+        "implementation-contract": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "implementation",
+      "tier": "highest",
+      "purpose": "Implement only the selected authorized scope and preserve source/backend contracts.",
+      "required": {
+        "source-diff": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "execute",
+      "tier": "inspection",
+      "purpose": "Run the already-defined build, tests and runtime capture without making design or code decisions.",
+      "required": {
+        "build-log": 1,
+        "test-log": 1,
+        "runtime-capture": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "evaluate",
+      "tier": "highest",
+      "purpose": "Review actual native results independently against the acceptance criteria; log specific defects and uncertainty.",
+      "required": {
+        "independent-review": 1
+      },
+      "agent": true
+    },
+    {
+      "id": "refinement",
+      "tier": "highest",
+      "purpose": "Correct findings within the inherited correction budget; re-run affected gates for each new revision.",
+      "required": {
+        "correction-ledger": 1,
+        "current-test-log": 1
+      },
+      "agent": false
+    },
+    {
+      "id": "handoff",
+      "tier": "highest",
+      "purpose": "Report evidence, unresolved gates and proof boundaries. Never turn a synthetic fixture or a model claim into target certification.",
+      "required": {
+        "handoff-report": 1
+      },
+      "agent": false
+    }
+  ],
+  "bounds": {
+    "minimumConcepts": 6,
+    "maximumConcepts": 12,
+    "minimumRounds": 3,
+    "maximumRounds": 7,
+    "maximumCorrectionPasses": 6
+  },
+  "valid": true,
+  "planDigest": "110c02aca8152e3685d56f448aadc74ffce599a65909520942941ea1e8bb7b3b",
+  "targetCertified": false,
+  "implementationAuthorized": false,
+  "readOnly": true,
+  "agentPolicy": "SEQUENTIAL_FALLBACK; no claim of independent execution or independent proof.",
+  "modelPolicy": "Manual user-confirmed switch between inspection and highest available model/reasoning. Mechanical collection only on inspection tier. Model declarations are not host attestation.",
+  "prototypePolicy": "Material work requires real, distinct, nonuniform PNG renders; unavailable renderer blocks the prototype checkpoint, not permission to fake evidence.",
+  "proofBoundary": "This plan and byte-bound checkpoints do not establish model identity, agent independence, aesthetic merit or target certification. Inherited signed proof remains mandatory.",
+  "errors": []
+}

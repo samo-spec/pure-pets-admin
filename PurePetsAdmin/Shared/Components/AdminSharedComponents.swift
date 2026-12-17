@@ -2483,3 +2483,487 @@ public extension View {
     }
 }
 
+
+
+// MARK: - Shared Admin Slide Action
+
+/// A deliberate, direction-aware confirmation control for administrative state changes.
+/// The parent remains the source of truth for permissions, action state and server feedback.
+struct AdminSlideActionButton: View {
+    let actionID: String
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let tint: Color
+    var promptTextOverride: String? = nil
+    var releaseTextOverride: String? = nil
+    var accessibilityHintOverride: String? = nil
+    var isDestructive: Bool = false
+    var isBusy: Bool = false
+    var isEnabled: Bool = true
+    let onSlideComplete: () -> Bool
+
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @ScaledMetric(relativeTo: .body) private var scaledTrackHeight: CGFloat = 64
+    @GestureState private var gestureIsActive = false
+    @State private var dragOffset: CGFloat = 0
+    @State private var dragIntent: SlideIntent?
+    @State private var dragWasInvalidated = false
+    @State private var isSubmissionPending = false
+    @State private var didFireThresholdHaptic = false
+
+    private struct SlideIntent: Equatable {
+        let actionID: String
+        let isBusy: Bool
+        let isEnabled: Bool
+        let isRTL: Bool
+        let dynamicTypeSize: DynamicTypeSize
+        let title: String
+        let subtitle: String
+        let promptText: String?
+        let releaseText: String?
+        let accessibilityHint: String?
+        let isDestructive: Bool
+    }
+
+    private var isRTL: Bool { layoutDirection == .rightToLeft }
+    private var trackHeight: CGFloat { max(60, scaledTrackHeight) }
+    private var isSubmitting: Bool { isBusy || isSubmissionPending }
+    private var canSubmit: Bool { isEnabled && !isBusy && !isSubmissionPending }
+    private var currentIntent: SlideIntent {
+        SlideIntent(
+            actionID: actionID,
+            isBusy: isBusy,
+            isEnabled: isEnabled,
+            isRTL: isRTL,
+            dynamicTypeSize: dynamicTypeSize,
+            title: title,
+            subtitle: subtitle,
+            promptText: promptTextOverride,
+            releaseText: releaseTextOverride,
+            accessibilityHint: accessibilityHintOverride,
+            isDestructive: isDestructive
+        )
+    }
+    private var slidePrompt: String {
+        promptTextOverride ?? Language.get("PaymentMgmt_SlideAction_Prompt", alter: "Slide to confirm")
+    }
+    private var releasePrompt: String {
+        releaseTextOverride ?? Language.get("PaymentMgmt_SlideAction_Release", alter: "Release to confirm")
+    }
+    private var progressText: String {
+        Language.get("PaymentMgmt_SlideAction_Progress", alter: "Updating order...")
+    }
+    private var accessibilityHintText: String {
+        accessibilityHintOverride
+            ?? Language.get("PaymentMgmt_SlideAction_A11yHint", alter: "Double-tap to confirm this order action.")
+    }
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                accessibilityButton
+            } else {
+                slideTrack
+            }
+        }
+        .onChange(of: actionID) { _, _ in invalidateGesture() }
+        .onChange(of: isBusy) { _, _ in
+            invalidateGesture()
+            isSubmissionPending = false
+        }
+        .onChange(of: isEnabled) { _, _ in
+            invalidateGesture()
+            if !isEnabled { isSubmissionPending = false }
+        }
+        .onChange(of: layoutDirection) { _, _ in invalidateGesture() }
+        .onChange(of: dynamicTypeSize) { _, _ in invalidateGesture() }
+        .onChange(of: reduceMotion) { _, _ in invalidateGesture() }
+        .onChange(of: title) { _, _ in invalidateGesture() }
+        .onChange(of: subtitle) { _, _ in invalidateGesture() }
+        .onChange(of: promptTextOverride) { _, _ in invalidateGesture() }
+        .onChange(of: releaseTextOverride) { _, _ in invalidateGesture() }
+        .onChange(of: accessibilityHintOverride) { _, _ in invalidateGesture() }
+        .onChange(of: isDestructive) { _, _ in invalidateGesture() }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else {
+                invalidateGesture()
+                isSubmissionPending = false
+                return
+            }
+        }
+        .onChange(of: gestureIsActive) { _, active in
+            guard !active else { return }
+            dragIntent = nil
+            dragWasInvalidated = false
+            didFireThresholdHaptic = false
+            if !isSubmitting {
+                settleDragOffset()
+            }
+        }
+        .onDisappear {
+            invalidateGesture()
+            isSubmissionPending = false
+        }
+        .accessibilityIdentifier("admin.slideAction.\(actionID)")
+    }
+
+    /// Large accessibility text uses a native, full-width pinned action instead of a precision gesture.
+    private var accessibilityButton: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return Button(action: commit) {
+            VStack(alignment: .leading, spacing: AdminSpacing.xs) {
+                HStack(alignment: .center, spacing: AdminSpacing.md) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(canSubmit ? tint : AdminSurface.hairline)
+                        if isSubmitting {
+                            ProgressView().tint(.white)
+                        } else {
+                            Image(systemName: symbol)
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(canSubmit ? Color.white : AdminSurface.secondaryText)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .font(AdminType.headline)
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(isSubmitting ? progressText : subtitle)
+                            .font(AdminType.caption)
+                            .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : AdminSurface.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Image(systemName: isRTL ? "arrow.left" : "arrow.right")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : tint)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, AdminSpacing.md)
+            .padding(.vertical, AdminSpacing.md)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .background {
+                ZStack {
+                    shape.fill(AdminSurface.surface)
+                    if contrast != .increased {
+                        shape.fill(tint.opacity(colorScheme == .dark ? 0.16 : 0.09))
+                    }
+                }
+            }
+            .overlay {
+                shape.strokeBorder(
+                    contrast == .increased ? AdminSurface.primaryText : tint.opacity(isDestructive ? 0.42 : 0.30),
+                    lineWidth: contrast == .increased ? 2 : 1.25
+                )
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .disabled(!canSubmit)
+        .opacity(canSubmit ? 1 : AdminOpacity.disabled)
+        .accessibilityHint(accessibilityHintText)
+        .accessibilityValue(isSubmitting ? progressText : "")
+    }
+
+    /// AXIOM OMEGA Self-Contained Pinned Slide Runway:
+    /// Eliminates the parent deck wrapper by integrating action identity, live
+    /// directional prompt, etched destination glyph, and concentric thumb into
+    /// one full-width runway. Uses explicit physical coordinates inside an LTR
+    /// coordinate container with a stationary named coordinate space so Arabic
+    /// RTL slides cleanly right-to-left and English LTR slides left-to-right
+    /// with zero SwiftUI/UIKit double-flipping or drag jitter.
+    private var slideTrack: some View {
+        let rtl = isRTL
+        let outerCorner: CGFloat = 22
+        let inset: CGFloat = 6
+        let knobCorner = max(12, outerCorner - inset)
+        let trackShape = RoundedRectangle(cornerRadius: outerCorner, style: .continuous)
+        let knobShape = RoundedRectangle(cornerRadius: knobCorner, style: .continuous)
+        let coordinateSpaceName = "adminSlideTrack.\(actionID)"
+
+        return GeometryReader { geometry in
+            let trackWidth = geometry.size.width
+            let knobSize = trackHeight - inset * 2
+            let maxSlide = max(0, trackWidth - knobSize - inset * 2)
+            let progress: CGFloat = maxSlide > 0 ? min(1, max(0, dragOffset / maxSlide)) : 0
+            let nearCompletion = maxSlide > 0 && progress >= 0.82
+            let curtainWidth = isSubmitting
+                ? trackWidth
+                : min(trackWidth, knobSize + inset * 2 + dragOffset)
+            let idleCopyOpacity = (isSubmitting || nearCompletion)
+                ? 0.0
+                : Double(max(0, 1 - progress * 1.45))
+            let curtainOpacity: Double = {
+                if contrast == .increased {
+                    return isSubmitting || nearCompletion ? 0.22 : (0.08 + Double(progress) * 0.14)
+                }
+                if colorScheme == .dark {
+                    return isSubmitting ? 0.28 : (0.14 + Double(progress) * 0.18)
+                }
+                return isSubmitting ? 0.22 : (0.11 + Double(progress) * 0.15)
+            }()
+
+            ZStack(alignment: rtl ? .trailing : .leading) {
+                // 1. Opaque sculpted runway backing so scrolled content never bleeds through.
+                trackShape
+                    .fill(AdminSurface.surface)
+
+                if contrast != .increased {
+                    trackShape
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    tint.opacity(colorScheme == .dark ? 0.15 : (isDestructive ? 0.11 : 0.08)),
+                                    tint.opacity(colorScheme == .dark ? 0.09 : (isDestructive ? 0.06 : 0.04)),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                }
+
+                // 2. Sweeping semantic progress curtain anchored to the physical start edge.
+                trackShape
+                    .fill(tint.opacity(curtainOpacity))
+                    .frame(width: max(knobSize + inset * 2, curtainWidth), height: trackHeight)
+                    .frame(maxWidth: .infinity, alignment: rtl ? .trailing : .leading)
+                    .accessibilityHidden(true)
+
+                // 3. Etched finish-line target icon at the opposite physical end.
+                if !isSubmitting {
+                    Image(systemName: symbol)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(
+                            contrast == .increased
+                                ? AdminSurface.primaryText.opacity(progress > 0.65 ? 0 : 0.55)
+                                : tint.opacity(progress > 0.65 ? 0 : (colorScheme == .dark ? 0.42 : 0.30))
+                        )
+                        .frame(width: 28, height: 28)
+                        .padding(rtl ? .leading : .trailing, 14)
+                        .frame(maxWidth: .infinity, alignment: rtl ? .leading : .trailing)
+                        .accessibilityHidden(true)
+                }
+
+                // 4. Resting action identity + directional slide prompt (fades cleanly before thumb crosses).
+                VStack(alignment: .center, spacing: 1) {
+                    Text(title)
+                        .font(AdminType.headline)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+
+                    HStack(spacing: 4) {
+                        Text(slidePrompt)
+                            .font(AdminType.captionBold)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        Image(systemName: rtl ? "chevron.left.2" : "chevron.right.2")
+                            .font(.system(size: 10, weight: .bold))
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : AdminSurface.secondaryText)
+                }
+                .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+                .padding(rtl ? .trailing : .leading, knobSize + inset * 2 + 8)
+                .padding(rtl ? .leading : .trailing, 46)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(idleCopyOpacity)
+                .accessibilityHidden(true)
+
+                // 5. Threshold release confirmation (centered in the newly swept runway behind the thumb).
+                if nearCompletion && !isSubmitting {
+                    Text(releasePrompt)
+                        .font(AdminType.headline)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.84)
+                        .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+                        .padding(rtl ? .leading : .trailing, knobSize + inset * 2 + 8)
+                        .padding(rtl ? .trailing : .leading, 16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.opacity)
+                        .accessibilityHidden(true)
+                }
+
+                // 6. Submitting status label.
+                if isSubmitting {
+                    HStack(spacing: AdminSpacing.sm) {
+                        ProgressView()
+                            .tint(tint)
+                        Text(progressText)
+                            .font(AdminType.subheadlineBold)
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .lineLimit(1)
+                    }
+                    .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityHidden(true)
+                }
+
+                // 7. Concentric tactile slide thumb anchored to physical start edge (RIGHT in RTL, LEFT in LTR).
+                if !isSubmitting {
+                    ZStack {
+                        knobShape
+                            .fill(canSubmit ? tint : AdminSurface.hairline)
+
+                        if canSubmit && contrast != .increased {
+                            knobShape
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color.white.opacity(0.20), .clear],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                            knobShape
+                                .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.75)
+                        }
+
+                        Image(systemName: nearCompletion ? "checkmark" : (rtl ? "arrow.left" : "arrow.right"))
+                            .font(.system(size: nearCompletion ? 20 : 19, weight: .bold))
+                            .foregroundStyle(canSubmit ? Color.white : AdminSurface.secondaryText)
+                    }
+                    .frame(width: knobSize, height: knobSize)
+                    .shadow(
+                        color: (canSubmit && contrast != .increased)
+                            ? tint.opacity(colorScheme == .dark ? 0.34 : 0.28)
+                            : .clear,
+                        radius: gestureIsActive ? 10 : 7,
+                        x: 0,
+                        y: gestureIsActive ? 4 : 2
+                    )
+                    .scaleEffect(
+                        reduceMotion
+                            ? 1.0
+                            : (nearCompletion ? 1.05 : (gestureIsActive ? 0.96 : 1.0))
+                    )
+                    .animation(
+                        reduceMotion ? nil : .spring(response: 0.20, dampingFraction: 0.76),
+                        value: nearCompletion
+                    )
+                    .frame(width: knobSize + inset * 2, height: trackHeight)
+                    .contentShape(Rectangle())
+                    .offset(x: rtl ? -dragOffset : dragOffset)
+                    .gesture(
+                        DragGesture(minimumDistance: 4, coordinateSpace: .named(coordinateSpaceName))
+                            .updating($gestureIsActive) { _, active, _ in active = true }
+                            .onChanged { value in
+                                guard canSubmit, maxSlide > 0, !dragWasInvalidated else { return }
+                                if dragIntent == nil {
+                                    dragIntent = currentIntent
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                }
+                                guard dragIntent == currentIntent else {
+                                    invalidateGesture()
+                                    return
+                                }
+                                // Physical space: RTL drags right->left (negative dx), LTR drags left->right (positive dx).
+                                let distance = rtl ? -value.translation.width : value.translation.width
+                                let clamped = min(maxSlide, max(0, distance))
+                                dragOffset = clamped
+
+                                let ratio = clamped / maxSlide
+                                if ratio >= 0.82 && !didFireThresholdHaptic {
+                                    didFireThresholdHaptic = true
+                                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                                } else if ratio < 0.76 && didFireThresholdHaptic {
+                                    didFireThresholdHaptic = false
+                                }
+                            }
+                            .onEnded { _ in
+                                let intent = dragIntent
+                                let mayCommit = !dragWasInvalidated
+                                    && maxSlide > 0
+                                    && dragOffset >= maxSlide * 0.85
+                                    && intent == currentIntent
+                                dragIntent = nil
+                                didFireThresholdHaptic = false
+                                if mayCommit {
+                                    commit()
+                                }
+                                settleDragOffset()
+                                dragWasInvalidated = false
+                            }
+                    )
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .coordinateSpace(name: coordinateSpaceName)
+            .frame(width: trackWidth, height: trackHeight)
+            .clipShape(trackShape)
+            .overlay {
+                trackShape
+                    .strokeBorder(
+                        contrast == .increased
+                            ? AdminSurface.primaryText
+                            : tint.opacity(
+                                nearCompletion
+                                    ? 0.85
+                                    : (isDestructive ? 0.38 : (colorScheme == .dark ? 0.34 : 0.26))
+                            ),
+                        lineWidth: contrast == .increased ? 2 : (nearCompletion ? 1.5 : 1.15)
+                    )
+                    .allowsHitTesting(false)
+            }
+            .shadow(
+                color: contrast == .increased
+                    ? .clear
+                    : Color.black.opacity(colorScheme == .dark ? 0.28 : 0.08),
+                radius: 14,
+                x: 0,
+                y: 5
+            )
+            .opacity(canSubmit || isSubmitting ? 1 : AdminOpacity.disabled)
+            .accessibilityRepresentation {
+                Button(action: commit) {
+                    Text(title)
+                }
+                .accessibilityLabel("\(title), \(subtitle)")
+                .accessibilityHint(accessibilityHintText)
+                .accessibilityValue(isSubmitting ? progressText : "")
+                .disabled(!canSubmit)
+            }
+            .onChange(of: geometry.size.width) { _, _ in invalidateGesture() }
+        }
+        .frame(height: trackHeight)
+    }
+
+    /// The parent callback returns false for validation or a prerequisite that has not completed.
+    private func commit() {
+        guard canSubmit else { return }
+        isSubmissionPending = true
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if !onSlideComplete() {
+            isSubmissionPending = false
+        }
+    }
+
+    private func invalidateGesture() {
+        if gestureIsActive { dragWasInvalidated = true }
+        dragIntent = nil
+        didFireThresholdHaptic = false
+        settleDragOffset()
+    }
+
+    private func settleDragOffset() {
+        guard !reduceMotion else {
+            dragOffset = 0
+            return
+        }
+        withAnimation(AdminAnimation.standard) {
+            dragOffset = 0
+        }
+    }
+}

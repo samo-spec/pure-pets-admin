@@ -1,0 +1,62 @@
+{
+  "schema": "axiom.acceptance-criteria/1",
+  "scope": "Shared slide action control + Order Details integration only",
+  "criteria": [
+    {
+      "id": "coverage",
+      "pass": "Every official, official-initialization and legacy status-mutating action renders AdminSlideActionButton; no tap-first mutation CTA remains."
+    },
+    {
+      "id": "non-mutating",
+      "pass": "Refresh, retry, copy, item disclosure and company-delivery navigation remain their existing controls."
+    },
+    {
+      "id": "audit-note",
+      "pass": "Optional inline note is trimmed; blank uses the same default note; non-empty note under 3 chars is rejected; resolved note reaches the same view-model/service method."
+    },
+    {
+      "id": "pickup-store",
+      "pass": "request_delivery cannot commit before confirmed pickup-store selection; branchID is passed unchanged."
+    },
+    {
+      "id": "synchronous-lock",
+      "pass": "A slide locks before invoking the callback; duplicate drag/accessibility activation cannot submit twice; local lock resets when parent busy resolves or callback rejects."
+    },
+    {
+      "id": "cancel-reverse",
+      "pass": "Release before threshold or reverse mid-drag returns to rest without calling service."
+    },
+    {
+      "id": "rtl",
+      "pass": "Arabic RTL thumb begins at logical leading (right) and moves left; LTR begins left and moves right; label and note field follow logical reading order."
+    },
+    {
+      "id": "large-text",
+      "pass": "At accessibility Dynamic Type sizes, show a full-width native button equivalent with wrapped text; no horizontal drag is required."
+    },
+    {
+      "id": "accessibility",
+      "pass": "Slider exposes a native Button representation with a clear action label, hint and disabled/busy state; thumb remains at least 44pt."
+    },
+    {
+      "id": "reduce-motion",
+      "pass": "Settle transitions are omitted under Reduce Motion; no spring/scale flourish is required to understand state."
+    },
+    {
+      "id": "lifecycle",
+      "pass": "Gesture state is invalidated on disappear, app background, width/direction/type/action change and parent busy transition."
+    },
+    {
+      "id": "failure-recovery",
+      "pass": "Existing view-model errors remain visible; failed requests release the local lock so the action can be retried."
+    },
+    {
+      "id": "success",
+      "pass": "No success is shown optimistically; the existing server-confirmed state/success feedback remains authoritative."
+    },
+    {
+      "id": "scope",
+      "pass": "POS source, other fulfillment screens, models, services, backend, permissions and deployment remain unchanged."
+    }
+  ]
+}

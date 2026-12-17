@@ -1,0 +1,18 @@
+{
+  "division": "independent-proof",
+  "status": "pass",
+  "title": "Evidence boundary and non-certification",
+  "observation": "Independent agent dispatch and native Xcode runtime are unavailable. All concept and specialist reviews are sequential in the same GPT-6.2 host context. The workflow explicitly records reviewerProvenanceVerified=false and targetCertified=false; no native build, simulator, device, or independent-review success is claimed.",
+  "evidenceIds": [
+    "admin-app-shell-source",
+    "admin-route-permission-contracts",
+    "admin-settings-uikit-owner",
+    "admin-brand-theme-authority",
+    "user-supplied-people-more-settings-screenshots"
+  ],
+  "artifacts": [
+    "comparative-review.json",
+    "execution-plan.json",
+    "selection-record.json"
+  ]
+}

@@ -1,0 +1,160 @@
+{
+  "schema": "axiom.order-details-action-split-qa/1",
+  "scope": "Source-only checks; no Xcode build or runtime session was run.",
+  "passed": 30,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "Only explicit forward fulfillment statuses use the slider",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Official forward status steps render AdminSlideActionButton",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Official reject/cancel render original PaymentDetailActionButton",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Official reject/cancel remain secondary buttons",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Missing-record accept keeps the slide CTA",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Missing-record reject/cancel use original buttons",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Inline audit note only appears when a forward status slide exists",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Legacy approve/processing/shipped/delivered keep the slide CTA",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Legacy cancel/collect-payment use original buttons",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Legacy non-status actions restore original prompt copy",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Legacy audit note only appears for next-status slides",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Original text-prompt validation restored",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Official destructive action uses existing transition service",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Missing-record destructive action uses existing initialization service",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Legacy button uses existing view-model service call",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Request delivery retains pickup selection and second slide",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Change pickup store remains a normal button",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Company-delivery handoff remains a normal action button",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Retry remains an ordinary inline action",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Shared slide component untouched by this follow-up",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Only one restored action prompt helper exists",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Backend action/service methods remain present",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Official transition map verified: \"new_request\"",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Official transition map verified: \"accepted\"",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Official transition map verified: \"preparing\"",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Official transition map verified: \"ready_for_pickup\"",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Official transition map verified: \"delivery_assigned\"",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Swift parser only",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "English/Arabic localization lint",
+      "status": "PASS",
+      "detail": "PurePetsAdmin/en.lproj/Localizable.strings: OK\nPurePetsAdmin/ar.lproj/Localizable.strings: OK"
+    },
+    {
+      "check": "git whitespace check",
+      "status": "PASS",
+      "detail": ""
+    }
+  ],
+  "sourceSha256": "3f3665262d03d7349fe3c5ef624d6d5eeaf812278cf691de8f2e4b143412951d",
+  "sourceBytes": 105543
+}

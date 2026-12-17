@@ -1,0 +1,1083 @@
+{
+  "input": {
+    "contract": {
+      "schemaVersion": "8.0",
+      "target": {
+        "id": "purepets-admin-order-details-slide-action",
+        "platform": "ios",
+        "deploymentTarget": "17.0"
+      },
+      "sourceEvidence": [
+        {
+          "id": "shared",
+          "path": "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+          "locator": "lines 2488-2825",
+          "observation": "The shared AdminSlideActionButton implements a direction-aware drag track, stable action identity, an accessibility Button representation, explicit Reduce Motion behavior and lifecycle invalidation.",
+          "sha256": "eea5402785699e919af47812909a5bc218a74d1a67e31fa74534fd925f16f613",
+          "bytes": 113774
+        },
+        {
+          "id": "screen",
+          "path": "PurePetsAdmin/Features/Payments/PaymentDetailView.swift",
+          "locator": "lines 738-1096",
+          "observation": "Order Details routes official, initialization and legacy state changes through the shared slider, keeps one optional audit-note editor, and preserves the pickup-store branch ID precondition.",
+          "sha256": "4ece95012008bbf61eedc1d02508c15fed97b4066226911a77c46fb8b52ada6d",
+          "bytes": 97931
+        },
+        {
+          "id": "english",
+          "path": "PurePetsAdmin/en.lproj/Localizable.strings",
+          "locator": "lines 14307-14331",
+          "observation": "English strings describe optional audit notes, slide and release states, request-delivery pickup selection, progress, accessibility hints and change-store recovery.",
+          "sha256": "dfe36cd1cf8fdee673ba773ff01081ec9735deac25d48c1606bbcd73a47d2028",
+          "bytes": 800762
+        },
+        {
+          "id": "arabic",
+          "path": "PurePetsAdmin/ar.lproj/Localizable.strings",
+          "locator": "lines 14336-14360",
+          "observation": "Arabic strings mirror the optional audit note, slide and release states, pickup-store selection, progress, accessibility hint and change-store recovery.",
+          "sha256": "a0ace20d79abe85891a1e69737268147eb21e7f1a350fd52ccc80b9f4863b42c",
+          "bytes": 1008915
+        }
+      ],
+      "domains": {
+        "taskFrequencyRisk": {
+          "applicability": "applicable",
+          "claims": {
+            "primaryTaskAndOutcome": {
+              "status": "observed",
+              "value": "Order Details lets an authorized administrator intentionally move an order to its next permitted fulfillment or payment state through a dedicated slide action.",
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "reasoning": null
+            },
+            "frequencyUrgencyAndContext": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": "No product telemetry or operator study was supplied to quantify how often administrators change order states or how urgent each transition is."
+            },
+            "errorConsequenceAndRecoveryPriority": {
+              "status": "inferred",
+              "value": "A mistaken transition can affect fulfillment or payment, so the implementation retains existing service validation and feedback instead of claiming optimistic success.",
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "reasoning": "The existing view-model methods remain the mutation authority and the slider adds a deliberate confirmation boundary."
+            }
+          },
+          "safetyChecks": {
+            "dominantOutcomeIsUnambiguous": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "observation": "Each available mutation retains its action title and supporting context above a single clear slide-to-confirm track."
+            },
+            "frequencyShapesInteractionCost": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "Actual operator frequency and time pressure have not been measured; the occasional-use estimate is a planning assumption only."
+            },
+            "errorCostHasRecovery": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "The existing view-model error feedback and refresh/retry controls remain available after a failed action."
+            }
+          },
+          "verification": {
+            "status": "unverified",
+            "method": "source-audit",
+            "evidenceIds": [
+              "screen",
+              "shared"
+            ],
+            "observation": "Source review only; task frequency and real operator performance have not been observed."
+          },
+          "notApplicable": null
+        },
+        "navigationPresentationDismissalRestoration": {
+          "applicability": "applicable",
+          "claims": {
+            "entryRouteAndNavigationOwner": {
+              "status": "observed",
+              "value": "The existing Order Details route and PaymentDetailViewModel remain the entry and data owners; the company-delivery destination remains unchanged.",
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": null
+            },
+            "presentationIdentityAndOwner": {
+              "status": "observed",
+              "value": "Pickup-store presentation continues through PPDeliveryPickupStoreViewController and the new slider does not introduce a second modal owner.",
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": null
+            },
+            "backDismissalAndUnsavedData": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": "The optional audit note is local screen state; dismissal and restoration behavior were not exercised in a native runtime."
+            },
+            "deepLinkAndRestorationContinuity": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": "No deep-link, cold-launch or process-restoration test was run for this Order Details screen."
+            }
+          },
+          "safetyChecks": {
+            "singleNavigationOwner": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "The existing deliveryHandoff state continues to own the company-delivery full-screen route."
+            },
+            "singlePresentationOwner": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "The existing pickup-store controller remains the only presentation owner for store selection."
+            },
+            "systemBackAndDismissalPreserved": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "No device-level back, dismissal or interactive-pop gesture test was performed."
+            },
+            "unsavedDataProtected": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "The optional audit note is not persisted until the existing service call; dismissal recovery was not tested."
+            },
+            "restorationPathDefined": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "No process-restoration or deep-link restoration evidence is available."
+            }
+          },
+          "verification": {
+            "status": "unverified",
+            "method": "source-audit",
+            "evidenceIds": [
+              "screen"
+            ],
+            "observation": "Navigation and presentation ownership are source-bound; dismissal and restoration require device testing."
+          },
+          "notApplicable": null
+        },
+        "ownershipAsync": {
+          "applicability": "applicable",
+          "claims": {
+            "stateOwnerAndLifetime": {
+              "status": "observed",
+              "value": "PaymentDetailViewModel continues to own order status, busy state, errors and success; the screen owns only the optional note and selected pickup branch ID.",
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": null
+            },
+            "asyncOwnerAndCancellation": {
+              "status": "inferred",
+              "value": "Existing view-model callbacks remain the service owners, while cancellation of in-flight network transitions was not changed.",
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "reasoning": "The slider invalidates its gesture on lifecycle exit but does not replace or cancel the existing service operation."
+            },
+            "listenerOwnershipAndStaleResults": {
+              "status": "observed",
+              "value": "The existing fulfillment fetch checks that the current record still matches the order ID before accepting an asynchronous result.",
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": null
+            },
+            "repeatedInputAndIdempotency": {
+              "status": "observed",
+              "value": "The shared slider locks locally before callback invocation and the view model retains its existing busy guard against duplicate service calls.",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "reasoning": null
+            }
+          },
+          "safetyChecks": {
+            "singleStateOwner": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "observation": "The view model remains authoritative for order state and the new control stores only presentation gesture state."
+            },
+            "singleAsyncOwner": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "The existing PaymentDetailViewModel and service methods remain the sole owners of order mutation work."
+            },
+            "cancellationAndLifecycleStopDefined": {
+              "status": "unverified",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "observation": "Gesture state is invalidated on disappearance and backgrounding, but network cancellation remains owned by existing service callbacks."
+            },
+            "staleResultsRejected": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "The existing view model checks the active order ID before applying fetched fulfillment results."
+            },
+            "repeatedInputIsSafe": {
+              "status": "pass",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "observation": "The local pending lock is set synchronously and the existing view model busy guard remains in place."
+            }
+          },
+          "verification": {
+            "status": "unverified",
+            "method": "source-audit",
+            "evidenceIds": [
+              "screen",
+              "shared"
+            ],
+            "observation": "Source ownership and stale-result checks are visible; asynchronous cancellation and race behavior need runtime tests."
+          },
+          "notApplicable": null
+        },
+        "focusKeyboardInput": {
+          "applicability": "applicable",
+          "claims": {
+            "focusOwnerAndInitialFocus": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": "No explicit focus owner or initial keyboard focus policy is declared for the optional audit-note field."
+            },
+            "keyboardAvoidanceSubmitAndDismissal": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": "The multiline note uses the native keyboard, but keyboard avoidance, submit and dismissal were not tested on device."
+            },
+            "errorAndPresentationFocusRestoration": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": "No runtime evidence establishes focus restoration after validation feedback or pickup-store presentation."
+            },
+            "touchKeyboardVoiceAndSwitchPaths": {
+              "status": "inferred",
+              "value": "The slide exposes a native Button equivalent and the optional note remains a standard TextField.",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "reasoning": "These native controls provide alternate input paths in source, but actual keyboard and assistive-input operation remains unverified."
+            }
+          },
+          "safetyChecks": {
+            "focusOrderDefined": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "The intended visual order is note field followed by action sliders, but VoiceOver focus order has not been exercised."
+            },
+            "keyboardDoesNotObscureActions": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "No keyboard-visible iPhone layout capture is available."
+            },
+            "errorFocusAndReturnFocusDefined": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "Validation and picker return focus behavior require a device test."
+            },
+            "alternateInputPathAvailable": {
+              "status": "pass",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "observation": "The slider exposes a Button and the note field is a native TextField."
+            }
+          },
+          "verification": {
+            "status": "unverified",
+            "method": "source-audit",
+            "evidenceIds": [
+              "screen",
+              "shared"
+            ],
+            "observation": "Focus and keyboard behavior remain unverified without native runtime interaction."
+          },
+          "notApplicable": null
+        },
+        "scrollSelection": {
+          "applicability": "applicable",
+          "claims": {
+            "stableIdentityAndSelectionOwner": {
+              "status": "observed",
+              "value": "Official action rows use stable action strings and legacy action rows use stable PaymentDetailLegacyAction identifiers.",
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": null
+            },
+            "scrollPositionOwnership": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": "No explicit scroll-position restoration or scroll anchoring contract was added or tested."
+            },
+            "refreshLanguageAndRestorationContinuity": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "reasoning": "Refresh and live language changes were not exercised with an active note or partially completed drag."
+            }
+          },
+          "safetyChecks": {
+            "stableDomainIdentity": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "ForEach uses action IDs rather than enumerated row indexes for the mutation controls."
+            },
+            "scrollContinuityDefined": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "Scroll-position continuity across refresh and action completion was not tested."
+            },
+            "selectionRestorable": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "No persisted selection exists for the slider; pickup-store selection restoration was not tested across dismissal."
+            }
+          },
+          "verification": {
+            "status": "unverified",
+            "method": "source-audit",
+            "evidenceIds": [
+              "screen"
+            ],
+            "observation": "Stable row identity is source-observed; scroll and restoration continuity need device verification."
+          },
+          "notApplicable": null
+        },
+        "touchErgonomicsSystemGesturesSafeAreas": {
+          "applicability": "applicable",
+          "claims": {
+            "platformTargetsAndHitRegions": {
+              "status": "inferred",
+              "value": "The thumb has a 44-point diameter, the track is at least 56 points high, and the change-store control uses a 44-point minimum row.",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "reasoning": "These source dimensions satisfy the intended minimum target sizes, but physical hit testing is not yet measured."
+            },
+            "systemGestureCoexistence": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "reasoning": "Horizontal drag coexistence with scrolling and system edge gestures has not been tested on a device."
+            },
+            "safeAreasBarsAndSystemChrome": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": "The existing screen-level safe-area and navigation behavior was preserved but not revalidated in rendered iPhone layouts."
+            },
+            "customGestureAlternatives": {
+              "status": "observed",
+              "value": "The custom drag is paired with an accessibility Button representation and a visible Button at accessibility Dynamic Type sizes.",
+              "evidenceIds": [
+                "shared"
+              ],
+              "reasoning": null
+            }
+          },
+          "safetyChecks": {
+            "platformTargetAndHitRegionPass": {
+              "status": "pass",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "observation": "The declared thumb and change-store targets are at least 44 points in both dimensions."
+            },
+            "gestureAlternativeAvailable": {
+              "status": "pass",
+              "evidenceIds": [
+                "shared"
+              ],
+              "observation": "The essential action is not gesture-only because a native Button path is exposed."
+            },
+            "systemEdgeGesturesPreserved": {
+              "status": "unverified",
+              "evidenceIds": [
+                "shared"
+              ],
+              "observation": "No physical edge-swipe and scroll conflict test was run."
+            },
+            "interactiveContentRespectsSafeAreas": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "Safe-area and keyboard interaction require native layout review."
+            }
+          },
+          "verification": {
+            "status": "unverified",
+            "method": "source-audit",
+            "evidenceIds": [
+              "shared",
+              "screen"
+            ],
+            "observation": "Touch dimensions are source-declared; gesture arbitration and safe areas need physical-device review."
+          },
+          "notApplicable": null
+        },
+        "adaptiveReflowDynamicTypeAX5": {
+          "applicability": "applicable",
+          "claims": {
+            "compactRegularAndMultitaskingReflow": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "reasoning": "Compact-width and multitasking layouts have not been captured in a native runtime."
+            },
+            "dynamicTypeThroughAX5": {
+              "status": "inferred",
+              "value": "The shared control switches to a full-width vertically composed native Button at accessibility Dynamic Type sizes and the audit-note field supports multiline entry.",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "reasoning": "The code path is explicit, while actual Beiruti font metrics and AX5 clipping remain unverified."
+            },
+            "longContentKeyboardAndOrientation": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "reasoning": "Long localized notes, keyboard presentation and orientation changes were not tested on device."
+            },
+            "hierarchyAndActionPriorityPreservation": {
+              "status": "inferred",
+              "value": "The action title and supporting detail remain grouped above the track, with the optional note editor placed before the action list.",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "reasoning": "This preserves source-level reading order but rendered hierarchy needs visual review."
+            }
+          },
+          "safetyChecks": {
+            "reflowsWithoutClippingOrOverlap": {
+              "status": "unverified",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "observation": "A bounded AX5 geometry model found no declared target-size hazards, but actual glyph shaping and rendered clipping remain unverified."
+            },
+            "ax5ActionsRemainReachable": {
+              "status": "unverified",
+              "evidenceIds": [
+                "shared"
+              ],
+              "observation": "The source provides a native Button at accessibility sizes; AX5 reachability and focus require device testing."
+            },
+            "longContentRemainsOperable": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "Long notes and localized subtitles require rendered scroll and keyboard verification."
+            },
+            "orientationAndMultitaskingCovered": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "No rotation, split-view or multitasking capture was produced."
+            }
+          },
+          "verification": {
+            "status": "unverified",
+            "method": "source-audit",
+            "evidenceIds": [
+              "shared",
+              "screen"
+            ],
+            "observation": "The AXIOM geometry model is declared approximate evidence only; actual Dynamic Type and responsive rendering remain open."
+          },
+          "notApplicable": null
+        },
+        "accessibilitySemanticsFocus": {
+          "applicability": "applicable",
+          "claims": {
+            "namesValuesTraitsAndActions": {
+              "status": "observed",
+              "value": "The slider exposes a Button with the action title, confirmation hint, busy value and disabled state; the audit-note TextField has a label and hint.",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "reasoning": null
+            },
+            "readingOrderAndGrouping": {
+              "status": "inferred",
+              "value": "SwiftUI semantic stacks and the screen layout direction keep the action title, subtitle and confirmation control in logical reading order.",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "reasoning": "This follows the source hierarchy and requires VoiceOver review to confirm the spoken sequence."
+            },
+            "focusAnnouncementsErrorsAndRecovery": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "reasoning": "VoiceOver announcements and focus return after success, failure or pickup-store selection were not exercised."
+            },
+            "voiceControlSwitchControlKeyboardAndNonColor": {
+              "status": "inferred",
+              "value": "A named Button path exists for assistive input and destructive actions retain explicit action titles in addition to red tint.",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "reasoning": "This source design avoids relying on color alone but actual Voice Control and Switch Control operation remains unverified."
+            }
+          },
+          "safetyChecks": {
+            "semanticControlsOrCompleteCustomSemantics": {
+              "status": "pass",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "observation": "The custom drag has a native Button representation and the note uses a labeled native TextField."
+            },
+            "readingOrderIsIntentional": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "observation": "Action context precedes the slider and the audit-note editor precedes the mutation list in the view hierarchy."
+            },
+            "accessibilityFocusRestorationDefined": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "No assistive-technology focus restoration test is available."
+            },
+            "meaningDoesNotDependOnColor": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "observation": "Every action retains a textual title and subtitle; red tint only reinforces destructive semantics."
+            },
+            "alternateInputsRemainReachable": {
+              "status": "pass",
+              "evidenceIds": [
+                "shared"
+              ],
+              "observation": "The action can be invoked through a native Button instead of requiring a drag gesture."
+            }
+          },
+          "verification": {
+            "status": "unverified",
+            "method": "source-audit",
+            "evidenceIds": [
+              "shared",
+              "screen"
+            ],
+            "observation": "Accessibility semantics are source-audited; VoiceOver, Switch Control and Voice Control remain untested."
+          },
+          "notApplicable": null
+        },
+        "rtlMixedScript": {
+          "applicability": "applicable",
+          "claims": {
+            "logicalLayoutAndReadingOrder": {
+              "status": "observed",
+              "value": "The screen sets semantic right-to-left or left-to-right layout direction and the slider anchors to logical leading or trailing edges.",
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "reasoning": null
+            },
+            "mixedScriptIsolationAndLocaleFormatting": {
+              "status": "inferred",
+              "value": "Arabic and English labels are localized and the pickup branch ID is retained as a payload rather than rendered as mixed-script UI text.",
+              "evidenceIds": [
+                "screen",
+                "english",
+                "arabic"
+              ],
+              "reasoning": "The current component avoids displaying raw branch identifiers; existing order-reference isolation remains outside the changed area."
+            },
+            "directionalSymbolsGesturesAndMotion": {
+              "status": "observed",
+              "value": "The thumb begins at the logical leading edge and drag distance and arrow direction reverse when the layout direction is right-to-left.",
+              "evidenceIds": [
+                "shared"
+              ],
+              "reasoning": null
+            },
+            "liveLanguageChangeAndStateContinuity": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "reasoning": "No runtime test changed the app language while a note was entered or a slider gesture was in progress."
+            }
+          },
+          "safetyChecks": {
+            "logicalDirectionsUsed": {
+              "status": "pass",
+              "evidenceIds": [
+                "shared"
+              ],
+              "observation": "The component uses layoutDirection and semantic leading/trailing alignment rather than fixed left/right anchoring."
+            },
+            "mixedScriptContentProtected": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen",
+                "arabic"
+              ],
+              "observation": "No rendered Arabic order-reference or mixed-script focus test was performed."
+            },
+            "directionalAssetsAndTransitionsReviewed": {
+              "status": "pass",
+              "evidenceIds": [
+                "shared"
+              ],
+              "observation": "The arrow symbol and thumb movement direction explicitly mirror for right-to-left layout."
+            },
+            "rtlAndLtrTaskParity": {
+              "status": "unverified",
+              "evidenceIds": [
+                "shared",
+                "arabic",
+                "english"
+              ],
+              "observation": "RTL and LTR source paths exist, but full task parity needs native interaction review."
+            }
+          },
+          "verification": {
+            "status": "unverified",
+            "method": "source-audit",
+            "evidenceIds": [
+              "shared",
+              "screen",
+              "arabic"
+            ],
+            "observation": "RTL direction is source-observed; rendered Arabic typography and mixed-script behavior require device review."
+          },
+          "notApplicable": null
+        },
+        "feedbackPermissionsRecovery": {
+          "applicability": "applicable",
+          "claims": {
+            "processingSuccessAndFailureFeedback": {
+              "status": "observed",
+              "value": "The view model remains the sole source of busy, success and failure state; the slider adds a spinner and never announces optimistic success.",
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "reasoning": null
+            },
+            "permissionAndPrivacyContext": {
+              "status": "observed",
+              "value": "The existing PPPaymentManagementService permission check remains the authority before mutation actions are presented or invoked.",
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": null
+            },
+            "destructiveConfirmationUndoAndDataLoss": {
+              "status": "inferred",
+              "value": "Reject and cancel remain explicitly destructive through action semantics and red tint, with the slide providing deliberate confirmation.",
+              "evidenceIds": [
+                "screen",
+                "shared"
+              ],
+              "reasoning": "No new undo path is introduced; the existing service and order recovery semantics remain unchanged."
+            },
+            "offlineErrorAndRetryRecovery": {
+              "status": "inferred",
+              "value": "Existing error feedback and refresh/retry controls remain available after failure.",
+              "evidenceIds": [
+                "screen"
+              ],
+              "reasoning": "The view model continues to reload the order and official fulfillment state through its established service methods."
+            }
+          },
+          "safetyChecks": {
+            "processingPreventsDuplicateActions": {
+              "status": "pass",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "observation": "The local pending lock is synchronous and viewModel.isBusy remains the authoritative duplicate-action guard."
+            },
+            "permissionsAreContextualAndHonest": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "The existing read-only state remains visible when payments.manage permission is absent."
+            },
+            "destructiveRecoveryIsDefined": {
+              "status": "unverified",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "Destructive actions retain their existing service semantics, but undo and post-action recovery were not tested."
+            },
+            "errorsHaveReachableRecovery": {
+              "status": "pass",
+              "evidenceIds": [
+                "screen"
+              ],
+              "observation": "Existing error feedback and refresh/retry controls remain in the Order Details screen."
+            }
+          },
+          "verification": {
+            "status": "unverified",
+            "method": "source-audit",
+            "evidenceIds": [
+              "screen",
+              "shared"
+            ],
+            "observation": "Busy and permission ownership are source-observed; destructive recovery and offline behavior require service/runtime tests."
+          },
+          "notApplicable": null
+        },
+        "nativeComponentsDesignTokensDarkContrast": {
+          "applicability": "applicable",
+          "claims": {
+            "nativeComponentChoicesAndExceptions": {
+              "status": "observed",
+              "value": "The control uses SwiftUI Button, TextField, GeometryReader, DragGesture, ProgressView and accessibilityRepresentation rather than a web view.",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "reasoning": null
+            },
+            "designTokenOwnership": {
+              "status": "observed",
+              "value": "The component uses AdminSurface, AdminType, AdminSpacing, AdminTouchTarget, AdminRadius, AdminStroke and AdminAnimation tokens.",
+              "evidenceIds": [
+                "shared"
+              ],
+              "reasoning": null
+            },
+            "darkModeAndIncreasedContrast": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "reasoning": "Dark appearance and increased-contrast rendering were not captured or tested in the native app."
+            },
+            "materialsReduceTransparencyAndAppearanceFallbacks": {
+              "status": "unknown",
+              "value": null,
+              "evidenceIds": [
+                "shared"
+              ],
+              "reasoning": "No new blur material was introduced, but reduced-transparency and appearance fallback behavior were not verified on device."
+            }
+          },
+          "safetyChecks": {
+            "nativePrimitivesPreferredWhenSemanticsFit": {
+              "status": "pass",
+              "evidenceIds": [
+                "shared"
+              ],
+              "observation": "Native SwiftUI controls and gestures are used and a native Button exposes the equivalent action."
+            },
+            "tokensAreSourceBound": {
+              "status": "pass",
+              "evidenceIds": [
+                "shared"
+              ],
+              "observation": "Color, typography, spacing, touch target and animation references resolve to existing Admin design tokens."
+            },
+            "darkModeIsCovered": {
+              "status": "unverified",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "observation": "Dark-mode contrast has not been checked in a rendered native capture."
+            },
+            "increasedContrastIsCovered": {
+              "status": "unverified",
+              "evidenceIds": [
+                "shared",
+                "screen"
+              ],
+              "observation": "Increased-contrast appearance has not been tested."
+            },
+            "reduceTransparencyFallbackIsCovered": {
+              "status": "unverified",
+              "evidenceIds": [
+                "shared"
+              ],
+              "observation": "Reduced-transparency appearance has not been exercised; the new control does not introduce blur materials."
+            }
+          },
+          "verification": {
+            "status": "unverified",
+            "method": "source-audit",
+            "evidenceIds": [
+              "shared",
+              "screen"
+            ],
+            "observation": "Native primitive and token usage are source-audited; appearance and contrast require rendered iOS review."
+          },
+          "notApplicable": null
+        }
+      }
+    }
+  },
+  "result": {
+    "valid": true,
+    "structurallyValid": true,
+    "structurallyReadyForStudio": false,
+    "readyForStudio": false,
+    "sourceEvidenceResolved": false,
+    "targetBindingVerified": false,
+    "requiresSourceResolution": true,
+    "targetCertified": false,
+    "proofBoundary": "NATIVE_UX_CONTRACT_STRUCTURE_AND_EVIDENCE_REFERENCES_ONLY",
+    "coverage": 100,
+    "sourceEvidenceCount": 4,
+    "presentDomains": [
+      "taskFrequencyRisk",
+      "navigationPresentationDismissalRestoration",
+      "ownershipAsync",
+      "focusKeyboardInput",
+      "scrollSelection",
+      "touchErgonomicsSystemGesturesSafeAreas",
+      "adaptiveReflowDynamicTypeAX5",
+      "accessibilitySemanticsFocus",
+      "rtlMixedScript",
+      "feedbackPermissionsRecovery",
+      "nativeComponentsDesignTokensDarkContrast"
+    ],
+    "blockingDomains": [
+      "taskFrequencyRisk",
+      "navigationPresentationDismissalRestoration",
+      "ownershipAsync",
+      "focusKeyboardInput",
+      "scrollSelection",
+      "touchErgonomicsSystemGesturesSafeAreas",
+      "adaptiveReflowDynamicTypeAX5",
+      "accessibilitySemanticsFocus",
+      "rtlMixedScript",
+      "feedbackPermissionsRecovery",
+      "nativeComponentsDesignTokensDarkContrast"
+    ],
+    "blockingClaims": [
+      "domains.taskFrequencyRisk.verification:unverified",
+      "domains.taskFrequencyRisk.claims.frequencyUrgencyAndContext:unknown",
+      "domains.taskFrequencyRisk.safetyChecks.frequencyShapesInteractionCost:unverified",
+      "domains.navigationPresentationDismissalRestoration.verification:unverified",
+      "domains.navigationPresentationDismissalRestoration.claims.backDismissalAndUnsavedData:unknown",
+      "domains.navigationPresentationDismissalRestoration.claims.deepLinkAndRestorationContinuity:unknown",
+      "domains.navigationPresentationDismissalRestoration.safetyChecks.systemBackAndDismissalPreserved:unverified",
+      "domains.navigationPresentationDismissalRestoration.safetyChecks.unsavedDataProtected:unverified",
+      "domains.navigationPresentationDismissalRestoration.safetyChecks.restorationPathDefined:unverified",
+      "domains.ownershipAsync.verification:unverified",
+      "domains.ownershipAsync.safetyChecks.cancellationAndLifecycleStopDefined:unverified",
+      "domains.focusKeyboardInput.verification:unverified",
+      "domains.focusKeyboardInput.claims.focusOwnerAndInitialFocus:unknown",
+      "domains.focusKeyboardInput.claims.keyboardAvoidanceSubmitAndDismissal:unknown",
+      "domains.focusKeyboardInput.claims.errorAndPresentationFocusRestoration:unknown",
+      "domains.focusKeyboardInput.safetyChecks.focusOrderDefined:unverified",
+      "domains.focusKeyboardInput.safetyChecks.keyboardDoesNotObscureActions:unverified",
+      "domains.focusKeyboardInput.safetyChecks.errorFocusAndReturnFocusDefined:unverified",
+      "domains.scrollSelection.verification:unverified",
+      "domains.scrollSelection.claims.scrollPositionOwnership:unknown",
+      "domains.scrollSelection.claims.refreshLanguageAndRestorationContinuity:unknown",
+      "domains.scrollSelection.safetyChecks.scrollContinuityDefined:unverified",
+      "domains.scrollSelection.safetyChecks.selectionRestorable:unverified",
+      "domains.touchErgonomicsSystemGesturesSafeAreas.verification:unverified",
+      "domains.touchErgonomicsSystemGesturesSafeAreas.claims.systemGestureCoexistence:unknown",
+      "domains.touchErgonomicsSystemGesturesSafeAreas.claims.safeAreasBarsAndSystemChrome:unknown",
+      "domains.touchErgonomicsSystemGesturesSafeAreas.safetyChecks.systemEdgeGesturesPreserved:unverified",
+      "domains.touchErgonomicsSystemGesturesSafeAreas.safetyChecks.interactiveContentRespectsSafeAreas:unverified",
+      "domains.adaptiveReflowDynamicTypeAX5.verification:unverified",
+      "domains.adaptiveReflowDynamicTypeAX5.claims.compactRegularAndMultitaskingReflow:unknown",
+      "domains.adaptiveReflowDynamicTypeAX5.claims.longContentKeyboardAndOrientation:unknown",
+      "domains.adaptiveReflowDynamicTypeAX5.safetyChecks.reflowsWithoutClippingOrOverlap:unverified",
+      "domains.adaptiveReflowDynamicTypeAX5.safetyChecks.ax5ActionsRemainReachable:unverified",
+      "domains.adaptiveReflowDynamicTypeAX5.safetyChecks.longContentRemainsOperable:unverified",
+      "domains.adaptiveReflowDynamicTypeAX5.safetyChecks.orientationAndMultitaskingCovered:unverified",
+      "domains.accessibilitySemanticsFocus.verification:unverified",
+      "domains.accessibilitySemanticsFocus.claims.focusAnnouncementsErrorsAndRecovery:unknown",
+      "domains.accessibilitySemanticsFocus.safetyChecks.accessibilityFocusRestorationDefined:unverified",
+      "domains.rtlMixedScript.verification:unverified",
+      "domains.rtlMixedScript.claims.liveLanguageChangeAndStateContinuity:unknown",
+      "domains.rtlMixedScript.safetyChecks.mixedScriptContentProtected:unverified",
+      "domains.rtlMixedScript.safetyChecks.rtlAndLtrTaskParity:unverified",
+      "domains.feedbackPermissionsRecovery.verification:unverified",
+      "domains.feedbackPermissionsRecovery.safetyChecks.destructiveRecoveryIsDefined:unverified",
+      "domains.nativeComponentsDesignTokensDarkContrast.verification:unverified",
+      "domains.nativeComponentsDesignTokensDarkContrast.claims.darkModeAndIncreasedContrast:unknown",
+      "domains.nativeComponentsDesignTokensDarkContrast.claims.materialsReduceTransparencyAndAppearanceFallbacks:unknown",
+      "domains.nativeComponentsDesignTokensDarkContrast.safetyChecks.darkModeIsCovered:unverified",
+      "domains.nativeComponentsDesignTokensDarkContrast.safetyChecks.increasedContrastIsCovered:unverified",
+      "domains.nativeComponentsDesignTokensDarkContrast.safetyChecks.reduceTransparencyFallbackIsCovered:unverified"
+    ],
+    "unresolvedEvidenceIds": [],
+    "domainResults": {
+      "taskFrequencyRisk": {
+        "applicability": "applicable",
+        "structurallyComplete": true,
+        "blocking": true
+      },
+      "navigationPresentationDismissalRestoration": {
+        "applicability": "applicable",
+        "structurallyComplete": true,
+        "blocking": true
+      },
+      "ownershipAsync": {
+        "applicability": "applicable",
+        "structurallyComplete": true,
+        "blocking": true
+      },
+      "focusKeyboardInput": {
+        "applicability": "applicable",
+        "structurallyComplete": true,
+        "blocking": true
+      },
+      "scrollSelection": {
+        "applicability": "applicable",
+        "structurallyComplete": true,
+        "blocking": true
+      },
+      "touchErgonomicsSystemGesturesSafeAreas": {
+        "applicability": "applicable",
+        "structurallyComplete": true,
+        "blocking": true
+      },
+      "adaptiveReflowDynamicTypeAX5": {
+        "applicability": "applicable",
+        "structurallyComplete": true,
+        "blocking": true
+      },
+      "accessibilitySemanticsFocus": {
+        "applicability": "applicable",
+        "structurallyComplete": true,
+        "blocking": true
+      },
+      "rtlMixedScript": {
+        "applicability": "applicable",
+        "structurallyComplete": true,
+        "blocking": true
+      },
+      "feedbackPermissionsRecovery": {
+        "applicability": "applicable",
+        "structurallyComplete": true,
+        "blocking": true
+      },
+      "nativeComponentsDesignTokensDarkContrast": {
+        "applicability": "applicable",
+        "structurallyComplete": true,
+        "blocking": true
+      }
+    },
+    "errors": [],
+    "readOnly": true
+  }
+}

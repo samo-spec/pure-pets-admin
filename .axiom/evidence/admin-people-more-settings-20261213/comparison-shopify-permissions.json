@@ -1,0 +1,7 @@
+{
+  "reference": "Shopify Help Center — Using the Shopify app for iPhone and Android",
+  "url": "https://help.shopify.com/en/manual/shopify-admin/shopify-app/using-the-shopify-app",
+  "citation": "turn604258search9",
+  "observation": "Shopify documents permission-dependent mobile areas and task access, supporting a role-aware mobile admin surface where unavailable areas are not exposed as active routes.",
+  "differentiator": "Pure Pets keeps its existing AdminRoute authorization as the sole source of truth and preserves distinct POS customer, customer directory, staff, and support destinations."
+}

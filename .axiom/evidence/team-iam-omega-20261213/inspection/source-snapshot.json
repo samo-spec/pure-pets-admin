@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-13T19:36:43.014Z",
+  "projectRoot": "/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin",
+  "sourceRevision": "db184dc6f59bbe712f66eac9586f1381986f33c1",
+  "branch": "main",
+  "platform": {
+    "deploymentTarget": "iOS 17.0",
+    "swiftVersion": "6.0",
+    "scheme": "PurePetsAdmin",
+    "project": "PurePetsAdmin.xcodeproj"
+  },
+  "worktree": {
+    "status": [
+      "M PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+      " M PurePetsAdmin/ar.lproj/Localizable.strings",
+      " M PurePetsAdmin/en.lproj/Localizable.strings"
+    ],
+    "diffStat": ".../CommandCenter/AdminCommandCenterScreen.swift   | 51 +++++++++++++---------\n PurePetsAdmin/ar.lproj/Localizable.strings         | 10 +++++\n PurePetsAdmin/en.lproj/Localizable.strings         | 10 +++++\n 3 files changed, 50 insertions(+), 21 deletions(-)",
+    "protectedExistingChanges": [
+      "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+      "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "PurePetsAdmin/en.lproj/Localizable.strings"
+    ]
+  },
+  "sourceEvidenceMap": {
+    "staff-management-source": [
+      "PurePetsAdmin/Features/Customers/StaffManagementView.swift"
+    ],
+    "iam-role-source": [
+      "PurePetsAdmin/Features/Customers/AdminRoleRankSecurityLevelsView.swift"
+    ],
+    "admin-service-contract": [
+      "PurePetsAdmin/UsersSection/SecFil/AdminService.h",
+      "PurePetsAdmin/UsersSection/SecFil/AdminService.m",
+      "PurePetsAdmin/UsersSection/SecFil/PPStaffAuth.h",
+      "PurePetsAdmin/UsersSection/SecFil/PPStaffAuth.m"
+    ],
+    "generated-iam-catalog": [
+      "PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.h",
+      "PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m"
+    ],
+    "pure-pets-brand-tokens": [
+      "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.h",
+      "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.m",
+      "PurePetsAdmin/App/AdminSpacing.swift",
+      "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+      "PurePetsAdmin/Features/Authentication/AdminLoginView.swift"
+    ]
+  },
+  "sources": [
+    {
+      "path": "PurePetsAdmin/Features/Customers/StaffManagementView.swift",
+      "bytes": 217909,
+      "sha256": "08c2f709a115aea47a5d8f10234354449e41e0ddd1d024b7bf349719e5150495"
+    },
+    {
+      "path": "PurePetsAdmin/Features/Customers/AdminRoleRankSecurityLevelsView.swift",
+      "bytes": 166902,
+      "sha256": "d9bda5ca195d8431638a02a72f311f74a879b4309e0384ddc160cca2175ba7b1"
+    },
+    {
+      "path": "PurePetsAdmin/UsersSection/SecFil/AdminService.h",
+      "bytes": 3819,
+      "sha256": "59d26d2b281a38677bf176509b9f3ea008117724fa69136ad601415de9c54b34"
+    },
+    {
+      "path": "PurePetsAdmin/UsersSection/SecFil/AdminService.m",
+      "bytes": 10987,
+      "sha256": "e6dbb3f9eee6968e5539491f35dbabddad1b89e0c239ad0a3eac6a6464988289"
+    },
+    {
+      "path": "PurePetsAdmin/UsersSection/SecFil/PPStaffAuth.h",
+      "bytes": 4856,
+      "sha256": "3ed1658c31db60beeab7d89d77b3883c485a076346b1102f9073c0f1e0cd5554"
+    },
+    {
+      "path": "PurePetsAdmin/UsersSection/SecFil/PPStaffAuth.m",
+      "bytes": 21771,
+      "sha256": "4408d339fa0e66067758e6463847d9098e6a07eaa09fb7c7f129ce4276ca784e"
+    },
+    {
+      "path": "PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.h",
+      "bytes": 11066,
+      "sha256": "63d59635a210a9e6c7ab3efe6434e7a27e0a492ec585fcfbddfca4abbcaeea57"
+    },
+    {
+      "path": "PurePetsAdmin/UsersSection/SecFil/PPStaffAuthCatalog.generated.m",
+      "bytes": 86295,
+      "sha256": "cd2cacca9f79d71ada08b3195f0285cf03bbb331261ef78c7bd0e4457a93f487"
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.h",
+      "bytes": 14199,
+      "sha256": "bdfd3392b19b0a36095ad191e76fe66c8723b2888eb4cfdaa6c4af01f542ead1"
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.m",
+      "bytes": 5911,
+      "sha256": "e558a86ddec41410d88230a74f6213baa1447d63653f0ba193dda1646400ea80"
+    },
+    {
+      "path": "PurePetsAdmin/App/AdminSpacing.swift",
+      "bytes": 11262,
+      "sha256": "63faa4986f8901f457a68feb92501d7f467f00da2cc45577b513e4c7bd8c0279"
+    },
+    {
+      "path": "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+      "bytes": 99417,
+      "sha256": "f4072bb67fa8b5ffc07be7ee5f9077bbdbe6715b65f257453799c7acdf0b3873"
+    },
+    {
+      "path": "PurePetsAdmin/Features/Authentication/AdminLoginView.swift",
+      "bytes": 21783,
+      "sha256": "969d2abcc2d854637f19603c218ab9a9f810de815a464b8fa494be491e749d88"
+    },
+    {
+      "path": "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "bytes": 1002301,
+      "sha256": "d48c95d6d994b7a423eaa6cd5211ac8ce0b6f2f4f47337a8b7ff00f91fbb0c4d"
+    },
+    {
+      "path": "PurePetsAdmin/en.lproj/Localizable.strings",
+      "bytes": 795387,
+      "sha256": "2ffb7409cb50ffafbfdb0613bb650dc3c83d47a01acc8594a9842b95341bd9eb"
+    },
+    {
+      "path": "PurePetsAdmin.xcodeproj/project.pbxproj",
+      "bytes": 313219,
+      "sha256": "57f1bcc1409b81949818ad4cadd23e61a3e13892dc46340863a90f235b0dc07f"
+    }
+  ]
+}

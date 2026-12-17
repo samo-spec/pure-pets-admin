@@ -11,6 +11,8 @@
 import SwiftUI
 import PhotosUI
 import AVFoundation
+import AVKit
+import UniformTypeIdentifiers
 import CryptoKit
 import FirebaseAuth
 import FirebaseFirestore
@@ -186,6 +188,15 @@ struct PreparedAccessoryImagePayload {
     let data: Data
     let contentType: String
     let fileExtension: String
+}
+
+private struct PreparedAccessoryVideoPayload {
+    let fileURL: URL
+    let thumbnailData: Data
+    let duration: Double
+    let width: Int
+    let height: Int
+    let fileSize: Int64
 }
 
 /// Prepared, command-bound media for exactly one draft animal.
@@ -967,15 +978,22 @@ final class PPAccessoryEditorViewModel: ObservableObject {
     @Published var isDraft: Bool = false { didSet { updateUnsavedChanges() } }
     @Published var showInAppMarket: Bool = true { didSet { updateUnsavedChanges() } }
     
-    // Images
+    // Ordered catalog images plus one optional video. `imageURLsArray` remains
+    // the legacy image-only projection; `imageMeta` is the mixed-media source.
     @Published var existingImageURLs: [String] = [] { didSet { updateUnsavedChanges() } }
     @Published var pickedImages: [UIImage] = [] { didSet { updateUnsavedChanges() } }
+    @Published var pickedVideoURL: URL? { didSet { updateUnsavedChanges() } }
+    @Published var pickedVideoThumbnail: UIImage?
+    @Published var pickedVideoDuration: Double?
+    @Published var isPreparingVideo = false
     @Published fileprivate var livePetUnitPhotos: [String: PPLivePetUnitPhotoDraft] = [:] {
         didSet { updateUnsavedChanges() }
     }
     private var existingImageMetadata: [[AnyHashable: Any]] = []
+    private var existingVideoMetadata: [[AnyHashable: Any]] = []
     private var pickedImageUploadIDs: [UUID] = []
     private var pendingUnsavedUploads: [String: UUID] = [:]
+    private var pendingUnsavedVideoURLs: Set<String> = []
     
     // UI Lifecycle & Async States
     @Published var availableMainKinds: [MainKindsModel] = []
@@ -994,6 +1012,7 @@ final class PPAccessoryEditorViewModel: ObservableObject {
     
     // Active Modals
     @Published var showImagePicker: Bool = false
+    @Published var showVideoPicker: Bool = false
     @Published var showPhotoSourceDialog: Bool = false
     @Published var showCameraPicker: Bool = false
     @Published var showCameraAccessAlert: Bool = false
@@ -1239,11 +1258,7 @@ final class PPAccessoryEditorViewModel: ObservableObject {
         
         isDraft = !acc.active
         showInAppMarket = acc.showInAppMarket
-        existingImageURLs = acc.imageURLsArray ?? []
-        existingImageMetadata = alignedImageMetadata(
-            urls: existingImageURLs,
-            metadata: acc.imageMeta ?? []
-        )
+        restoreMediaDraft(from: acc)
 
         if acc.isAllCategories {
             isAllCategoriesSelected = true
@@ -1871,7 +1886,9 @@ final class PPAccessoryEditorViewModel: ObservableObject {
         isSubmitting || hasCompletedSave
     }
     var blocksDismissal: Bool {
-        preventsExplicitDismissal || hasPendingLivePetRecovery || hasPendingStandardSave || !pickedImageUploadIDs.isEmpty || !pendingUnsavedUploads.isEmpty
+        preventsExplicitDismissal || hasPendingLivePetRecovery || hasPendingStandardSave ||
+            !pickedImageUploadIDs.isEmpty || !pendingUnsavedUploads.isEmpty ||
+            isPreparingVideo || pickedVideoURL != nil || !pendingUnsavedVideoURLs.isEmpty
     }
     var canManageStock: Bool {
         guard let staff = PPStaffAuth.shared().cachedCurrentStaff else { return false }
@@ -2763,6 +2780,36 @@ final class PPAccessoryEditorViewModel: ObservableObject {
         totalImageCount < 9
     }
 
+    var hasVideo: Bool {
+        pickedVideoURL != nil || !existingVideoMetadata.isEmpty
+    }
+
+    var canAddVideo: Bool {
+        !isLivePet && !hasVideo && !isPreparingVideo && !isSubmitting && !hasPendingStandardSave
+    }
+
+    var videoThumbnailURLString: String? {
+        guard pickedVideoURL == nil, let metadata = existingVideoMetadata.first else { return nil }
+        return (metadata["thumbnail_url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var videoRemoteURLString: String? {
+        guard pickedVideoURL == nil, let metadata = existingVideoMetadata.first else { return nil }
+        return ((metadata["url"] as? String) ?? (metadata["video_url"] as? String))?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var videoPreviewURL: URL? {
+        if let pickedVideoURL { return pickedVideoURL }
+        guard let remote = videoRemoteURLString else { return nil }
+        return URL(string: remote)
+    }
+
+    var videoDurationText: String? {
+        let value = pickedVideoDuration ?? (existingVideoMetadata.first?["duration"] as? NSNumber)?.doubleValue
+        guard let value, value > 0 else { return nil }
+        return String(format: "%.0f sec", value).normalizedEnglishDigits
+    }
+
     var availableSubKinds: [SubKindModel] {
         if !isLivePet {
             if isAllCategoriesSelected {
@@ -3061,13 +3108,189 @@ final class PPAccessoryEditorViewModel: ObservableObject {
 
     // MARK: - Image Operations
 
+    private func restoreMediaDraft(from accessory: PetAccessory) {
+        let rawMediaMetadata = (accessory.imageMeta ?? []).map {
+            $0 as? [AnyHashable: Any] ?? [:]
+        }
+        let videoMetadata = rawMediaMetadata.filter {
+            String(describing: $0["media_type"] ?? $0["mediaType"] ?? "image")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased() == "video"
+        }
+        let videoURLs = Set(videoMetadata.flatMap { metadata in
+            [
+                metadata["url"] as? String,
+                metadata["video_url"] as? String,
+                metadata["thumbnail_url"] as? String
+            ]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        })
+        let imageURLs = (accessory.imageURLsArray ?? []).filter {
+            !videoURLs.contains($0.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        let imageMetadata = rawMediaMetadata.filter {
+            String(describing: $0["media_type"] ?? $0["mediaType"] ?? "image")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased() != "video"
+        }
+
+        existingImageURLs = imageURLs
+        existingImageMetadata = alignedImageMetadata(
+            urls: imageURLs,
+            metadata: imageMetadata
+        )
+        existingVideoMetadata = videoMetadata
+    }
+
+    private func catalogVideoMetadataIsConfirmed(
+        expectedAccessory: PetAccessory,
+        confirmedAccessory: PetAccessory
+    ) -> Bool {
+        func videos(in accessory: PetAccessory) -> [[AnyHashable: Any]] {
+            (accessory.imageMeta ?? [])
+                .compactMap { $0 as? [AnyHashable: Any] }
+                .filter {
+                    String(describing: $0["media_type"] ?? $0["mediaType"] ?? "image")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                        .lowercased() == "video"
+                }
+        }
+
+        func value(_ key: String, in metadata: [AnyHashable: Any]) -> String {
+            (metadata[key] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
+
+        func mediaURL(_ metadata: [AnyHashable: Any]) -> String {
+            let canonicalURL = value("url", in: metadata)
+            return canonicalURL.isEmpty
+                ? value("video_url", in: metadata)
+                : canonicalURL
+        }
+
+        let expectedVideos = videos(in: expectedAccessory)
+        let confirmedVideos = videos(in: confirmedAccessory)
+        guard expectedVideos.count == confirmedVideos.count else {
+            return false
+        }
+        guard !expectedVideos.isEmpty else {
+            return true
+        }
+
+        return expectedVideos.allSatisfy { expected in
+            let expectedURL = mediaURL(expected)
+            guard !expectedURL.isEmpty else { return false }
+            let expectedPoster = value("thumbnail_url", in: expected)
+            let expectedMediaID = value("media_id", in: expected)
+
+            return confirmedVideos.contains { confirmed in
+                guard mediaURL(confirmed) == expectedURL else { return false }
+                if !expectedPoster.isEmpty,
+                   value("thumbnail_url", in: confirmed) != expectedPoster {
+                    return false
+                }
+                if !expectedMediaID.isEmpty,
+                   value("media_id", in: confirmed) != expectedMediaID {
+                    return false
+                }
+                return true
+            }
+        }
+    }
+
+    private func preserveVideoPersistenceRecovery(
+        accessory: PetAccessory,
+        productID: String,
+        confirmedRevision: Int,
+        branchID: String,
+        commercePayload: [String: Any]?,
+        oldMediaURLs: [String]
+    ) {
+        accessory.accessoryID = productID
+        accessory.revision = confirmedRevision
+        catalogEditRevision = max(1, confirmedRevision)
+
+        let retryCommandID = PPInventoryCommandService.shared.generateCommandId(
+            action: "update",
+            targetId: productID
+        )
+        let message = Language.get(
+            "Inventory_VideoPersistenceNotConfirmed",
+            alter: "The product was saved, but the catalog service did not confirm the video metadata. The uploaded video is retained. Do not upload it again. Update the catalog service, then tap Save to sync the video."
+        )
+
+        do {
+            let retryRequest = try PPInventoryCommandService.shared.prepareProductSave(
+                accessory: accessory,
+                branchId: branchID,
+                commerce: commercePayload,
+                expectedRevision: confirmedRevision > 0 ? confirmedRevision : nil,
+                commandId: retryCommandID,
+                clearingMedicineExpiryDate: isMedicine
+                    && !hasExpiryDate
+                    && editingAccessory?.expiryDate != nil
+            )
+            let recovery = PPStandardInventoryRecovery(
+                requestData: try JSONSerialization.data(
+                    withJSONObject: retryRequest,
+                    options: [.sortedKeys]
+                ),
+                oldImageURLs: oldMediaURLs,
+                failureMessage: message
+            )
+            let encodedRecovery = try JSONEncoder().encode(recovery)
+            UserDefaults.standard.set(encodedRecovery, forKey: standardInventoryRecoveryKey)
+
+            standardSaveCommandID = retryCommandID
+            pendingStandardRequest = retryRequest
+            pendingStandardCommerce = commercePayload
+            pendingStandardOldImageURLs = oldMediaURLs
+            pendingSavedAccessoryDraft = accessory
+            hasPendingStandardSave = true
+            standardSaveMayHaveCommitted = true
+            hasUnsavedChanges = true
+            isSubmitting = false
+            saveSuccessMessage = nil
+            submissionFailureKind = nil
+            errorMessage = message
+
+            NSLog(
+                "[CatalogMedia] Product %@ saved at revision %ld, but video metadata readback was incomplete. Recovery command retained.",
+                productID as NSString,
+                confirmedRevision
+            )
+        } catch {
+            isSubmitting = false
+            standardSaveMayHaveCommitted = true
+            errorMessage = message
+            persistStandardRecoveryFailure()
+            NSLog(
+                "[CatalogMedia] Product %@ media readback mismatch; existing recovery retained because a fresh retry request could not be prepared.",
+                productID
+            )
+        }
+
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+
     private func alignedImageMetadata(
         urls: [String],
         metadata: [[AnyHashable: Any]]
     ) -> [[AnyHashable: Any]] {
-        urls.enumerated().map { index, url in
-            var item = index < metadata.count ? metadata[index] : [:]
+        let metadataByURL = Dictionary(
+            metadata.compactMap { item -> (String, [AnyHashable: Any])? in
+                guard let url = item["url"] as? String, !url.isEmpty else { return nil }
+                return (url, item)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return urls.enumerated().map { index, url in
+            var item = metadataByURL[url] ?? (index < metadata.count ? metadata[index] : [:])
             item["url"] = url
+            item["media_type"] = "image"
+            item["order"] = index
+            item["is_primary"] = index == 0
             if item["width"] == nil { item["width"] = 0 }
             if item["height"] == nil { item["height"] = 0 }
             return item
@@ -3080,6 +3303,68 @@ final class PPAccessoryEditorViewModel: ObservableObject {
             pickedImageUploadIDs.append(UUID())
             pickedImages.append(image)
         }
+    }
+
+    func preparePickedVideo(from sourceURL: URL) async {
+        guard canAddVideo else {
+            try? FileManager.default.removeItem(at: sourceURL)
+            return
+        }
+        isPreparingVideo = true
+        defer { isPreparingVideo = false }
+
+        do {
+            let asset = AVURLAsset(url: sourceURL)
+            let durationTime = try await asset.load(.duration)
+            let duration = durationTime.seconds
+            guard duration.isFinite, duration > 0, duration <= 30 else {
+                throw NSError(
+                    domain: "PPAccessoryEditorVideo",
+                    code: 30,
+                    userInfo: [NSLocalizedDescriptionKey: Language.get(
+                        "CatalogIntake_VideoDurationLimit",
+                        alter: Language.isRTL() ? "يجب ألا يتجاوز الفيديو 30 ثانية." : "Videos must be 30 seconds or shorter."
+                    )]
+                )
+            }
+
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            let thumbnailTime = CMTime(seconds: min(0.5, duration * 0.1), preferredTimescale: 600)
+            let cgImage = try generator.copyCGImage(at: thumbnailTime, actualTime: nil)
+            pickedVideoURL = sourceURL
+            pickedVideoThumbnail = UIImage(cgImage: cgImage)
+            pickedVideoDuration = duration
+            errorMessage = nil
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } catch {
+            try? FileManager.default.removeItem(at: sourceURL)
+            errorMessage = error.localizedDescription
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+        }
+    }
+
+    func removeVideo() {
+        guard !isSubmitting, !hasPendingStandardSave else { return }
+        if let pickedVideoURL {
+            try? FileManager.default.removeItem(at: pickedVideoURL)
+            self.pickedVideoURL = nil
+            pickedVideoThumbnail = nil
+            pickedVideoDuration = nil
+        }
+
+        let existingURLs = existingVideoMetadata.flatMap { metadata in
+            [metadata["url"] as? String, metadata["video_url"] as? String, metadata["thumbnail_url"] as? String]
+                .compactMap { $0 }
+        }
+        existingVideoMetadata.removeAll()
+        for url in existingURLs where pendingUnsavedVideoURLs.remove(url) != nil {
+            if let ref = try? Storage.storage().reference(forURL: url) {
+                ref.delete { _ in }
+            }
+        }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        updateUnsavedChanges()
     }
 
     // MARK: - Pury Image-to-Name Extraction & Bilingual Synthesis
@@ -4070,47 +4355,76 @@ final class PPAccessoryEditorViewModel: ObservableObject {
         accessory.normalizeInventoryState()
 
         let oldImageURLs = editingAccessory?.imageURLsArray ?? []
+        let oldVideoURLs = (editingAccessory?.imageMeta ?? []).flatMap { metadata in
+            [metadata["url"] as? String, metadata["video_url"] as? String, metadata["thumbnail_url"] as? String]
+                .compactMap { $0 }
+        }
+        let oldMediaURLs = Array(Set(oldImageURLs + oldVideoURLs))
         let currentExistingURLs = existingImageURLs
         let currentExistingMetadata = alignedImageMetadata(
             urls: currentExistingURLs,
             metadata: existingImageMetadata
         )
+        let currentExistingVideos = existingVideoMetadata
 
-        // Upload newly picked images
-        if pickedImages.isEmpty {
+        // The catalog's image URL projection stays image-only. Video bytes and
+        // poster metadata are committed together in the ordered imageMeta list.
+        if pickedImages.isEmpty && pickedVideoURL == nil {
             accessory.imageURLsArray = currentExistingURLs
-            accessory.imageMeta = currentExistingMetadata
+            accessory.imageMeta = currentExistingMetadata + currentExistingVideos
             pendingSavedAccessoryDraft = accessory
-            finalizeAccessorySave(accessory: accessory, oldImageURLs: oldImageURLs)
+            finalizeAccessorySave(accessory: accessory, oldImageURLs: oldMediaURLs)
         } else {
             let imagesToUpload = pickedImages
             let uploadIDs = pickedImageUploadIDs
+            let selectedVideoURL = pickedVideoURL
             Task { @MainActor [weak self] in
                 guard let self = self else { return }
+                var isVideoUploadFailure = false
                 do {
-                    let (uploadedURLs, uploadedMetadata) = try await self.uploadNewImages(
-                        images: imagesToUpload,
-                        uploadIDs: uploadIDs
-                    )
-                    let finalURLs = currentExistingURLs + uploadedURLs
-                    let finalMetadata = currentExistingMetadata + uploadedMetadata
-                    for (url, uploadID) in zip(uploadedURLs, uploadIDs) {
-                        self.pendingUnsavedUploads[url] = uploadID
+                    var resolvedImageURLs = currentExistingURLs
+                    var resolvedImageMetadata = currentExistingMetadata
+                    if !imagesToUpload.isEmpty {
+                        let (uploadedURLs, uploadedMetadata) = try await self.uploadNewImages(
+                            images: imagesToUpload,
+                            uploadIDs: uploadIDs
+                        )
+                        for (url, uploadID) in zip(uploadedURLs, uploadIDs) {
+                            self.pendingUnsavedUploads[url] = uploadID
+                        }
+                        resolvedImageURLs += uploadedURLs
+                        resolvedImageMetadata += uploadedMetadata
+                        self.existingImageURLs = resolvedImageURLs
+                        self.existingImageMetadata = resolvedImageMetadata
+                        self.pickedImages.removeAll()
+                        self.pickedImageUploadIDs.removeAll()
                     }
-                    // Promote uploaded media into retained state before the mutation.
-                    // A failed catalog save can retry the same uploads without leaks
-                    // or reordering the primary image and its metadata.
-                    self.existingImageURLs = finalURLs
-                    self.existingImageMetadata = finalMetadata
-                    self.pickedImages.removeAll()
-                    self.pickedImageUploadIDs.removeAll()
-                    accessory.imageURLsArray = finalURLs
-                    accessory.imageMeta = finalMetadata
+
+                    var resolvedVideoMetadata = currentExistingVideos
+                    if let selectedVideoURL {
+                        isVideoUploadFailure = true
+                        let videoMetadata = try await self.uploadNewVideo(
+                            from: selectedVideoURL,
+                            order: resolvedImageMetadata.count + resolvedVideoMetadata.count,
+                            isPrimary: resolvedImageMetadata.isEmpty && resolvedVideoMetadata.isEmpty
+                        )
+                        resolvedVideoMetadata = [videoMetadata]
+                        try? FileManager.default.removeItem(at: selectedVideoURL)
+                        self.pickedVideoURL = nil
+                        self.pickedVideoThumbnail = nil
+                        self.pickedVideoDuration = nil
+                        self.existingVideoMetadata = resolvedVideoMetadata
+                    }
+
+                    accessory.imageURLsArray = resolvedImageURLs
+                    accessory.imageMeta = resolvedImageMetadata + resolvedVideoMetadata
                     self.pendingSavedAccessoryDraft = accessory
-                    self.finalizeAccessorySave(accessory: accessory, oldImageURLs: oldImageURLs)
+                    self.finalizeAccessorySave(accessory: accessory, oldImageURLs: oldMediaURLs)
                 } catch {
                     self.isSubmitting = false
-                    self.errorMessage = self.localizedImageUploadError(error)
+                    self.errorMessage = isVideoUploadFailure
+                        ? self.localizedVideoUploadError(error)
+                        : self.localizedImageUploadError(error)
                     UINotificationFeedbackGenerator().notificationOccurred(.error)
                 }
             }
@@ -4242,6 +4556,39 @@ final class PPAccessoryEditorViewModel: ObservableObject {
         return Language.get("Inventory_ImageUploadRecovery", alter: "تعذر رفع الصور. تحقق من الاتصال وأعد المحاولة. إذا تكرر الخطأ، أعد اختيار الصورة أو اختر صورة أصغر ثم احفظ.")
     }
 
+    private func localizedVideoUploadError(_ error: Error) -> String {
+        let nsError = error as NSError
+        if ["PPAccessoryEditorVideo", "PPAccessoryEditorVideoUpload"].contains(nsError.domain),
+           let message = nsError.userInfo[NSLocalizedDescriptionKey] as? String,
+           !message.isEmpty {
+            return message
+        }
+
+        let isUnauthorized = (nsError.domain == StorageErrorDomain && [StorageErrorCode.unauthenticated.rawValue, StorageErrorCode.unauthorized.rawValue].contains(nsError.code))
+            || nsError.localizedDescription.localizedCaseInsensitiveContains("permission")
+            || nsError.localizedDescription.localizedCaseInsensitiveContains("unauthorized")
+        if isUnauthorized {
+            return Language.get(
+                "CatalogIntake_VideoUploadUnauthorized",
+                alter: Language.isRTL() ? "تعذر رفع الفيديو بسبب قيود الصلاحيات أو تجاوز الحجم المسموح." : "The video upload was blocked by storage permissions or the size limit."
+            )
+        }
+
+        let isNetworkOrTimeout = (nsError.domain == StorageErrorDomain && nsError.code == StorageErrorCode.retryLimitExceeded.rawValue)
+            || nsError.domain == NSURLErrorDomain
+        if isNetworkOrTimeout {
+            return Language.get(
+                "CatalogIntake_VideoNetworkError",
+                alter: Language.isRTL() ? "تعذر الاتصال بخادم التخزين أثناء رفع الفيديو. تحقق من اتصالك ثم أعد المحاولة." : "The video upload lost its connection. Check your network and retry."
+            )
+        }
+
+        return Language.get(
+            "CatalogIntake_VideoUploadRecovery",
+            alter: Language.isRTL() ? "تعذر رفع الفيديو. تحقق من الاتصال وحجم الفيديو ثم أعد المحاولة." : "The video could not be uploaded. Check the connection and file size, then retry."
+        )
+    }
+
     private func uploadNewImages(
         images: [UIImage],
         uploadIDs: [UUID]
@@ -4344,6 +4691,250 @@ final class PPAccessoryEditorViewModel: ObservableObject {
         }
 
         return (uploadedURLs, metaArray)
+    }
+
+    private func exportCatalogVideo(asset: AVAsset, presetName: String) async throws -> URL {
+        guard let session = AVAssetExportSession(asset: asset, presetName: presetName),
+              session.supportedFileTypes.contains(.mp4) else {
+            throw NSError(
+                domain: "PPAccessoryEditorVideo",
+                code: 41,
+                userInfo: [NSLocalizedDescriptionKey: Language.get(
+                    "CatalogIntake_VideoExportUnsupported",
+                    alter: Language.isRTL() ? "تعذر تجهيز الفيديو بصيغة متوافقة. اختر فيديو آخر." : "This video cannot be exported in a compatible format. Choose another video."
+                )]
+            )
+        }
+
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pp-catalog-\(UUID().uuidString)")
+            .appendingPathExtension("mp4")
+        try? FileManager.default.removeItem(at: outputURL)
+        session.outputURL = outputURL
+        session.outputFileType = .mp4
+        session.shouldOptimizeForNetworkUse = true
+
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            session.exportAsynchronously {
+                switch session.status {
+                case .completed:
+                    continuation.resume(returning: ())
+                case .failed, .cancelled:
+                    continuation.resume(throwing: session.error ?? NSError(
+                        domain: "PPAccessoryEditorVideo",
+                        code: 42,
+                        userInfo: [NSLocalizedDescriptionKey: Language.get(
+                            "CatalogIntake_VideoExportFailed",
+                            alter: Language.isRTL() ? "تعذر تحويل الفيديو إلى الصيغة المناسبة." : "The video could not be converted to the required format."
+                        )]
+                    ))
+                default:
+                    continuation.resume(throwing: NSError(
+                        domain: "PPAccessoryEditorVideo",
+                        code: 43,
+                        userInfo: [NSLocalizedDescriptionKey: "Video export ended without a completed file."]
+                    ))
+                }
+            }
+        }
+        return outputURL
+    }
+
+    private func prepareCatalogVideo(from sourceURL: URL) async throws -> PreparedAccessoryVideoPayload {
+        let sourceAsset = AVURLAsset(url: sourceURL)
+        let durationTime = try await sourceAsset.load(.duration)
+        let duration = durationTime.seconds
+        guard duration.isFinite, duration > 0, duration <= 30 else {
+            throw NSError(
+                domain: "PPAccessoryEditorVideo",
+                code: 30,
+                userInfo: [NSLocalizedDescriptionKey: Language.get(
+                    "CatalogIntake_VideoDurationLimit",
+                    alter: Language.isRTL() ? "يجب ألا يتجاوز الفيديو 30 ثانية." : "Videos must be 30 seconds or shorter."
+                )]
+            )
+        }
+
+        var exportedURL: URL?
+        var lastExportError: Error?
+        for preset in [AVAssetExportPreset1280x720, AVAssetExportPreset640x480] {
+            do {
+                let candidate = try await exportCatalogVideo(asset: sourceAsset, presetName: preset)
+                let attributes = try FileManager.default.attributesOfItem(atPath: candidate.path)
+                let fileSize = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+                if fileSize > 0 && fileSize <= 18 * 1024 * 1024 {
+                    exportedURL = candidate
+                    break
+                }
+                try? FileManager.default.removeItem(at: candidate)
+                lastExportError = NSError(
+                    domain: "PPAccessoryEditorVideo",
+                    code: 44,
+                    userInfo: [NSLocalizedDescriptionKey: Language.get(
+                        "CatalogIntake_VideoFileTooLarge",
+                        alter: Language.isRTL() ? "حجم الفيديو بعد الضغط ما زال كبيراً. اختر فيديو أقصر أو أصغر." : "The compressed video is still too large. Choose a shorter or smaller video."
+                    )]
+                )
+            } catch {
+                lastExportError = error
+            }
+        }
+        guard let finalURL = exportedURL else {
+            throw lastExportError ?? NSError(
+                domain: "PPAccessoryEditorVideo",
+                code: 45,
+                userInfo: [NSLocalizedDescriptionKey: Language.get(
+                    "CatalogIntake_VideoExportFailed",
+                    alter: Language.isRTL() ? "تعذر تجهيز الفيديو للرفع." : "The video could not be prepared for upload."
+                )]
+            )
+        }
+
+        let finalAsset = AVURLAsset(url: finalURL)
+        let generator = AVAssetImageGenerator(asset: finalAsset)
+        generator.appliesPreferredTrackTransform = true
+        let thumbnailTime = CMTime(seconds: min(0.5, duration * 0.1), preferredTimescale: 600)
+        let cgImage = try generator.copyCGImage(at: thumbnailTime, actualTime: nil)
+        let thumbnail = UIImage(cgImage: cgImage)
+        guard let thumbnailData = thumbnail.jpegData(compressionQuality: 0.82),
+              !thumbnailData.isEmpty,
+              thumbnailData.count < 5 * 1024 * 1024 else {
+            try? FileManager.default.removeItem(at: finalURL)
+            throw NSError(
+                domain: "PPAccessoryEditorVideo",
+                code: 46,
+                userInfo: [NSLocalizedDescriptionKey: Language.get(
+                    "CatalogIntake_VideoPosterFailed",
+                    alter: Language.isRTL() ? "تعذر إنشاء صورة معاينة للفيديو." : "A video poster could not be generated."
+                )]
+            )
+        }
+        let finalAttributes = try FileManager.default.attributesOfItem(atPath: finalURL.path)
+        let fileSize = (finalAttributes[.size] as? NSNumber)?.int64Value ?? 0
+        guard fileSize > 0, fileSize <= 18 * 1024 * 1024 else {
+            try? FileManager.default.removeItem(at: finalURL)
+            throw NSError(
+                domain: "PPAccessoryEditorVideo",
+                code: 44,
+                userInfo: [NSLocalizedDescriptionKey: Language.get(
+                    "CatalogIntake_VideoFileTooLarge",
+                    alter: Language.isRTL() ? "حجم الفيديو بعد الضغط ما زال كبيراً. اختر فيديو أقصر أو أصغر." : "The compressed video is still too large. Choose a shorter or smaller video."
+                )]
+            )
+        }
+
+        return PreparedAccessoryVideoPayload(
+            fileURL: finalURL,
+            thumbnailData: thumbnailData,
+            duration: duration,
+            width: cgImage.width,
+            height: cgImage.height,
+            fileSize: fileSize
+        )
+    }
+
+    private func uploadNewVideo(from sourceURL: URL, order: Int, isPrimary: Bool) async throws -> [AnyHashable: Any] {
+        guard let currentUID = Auth.auth().currentUser?.uid, !currentUID.isEmpty else {
+            throw NSError(
+                domain: "PPAccessoryEditorVideoUpload",
+                code: 401,
+                userInfo: [NSLocalizedDescriptionKey: Language.get(
+                    "CatalogIntake_AuthRequired",
+                    alter: "يجب تسجيل الدخول بحساب مسؤول مصرح له للمتابعة."
+                )]
+            )
+        }
+
+        let payload = try await prepareCatalogVideo(from: sourceURL)
+        defer { try? FileManager.default.removeItem(at: payload.fileURL) }
+
+        let uploadID = UUID().uuidString
+        let timestamp = String(Int(Date().timeIntervalSince1970))
+        let storageRoot = Storage.storage().reference().child("petAccessories")
+        let videoPath = "\(uploadID).mp4"
+        let posterPath = "\(uploadID)_poster.jpg"
+        let videoRef = storageRoot.child(videoPath)
+        let posterRef = storageRoot.child(posterPath)
+
+        let posterMetadata = StorageMetadata()
+        posterMetadata.contentType = "image/jpeg"
+        posterMetadata.customMetadata = [
+            "uploaded_by": currentUID,
+            "entity_type": "accessory",
+            "media_type": "video_thumbnail",
+            "media_id": uploadID,
+            "upload_timestamp": timestamp,
+        ]
+
+        let videoMetadata = StorageMetadata()
+        videoMetadata.contentType = "video/mp4"
+        videoMetadata.customMetadata = [
+            "uploaded_by": currentUID,
+            "entity_type": "accessory",
+            "media_type": "video",
+            "media_id": uploadID,
+            "upload_timestamp": timestamp,
+            "duration": String(payload.duration),
+            "file_size": String(payload.fileSize),
+            "thumbnail_path": "petAccessories/\(posterPath)",
+        ]
+
+        do {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                posterRef.putData(payload.thumbnailData, metadata: posterMetadata) { _, error in
+                    if let error { continuation.resume(throwing: error) }
+                    else { continuation.resume(returning: ()) }
+                }
+            }
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                videoRef.putFile(from: payload.fileURL, metadata: videoMetadata) { _, error in
+                    if let error { continuation.resume(throwing: error) }
+                    else { continuation.resume(returning: ()) }
+                }
+            }
+
+            let posterURL: URL = try await withCheckedThrowingContinuation { continuation in
+                posterRef.downloadURL { url, error in
+                    if let error { continuation.resume(throwing: error) }
+                    else if let url { continuation.resume(returning: url) }
+                    else { continuation.resume(throwing: PPLivePetServiceError.invalidResponse) }
+                }
+            }
+            let videoURL: URL = try await withCheckedThrowingContinuation { continuation in
+                videoRef.downloadURL { url, error in
+                    if let error { continuation.resume(throwing: error) }
+                    else if let url { continuation.resume(returning: url) }
+                    else { continuation.resume(throwing: PPLivePetServiceError.invalidResponse) }
+                }
+            }
+
+            pendingUnsavedVideoURLs.insert(videoURL.absoluteString)
+            pendingUnsavedVideoURLs.insert(posterURL.absoluteString)
+            return [
+                "media_type": "video",
+                "url": videoURL.absoluteString,
+                "video_url": videoURL.absoluteString,
+                "thumbnail_url": posterURL.absoluteString,
+                "content_type": "video/mp4",
+                "duration": payload.duration,
+                "file_size": payload.fileSize,
+                "width": payload.width,
+                "height": payload.height,
+                "thumbnail_width": payload.width,
+                "thumbnail_height": payload.height,
+                "thumbnail_file_size": payload.thumbnailData.count,
+                "storage_path": "petAccessories/\(videoPath)",
+                "thumbnail_storage_path": "petAccessories/\(posterPath)",
+                "media_id": uploadID,
+                "uploaded_at": timestamp,
+                "order": order,
+                "is_primary": isPrimary,
+            ]
+        } catch {
+            videoRef.delete { _ in }
+            posterRef.delete { _ in }
+            throw error
+        }
     }
 
     private func buildCommercePayload() -> [String: Any]? {
@@ -4525,6 +5116,24 @@ final class PPAccessoryEditorViewModel: ObservableObject {
                             return
                         }
 
+                        // A successful revision proves the catalog command ran, not that
+                        // mixed media survived. Verify the MP4 and poster before releasing
+                        // recovery state or deleting the previous catalog media.
+                        guard self.catalogVideoMetadataIsConfirmed(
+                            expectedAccessory: accessory,
+                            confirmedAccessory: confirmed
+                        ) else {
+                            self.preserveVideoPersistenceRecovery(
+                                accessory: accessory,
+                                productID: productID,
+                                confirmedRevision: confirmed.revision,
+                                branchID: resolvedBranchId,
+                                commercePayload: self.pendingStandardCommerce,
+                                oldMediaURLs: oldImageURLs
+                            )
+                            return
+                        }
+
                         accessory.accessoryID = confirmed.accessoryID
                         accessory.revision = confirmed.revision
                         self.commitSavedAccessory(confirmed)
@@ -4571,7 +5180,11 @@ final class PPAccessoryEditorViewModel: ObservableObject {
 
                         // Media cleanup is safe only after authoritative readback
                         // proves which URLs the committed catalog retained.
-                        let retainedURLs = Set(confirmed.imageURLsArray ?? [])
+                        let confirmedMediaURLs = (confirmed.imageMeta ?? []).flatMap { metadata in
+                            [metadata["url"] as? String, metadata["video_url"] as? String, metadata["thumbnail_url"] as? String]
+                                .compactMap { $0 }
+                        }
+                        let retainedURLs = Set((confirmed.imageURLsArray ?? []) + confirmedMediaURLs)
                         for oldURL in oldImageURLs where !oldURL.isEmpty && !retainedURLs.contains(oldURL) {
                             if let ref = try? Storage.storage().reference(forURL: oldURL) {
                                 ref.delete { _ in }
@@ -4606,7 +5219,26 @@ final class PPAccessoryEditorViewModel: ObservableObject {
             pendingStandardRequest = request
             standardSaveCommandID = command
             pendingStandardOldImageURLs = recovery.oldImageURLs
-            pendingSavedAccessoryDraft = PetAccessory(dictionary: payload, documentID: request["productId"] as? String ?? "")
+            pendingStandardCommerce = payload["commerce"] as? [String: Any]
+            pendingSavedAccessoryDraft = PetAccessory(
+                dictionary: payload,
+                documentID: request["productId"] as? String ?? ""
+            )
+            if let draft = pendingSavedAccessoryDraft {
+                restoreMediaDraft(from: draft)
+                let recoveredRevision: Int
+                if let expectedRevision = request["expectedRevision"] as? NSNumber {
+                    recoveredRevision = expectedRevision.intValue
+                } else if let expectedRevision = request["expectedRevision"] as? Int {
+                    recoveredRevision = expectedRevision
+                } else {
+                    recoveredRevision = draft.revision
+                }
+                if recoveredRevision > 0 {
+                    draft.revision = recoveredRevision
+                    catalogEditRevision = max(1, recoveredRevision)
+                }
+            }
             hasPendingStandardSave = true
             standardSaveMayHaveCommitted = true
             hasUnsavedChanges = true
@@ -4753,6 +5385,7 @@ final class PPAccessoryEditorViewModel: ObservableObject {
         hasUnsavedChanges = false
         submissionFailureKind = nil
         pendingUnsavedUploads.removeAll()
+        pendingUnsavedVideoURLs.removeAll()
         pickedImageUploadIDs.removeAll()
         pendingSavedAccessoryDraft = nil
         saveSuccessMessage = message
@@ -5051,6 +5684,18 @@ final class PPAccessoryEditorViewModel: ObservableObject {
                 ref.delete { _ in }
             }
         }
+        for url in pendingUnsavedVideoURLs {
+            if let ref = try? Storage.storage().reference(forURL: url) {
+                ref.delete { _ in }
+            }
+        }
+        if let pickedVideoURL {
+            try? FileManager.default.removeItem(at: pickedVideoURL)
+            self.pickedVideoURL = nil
+        }
+        pickedVideoThumbnail = nil
+        pickedVideoDuration = nil
+        pendingUnsavedVideoURLs.removeAll()
         pickedImageUploadIDs.removeAll()
         pendingUnsavedUploads.removeAll()
         pendingSavedAccessoryDraft = nil
@@ -6544,6 +7189,13 @@ struct PPAccessoryEditorScreen: View {
                 viewModel.addPickedImages(images)
             }
         }
+        .sheet(isPresented: $viewModel.showVideoPicker) {
+            PPVideoPickerSheet(onPicked: { url in
+                Task { await viewModel.preparePickedVideo(from: url) }
+            }, onFailure: { message in
+                viewModel.errorMessage = message
+            })
+        }
         .sheet(isPresented: $viewModel.showSpeciesPicker) {
             if viewModel.allowsMultipleCategorySelection {
                 PPCatalogMultiChoiceSheet(
@@ -7367,6 +8019,8 @@ struct PPAccessoryEditorScreen: View {
                 }
                 .padding(.vertical, 2)
             }
+
+            PPAccessoryEditorVideoSlot(viewModel: viewModel, size: 92)
         }
         .padding(16)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -11330,6 +11984,215 @@ private struct PPImagePickerSheet: UIViewControllerRepresentable {
                 self.parent.onPicked(images)
             }
         }
+    }
+}
+
+private struct PPVideoPickerSheet: UIViewControllerRepresentable {
+    let onPicked: (URL) -> Void
+    let onFailure: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> PHPickerViewController {
+        var configuration = PHPickerConfiguration()
+        configuration.selectionLimit = 1
+        configuration.filter = .videos
+        configuration.preferredAssetRepresentationMode = .current
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+        let parent: PPVideoPickerSheet
+
+        init(_ parent: PPVideoPickerSheet) {
+            self.parent = parent
+        }
+
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            guard let provider = results.first?.itemProvider else {
+                parent.dismiss()
+                return
+            }
+            guard provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) else {
+                DispatchQueue.main.async {
+                    self.parent.dismiss()
+                    self.parent.onFailure(Language.get(
+                        "CatalogIntake_VideoPickerUnsupported",
+                        alter: Language.isRTL() ? "صيغة الفيديو المحددة غير مدعومة." : "The selected video format is not supported."
+                    ))
+                }
+                return
+            }
+
+            provider.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { sourceURL, error in
+                guard let sourceURL else {
+                    DispatchQueue.main.async {
+                        self.parent.dismiss()
+                        self.parent.onFailure(error?.localizedDescription ?? Language.get(
+                            "CatalogIntake_VideoImportFailed",
+                            alter: Language.isRTL() ? "تعذر استيراد الفيديو المحدد." : "The selected video could not be imported."
+                        ))
+                    }
+                    return
+                }
+
+                let fileExtension = sourceURL.pathExtension.isEmpty ? "mov" : sourceURL.pathExtension
+                let stagedURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("pp-admin-selected-\(UUID().uuidString)")
+                    .appendingPathExtension(fileExtension)
+                do {
+                    try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
+                    DispatchQueue.main.async {
+                        self.parent.dismiss()
+                        self.parent.onPicked(stagedURL)
+                    }
+                } catch {
+                    DispatchQueue.main.async {
+                        self.parent.dismiss()
+                        self.parent.onFailure(error.localizedDescription)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct PPAccessoryEditorVideoSlot: View {
+    @ObservedObject var viewModel: PPAccessoryEditorViewModel
+    let size: CGFloat
+    @State private var previewPlayer: AVPlayer?
+    @State private var isPreviewPresented = false
+
+    var body: some View {
+        Group {
+            if viewModel.isPreparingVideo {
+                VStack(spacing: 7) {
+                    ProgressView().tint(AdminSurface.primary)
+                    Text(Language.get("CatalogIntake_PreparingVideo", alter: Language.isRTL() ? "تجهيز الفيديو" : "Preparing video"))
+                        .font(AdminType.caption2Bold)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
+                .frame(width: size, height: size)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            } else if viewModel.hasVideo {
+                videoTile
+            } else if viewModel.canAddVideo {
+                Button {
+                    viewModel.showVideoPicker = true
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: "video.badge.plus")
+                            .font(.system(size: 23, weight: .semibold))
+                        Text(Language.get("CatalogIntake_AddVideo", alter: Language.isRTL() ? "إضافة فيديو" : "Add video"))
+                            .font(AdminType.caption2Bold)
+                        Text(Language.get("CatalogIntake_VideoOutputLimit", alter: Language.isRTL() ? "MP4 · حتى 30 ثانية" : "MP4 output · 30s max"))
+                            .font(.system(size: 9, weight: .medium, design: .rounded))
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                    .foregroundStyle(AdminSurface.primary)
+                    .frame(width: size, height: size)
+                    .background(AdminSurface.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(AdminSurface.primary.opacity(0.32), style: StrokeStyle(lineWidth: 1.25, dash: [5, 4]))
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Language.get("CatalogIntake_AddVideo", alter: Language.isRTL() ? "إضافة فيديو" : "Add video"))
+                .accessibilityHint(Language.get("CatalogIntake_VideoPickerHint", alter: Language.isRTL() ? "اختر فيديو قصيراً لعرضه مع صور الصنف." : "Choose a short video to display with the item photos."))
+            }
+        }
+        .sheet(isPresented: $isPreviewPresented, onDismiss: {
+            previewPlayer?.pause()
+            previewPlayer = nil
+        }) {
+            NavigationStack {
+                Group {
+                    if let previewPlayer {
+                        VideoPlayer(player: previewPlayer)
+                            .background(Color.black)
+                    }
+                }
+                .navigationTitle(Language.get("CatalogIntake_VideoPreview", alter: Language.isRTL() ? "معاينة الفيديو" : "Video preview"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(Language.get("Done", alter: Language.isRTL() ? "تم" : "Done")) {
+                            isPreviewPresented = false
+                        }
+                    }
+                }
+            }
+            .presentationDetents([.large])
+        }
+    }
+
+    private var videoTile: some View {
+        ZStack(alignment: .topTrailing) {
+            Button {
+                guard let url = viewModel.videoPreviewURL else { return }
+                previewPlayer = AVPlayer(url: url)
+                isPreviewPresented = true
+                previewPlayer?.play()
+            } label: {
+                ZStack(alignment: .bottomLeading) {
+                    if let thumbnail = viewModel.pickedVideoThumbnail {
+                        Image(uiImage: thumbnail)
+                            .resizable()
+                            .scaledToFill()
+                    } else if let posterString = viewModel.videoThumbnailURLString,
+                              posterString != viewModel.videoRemoteURLString,
+                              let posterURL = URL(string: posterString) {
+                        AdminRemoteImage(url: posterURL, contentMode: .fill, targetSize: CGSize(width: size, height: size)) {
+                            videoPlaceholder
+                        }
+                    } else {
+                        videoPlaceholder
+                    }
+
+                    Circle()
+                        .fill(Color.black.opacity(0.58))
+                        .frame(width: 34, height: 34)
+                        .overlay(Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.white))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    Text(viewModel.videoDurationText ?? Language.get("CatalogIntake_VideoLabel", alter: Language.isRTL() ? "فيديو" : "Video"))
+                        .font(AdminType.caption2Bold)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(Color.black.opacity(0.66), in: Capsule())
+                        .padding(6)
+                }
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(AdminSurface.primary.opacity(0.30), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Language.get("CatalogIntake_PreviewVideo", alter: Language.isRTL() ? "معاينة فيديو الصنف" : "Preview item video"))
+
+            Button(role: .destructive) {
+                viewModel.removeVideo()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(.white, Color.red)
+                    .padding(4)
+            }
+            .accessibilityLabel(Language.get("CatalogIntake_RemoveVideo", alter: Language.isRTL() ? "إزالة فيديو الصنف" : "Remove item video"))
+        }
+        .frame(width: size, height: size)
+    }
+
+    private var videoPlaceholder: some View {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(AdminSurface.control)
+            .overlay(Image(systemName: "video.fill").font(.system(size: 24)).foregroundStyle(AdminSurface.primary.opacity(0.55)))
     }
 }
 
@@ -19349,6 +20212,13 @@ private struct PPAccessoryFoodIntakeJourney: View {
                 UIAccessibility.post(notification: .announcement, argument: message)
             }
         }
+        .sheet(isPresented: $viewModel.showVideoPicker) {
+            PPVideoPickerSheet(onPicked: { url in
+                Task { await viewModel.preparePickedVideo(from: url) }
+            }, onFailure: { message in
+                viewModel.errorMessage = message
+            })
+        }
         .sheet(isPresented: $viewModel.showSpeciesPicker) {
             PPCatalogMultiChoiceSheet(
                 title: viewModel.allowsMultipleCategorySelection
@@ -20179,7 +21049,7 @@ private struct PPAccessoryFoodIntakeJourney: View {
                 }
             }
 
-            if viewModel.totalImageCount == 0 {
+            if viewModel.totalImageCount == 0 && !viewModel.hasVideo {
                 Button {
                     viewModel.presentPhotoSource()
                 } label: {
@@ -20236,6 +21106,8 @@ private struct PPAccessoryFoodIntakeJourney: View {
                     .padding(.vertical, 2)
                 }
             }
+
+            PPAccessoryEditorVideoSlot(viewModel: viewModel, size: 126)
         }
     }
 

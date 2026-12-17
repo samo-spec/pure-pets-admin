@@ -210,9 +210,10 @@ public final class PPInventoryCommandService: NSObject, @unchecked Sendable {
         // validateInventoryChange.js:469 — so sending it would be rejected with
         // INVENTORY_UNKNOWN_FIELDS and, since Phase 3b, that now fails the whole
         // save closed instead of being silently stripped.
-        if let imageMeta = accessory.imageMeta, !imageMeta.isEmpty {
-            payload["imageMeta"] = imageMeta
-        }
+        // Send an explicit empty list when the operator removes all media.
+        // The server treats imageMeta as the authoritative mixed-media source
+        // and derives the legacy image-only URL projection from it.
+        payload["imageMeta"] = accessory.imageMeta ?? []
         if !isUpdate {
             if let catID = accessory.accessoryCategoryID, !catID.isEmpty {
                 payload["AccessoryCategoryID"] = catID

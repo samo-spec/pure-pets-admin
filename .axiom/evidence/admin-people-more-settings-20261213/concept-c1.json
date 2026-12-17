@@ -1,0 +1,722 @@
+{
+  "id": "C1",
+  "round": 1,
+  "name": "Task Spine",
+  "structuralSignature": {
+    "informationTopology": "One vertical task spine: branch context, customer metric, one directory action, then a single permission-filtered route list.",
+    "dominantRegion": "A compact customer metric and directory action form the only hero region; all other functions remain subordinate.",
+    "navigationFocusModel": "Focus begins at the branch context, moves to the directory task, then follows explicit route rows in reading order.",
+    "disclosureStrategy": "No nested accordions; all authorized routes are visible as concise rows with one-line explanations.",
+    "signatureInteraction": "The metric and directory action form one continuous tappable task surface with explicit label and 44pt minimum hit area.",
+    "motionModel": "A short press response and a restrained section transition; no ambient pulse or decorative entrance choreography.",
+    "stateRecoveryModel": "Retain currentSnapshot count during refresh; when no snapshot exists, show a truthful loading, unavailable, or retry state.",
+    "adaptationModel": "Single-column task spine on iPhone; the same components flow into two balanced columns on iPad without changing route order."
+  },
+  "invention": {
+    "hypothesis": "Administrators complete people tasks faster when the screen presents branch context, one customer-directory task, and then a small explicit list instead of several competing cards.",
+    "counterfactual": "Remove the security sentinel card as a second route and remove duplicated icon cards; retain its explanation as a neutral note after the action list.",
+    "crossDomainTransfer": "Borrow the sequence discipline of an operations checklist: context first, primary work second, supporting routes last; unlike a checklist, every row still opens a distinct destination.",
+    "falsificationTest": "Compare a first-time admin completing directory, staff-access, and chat tasks against the existing layout; reject if any route becomes harder to discover or permission state is ambiguous.",
+    "mechanisms": [
+      {
+        "id": "task-spine",
+        "stateOwner": "Existing owners only: CommandCenterState.currentSnapshot, BranchContextStore.shared, AdminSession, and PPSettingsViewController; no duplicated state.",
+        "navigationOwner": "Existing AdminRouter route closures through AdminPeopleDeckView/AdminMoreView, AdminRouteDestinationView, and PPAdminRouteFactory for the Settings UIKit destination.",
+        "userBenefit": "The count stays visible while refreshing and the next useful action is obvious without scanning several cards.",
+        "nativePrimitive": "SwiftUI ScrollView, LazyVStack, Button, accessibilityElement(children:combine)",
+        "integrationSeam": "Replace the iPhone composition only; keep existing route closures and iPad route owners.",
+        "availability": "SwiftUI primitives already present in the target deployment.",
+        "fallback": "Retain existing iPad layout and use the existing AdminSurface tokens.",
+        "validation": "Verify count retention, loading/error recovery, permission-filtered rows, RTL/LTR, VoiceOver, and Dynamic Type.",
+        "sourceEvidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "user-supplied-people-more-settings-screenshots"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      },
+      {
+        "id": "grouped-route-list",
+        "stateOwner": "Existing owners only: CommandCenterState.currentSnapshot, BranchContextStore.shared, AdminSession, and PPSettingsViewController; no duplicated state.",
+        "navigationOwner": "Existing AdminRouter route closures through AdminPeopleDeckView/AdminMoreView, AdminRouteDestinationView, and PPAdminRouteFactory for the Settings UIKit destination.",
+        "userBenefit": "People actions share one list grammar while distinct destinations remain explicit.",
+        "nativePrimitive": "SwiftUI Button rows, Divider, contentShape, accessibilityLabel and Hint",
+        "integrationSeam": "Reuse AdminRouteGroup semantics or a small private row component; do not introduce a second router.",
+        "availability": "Existing SwiftUI navigation shell and route destination view.",
+        "fallback": "Fallback to existing AdminRouteGroup for any route that cannot be safely composed.",
+        "validation": "Exercise every route with allowed and denied sessions; verify the customer-management picker stays distinct from the users directory.",
+        "sourceEvidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "user-supplied-people-more-settings-screenshots"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "feasible",
+      "deploymentCompatibility": "Uses existing SwiftUI and route APIs already present in the app shell; no deployment target change is needed.",
+      "performance": "A small LazyVStack and lightweight rows avoid image work and unnecessary view nesting.",
+      "stateAndConcurrency": "CommandCenterState and BranchContextStore remain the only owners of count and branch context.",
+      "accessibilityAndRtl": "Logical alignment, explicit labels, dynamic text wrapping, and 44pt rows are feasible with the current component stack.",
+      "rollback": "Restore the original iPhonePeopleDeckLayout and hero/route helpers without touching route identifiers."
+    }
+  },
+  "screens": {
+    "people": {
+      "anchor": "Customer directory count and browse action",
+      "path": [
+        "Branch context",
+        "Registered account count",
+        "Browse directory",
+        "Customer POS / staff access / conversations",
+        "Neutral governance note"
+      ],
+      "primaryAction": "استعراض دليل العملاء",
+      "secondaryActions": [
+        "إدارة العملاء في نقاط البيع",
+        "إدارة وصول الفريق",
+        "المحادثات"
+      ]
+    },
+    "more": {
+      "anchor": "Administrator identity and one settings action",
+      "path": [
+        "Branch context",
+        "Name and role",
+        "Profile / operations center",
+        "System settings primary action",
+        "Communication, governance, and catalog groups"
+      ],
+      "primaryAction": "إعدادات النظام والتطبيق",
+      "secondaryActions": [
+        "مركز العمليات",
+        "إرسال إشعار",
+        "صندوق الإشعارات",
+        "المحاسبة",
+        "سجل التدقيق"
+      ]
+    },
+    "settings": {
+      "anchor": "Platform status ledger and appearance control",
+      "path": [
+        "Current account",
+        "Truthful platform status",
+        "Firestore server-read action",
+        "Appearance / language / haptics",
+        "Portals / cache / session"
+      ],
+      "primaryAction": "فحص اتصال Firestore",
+      "secondaryActions": [
+        "اختيار المظهر",
+        "تغيير اللغة",
+        "إدارة الذاكرة",
+        "إنهاء الجلسة"
+      ]
+    }
+  },
+  "journeys": [
+    {
+      "conceptId": "C1",
+      "nodes": [
+        {
+          "id": "people-entry",
+          "role": "entry",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "branch-context",
+          "role": "context",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "customer-metric",
+          "role": "task",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-directory",
+          "role": "action",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-directory-done",
+          "role": "completion",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-directory-recovery",
+          "role": "recovery",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "pos-task",
+          "role": "task",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-pos-customer",
+          "role": "action",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-pos-customer-done",
+          "role": "completion",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-pos-customer-recovery",
+          "role": "recovery",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "staff-task",
+          "role": "task",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-staff",
+          "role": "action",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-staff-done",
+          "role": "completion",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-staff-recovery",
+          "role": "recovery",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "support-task",
+          "role": "task",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-support",
+          "role": "action",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-support-done",
+          "role": "completion",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-support-recovery",
+          "role": "recovery",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "more-entry",
+          "role": "context",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "admin-identity",
+          "role": "context",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "more-settings",
+          "role": "action",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "more-settings-done",
+          "role": "completion",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "more-settings-recovery",
+          "role": "recovery",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-profile",
+          "role": "context",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-status",
+          "role": "task",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-firestore-check",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-firestore-check-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-firestore-check-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "appearance-task",
+          "role": "task",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-appearance",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-appearance-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-appearance-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "people-entry",
+          "to": "branch-context",
+          "type": "progress"
+        },
+        {
+          "from": "branch-context",
+          "to": "customer-metric",
+          "type": "progress"
+        },
+        {
+          "from": "customer-metric",
+          "to": "people-directory",
+          "type": "progress"
+        },
+        {
+          "from": "people-directory",
+          "to": "people-directory-done",
+          "type": "success"
+        },
+        {
+          "from": "people-directory",
+          "to": "people-directory-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "people-directory-recovery",
+          "to": "people-directory",
+          "type": "retry"
+        },
+        {
+          "from": "people-directory-done",
+          "to": "pos-task",
+          "type": "progress"
+        },
+        {
+          "from": "pos-task",
+          "to": "people-pos-customer",
+          "type": "progress"
+        },
+        {
+          "from": "people-pos-customer",
+          "to": "people-pos-customer-done",
+          "type": "success"
+        },
+        {
+          "from": "people-pos-customer",
+          "to": "people-pos-customer-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "people-pos-customer-recovery",
+          "to": "people-pos-customer",
+          "type": "retry"
+        },
+        {
+          "from": "people-pos-customer-done",
+          "to": "staff-task",
+          "type": "progress"
+        },
+        {
+          "from": "staff-task",
+          "to": "people-staff",
+          "type": "progress"
+        },
+        {
+          "from": "people-staff",
+          "to": "people-staff-done",
+          "type": "success"
+        },
+        {
+          "from": "people-staff",
+          "to": "people-staff-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "people-staff-recovery",
+          "to": "people-staff",
+          "type": "retry"
+        },
+        {
+          "from": "people-staff-done",
+          "to": "support-task",
+          "type": "progress"
+        },
+        {
+          "from": "support-task",
+          "to": "people-support",
+          "type": "progress"
+        },
+        {
+          "from": "people-support",
+          "to": "people-support-done",
+          "type": "success"
+        },
+        {
+          "from": "people-support",
+          "to": "people-support-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "people-support-recovery",
+          "to": "people-support",
+          "type": "retry"
+        },
+        {
+          "from": "people-support-done",
+          "to": "more-entry",
+          "type": "progress"
+        },
+        {
+          "from": "more-entry",
+          "to": "admin-identity",
+          "type": "progress"
+        },
+        {
+          "from": "admin-identity",
+          "to": "more-settings",
+          "type": "progress"
+        },
+        {
+          "from": "more-settings",
+          "to": "more-settings-done",
+          "type": "success"
+        },
+        {
+          "from": "more-settings",
+          "to": "more-settings-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "more-settings-recovery",
+          "to": "more-settings",
+          "type": "retry"
+        },
+        {
+          "from": "more-settings-done",
+          "to": "settings-profile",
+          "type": "progress"
+        },
+        {
+          "from": "settings-profile",
+          "to": "settings-status",
+          "type": "progress"
+        },
+        {
+          "from": "settings-status",
+          "to": "settings-firestore-check",
+          "type": "progress"
+        },
+        {
+          "from": "settings-firestore-check",
+          "to": "settings-firestore-check-done",
+          "type": "success"
+        },
+        {
+          "from": "settings-firestore-check",
+          "to": "settings-firestore-check-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "settings-firestore-check-recovery",
+          "to": "settings-firestore-check",
+          "type": "retry"
+        },
+        {
+          "from": "settings-firestore-check-done",
+          "to": "appearance-task",
+          "type": "progress"
+        },
+        {
+          "from": "appearance-task",
+          "to": "settings-appearance",
+          "type": "progress"
+        },
+        {
+          "from": "settings-appearance",
+          "to": "settings-appearance-done",
+          "type": "success"
+        },
+        {
+          "from": "settings-appearance",
+          "to": "settings-appearance-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "settings-appearance-recovery",
+          "to": "settings-appearance",
+          "type": "retry"
+        }
+      ]
+    }
+  ],
+  "risk": "Low. It removes duplicate hierarchy while keeping every existing route explicit.",
+  "antiGenericity": {
+    "productSpecificSignals": [
+      "The active branch is owned by BranchContextStore.shared and the branch switcher presents PPBranchSelectionGateView.",
+      "Customer directory .users and POS customerManagement are distinct routes; customer creation is gated by pos.sell.",
+      "Staff access and support conversations use separate AdminRoute permission checks and existing destinations.",
+      "More includes broadcast notifications, notification inbox, accounting, audit, catalog, listings, and adoption management.",
+      "Settings is a UIKit route with Firestore server-source connectivity check, PPAdminThemeStylePreference, haptics, cache, security vault, and logout."
+    ],
+    "transplantTest": "This structure depends on branch context, POS customer selection, staff permissions, support conversations, and the existing UIKit settings actions; it would not transfer unchanged to a generic dashboard."
+  },
+  "composition": "Branch-aware customer metric or operator identity anchors the screen; the remaining actions follow the exact Pure Pets route taxonomy.",
+  "artDirection": "Beiruti typography, PP semantic surfaces, one controlled crimson primary accent, and neutral status treatment.",
+  "interaction": "Explicit route rows and source-owned state actions; no hidden gestures, no new router, no invented live status.",
+  "colorMaterial": "PP semantic color tokens only; no decorative gradient, no glass, and no success color without a verified state."
+}

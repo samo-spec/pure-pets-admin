@@ -1,0 +1,16 @@
+{
+  "evidenceId": "admin-app-shell-source",
+  "title": "Admin application shell and screen ownership",
+  "files": [
+    "PurePetsAdmin/App/AdminAppShell.swift",
+    "PurePetsAdmin/App/AdminTab.swift",
+    "PurePetsAdmin/App/AdminRouteDestinationView.swift",
+    "PurePetsAdmin/PPComponent/PPGlobalNavigation.swift"
+  ],
+  "observations": [
+    "People is owned by AdminPeopleDeckView and entered through AdminTab.customers.",
+    "More is owned by AdminMoreView and entered through AdminTab.more.",
+    "PPGlobalNavigationScrollShell and V6GlobalTabBar own top-level navigation, safe-area clearance, and persistent tab behavior.",
+    "People and More already expose separate iPhone and iPad composition paths; the redesign must preserve the iPad path."
+  ]
+}

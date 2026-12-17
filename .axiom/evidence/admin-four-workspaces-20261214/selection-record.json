@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "selectedConceptId": "AXO-C01",
+  "selectedDirection": "Branch-aware Task Spine / Adaptive Workbench",
+  "contributions": [
+    {
+      "conceptId": "AXO-C01",
+      "mechanism": "Task Spine",
+      "use": "Phone-first task anchor and visible route ledger for all four workspaces."
+    },
+    {
+      "conceptId": "AXO-C05",
+      "mechanism": "Branch Lens",
+      "use": "Make branch versus global scope explicit while preserving the existing branch selector and its touch target."
+    },
+    {
+      "conceptId": "AXO-C06",
+      "mechanism": "Adaptive Split Workbench",
+      "use": "Use a leading section index and task/content pane on iPad regular widths; collapse to a single column at compact widths and AX5."
+    },
+    {
+      "conceptId": "AXO-C03",
+      "mechanism": "State-Truth Console",
+      "use": "Keep only the truth rule; surface a health alert only when the existing source says attention/partial and the Command Center destination is authorized."
+    }
+  ],
+  "benchmark": {
+    "total": 1000,
+    "selectedScore": 831,
+    "ranking": [
+      {
+        "id": "AXO-SYNTHESIS-01",
+        "score": 831
+      },
+      {
+        "id": "AXO-C06",
+        "score": 821
+      },
+      {
+        "id": "AXO-C01",
+        "score": 823
+      },
+      {
+        "id": "AXO-C05",
+        "score": 805
+      },
+      {
+        "id": "AXO-C03",
+        "score": 767
+      },
+      {
+        "id": "AXO-C02",
+        "score": 720
+      },
+      {
+        "id": "AXO-C04",
+        "score": 717
+      }
+    ],
+    "unverifiedDimension": "Independent verification = 0/100; no independent reviewer or native Xcode runtime proof is available."
+  },
+  "rationale": "Task Spine wins on direct route discoverability and one clear action per workspace. Branch Lens resolves the high-risk branch/global scope ambiguity. Adaptive Split Workbench uses iPad regular width without replacing the global tab model. State-Truth contributes a conditional verified health cue only, not a permanent status card.",
+  "rejected": [
+    {
+      "id": "AXO-C02",
+      "reason": "Reject required stage order: routes are independently permissioned and no per-stage completion state exists."
+    },
+    {
+      "id": "AXO-C03",
+      "reason": "Reject as the full screen architecture: a global health strip duplicates Command Center and may be unavailable; retain only conditional source-truth behavior."
+    },
+    {
+      "id": "AXO-C04",
+      "reason": "Reject capability tile grid: generic matrix, reduced hierarchy and fragile large-text labels."
+    },
+    {
+      "id": "AXO-C05",
+      "reason": "Do not use alone: branch context is a shared scope rule, not the primary content architecture."
+    },
+    {
+      "id": "AXO-C06",
+      "reason": "Do not use alone: the phone section index adds extra navigation cost; use only as adaptive iPad pane and compact post-anchor selector."
+    }
+  ],
+  "hardGateReview": [
+    {
+      "gate": "Route and permission parity",
+      "status": "pass",
+      "evidence": "AdminRoute.isAuthorized and existing route closures remain the only authorization and navigation owners."
+    },
+    {
+      "gate": "Backend and data contracts",
+      "status": "pass",
+      "evidence": "No backend, Firebase, API or data model change."
+    },
+    {
+      "gate": "Truthful state",
+      "status": "pass",
+      "evidence": "No hardcoded counts or static Live/shift/governance success indicators; health cue is conditional on existing source state."
+    },
+    {
+      "gate": "Arabic/English",
+      "status": "specified",
+      "evidence": "Beiruti, logical layout, mixed-script isolation and English LTR are in the design; runtime remains unverified."
+    },
+    {
+      "gate": "iPad portrait and landscape",
+      "status": "specified",
+      "evidence": "Two-pane section index and content pane on regular width; compact/AX5 collapses to one column; native runtime remains unverified."
+    },
+    {
+      "gate": "Native Xcode runtime",
+      "status": "unverified",
+      "evidence": "User-owned Xcode; no agent build, simulator or device run."
+    },
+    {
+      "gate": "Independent reviewer",
+      "status": "unverified",
+      "evidence": "Sequential same-host review only."
+    }
+  ],
+  "author": "AXO Creative Author / GPT-6.2",
+  "reviewer": "AXO Sequential Adversarial Reviewer / GPT-6.2 (same host; not independent)",
+  "implementationOwner": "AXO Native Implementation / GPT-6.2",
+  "decision": "Design candidate ready for user approval. No production source has been changed."
+}

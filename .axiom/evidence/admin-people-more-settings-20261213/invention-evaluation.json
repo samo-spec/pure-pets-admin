@@ -1,0 +1,98 @@
+{
+  "valid": true,
+  "strategy": {
+    "id": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+    "tier": "SOVEREIGN",
+    "budgetStatus": "WITHIN_DECLARED_BUDGET",
+    "creativeLenses": [
+      "first-principles",
+      "category-invention",
+      "cross-domain-transfer",
+      "art-direction",
+      "optical-composition",
+      "typography",
+      "signature-interaction",
+      "native-craft",
+      "accessibility",
+      "adversarial-critique"
+    ],
+    "profile": "adaptive-invention",
+    "minimumConcepts": 6,
+    "maximumConcepts": 12,
+    "maximumRounds": 6,
+    "minimumRounds": 3,
+    "supremeRequired": true,
+    "maximumCorrectionPasses": 4,
+    "batchSize": 2,
+    "structuralDifferenceMinimum": 2,
+    "operators": [
+      "first-principles",
+      "counterfactual",
+      "cross-domain",
+      "spatial-behavioral",
+      "adversarial",
+      "synthesis"
+    ],
+    "hardGates": [
+      "usefulness",
+      "productSpecificity",
+      "discoverability",
+      "accessibilityAndRtl",
+      "implementationFeasibility",
+      "preservedContracts",
+      "recovery",
+      "meaningfulMotion"
+    ],
+    "stopPolicy": "Challenge the first viable direction against distinct task mechanisms and the creative lenses. Converge only with substantive comparative tradeoffs and diminished value; report unresolved gates at budget bounds."
+  },
+  "portfolioSha256": "9fdb340812c3e01c53a2b2fef541506c252cad73567817cd1c65fdd61ad846bf",
+  "eligibleConceptIds": [
+    "C1",
+    "C5",
+    "C6"
+  ],
+  "selectedConceptId": "C1",
+  "readyForImplementation": true,
+  "nextAction": "IMPLEMENT_SELECTED_DIRECTION",
+  "creativeQuality": {
+    "status": "ADVISORY_QUALITY_PACKET_COMPLETE",
+    "readyForPrototype": true,
+    "metrics": {
+      "controls": 10,
+      "contrastPairs": 6,
+      "lensCoverage": 10,
+      "distinctJourneys": 6
+    },
+    "issues": [],
+    "sourceEvidenceResolved": false,
+    "reviewerProvenanceVerified": false,
+    "renderedQualityVerified": false,
+    "targetCertified": false,
+    "limitations": "Declared journey topology, design geometry, colors and findings only; not observed pixels, independent review, actual native layout or artistic excellence."
+  },
+  "supremeAssessment": {
+    "valid": true,
+    "status": "ADVISORY_REVIEW_READY",
+    "errors": [],
+    "readyForReview": true,
+    "reviewerProvenanceVerified": false,
+    "artifactHashesVerified": false,
+    "marketNoveltyVerified": false,
+    "targetCertified": false
+  },
+  "convergence": {
+    "diminished": true,
+    "atBudget": false,
+    "unresolvedQuestions": []
+  },
+  "conventionalPatternHints": [],
+  "selectionBasis": "Independent comparative judgment plus non-negotiable product/native gates; no numeric artistic ranking.",
+  "executionGate": "ADVISORY_ONLY",
+  "judgmentProvenanceVerified": false,
+  "sourceEvidenceResolved": false,
+  "implementationAuthorized": false,
+  "proofBoundary": "ADVISORY_MODEL_OR_HUMAN_DECISIONS_AND_STRUCTURAL_FEASIBILITY_NOT_ARTISTIC_OR_RUNTIME_CERTIFICATION",
+  "targetCertified": false,
+  "errors": [],
+  "readOnly": true
+}

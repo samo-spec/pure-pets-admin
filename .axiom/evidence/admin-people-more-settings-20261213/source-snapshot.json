@@ -1,0 +1,295 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-13T22:30:00+02:00",
+  "repository": {
+    "root": "/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin",
+    "branch": "main",
+    "baseCommit": "db184dc6f59bbe712f66eac9586f1381986f33c1",
+    "workingTreeDirtyAtStart": true,
+    "preExistingChanges": [
+      "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+      "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "PurePetsAdmin/en.lproj/Localizable.strings",
+      ".axiom/ (pre-existing evidence directory)"
+    ],
+    "targetSourceFilesCleanAtStart": true
+  },
+  "sourceSnapshotSha256": "df1a62a543540e2e383e7bfec6fa336b18c4c09d4c3122a8c38e279e73401639",
+  "files": [
+    {
+      "path": "PurePetsAdmin.xcworkspace/contents.xcworkspacedata",
+      "sha256": "e9ec6132c21130bd32db456fd1c2bf9323e143fa1859fc665ef99b5c09216aab",
+      "bytes": 231
+    },
+    {
+      "path": "PurePetsAdmin/App/AdminAppShell.swift",
+      "sha256": "ba0b5e4a2ede701282ad6e5c99e408c600e85e59168f05dc4d1629ae321785e5",
+      "bytes": 242749
+    },
+    {
+      "path": "PurePetsAdmin/App/AdminTab.swift",
+      "sha256": "8a354a3110587df9b3b31d0e15883a39a4f8632594027a297257cf1ef3209d8d",
+      "bytes": 4522
+    },
+    {
+      "path": "PurePetsAdmin/App/AdminRouteDestinationView.swift",
+      "sha256": "ab66da3f3cd4bd05ab30a0a64c6b4cbf7b4b426ba302ebc381ac169c8a6a5203",
+      "bytes": 5865
+    },
+    {
+      "path": "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+      "sha256": "158c7526ef7ec859e2f3ae68245e6a358a3fa9ca5214f2ecaae31d0887a78307",
+      "bytes": 31829
+    },
+    {
+      "path": "PurePetsAdmin/Shared/Routing/PPAdminRouteFactory.m",
+      "sha256": "ec16521bdc2b3397e81e72b34716bf7aff6879078f8df4f80f12384e7a986e16",
+      "bytes": 6612
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.m",
+      "sha256": "7b18a486b30bd4bfb23029c936a696d7e5562a6be7ddc28cbe93eabc0fad0580",
+      "bytes": 101409
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.h",
+      "sha256": "67ce496e31ed0611a34554aa845e648ce1f0211719a4bbc56580e2899f507d1b",
+      "bytes": 858
+    },
+    {
+      "path": "PurePetsAdmin/AppDelegate.m",
+      "sha256": "126e51f5646cbb84c7950edd038092533df255b5701141b1419856b5b3c6679a",
+      "bytes": 52592
+    },
+    {
+      "path": "PurePetsAdmin/SceneDelegate.m",
+      "sha256": "e15dcf2623e430b15a64ccb9f714048ffafc1e8b0d548d9da0a9bf8666276ad3",
+      "bytes": 41745
+    },
+    {
+      "path": "PurePetsAdmin/Features/Authentication/AdminLoginView.swift",
+      "sha256": "969d2abcc2d854637f19603c218ab9a9f810de815a464b8fa494be491e749d88",
+      "bytes": 21783
+    },
+    {
+      "path": "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+      "sha256": "f4072bb67fa8b5ffc07be7ee5f9077bbdbe6715b65f257453799c7acdf0b3873",
+      "bytes": 99417
+    },
+    {
+      "path": "PurePetsAdmin/PPComponent/PPGlobalNavigation.swift",
+      "sha256": "1fb408963bf6ec93780ff6780433e265f9ab1a829a78d34178f363d8736fedf5",
+      "bytes": 97471
+    },
+    {
+      "path": "PurePetsAdmin/Features/CommandCenter/CommandCenterState.swift",
+      "sha256": "b4be23bfc09a49b21fcc907519b5f843ca5af8e6b6fcf6a85e2c61a90fb8b5ce",
+      "bytes": 10087
+    },
+    {
+      "path": "PurePetsAdmin/Features/CommandCenter/CommandCenterModels.swift",
+      "sha256": "86acdeae65194a7ce0159a15fdc516f8980bca120539d72eb34b1f8b38c7540d",
+      "bytes": 1947
+    },
+    {
+      "path": "PurePetsAdmin/BranchSection/PPBranchContextBridge.swift",
+      "sha256": "39f61241e165b07253afd52f847dd754cd20bb90b3d2ca5333cb2f73aaab7969",
+      "bytes": 6844
+    },
+    {
+      "path": "PurePetsAdmin/App/AdminAppRoot.swift",
+      "sha256": "8846423822a2366da43fb277561055a2ef0fd32474c01ccab3db0648c00ca848",
+      "bytes": 24931
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.h",
+      "sha256": "bdfd3392b19b0a36095ad191e76fe66c8723b2888eb4cfdaa6c4af01f542ead1",
+      "bytes": 14199
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.m",
+      "sha256": "e558a86ddec41410d88230a74f6213baa1447d63653f0ba193dda1646400ea80",
+      "bytes": 5911
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.h",
+      "sha256": "40024e397bf39e980470fe984e024541dda2a2507446acf24b327571ae908dd4",
+      "bytes": 614
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.m",
+      "sha256": "74c76d00acbfbcfa02ddd9102878ad302e1dfa499e68f1d7a3fa2070cb7137a4",
+      "bytes": 4330
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/Styling/Styling.h",
+      "sha256": "8965bf4169ff200ac3a54b0afd54b96de74079c5a0a68bafbcdac015952a7acb",
+      "bytes": 4025
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/Styling/Styling.m",
+      "sha256": "bbecb11cc9f7f19b8011e21e78cf6d6ebbafe03f7adbcb43fec24f32385eaf5d",
+      "bytes": 27055
+    }
+  ],
+  "sourceOwners": [
+    {
+      "screen": "People",
+      "owner": "AdminPeopleDeckView",
+      "path": "PurePetsAdmin/App/AdminAppShell.swift",
+      "entry": "AdminTab.customers",
+      "navigation": "PPGlobalNavigationScrollShell"
+    },
+    {
+      "screen": "More",
+      "owner": "AdminMoreView",
+      "path": "PurePetsAdmin/App/AdminAppShell.swift",
+      "entry": "AdminTab.more",
+      "navigation": "PPGlobalNavigationScrollShell"
+    },
+    {
+      "screen": "Settings",
+      "owner": "PPSettingsViewController",
+      "path": "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.m",
+      "routeFactory": "PurePetsAdmin/Shared/Routing/PPAdminRouteFactory.m",
+      "routeIdentifier": "settings"
+    },
+    {
+      "system": "Authorization",
+      "owner": "AdminRoute.isAuthorized(for:)",
+      "path": "PurePetsAdmin/Shared/Routing/AdminRoute.swift"
+    },
+    {
+      "system": "Branch context",
+      "owner": "BranchContextStore.shared",
+      "path": "PurePetsAdmin/BranchSection/PPBranchContextBridge.swift"
+    },
+    {
+      "system": "People count and health",
+      "owner": "CommandCenterState",
+      "path": "PurePetsAdmin/Features/CommandCenter/CommandCenterState.swift"
+    },
+    {
+      "system": "Identity/session",
+      "owner": "AdminSession and AdminSessionStore",
+      "path": "PurePetsAdmin/App/AdminAppRoot.swift"
+    },
+    {
+      "system": "Global tab bar",
+      "owner": "V6GlobalTabBar",
+      "path": "PurePetsAdmin/PPComponent/PPGlobalNavigation.swift"
+    }
+  ],
+  "verifiedDesignAuthorities": {
+    "typography": "Beiruti-Bold, Beiruti-Medium, Beiruti-Regular",
+    "typographySources": [
+      "PurePetsAdmin/Features/Authentication/AdminLoginView.swift",
+      "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+      "PurePetsAdmin/Resourses/Beiruti-Bold.ttf",
+      "PurePetsAdmin/Resourses/Beiruti-Medium.ttf",
+      "PurePetsAdmin/Resourses/Beiruti-Regular.ttf"
+    ],
+    "primary": "#CB2654",
+    "lightCanvas": "#F8F8F9",
+    "darkCanvas": "#000000",
+    "lightSurface": "#FFFFFF",
+    "darkSurface": "#141416",
+    "lightElevated": "#FFFDFC",
+    "darkElevated": "#1C1C20",
+    "lightPrimaryText": "#2A1D21",
+    "darkPrimaryText": "#F4F4F6",
+    "lightSecondaryText": "#75666B",
+    "darkSecondaryText": "#A1A1AA",
+    "borderLight": "#EEDDE3",
+    "borderDark": "#2A2A30",
+    "source": "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.m"
+  },
+  "referenceScreenshots": [
+    {
+      "name": "Screenshot 2026-12-13 at 22.09.57.png",
+      "screen": "People",
+      "width": 1050,
+      "height": 2048,
+      "sha256": "c9db8234143828770238dab7e166a92797b3e30a93fbc9cc741e7368871b6972"
+    },
+    {
+      "name": "Screenshot 2026-12-13 at 22.10.15.png",
+      "screen": "More",
+      "width": 1050,
+      "height": 2048,
+      "sha256": "45664d0cef541525d088b220bc00bdc1764f87323b66469bc649a1d2c9b42d99"
+    },
+    {
+      "name": "Screenshot 2026-12-13 at 22.10.27.png",
+      "screen": "Settings",
+      "width": 1050,
+      "height": 2048,
+      "sha256": "cf07fc5e9ab09e81dfc3c3a7803f3619b7062d17fb14061946201a5e0f3940d0"
+    }
+  ],
+  "knownSourceDefects": [
+    {
+      "id": "theme-preference-key-mismatch",
+      "severity": "high",
+      "evidence": "PPSettingsViewController.m writes integer PPAdminThemeStylePreference; AppDelegate.m setupAppAppearance reads string themePreference.",
+      "status": "confirmed"
+    },
+    {
+      "id": "scene-window-theme-not-applied",
+      "severity": "medium",
+      "evidence": "SceneDelegate.m creates the active UIWindow in scene:willConnectToSession:options: without applying PPAdminThemeStylePreference.",
+      "status": "confirmed"
+    },
+    {
+      "id": "people-governance-status-is-static",
+      "severity": "medium",
+      "evidence": "AdminPeopleDeckView securityGovernanceSentinelCard displays a green status dot without a source-backed status value.",
+      "status": "confirmed"
+    },
+    {
+      "id": "telemetry-static-not-verified",
+      "severity": "low",
+      "evidence": "PPSettingsViewController telemetry rows correctly state Firestore and Cloud Functions are not checked and App Check is not verified here; retain this honesty.",
+      "status": "not-a-defect"
+    },
+    {
+      "id": "people-count-drops-during-refresh",
+      "severity": "medium",
+      "evidence": "AdminPeopleDeckView reads commandState.snapshot?.business.users while CommandCenterState.currentSnapshot explicitly retains loaded data during refresh, empty, or recoverable failure.",
+      "status": "confirmed"
+    },
+    {
+      "id": "people-security-sentinel-static-green",
+      "severity": "medium",
+      "evidence": "AdminPeopleDeckView securityGovernanceSentinelCard uses a constant ppSuccess dot without a source-backed governance status.",
+      "status": "confirmed"
+    },
+    {
+      "id": "broadcast-live-indicator-static",
+      "severity": "low",
+      "evidence": "AdminMoreView broadcastStudioDesk displays a constant 'Live' badge and blue/cyan gradient although the button is a composer route, not a live connection status.",
+      "status": "confirmed"
+    },
+    {
+      "id": "settings-email-fallback-misidentifies-user",
+      "severity": "high",
+      "evidence": "PPSettingsViewController updateProfileData falls back to admin@pure-pets.net when the current user's email fields are empty.",
+      "status": "confirmed"
+    },
+    {
+      "id": "app-check-green-icon-unverified",
+      "severity": "low",
+      "evidence": "PPSettingsViewController marks App Check 'Not verified here' but colors its icon with ppSuccess.",
+      "status": "confirmed"
+    }
+  ],
+  "executionBoundary": {
+    "workspace": "PurePetsAdmin.xcworkspace",
+    "scheme": "PurePetsAdmin",
+    "xcodePolicy": "USER_OWNED_GUI",
+    "nativeBuild": "NOT_RUN",
+    "simulator": "NOT_ALLOWED",
+    "physicalDevice": "USER_CONTROLLED",
+    "backendChanges": "OUT_OF_SCOPE"
+  }
+}

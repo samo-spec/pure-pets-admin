@@ -1,0 +1,93 @@
+{
+  "records": {
+    "phase": "explore",
+    "planDigest": "0fdc825e484dbc70bd3432188a97b125540bb015c6c7578ca8376ef8f4503112",
+    "modelTier": "highest",
+    "modelConfirmedByUser": true,
+    "agentMode": "sequential",
+    "fallbackReason": "No independent agent dispatch is exposed by the connected host; all nine specialist perspectives and concept creation are being performed sequentially by the current model, with no independence claim.",
+    "artifacts": [
+      {
+        "role": "concept",
+        "path": "concept-c1.json",
+        "sha256": "f86f71fb49f44cd4edf8a6768cde5177c409078dfac221efed1e9f3a5b5a1511",
+        "candidateId": "C1"
+      },
+      {
+        "role": "concept",
+        "path": "concept-c2.json",
+        "sha256": "b41c5d7aa18cbe0a6d481bdd714eb1a04aac1a1dd09d8643442e9c756694da9e",
+        "candidateId": "C2"
+      },
+      {
+        "role": "concept",
+        "path": "concept-c3.json",
+        "sha256": "43ee78217d49efb70c670169ba3e22e4432f381b0483c7d40a6fa928ec096d19",
+        "candidateId": "C3"
+      },
+      {
+        "role": "concept",
+        "path": "concept-c4.json",
+        "sha256": "b0f5f6d7a2094a97918d1121b4a74a800a37a0f06133b54f98d9df51a276d4c5",
+        "candidateId": "C4"
+      },
+      {
+        "role": "concept",
+        "path": "concept-c5.json",
+        "sha256": "e15153cc1a905b22fd2c89bcdfd291b66c9a3e0409102901c41ec6185d11efcc",
+        "candidateId": "C5"
+      },
+      {
+        "role": "concept",
+        "path": "concept-c6.json",
+        "sha256": "ecdcaa3f2757001585c0c749576b747f7a1a5123500d4a8992e089f6f6de65a6",
+        "candidateId": "C6"
+      }
+    ]
+  },
+  "result": {
+    "valid": true,
+    "status": "NEXT_PHASE_READY",
+    "planDigest": "0fdc825e484dbc70bd3432188a97b125540bb015c6c7578ca8376ef8f4503112",
+    "requestDigest": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+    "verifiedRecords": 3,
+    "verifiedArtifacts": 10,
+    "candidateIds": [
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5",
+      "C6"
+    ],
+    "conceptDigests": {
+      "C1": "448a1b9fd40cfaca5563776634e3cc570460ef38e043f144629a1b29f31e09ce",
+      "C2": "54a63428b5877795a471b23d57836f766e5e56b3311aaa1c4644fd878b98c69b",
+      "C3": "fe706170c3e5145f01f4a10a354384582c0add4b2cc8cce963fc4fdcc294ec14",
+      "C4": "9ff6baffdb9409153534ecd80140689b9c4dfc705469141a804bc8a61936bdf4",
+      "C5": "8d2ab2f19e35879b2b9fcff1e9b2cab66b14588f65b912d9b82037f37abd9753",
+      "C6": "0b2640f7c1a93e24104c123c3b872135afb5f46f07812ce73c11b30ebd524fec"
+    },
+    "material": true,
+    "similarPrototypes": [],
+    "nextPhase": {
+      "id": "art-direction",
+      "tier": "highest",
+      "purpose": "Explore product-specific visual language, optical hierarchy, expressive accessible typography and interaction mechanisms.",
+      "required": {
+        "art-direction": 1
+      },
+      "agent": false
+    },
+    "modelSwitchRequired": false,
+    "readyForImplementationReview": false,
+    "declaredAgentMode": "sequential",
+    "agentIndependenceVerified": false,
+    "modelIdentityVerified": false,
+    "targetCertified": false,
+    "implementationAuthorized": false,
+    "readOnly": true,
+    "errors": [],
+    "proofBoundary": "Current artifact hashes and structural workflow records only. Independent signed native proof and authorization remain separate."
+  }
+}

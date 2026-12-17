@@ -1,0 +1,42 @@
+{
+  "platform": "ios",
+  "profile": "OMEGA",
+  "mode": "redesign",
+  "kind": "redesign",
+  "target": "Pure Pets Admin iOS — Home POS Register Card (CommandPOSDeck registerLedger + registerActions assembly in PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift)",
+  "domain": "Pure Pets Admin retail point-of-sale register summary and checkout launchpad",
+  "purpose": "Transform the Today's Gross Sales card (registerLedger) and Start a Sale CTA (registerActions) into a unified physical-tactile register assembly where the sales slip sits slightly narrower than the CTA, removes its bottom corner radii, and connects seamlessly onto the top edge of the Start a Sale CTA so it reads and behaves as a live receipt/sales slip emerging from the POS terminal.",
+  "primaryOutcome": "Operators immediately scan today's live gross sales and receipt count on the emerging sales slip, expand shift figures inline without breaking the slip-to-terminal seam, and launch a new sale in one tap from the anchoring burgundy POS CTA.",
+  "risk": "medium",
+  "uncertainty": "low",
+  "budgetMinutes": 120,
+  "constraints": [
+    "SwiftUI inside CommandPOSDeck in PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+    "Remove bottom corner radii on the Today's Gross Sales card (registerLedger), slightly decrease its horizontal width relative to the Start a Sale CTA, and connect it directly (zero vertical gap) to the CTA below so it visually emerges/slides from the CTA",
+    "Preserve all existing states: zero-sales, populated sales, expanded shift figures (CommandPOSHomeFigures), loading/refreshing, missing branch, error + retry + retained figures, canSell vs canView vs restricted CTA copy",
+    "Preserve all existing identifiers, routes, shortcuts, and contract tokens: registerLedger, shiftSummary, registerActions, home.pos.salesDisclosure, home.pos.startSale, admin.command.pos.card, home.pos.quickScan, supportingActions, onRoute('pos'/'posHistory'/'proformaInvoices'/'wantedPets')",
+    "Arabic RTL and English LTR, Light and Dark mode, Increased Contrast, VoiceOver, AX1-AX5 reflow, Reduce Motion, iPhone single-column and iPad regular-width two-column layouts",
+    "Zero repeatForever animations; spring/ease transitions gated by accessibilityReduceMotion",
+    "User-owned Xcode GUI build/test policy: source-only edits, no xcodebuild/simulator execution"
+  ],
+  "preservedContracts": [
+    "admin_home_register_command_contract_test.py",
+    "admin_home_removed_sections_contract_test.py",
+    "admin_ipad_home_sov11_contract_test.py",
+    "admin_home_payments_delivery_grid_contract_test.py",
+    "Zero backend/Firestore/service contract modifications"
+  ],
+  "sourceEvidenceIds": [
+    "command-pos-deck-source",
+    "pos-register-contract-test",
+    "admin-surface-tokens",
+    "baseline-pos-screenshot"
+  ],
+  "capabilities": {
+    "modelReasoning": true,
+    "imageInspection": true,
+    "renderer": true,
+    "nativeBuild": false,
+    "deviceRuntime": false
+  }
+}

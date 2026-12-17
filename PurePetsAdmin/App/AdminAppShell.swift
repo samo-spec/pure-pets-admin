@@ -1062,6 +1062,248 @@ struct AdminNextGenBranchHorizonBar: View {
 // MARK: - Work Deck (Category-Defining Operations Cockpit)
 
 @MainActor
+/// A quiet, reusable hierarchy marker shared by the three staff workspaces.
+/// Content remains owned by its original authorized route and live view model.
+private struct AdminDeckSectionHeader: View {
+    let title: String
+    let symbol: String
+    var prominent = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(AdminSurface.primary)
+                .frame(width: 30, height: 30)
+                .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+
+            Text(title)
+                .font(prominent ? AdminType.title3Bold : AdminType.subheadlineBold)
+                .foregroundStyle(AdminSurface.primaryText)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Rectangle()
+                .fill(AdminSurface.hairline)
+                .frame(width: prominent ? 28 : 48, height: 1)
+                .accessibilityHidden(true)
+        }
+        .padding(.top, prominent ? 4 : 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+@MainActor
+
+/// The focal surface for Work and People. Values are supplied by live command
+/// snapshots; absent values never become invented telemetry.
+private struct AdminAXOFeatureCard: View {
+    let eyebrow: String
+    let title: String
+    let detail: String
+    let symbol: String
+    let actionTitle: String
+    let metric: String?
+    let metricTitle: String
+    let isLoading: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack(alignment: .topTrailing) {
+                Circle()
+                    .strokeBorder(.white.opacity(0.10), lineWidth: 28)
+                    .frame(width: 198, height: 198)
+                    .offset(x: 62, y: -104)
+                    .accessibilityHidden(true)
+                Circle()
+                    .strokeBorder(.white.opacity(0.09), lineWidth: 1)
+                    .frame(width: 130, height: 130)
+                    .offset(x: 22, y: -54)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(alignment: .center) {
+                        Text(eyebrow.uppercased())
+                            .font(AdminType.captionBold)
+                            .tracking(1.2)
+                            .foregroundStyle(.white.opacity(0.76))
+                        Spacer(minLength: 8)
+                        Image(systemName: symbol)
+                            .font(.system(size: 21, weight: .medium))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+                            .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(title)
+                            .font(AdminType.title)
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(detail)
+                            .font(AdminType.callout)
+                            .foregroundStyle(.white.opacity(0.83))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if metric != nil || isLoading {
+                        HStack(alignment: .firstTextBaseline, spacing: 9) {
+                            if let metric {
+                                Text(metric)
+                                    .font(AdminType.title2Bold)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.white)
+                                    .contentTransition(.numericText())
+                            } else {
+                                ProgressView().tint(.white)
+                            }
+                            Text(metricTitle)
+                                .font(AdminType.caption)
+                                .foregroundStyle(.white.opacity(0.76))
+                        }
+                    }
+                    HStack(spacing: 10) {
+                        Text(actionTitle)
+                            .font(AdminType.headlineBold)
+                            .foregroundStyle(AdminSurface.primary)
+                            .lineLimit(2)
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.up.forward")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(AdminSurface.primary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 48)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(
+                LinearGradient(
+                    colors: [AdminSurface.primary, AdminSurface.primaryPressed],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 27, style: .continuous)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 27, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 27))
+        }
+        .buttonStyle(NextGenTactileCardButtonStyle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// An actual route action, not an inert visual tile. Relies on the owning screen
+/// for permission filtering and routing; never introduces a second navigation path.
+private struct AdminAXOShortcutTile: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    var value: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 13) {
+                HStack {
+                    Image(systemName: symbol)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(AdminSurface.primary)
+                        .frame(width: 44, height: 44)
+                        .background(AdminSurface.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 0)
+                    if let value {
+                        Text(value)
+                            .font(AdminType.subheadlineBold)
+                            .monospacedDigit()
+                            .foregroundStyle(AdminSurface.primary)
+                            .lineLimit(1)
+                    } else {
+                        Image(systemName: "arrow.up.forward")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(AdminType.headline)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle)
+                        .font(AdminType.caption)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
+            .padding(16)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(AdminSurface.hairline.opacity(0.7), lineWidth: 0.75)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(NextGenTactileCardButtonStyle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+
+/// Dense, readable staff action row for secondary destinations on the More tab.
+private struct AdminAXOListActionRow: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    var tone: Color = AdminSurface.primary
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 13) {
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(tone)
+                    .frame(width: 42, height: 42)
+                    .background(tone.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(AdminType.headline)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle)
+                        .font(AdminType.caption)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.forward")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct AdminWorkDeckView: View {
     @Environment(\.adminDockClearance) private var adminDockClearance
     let session: AdminSession
@@ -1123,33 +1365,80 @@ private struct AdminWorkDeckView: View {
         }
     }
 
-    // MARK: - iPhone Tactile Layout
+    // MARK: - iPhone Work | Live Commerce Focus
+
+    @Environment(\.dynamicTypeSize) private var workTypeSize
 
     private var iPhoneDeckLayout: some View {
-        LazyVStack(alignment: .leading, spacing: 16) {
-            // 1. NextGen Living Branch Horizon Capsule
+        LazyVStack(alignment: .leading, spacing: 20) {
             AdminNextGenBranchHorizonBar(branchStore: branchStore, onTap: {
                 triggerHaptic(.light)
                 showingBranchSwitcher = true
             })
 
-            // 3. Hero POS Terminal Tile (Flagship Frontline)
             if canPOS {
-                heroPOSTile
+                AdminAXOFeatureCard(
+                    eyebrow: Language.get("AXO_Work_Eyebrow", alter: "المبيعات والعمليات"),
+                    title: Language.get("POS_Title", alter: "نقطة البيع"),
+                    detail: Language.get("POS_Hero_Subtitle", alter: "البيع السريع وإدارة المدفوعات"),
+                    symbol: "barcode.viewfinder",
+                    actionTitle: Language.get("POS_Launch_Terminal", alter: "بدء البيع الآن"),
+                    metric: commandState.snapshot?.operations.awaitingFulfillment.map { $0.formatted() },
+                    metricTitle: Language.get("AXO_Work_Metric", alter: "بانتظار التنفيذ"),
+                    isLoading: commandState.isRefreshing && commandState.snapshot == nil
+                ) {
+                    triggerHaptic(.medium)
+                    router.present(.pointOfSale, session: session)
+                }
             }
 
-            // 4. Twin Operational Radar (Fulfillment + Sales History)
             if canFulfillment || canPOSHistory {
-                twinOperationalRadar
+                AdminDeckSectionHeader(
+                    title: Language.get("AXO_Work_Quick", alter: "الوصول السريع"),
+                    symbol: "bolt.fill",
+                    prominent: true
+                )
+                LazyVGrid(columns: workTypeSize.isAccessibilitySize
+                    ? [GridItem(.flexible())]
+                    : [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
+                    spacing: 12) {
+                    if canFulfillment {
+                        AdminAXOShortcutTile(
+                            title: Language.get("Fulfillment_Title", alter: "طلبات التنفيذ"),
+                            subtitle: fulfillmentStatusText,
+                            symbol: "shippingbox.fill",
+                            value: commandState.snapshot?.operations.awaitingFulfillment.map { $0.formatted() }
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.fulfillment, session: session)
+                        }
+                    }
+                    if canPOSHistory {
+                        AdminAXOShortcutTile(
+                            title: Language.get("POS_History_Title", alter: "سجل المبيعات"),
+                            subtitle: Language.get("POS_History_Subtitle_Short", alter: "الإيصالات والاسترجاع"),
+                            symbol: "clock.arrow.circlepath"
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.pointOfSaleHistory, session: session)
+                        }
+                    }
+                }
             }
 
-            // 5. Financial Sentinel Card
             if canPayments || canPaymentSettings {
+                AdminDeckSectionHeader(
+                    title: Language.get("PaymentMgmt_Dashboard_Title", alter: "إدارة الطلبات"),
+                    symbol: "creditcard"
+                )
                 financialSentinelCard
             }
 
-            // 6. Tri-Vault Inventory Horizon
             if canAccessories || canFood || canLivePets || canPharmacy || canWantedPets {
+                AdminDeckSectionHeader(
+                    title: Language.get("Inventory_Title", alter: "المخزون"),
+                    symbol: "square.stack.3d.up"
+                )
                 triVaultInventorySection
             }
         }
@@ -1331,7 +1620,7 @@ private struct AdminWorkDeckView: View {
                         .frame(width: 40, height: 40)
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(Language.get("PaymentMgmt_Dashboard_Title", alter: "إدارة المدفوعات"))
+                            Text(Language.get("PaymentMgmt_Dashboard_Title", alter: "إدارة الطلبات"))
                                 .font(AdminType.headline)
                                 .foregroundColor(AdminSurface.primaryText)
 
@@ -1828,7 +2117,7 @@ private struct AdminWorkDeckView: View {
                 .frame(width: 38, height: 38)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("PaymentMgmt_Dashboard_Title", alter: "المالية وبوابات الدفع والتسويات"))
+                    Text(Language.get("PaymentMgmt_Dashboard_Title", alter: "إدارة الطلبات"))
                         .font(AdminType.headline)
                         .foregroundColor(AdminSurface.primaryText)
 
@@ -2366,32 +2655,80 @@ private struct AdminPeopleDeckView: View {
         }
     }
 
-    // MARK: - iPhone Tactile Layout
+    // MARK: - iPhone People | Relationships First
+
+    @Environment(\.dynamicTypeSize) private var peopleTypeSize
 
     private var iPhonePeopleDeckLayout: some View {
-        LazyVStack(alignment: .leading, spacing: 16) {
-            // 1. NextGen Living Branch Horizon Capsule
+        LazyVStack(alignment: .leading, spacing: 20) {
             AdminNextGenBranchHorizonBar(branchStore: branchStore, onTap: {
                 triggerHaptic(.light)
                 showingBranchSwitcher = true
             })
 
-            // 3. Hero Customer Intelligence Tile (Flagship Frontline)
             if canUsers {
-                heroCustomerIntelligenceTile
+                AdminAXOFeatureCard(
+                    eyebrow: Language.get("AXO_People_Eyebrow", alter: "دليل مجتمعنا"),
+                    title: Language.get("CommandCenter_Tab_People", alter: "الأشخاص"),
+                    detail: Language.get("People_Hero_Subtitle", alter: "العملاء والحسابات وملفات الحيوانات"),
+                    symbol: "person.2.fill",
+                    actionTitle: Language.get("People_Browse_Customers", alter: "استعراض العملاء"),
+                    metric: commandState.snapshot?.business.users.map { $0.formatted() },
+                    metricTitle: Language.get("People_Registered_Accounts", alter: "حساب مسجل"),
+                    isLoading: commandState.isRefreshing && commandState.snapshot == nil
+                ) {
+                    triggerHaptic(.medium)
+                    router.present(.users, session: session)
+                }
             }
 
             if canManageCustomers {
+                AdminDeckSectionHeader(
+                    title: Language.get("AXO_People_Management", alter: "إدارة العملاء"),
+                    symbol: "person.crop.square",
+                    prominent: !canUsers
+                )
                 customerManagementEntry
             }
 
-            // 4. Twin Human Capital Pillars (Staff Access + Support Chats)
             if canStaff || canChats {
-                twinHumanCapitalRadar
+                AdminDeckSectionHeader(
+                    title: Language.get("AXO_People_Quick", alter: "الفريق والدعم"),
+                    symbol: "person.2.wave.2",
+                    prominent: !canUsers && !canManageCustomers
+                )
+                LazyVGrid(columns: peopleTypeSize.isAccessibilitySize
+                    ? [GridItem(.flexible())]
+                    : [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
+                    spacing: 12) {
+                    if canStaff {
+                        AdminAXOShortcutTile(
+                            title: Language.get("Staff_Management", alter: "إدارة الفريق"),
+                            subtitle: Language.get("People_Staff_Subtitle", alter: "الرتب والصلاحيات"),
+                            symbol: "person.badge.shield.checkmark"
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.staff, session: session)
+                        }
+                    }
+                    if canChats {
+                        AdminAXOShortcutTile(
+                            title: Language.get("Chats", alter: "المحادثات"),
+                            subtitle: Language.get("People_Chats_Subtitle", alter: "خدمة العملاء"),
+                            symbol: "bubble.left.and.bubble.right.fill"
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.chats, session: session)
+                        }
+                    }
+                }
             }
 
-            // 5. Security Governance & Role Sentinel Card
             if canStaff || canUsers {
+                AdminDeckSectionHeader(
+                    title: Language.get("People_Security_Policy_Eyebrow", alter: "الأمان والصلاحيات"),
+                    symbol: "checkmark.shield"
+                )
                 securityGovernanceSentinelCard
             }
         }
@@ -4154,35 +4491,158 @@ private struct AdminMoreView: View {
         }
     }
 
-    // MARK: - iPhone Tactile Layout
+    // MARK: - iPhone More | Action Directory
 
     private var iPhoneMoreDeckLayout: some View {
-        LazyVStack(alignment: .leading, spacing: 16) {
-            // 1. NextGen Living Branch Horizon Capsule
+        LazyVStack(alignment: .leading, spacing: 20) {
             AdminNextGenBranchHorizonBar(branchStore: branchStore, onTap: {
                 triggerHaptic(.light)
                 showingBranchSwitcher = true
             })
 
-            // 2. Flagship Sovereign Executive Master Console
             sovereignConsoleCard(isPad: false)
 
-            // 3. Communications & Broadcast Studio
             if hasBroadcastSection {
-                broadcastStudioDesk(isPad: false)
+                AdminDeckSectionHeader(
+                    title: Language.get("More_Broadcast_Studio_Title", alter: "التواصل"),
+                    symbol: "paperplane",
+                    prominent: true
+                )
+                VStack(spacing: 0) {
+                    if canNotificationComposer {
+                        AdminAXOListActionRow(
+                            title: Language.get("More_Broadcast_Send_Instant", alter: "إرسال إشعار"),
+                            subtitle: Language.get("More_Broadcast_Send_Desc", alter: "إشعار فوري للعملاء"),
+                            symbol: "paperplane.fill"
+                        ) {
+                            triggerHaptic(.medium)
+                            router.present(.notificationComposer, session: session)
+                        }
+                    }
+                    if canNotificationComposer && (canNotifications || canNotificationSettings) {
+                        Divider().padding(.leading, 69)
+                    }
+                    if canNotifications {
+                        AdminAXOListActionRow(
+                            title: Language.get("More_Broadcast_Inbox", alter: "صندوق الإشعارات"),
+                            subtitle: Language.get("More_Broadcast_Inbox_Desc", alter: "سجل التنبيهات"),
+                            symbol: "bell.badge"
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.notifications, session: session)
+                        }
+                    }
+                    if canNotifications && canNotificationSettings {
+                        Divider().padding(.leading, 69)
+                    }
+                    if canNotificationSettings {
+                        AdminAXOListActionRow(
+                            title: Language.get("More_Broadcast_Settings", alter: "إعدادات الإشعارات"),
+                            subtitle: Language.get("More_Broadcast_Settings_Desc", alter: "القنوات والتنبيهات"),
+                            symbol: "slider.horizontal.3"
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.notificationSettings, session: session)
+                        }
+                    }
+                }
+                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
             }
 
-            // 4. Financial Governance & Security Desk
             if hasGovernanceSection {
-                financialAndSecurityDesk(isPad: false)
+                AdminDeckSectionHeader(
+                    title: Language.get("More_Governance_Title", alter: "المالية والحوكمة"),
+                    symbol: "checkmark.shield"
+                )
+                VStack(spacing: 0) {
+                    if canAccounting {
+                        AdminAXOListActionRow(
+                            title: Language.get("Accounting_Title", alter: "المحاسبة"),
+                            subtitle: Language.get("More_Accounting_Desc", alter: "المالية والتسويات"),
+                            symbol: "chart.bar.xaxis",
+                            tone: AdminSurface.emerald
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.accounting, session: session)
+                        }
+                    }
+                    if canAccounting && canAudit { Divider().padding(.leading, 69) }
+                    if canAudit {
+                        AdminAXOListActionRow(
+                            title: Language.get("Audit_Title", alter: "سجل التدقيق"),
+                            subtitle: Language.get("More_Audit_Desc", alter: "سجلات الإدارة والأمان"),
+                            symbol: "doc.text.magnifyingglass",
+                            tone: AdminSurface.amber
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.audit, session: session)
+                        }
+                    }
+                }
+                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
             }
 
-            // 5. Commercial Catalog & Content Bay
             if hasCommercialSection {
-                commercialCatalogDesk(isPad: false)
+                AdminDeckSectionHeader(
+                    title: Language.get("More_Commerce_Title", alter: "المحتوى التجاري"),
+                    symbol: "square.grid.2x2"
+                )
+                VStack(spacing: 0) {
+                    if canCategories {
+                        AdminAXOListActionRow(
+                            title: Language.get("Categories_Title", alter: "التصنيفات"),
+                            subtitle: Language.get("More_Categories_Desc", alter: "إدارة الأصناف"),
+                            symbol: "square.grid.2x2.fill"
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.categories, session: session)
+                        }
+                    }
+                    if canCategories && (canBanners || canListings || canAdoptionManager) {
+                        Divider().padding(.leading, 69)
+                    }
+                    if canBanners {
+                        AdminAXOListActionRow(
+                            title: Language.get("Staff_Module_Banners", alter: "البانرات"),
+                            subtitle: Language.get("More_Banners_Desc", alter: "إعلانات الشاشة الرئيسية"),
+                            symbol: "photo.on.rectangle.angled"
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.banners, session: session)
+                        }
+                    }
+                    if canBanners && (canListings || canAdoptionManager) {
+                        Divider().padding(.leading, 69)
+                    }
+                    if canListings {
+                        AdminAXOListActionRow(
+                            title: Language.get("Staff_Module_Listings", alter: "إعلانات الحيوانات"),
+                            subtitle: Language.get("More_Listings_Desc", alter: "مراجعة الإعلانات"),
+                            symbol: "list.bullet.rectangle"
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.listings, session: session)
+                        }
+                    }
+                    if canListings && canAdoptionManager { Divider().padding(.leading, 69) }
+                    if canAdoptionManager {
+                        AdminAXOListActionRow(
+                            title: Language.get("Operations_AdoptionManager_Title", alter: "التبني"),
+                            subtitle: Language.get("Operations_AdoptionManager_Desc", alter: "طلبات التبني"),
+                            symbol: "heart.fill"
+                        ) {
+                            triggerHaptic(.light)
+                            router.present(.adoptionManager, session: session)
+                        }
+                    }
+                }
+                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
             }
 
-            // 6. Platform Environment & Session Dock
+            AdminDeckSectionHeader(
+                title: Language.get("Settings_CommandCenter_Title", alter: "إعدادات النظام"),
+                symbol: "globe"
+            )
             environmentAndSessionDock
         }
         .padding(.horizontal, AdminShellMetric.pageMargin)
@@ -4393,70 +4853,124 @@ private struct AdminMoreView: View {
         })
     }
 
-    // MARK: - Flagship Obsidian Sovereign Console
+    // MARK: - More | Operator Identity & Direct Actions
+
+    @Environment(\.dynamicTypeSize) private var moreTypeSize
 
     private func sovereignConsoleCard(isPad: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 12) {
-                Text(monogram).font(AdminType.title2).foregroundStyle(.white)
-                    .frame(width: 58, height: 58)
-                    .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 17))
+            ZStack(alignment: .topTrailing) {
+                Circle()
+                    .strokeBorder(.white.opacity(0.10), lineWidth: 26)
+                    .frame(width: 178, height: 178)
+                    .offset(x: 56, y: -78)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(session.displayName).font(AdminType.title2).foregroundStyle(AdminSurface.primaryText)
-                    Text(session.localizedRoleName).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+
+                VStack(alignment: .leading, spacing: 15) {
+                    HStack(spacing: 12) {
+                        Text(monogram)
+                            .font(AdminType.title2Bold)
+                            .foregroundStyle(AdminSurface.primary)
+                            .frame(width: 58, height: 58)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 18))
+                            .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(session.displayName)
+                                .font(AdminType.title2Bold)
+                                .foregroundStyle(.white)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(session.localizedRoleName)
+                                .font(AdminType.footnote)
+                                .foregroundStyle(.white.opacity(0.82))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "checkmark.shield.fill")
+                            .font(.system(size: 21))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .accessibilityHidden(true)
+                    }
+
                     if isPad {
-                        Text(session.email).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                        Text(session.email)
+                            .font(AdminType.caption)
+                            .foregroundStyle(.white.opacity(0.78))
+                            .textSelection(.enabled)
                             .environment(\.layoutDirection, .leftToRight)
                     }
-                }
-                Spacer(minLength: 0)
-            }
-            Divider()
-            if canAccount {
-                Button {
-                    triggerHaptic(.light)
-                    router.present(.account, session: session)
-                } label: {
-                    deskActionRow(title: Language.get("More_Profile_Button", alter: "الملف الشخصي"),
-                                  subtitle: session.localizedRoleName, symbol: "person.crop.circle",
-                                  symbolColor: AdminSurface.primary, showsDivider: false)
-                }.buttonStyle(.plain)
-            }
-            if !isPad && AdminTab.command.isAuthorized(for: session) {
-                Button {
-                    triggerHaptic(.light)
-                    onOpenCommand()
-                } label: {
-                    deskActionRow(title: Language.get("CommandCenter_Title", alter: "مركز العمليات"),
-                                  subtitle: pulseHealthTitle, symbol: "waveform.path.ecg",
-                                  symbolColor: pulseHealthColor, showsDivider: false)
-                }.buttonStyle(.plain)
-            }
-            if canSettings {
-                Button {
-                    triggerHaptic(.medium)
-                    router.present(.settings, session: session)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "gearshape.2.fill").font(.system(size: 22, weight: .semibold))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(Language.get("Settings_CommandCenter_Title", alter: "إعدادات النظام والتطبيق")).font(AdminType.headline)
-                            Text(Language.get("Settings_CommandCenter_Subtitle", alter: "التحكم السيادي، التفضيلات، الذاكرة، والتراخيص"))
-                                .font(AdminType.caption).fixedSize(horizontal: false, vertical: true)
+
+                    if canAccount {
+                        Button {
+                            triggerHaptic(.light)
+                            router.present(.account, session: session)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Text(Language.get("More_Profile_Button", alter: "الملف الشخصي"))
+                                    .font(AdminType.headlineBold)
+                                    .foregroundStyle(AdminSurface.primary)
+                                Spacer(minLength: 4)
+                                Image(systemName: "arrow.up.forward")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(AdminSurface.primary)
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 48)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                            .contentShape(RoundedRectangle(cornerRadius: 14))
                         }
-                        Spacer(minLength: 4)
-                        Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                    }.foregroundStyle(.white).padding(14).frame(minHeight: 56)
-                        .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 14))
-                }.buttonStyle(NextGenTactileCardButtonStyle())
+                        .buttonStyle(NextGenTactileCardButtonStyle())
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .background(
+                LinearGradient(
+                    colors: [AdminSurface.primary, AdminSurface.primaryPressed],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+
+            if canSettings || (!isPad && AdminTab.command.isAuthorized(for: session)) {
+                LazyVGrid(columns: moreTypeSize.isAccessibilitySize
+                    ? [GridItem(.flexible())]
+                    : [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
+                    spacing: 12) {
+                    if canSettings {
+                        AdminAXOShortcutTile(
+                            title: Language.get("Settings_CommandCenter_Title", alter: "إعدادات النظام"),
+                            subtitle: Language.get("AXO_More_Settings_Description", alter: "التفضيلات والإدارة"),
+                            symbol: "gearshape.2.fill"
+                        ) {
+                            triggerHaptic(.medium)
+                            router.present(.settings, session: session)
+                        }
+                    }
+
+                    if !isPad && AdminTab.command.isAuthorized(for: session) {
+                        AdminAXOShortcutTile(
+                            title: Language.get("CommandCenter_Title", alter: "مركز العمليات"),
+                            subtitle: pulseHealthTitle,
+                            symbol: "waveform.path.ecg"
+                        ) {
+                            triggerHaptic(.light)
+                            onOpenCommand()
+                        }
+                    }
+                }
+            }
+
             if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                 Label(version, systemImage: "info.circle")
-                    .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+                    .font(AdminType.caption)
+                    .foregroundStyle(AdminSurface.secondaryText)
             }
-        }.padding(isPad ? 20 : 16)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22))
+        }
     }
 
     // MARK: - Communications & Broadcast Studio

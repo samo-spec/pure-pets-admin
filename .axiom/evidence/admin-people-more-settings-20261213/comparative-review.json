@@ -1,0 +1,535 @@
+{
+  "schemaVersion": 1,
+  "benchmark": {
+    "total": 1000,
+    "dimensions": [
+      {
+        "name": "Creative intelligence",
+        "weight": 100
+      },
+      {
+        "name": "Idea generation",
+        "weight": 100
+      },
+      {
+        "name": "Category invention",
+        "weight": 100
+      },
+      {
+        "name": "Artistic mastery",
+        "weight": 100
+      },
+      {
+        "name": "Composition and typography",
+        "weight": 100
+      },
+      {
+        "name": "Native engineering",
+        "weight": 100
+      },
+      {
+        "name": "UX engineering",
+        "weight": 100
+      },
+      {
+        "name": "Motion craft",
+        "weight": 100
+      },
+      {
+        "name": "Cross-screen coherence",
+        "weight": 100
+      },
+      {
+        "name": "Independent verification",
+        "weight": 100
+      }
+    ],
+    "scoreBasis": "Heuristic comparative judgment by the current GPT-6.2 host over six distinct 1215x852 triptych PNG renders, each containing three 393x852 screen viewports, plus source-backed behavior and permission evidence. Not a user study and not independent reviewer certification."
+  },
+  "reviewer": {
+    "id": "GPT-6.2 / AXO Sequential Adversarial Reviewer",
+    "independent": false,
+    "reason": "The connected host exposes no separate agent dispatch; the same model authored and critiqued the concepts sequentially. This is explicitly not independent proof."
+  },
+  "author": {
+    "id": "GPT-6.2 / AXO Creative Author"
+  },
+  "implementationOwner": {
+    "id": "GPT-6.2 / AXO Native Implementation"
+  },
+  "candidates": [
+    {
+      "id": "C1",
+      "name": "Task Spine",
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 91,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Idea generation",
+          "score": 92,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Category invention",
+          "score": 88,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 91,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 94,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Native engineering",
+          "score": 96,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "UX engineering",
+          "score": 94,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Motion craft",
+          "score": 89,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 92,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "0: independent agent and native target proof are unavailable; no independence or runtime certification is claimed."
+        }
+      ],
+      "total": 827,
+      "designSubtotal": 827,
+      "rationale": "The customer metric creates a product-specific anchor, the main directory action is unmistakable, and the remaining routes use a native grouped list. The design preserves branch context and existing route ownership without a new navigation model.",
+      "prototype": "prototype-c1.png",
+      "evidenceIds": [
+        "user-supplied-people-more-settings-screenshots",
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority"
+      ]
+    },
+    {
+      "id": "C2",
+      "name": "Identity Rail",
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 83,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Idea generation",
+          "score": 85,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Category invention",
+          "score": 79,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 82,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 80,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Native engineering",
+          "score": 86,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "UX engineering",
+          "score": 83,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Motion craft",
+          "score": 84,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 82,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "0: independent agent and native target proof are unavailable; no independence or runtime certification is claimed."
+        }
+      ],
+      "total": 744,
+      "designSubtotal": 744,
+      "rationale": "The identity rail creates continuity but adds a second persistent hierarchy and consumes too much mobile vertical space. It also complicates focus order and RTL mirroring.",
+      "prototype": "prototype-c2.png",
+      "evidenceIds": [
+        "user-supplied-people-more-settings-screenshots",
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority"
+      ]
+    },
+    {
+      "id": "C3",
+      "name": "Quick Action Launcher",
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 78,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Idea generation",
+          "score": 87,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Category invention",
+          "score": 73,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 80,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 83,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Native engineering",
+          "score": 88,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "UX engineering",
+          "score": 78,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Motion craft",
+          "score": 80,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 80,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "0: independent agent and native target proof are unavailable; no independence or runtime certification is claimed."
+        }
+      ],
+      "total": 727,
+      "designSubtotal": 727,
+      "rationale": "Direct tiles are quick for repeat users but create a generic launcher, increase visual competition, and become dense at larger accessibility text sizes.",
+      "prototype": "prototype-c3.png",
+      "evidenceIds": [
+        "user-supplied-people-more-settings-screenshots",
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority"
+      ]
+    },
+    {
+      "id": "C4",
+      "name": "Workspace Matrix",
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 76,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Idea generation",
+          "score": 81,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Category invention",
+          "score": 74,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 78,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 79,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Native engineering",
+          "score": 84,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "UX engineering",
+          "score": 76,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Motion craft",
+          "score": 77,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 79,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "0: independent agent and native target proof are unavailable; no independence or runtime certification is claimed."
+        }
+      ],
+      "total": 704,
+      "designSubtotal": 704,
+      "rationale": "Workspace categories reduce the initial list but add disclosure taps and duplicate the existing top-level tab taxonomy. It creates a card matrix rather than a single reading path.",
+      "prototype": "prototype-c4.png",
+      "evidenceIds": [
+        "user-supplied-people-more-settings-screenshots",
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority"
+      ]
+    },
+    {
+      "id": "C5",
+      "name": "Native Ledger",
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 89,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Idea generation",
+          "score": 83,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Category invention",
+          "score": 77,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 86,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 95,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Native engineering",
+          "score": 96,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "UX engineering",
+          "score": 94,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Motion craft",
+          "score": 81,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 87,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "0: independent agent and native target proof are unavailable; no independence or runtime certification is claimed."
+        }
+      ],
+      "total": 788,
+      "designSubtotal": 788,
+      "rationale": "The native ledger is highly accessible and low-noise, but it is too generic as a standalone direction. It is retained as the structural treatment for secondary routes and Settings rows.",
+      "prototype": "prototype-c5.png",
+      "evidenceIds": [
+        "user-supplied-people-more-settings-screenshots",
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority"
+      ]
+    },
+    {
+      "id": "C6",
+      "name": "State-Truth Console",
+      "dimensions": [
+        {
+          "name": "Creative intelligence",
+          "score": 89,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Idea generation",
+          "score": 87,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Category invention",
+          "score": 88,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Artistic mastery",
+          "score": 88,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Composition and typography",
+          "score": 91,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Native engineering",
+          "score": 91,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "UX engineering",
+          "score": 91,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Motion craft",
+          "score": 90,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Cross-screen coherence",
+          "score": 92,
+          "basis": "Comparative judgment from same-viewport prototype renders and source-bound route/state constraints."
+        },
+        {
+          "name": "Independent verification",
+          "score": 0,
+          "basis": "0: independent agent and native target proof are unavailable; no independence or runtime certification is claimed."
+        }
+      ],
+      "total": 807,
+      "designSubtotal": 807,
+      "rationale": "Truthful status is valuable, but status-first hierarchy overweights Firestore/App Check/Functions checks and distracts from customer and admin tasks. Its provenance-aware wording is retained.",
+      "prototype": "prototype-c6.png",
+      "evidenceIds": [
+        "user-supplied-people-more-settings-screenshots",
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority"
+      ]
+    }
+  ],
+  "ranking": [
+    "C1",
+    "C6",
+    "C5",
+    "C2",
+    "C3",
+    "C4"
+  ],
+  "selected": {
+    "baseConceptId": "C1",
+    "direction": "Operational Spine",
+    "contributions": [
+      "C1 Task Spine task hierarchy",
+      "C5 Native Ledger grouped list and native form controls",
+      "C6 State-Truth Console status provenance"
+    ],
+    "score": 827,
+    "reason": "Best balance of task clarity, native feasibility, brand restraint, and cross-screen coherence while retaining the actual route and state owners."
+  },
+  "rejections": [
+    {
+      "conceptId": "C2",
+      "reason": "Reject persistent identity rail on iPhone; branch context remains a compact top row."
+    },
+    {
+      "conceptId": "C3",
+      "reason": "Reject tile launcher; preserve text-led action rows and one primary action."
+    },
+    {
+      "conceptId": "C4",
+      "reason": "Reject workspace matrix; it adds disclosure steps and duplicates top-level navigation."
+    },
+    {
+      "conceptId": "C5",
+      "reason": "Do not use as the whole design; reuse its grouped-list and native-settings treatment."
+    },
+    {
+      "conceptId": "C6",
+      "reason": "Do not use as the whole design; reuse truthful state labels but keep task-first hierarchy."
+    }
+  ],
+  "adversarialChecks": [
+    {
+      "question": "Does the primary customer task remain visible without scrolling?",
+      "finding": "Yes in C1: the customer count and directory action are the single hero region."
+    },
+    {
+      "question": "Does any visual status imply a state the source cannot verify?",
+      "finding": "No in the selected direction: static green governance dots and the Live badge are removed; App Check and Functions remain explicitly unverified/not checked."
+    },
+    {
+      "question": "Does the screen add navigation or a second router?",
+      "finding": "No: route IDs and current route closures are retained."
+    },
+    {
+      "question": "Does the settings screen remain usable at large text sizes?",
+      "finding": "The design requires UIFontMetrics, row growth, and vertical reflow; native runtime validation remains pending."
+    },
+    {
+      "question": "Does the selected direction pass independent proof?",
+      "finding": "No. Independent reviewer and native Xcode runtime evidence are unavailable; this is an explicit certification blocker, not a design failure."
+    }
+  ],
+  "decision": "Select C1 as the base, synthesize C5's native grouped-list discipline and C6's truthful status semantics. Proceed to source design and implementation planning, not native certification.",
+  "evidenceIds": [
+    "admin-app-shell-source",
+    "admin-route-permission-contracts",
+    "admin-settings-uikit-owner",
+    "admin-brand-theme-authority",
+    "user-supplied-people-more-settings-screenshots"
+  ]
+}

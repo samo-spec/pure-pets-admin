@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-13T19:37:50.899Z",
+  "mission": "Pure Pets Admin iOS — Team Members and IAM Role Management",
+  "contextStatus": "validated against source; target runtime data unavailable",
+  "productDNA": {
+    "purpose": "Operate the human access layer of the Pure Pets Admin application.",
+    "primaryOutcome": "An authorized administrator can identify a person or role, understand effective access and scope, and complete an allowed management action without ambiguity or accidental privilege escalation.",
+    "primaryUser": "Administrators and staff who hold the corresponding read/manage permissions.",
+    "domainTruth": [
+      "Staff identities, status, contact, verification, role assignment, permission set and branch/global scope are different facts and must remain distinguishable.",
+      "A role is a named permission set with a rank, security tier, bilingual title/description, assigned staff and built-in/custom/override provenance.",
+      "A permission coverage percentage is a count relative to the canonical permission catalog; it is not a risk score or authority score.",
+      "A built-in role override is not the same as a custom role.",
+      "A custom role with assigned staff cannot be deleted by the existing client logic.",
+      "The current user cannot downgrade their own staff access."
+    ],
+    "tone": "Precise, calm, operational, trustworthy; no decorative security theatre.",
+    "brandTruth": {
+      "primary": "#CB2654",
+      "pressed": "#A91E46",
+      "backgroundLight": "#F8F8F9",
+      "backgroundDark": "#000000",
+      "surfaceLight": "#FFFFFF",
+      "surfaceDark": "#141416",
+      "textLight": "#2A1D21",
+      "textDark": "#F4F4F6",
+      "font": [
+        "Beiruti-Regular",
+        "Beiruti-Medium",
+        "Beiruti-Bold"
+      ],
+      "semanticSource": [
+        "PPDesignTokens.h",
+        "PPDesignTokens.m",
+        "AdminSurface",
+        "AdminType",
+        "AdminSpacing"
+      ]
+    },
+    "nativeExpectations": [
+      "Native SwiftUI buttons, menus, fields, navigation and sheets.",
+      "Preserve current NavigationLink and sheet ownership; do not introduce a second navigation stack.",
+      "Stable ForEach identity uses member UID and role ID.",
+      "Respect iOS 17 and Swift 6."
+    ],
+    "density": "Moderate-to-high operational density. Show identity and authority at first glance, defer rarely used destructive/admin actions to a clear contextual menu.",
+    "signatureOpportunity": "A coherent two-screen access workspace: people-first roster and role-first governance, sharing one visual grammar but not the same content topology.",
+    "localization": {
+      "arabic": "RTL-first with natural Arabic hierarchy and Beiruti font",
+      "english": "LTR with same semantic order",
+      "mixedContent": "Email, phone, role keys, IDs, ranks and permission identifiers must remain directionally isolated/readable."
+    },
+    "accessibility": [
+      "Visible labels for all icon actions",
+      "No color-only status or tier indication",
+      "At least 44pt actionable hit areas",
+      "Dynamic Type reflow, no fixed single-line critical labels",
+      "VoiceOver logical order and meaningful labels/hints",
+      "Reduce Motion preserves identical completion and focus",
+      "Keyboard and switch alternatives for every essential action"
+    ]
+  },
+  "sourceOwners": {
+    "teamMembers": {
+      "view": "AdminStaffManagementView",
+      "viewModel": "AdminStaffManagementViewModel",
+      "data": "PPStaffAuth.listenAllStaff",
+      "permissionGate": "evaluatePermissions()",
+      "navigation": "existing hidden NavigationLink state for editor and IAM matrix"
+    },
+    "roles": {
+      "view": "AdminRoleRankSecurityLevelsView",
+      "viewModel": "AdminRoleRankViewModel",
+      "data": [
+        "PPStaffAuth.listenAllStaff",
+        "Firestore staff_roles listener"
+      ],
+      "catalog": "SecurityPermissionCatalog + PPStaffAuthCatalog.generated",
+      "navigation": "existing editor NavigationLink and item sheets"
+    },
+    "backendBoundary": "No backend implementation is part of this request. Existing callable names/payloads and authorization contracts are inspected as read-only invariants."
+  },
+  "baseline": {
+    "status": "unavailable",
+    "providedImages": "User-provided images are target design references, not current target screenshots.",
+    "currentTargetCapture": "Not captured; no Simulator runtime is installed and Xcode execution/capture remains user-owned GUI."
+  },
+  "resolvedUnknowns": [],
+  "unresolvedEvidence": [
+    "Actual live staff dataset and role counts",
+    "Actual screen baseline pixels",
+    "Physical-device rendered candidate comparisons",
+    "VoiceOver and Switch Control runtime",
+    "Dynamic Type AX5 runtime",
+    "Motion interruption and Reduce Motion runtime",
+    "Frame pacing and memory profile"
+  ]
+}

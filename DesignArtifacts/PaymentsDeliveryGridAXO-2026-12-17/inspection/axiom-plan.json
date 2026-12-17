@@ -1,0 +1,133 @@
+{
+  "valid": true,
+  "schemaVersion": "9.0",
+  "strategy": {
+    "id": "ea9524525c834dc86f82f9b60aff79edc227f5e8d2e553977e65e042ad98c4aa",
+    "tier": "SOVEREIGN",
+    "budgetStatus": "WITHIN_DECLARED_BUDGET",
+    "creativeLenses": [
+      "first-principles",
+      "category-invention",
+      "cross-domain-transfer",
+      "art-direction",
+      "optical-composition",
+      "typography",
+      "signature-interaction",
+      "native-craft",
+      "accessibility",
+      "adversarial-critique"
+    ],
+    "profile": "adaptive-invention",
+    "minimumConcepts": 6,
+    "maximumConcepts": 12,
+    "maximumRounds": 9,
+    "minimumRounds": 3,
+    "supremeRequired": true,
+    "maximumCorrectionPasses": 7,
+    "batchSize": 2,
+    "structuralDifferenceMinimum": 2,
+    "operators": [
+      "first-principles",
+      "counterfactual",
+      "cross-domain",
+      "spatial-behavioral",
+      "adversarial",
+      "synthesis"
+    ],
+    "hardGates": [
+      "usefulness",
+      "productSpecificity",
+      "discoverability",
+      "accessibilityAndRtl",
+      "implementationFeasibility",
+      "preservedContracts",
+      "recovery",
+      "meaningfulMotion"
+    ],
+    "stopPolicy": "Challenge the first viable direction against distinct task mechanisms and the creative lenses. Converge only with substantive comparative tradeoffs and diminished value; report unresolved gates at budget bounds."
+  },
+  "modelExecution": "HOST_MODEL_REQUIRED",
+  "capabilityGaps": [
+    "nativeBuild",
+    "deviceRuntime"
+  ],
+  "capabilityBoundary": "Capabilities are caller declarations used for planning; availability and execution require live host observation.",
+  "targetCertified": false,
+  "errors": [],
+  "request": {
+    "platform": "ios",
+    "profile": "OMEGA",
+    "mode": "redesign",
+    "kind": "redesign",
+    "target": "Pure Pets Admin iOS — Payments & Delivery Section (CommandPaymentsDeliveryLaunchpad in AdminCommandCenterScreen.swift)",
+    "domain": "Pure Pets Admin operational command center workspace launchpad (Payments, Delivery Companies, Fulfillment Orders)",
+    "purpose": "Transform the Payments & Delivery section from a generic 3-row stacked table into a category-defining, high-signal operational command grid on iPhone and iPad that exposes live operational queue counts, preserves all RBAC visibility combinations (1, 2, or 3 permitted modules), maximizes scannability above the fold (so POS directly beneath starts higher on screen!), and feels unmistakably tailored to Pure Pets Admin.",
+    "primaryOutcome": "Operators scan live queue pressure across Payment Management, Delivery Companies, and Fulfillment Orders at a single glance and launch the exact workspace in one tap across 1, 2, or 3 permitted modules.",
+    "risk": "medium",
+    "uncertainty": "low",
+    "budgetMinutes": 180,
+    "constraints": [
+      "SwiftUI inside AdminCommandCenterScreen.swift preserving CommandPaymentsDeliveryLaunchpad initializer signature and callers",
+      "Grid presentation (not rows!) on iPhone and iPad, with graceful adaptation for 1, 2, or 3 permitted items based on RBAC (canOpenPayments, canOpenDelivery, canOpenFulfillment)",
+      "Preserve exact routes: payments, delivery, fulfillment via onRoute(item.tag)",
+      "Preserve live signal bindings (paymentSignal, deliverySignal, fulfillmentSignal): badgeCount and isLive without fabricating numbers",
+      "Use Pure Pets Admin design tokens (AdminSurface, AdminType / Beiruti, semantic domain accents, continuous corners, CommandHeaderPressStyle)",
+      "Arabic RTL primary and English LTR secondary, Light and Dark mode, Increased Contrast, VoiceOver accessibility, AX1-AX5 reflow, Reduce Motion, no repeatForever",
+      "User-owned Xcode GUI build/test policy: source-only edits, no xcodebuild/simulator execution"
+    ],
+    "preservedContracts": [
+      "CommandPaymentsDeliveryLaunchpad parameters: canOpenPayments, canOpenDelivery, canOpenFulfillment, signals, containerWidth, isTablet, onRoute",
+      "Empty section hides cleanly when !canOpenPayments && !canOpenDelivery && !canOpenFulfillment",
+      "Accessibility container identifier admin.command.paymentsDelivery and per-item identifiers",
+      "No server writes, no permission bypass, no hardcoded user-facing strings",
+      "All existing Admin Home contract tests continue passing"
+    ],
+    "sourceEvidenceIds": [
+      "command-center-screen",
+      "admin-surface-tokens",
+      "baseline-screenshot",
+      "admin-home-contract-tests"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": true,
+      "renderer": true,
+      "nativeBuild": false,
+      "deviceRuntime": false
+    }
+  },
+  "engines": [
+    "creative",
+    "invention",
+    "art",
+    "optical",
+    "typography",
+    "human",
+    "ios",
+    "android",
+    "motion",
+    "performance",
+    "brand",
+    "adaptive",
+    "accessibility",
+    "adversarial",
+    "evidence",
+    "evolution"
+  ],
+  "qualityTarget": {
+    "points": 100000,
+    "perDimension": 100,
+    "independentEvidenceRequired": true
+  },
+  "craftDirectives": [
+    "Identify existing task and every source-owned action before layout exploration.",
+    "Challenge at least one radically simplified interaction and one alternative task architecture.",
+    "Use source-backed product identity, meaningful data and a falsifiable signature mechanism.",
+    "Reject duplicated controls, hidden primary actions and decorative chrome that crowds actual task content.",
+    "Inspect compact and large text layouts in Arabic RTL, English LTR, light and dark.",
+    "Use current native renders and an independent reviewer; never convert declared craft checks into an artistic score."
+  ],
+  "mode": "OMEGA",
+  "extensionPolicy": "New capability modules require scoped tests and explicit versioned contracts; never self-install.",
+  "readOnly": true
+}

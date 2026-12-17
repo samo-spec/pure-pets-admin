@@ -1,0 +1,13 @@
+PASS  admin_upload_writes_mp4_and_poster
+PASS  admin_save_sends_canonical_image_meta
+PASS  admin_readback_checks_video_before_commit
+PASS  admin_mismatch_keeps_retryable_update
+PASS  admin_reopen_restores_pending_video_tile
+PASS  admin_recovery_is_not_cleared_on_media_mismatch
+PASS  users_model_maps_video_url_and_poster
+PASS  users_detail_viewer_maps_video
+PASS  users_detail_tap_opens_video_viewer
+PASS  users_universal_cell_supports_video
+PASS  video_feature_flag_defaults_on
+PASS  infra_contract_accepts_mixed_media
+PASS  12 focused source-contract checks

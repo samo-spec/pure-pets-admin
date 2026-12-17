@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "direction": "Branch-aware Task Spine",
+  "selectedBase": "AXO-C01",
+  "contributions": [
+    "AXO-C05",
+    "AXO-C06",
+    "AXO-C03-state-truth"
+  ],
+  "brand": {
+    "primary": "#CB2654",
+    "primaryPressed": "#A91E46",
+    "primarySoft": "#F6E2E8",
+    "background": "#F8F8F9",
+    "surface": "#FFFFFF",
+    "raisedSurface": "#FFFDFC",
+    "textPrimary": "#2A1D21",
+    "textSecondary": "#75666B",
+    "hairline": "#EEDDE3",
+    "semanticSuccess": "PP success token only for verified success",
+    "semanticWarning": "PP warning token only for verified attention",
+    "semanticError": "PP error token only for actual failure",
+    "authority": "PPDesignTokens.m; do not add new color literals to production."
+  },
+  "typography": {
+    "family": "Beiruti",
+    "weights": [
+      "Regular",
+      "Medium",
+      "Bold"
+    ],
+    "authority": "AdminType in AdminSharedComponents.swift",
+    "hierarchy": {
+      "pageTitle": "AdminType.title2 / title3 scaled",
+      "section": "AdminType.headline",
+      "primaryAction": "AdminType.bodyBold",
+      "rowTitle": "AdminType.bodyBold",
+      "supporting": "AdminType.footnote",
+      "metadata": "AdminType.caption"
+    },
+    "rules": [
+      "Use relative text styles and UIFontMetrics in UIKit only where existing UIKit owner requires it.",
+      "Do not hardcode row height to fit text.",
+      "Allow long Arabic labels to wrap; keep route names intact.",
+      "Use Bold/Medium for small custom-font labels; avoid thin weights."
+    ]
+  },
+  "composition": {
+    "pageInsetPt": 18,
+    "baseSpacingPt": 8,
+    "sectionSpacingPt": 22,
+    "branchContextHeightPt": 56,
+    "routeRowMinimumHeightPt": 56,
+    "primaryActionMinimumHeightPt": 54,
+    "minimumHitTargetPt": 44,
+    "cardRadiusPt": 18,
+    "rowRadiusPt": 14,
+    "rules": [
+      "One dominant task anchor per workspace.",
+      "One filled primary action per workspace.",
+      "All secondary routes remain discoverable in grouped route ledgers.",
+      "Use opaque surfaces and hairline separators.",
+      "No duplicate governance cards or duplicated task shortcuts.",
+      "No decorative badge, gradient, glass, glow, or random icon-color palette."
+    ]
+  },
+  "layout": {
+    "iphone": "Single-column task spine: global header, branch context, workspace task anchor, grouped route ledger, existing bottom dock.",
+    "ipadPortrait": "Two-pane workbench at regular width: leading section index and flexible task/content pane; content stays scrollable.",
+    "ipadLandscape": "Two-pane workbench with wider content pane and compact leading section index.",
+    "compactMultitasking": "Collapse to the iPhone one-column layout when available width is below the regular threshold.",
+    "ax5": "Collapse index/chips and two-pane content to a single vertical route list; preserve the primary action at the top."
+  },
+  "interaction": {
+    "primaryAction": "Direct existing route closure, no secondary confirmation unless the existing destination owns it.",
+    "sectionIndex": "iPad index selects a content group in the same workspace; it does not create a new route stack. iPhone uses a compact horizontally scrollable category selector after the primary task.",
+    "branchSwitch": "Keep the existing branch selection gate and BranchContextStore owner; hit target >=44pt.",
+    "dock": "Keep existing V6GlobalTabBar identifiers and selected state.",
+    "pressFeedback": "System-native button feedback; no custom press scale."
+  },
+  "motion": {
+    "decision": "feedback",
+    "scope": "One 140ms ease-out selected-section highlight on the iPad in-page index. The content scroll is immediate/system-owned. Existing global tab selection transition remains unchanged.",
+    "entrance": "None.",
+    "reduceMotion": "Selected state changes immediately; no animated scroll or highlight interpolation.",
+    "lifecycle": "No animation loop, timer, display link, or off-screen work."
+  },
+  "stateSemantics": {
+    "metrics": "CommandCenterState.currentSnapshot only; never hardcode screenshot values.",
+    "health": "Only show operational attention when currentSnapshot.health is attention/partial and the existing Command Center destination is authorized; omit when stable or unavailable.",
+    "loading": "Explicit progress text and retain last-known snapshot where source owner provides it.",
+    "empty": "Explicit no-data state, no placeholder zero.",
+    "failure": "Inline failure copy with existing retry action.",
+    "success": "Show only state actually supplied by the owner.",
+    "falseStatesRemoved": [
+      "Static People governance green dot",
+      "Static active-shift green indicator",
+      "Static More Live badge and blue/cyan gradient"
+    ]
+  },
+  "accessibility": {
+    "voiceOver": "Title -> branch context -> primary action -> group heading -> route rows -> global dock. Combine status labels only when they describe one semantic status.",
+    "touch": "All actionable rows and controls at least 44x44pt; route rows target 56pt height.",
+    "dynamicType": "AX5 must reflow, never clip or truncate route names; iPad split collapses to one column.",
+    "contrast": "Text and state remain meaningful without color; use semantic tokens and verify dark/increased-contrast.",
+    "rtl": "Use leading/trailing, mirrored reading order, Arabic-first labels, and isolate branch code #AMD LTR.",
+    "input": "No swipe-only essential action; preserve system edge gestures and keyboard focus order."
+  },
+  "evidenceBoundary": {
+    "prototypeRenderer": "Local SVG/Sharp concept renderer; six same-viewport four-screen boards plus iPad C6 companions.",
+    "nativeTargetRender": "Not captured.",
+    "baseline": "Four user screenshots were visually reviewed in the current conversation; the original bytes are not mounted on the remote Mac, so no local baseline hash is claimed.",
+    "runtime": "Xcode build, VoiceOver, AX5, physical-device motion and performance remain unverified."
+  },
+  "sourceEvidenceIds": [
+    "admin-app-shell-source",
+    "admin-tab-route-contract",
+    "admin-route-permission-contracts",
+    "admin-route-destination-contract",
+    "admin-command-center-state",
+    "admin-branch-context",
+    "admin-global-navigation",
+    "admin-brand-tokens",
+    "admin-brand-font"
+  ]
+}

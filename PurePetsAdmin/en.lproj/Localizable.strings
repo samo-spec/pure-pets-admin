@@ -1427,7 +1427,7 @@
 "Perm_ManageBanners_Desc" = "Allow creating and editing home banners.";
 
 /* ===================== Payment Management ===================== */
-"PaymentMgmt_Title_List" = "Payment Management";
+"PaymentMgmt_Title_List" = "Orders Management";
 "PaymentMgmt_Title_Details" = "Payment Details";
 "PaymentDetail_Context" = "Payment decision dossier";
 "PaymentDetail_NextAction" = "Next action";
@@ -1444,7 +1444,7 @@
 "PaymentDetail_Field_Name" = "Name";
 "PaymentDetail_LabelValue_Accessibility_Format" = "%1$@: %2$@";
 "PaymentDetail_Quantity_Format" = "Quantity: %@";
-"PaymentMgmt_Dashboard_Title" = "Payment Management";
+"PaymentMgmt_Dashboard_Title" = "Orders Management";
 "PaymentMgmt_Dashboard_Subtitle" = "Review orders, refunds, returns, and payment history";
 "PaymentMgmt_Dashboard_Settings_Title" = "Payment Basics";
 "PaymentMgmt_Dashboard_Settings_Subtitle" = "Control delivery fee and which checkout methods stay available";
@@ -1821,7 +1821,7 @@
 "PaymentMgmt_Success_OrderCollectPayment" = "Payment collection saved.";
 "PaymentMgmt_Error_OrderCollectPaymentTransition" = "Cash payment can only be collected after delivery.";
 "PaymentMgmt_Notification_NewOrder_Title" = "New order";
-"PaymentMgmt_Notification_NewOrder_Body_Format" = "Open %@ in Payments Management.";
+"PaymentMgmt_Notification_NewOrder_Body_Format" = "Open %@ in Orders Management.";
 "PaymentMgmt_Notification_PaymentPaid_Title" = "Payment confirmed";
 "PaymentMgmt_Notification_PaymentPaid_Body_Format" = "Payment was confirmed for %@.";
 "PaymentMgmt_Notification_CashCollected_Title" = "Cash collected";
@@ -3526,6 +3526,8 @@
 "SupportChats_MessageOfficial" = "Pure Pets Official";
 "SupportChats_MessageCustomer" = "Customer";
 "SupportChats_MessageImage" = "Image message";
+"SupportChats_MessageSticker" = "Sticker";
+"SupportChats_MessageUnsent" = "Message withdrawn";
 "SupportChats_MessageAudio" = "Audio message";
 "SupportChats_MessageVideo" = "Video message";
 "SupportChats_MessageFile" = "File message";
@@ -7213,14 +7215,14 @@
 "ClearanceTier_SupportAgent" = "Customer Support • Tier 3";
 "ClearanceTier_Viewer" = "View & Monitor • Tier 4";
 "Staff_Link_Existing" = "Assign Team Member";
-"Staff_Security_Badge" = "Authorized IAM Protocol • Cloud";
+"Staff_Security_Badge" = "Changes are saved from the bottom action";
 "Staff_Member_Default" = "Staff Member";
 "Staff_Member_Joined_Prefix" = "Joined: ";
 "Staff_Scope_Unset" = "Unset";
 "Staff_Operational_Status" = "Operational Status";
-"Staff_Authorized_Ops" = "Permissions";
+"Staff_Authorized_Ops" = "Loaded role grants";
 "Inspect" = "Inspect";
-"Staff_Role_Selection_Title" = "Role Rank & Security Level";
+"Staff_Role_Selection_Title" = "Role and access level";
 "Tap_To_Switch" = "Select role to update permissions";
 "Staff_Status_Active_Auth" = "Active & Authorized";
 "Staff_Status_Disabled_Susp" = "Disabled";
@@ -7501,7 +7503,9 @@
 "POS_Channel_Wholesale" = "Wholesale";
 
 /* Flagship Item Master Detail Dossier */
-"InspectSpecimen" = "Inspect Item Image";
+"InspectSpecimen" = "Inspect Item Media";
+"CatalogIntake_PreviewVideo" = "Preview Item Video";
+"CatalogIntake_VideoLabel" = "Video";
 "LivePetSpecimen" = "Live Animal";
 "AccessorySpecimen" = "Pet Accessory";
 "VisibleInCatalog" = "Visible";
@@ -7868,11 +7872,11 @@
 "Providers_TotalCount_Format" = "%@ Registered Requests";
 
 /* NextGen V6 Sovereign IAM v2 Keys */
-"Staff_Role_Selection_Title" = "Role Rank & Sovereign Security Level";
-"Staff_Role_Matrix_Subtitle" = "Select an authority rank or inspect the approved 45-permission matrix";
-"Staff_Perms_Coverage_Format" = "%d / %d permissions";
+"Staff_Role_Selection_Title" = "Role and access level";
+"Staff_Role_Matrix_Subtitle" = "Choose a role, then inspect its grants in the installed app snapshot";
+"Staff_Perms_Coverage_Format" = "%d / %d installed permissions";
 "Staff_Coverage" = "coverage";
-"RoleRank_Inspect_Permissions_Matrix" = "Inspect the 45-permission matrix for this role";
+"RoleRank_Inspect_Permissions_Matrix" = "Inspect this role's grants";
 "RoleRank_Modified_Badge" = "Modified";
 "RoleRank_Reset_Btn" = "Reset to Default";
 "RoleRank_Reset_Confirm_Title" = "Reset Role to Default";
@@ -14231,3 +14235,96 @@
 "POS_WholesaleRefresh" = "Refresh wholesale requests";
 "POS_WholesaleDecisionConfirmTitle" = "Confirm request decision";
 "POS_WholesaleDecisionConfirmMessage" = "This only changes the request status. It will not create a sale, collect payment, or reserve stock.";
+"AdminCommandCenter_Pulse_Count" = "Count";
+"AdminCommandCenter_Pulse_Eyebrow" = "OPERATIONAL PULSE";
+"AdminCommandCenter_Pulse_Subtitle" = "What needs your attention now";
+"AdminCommandCenter_Pulse_Next" = "NEXT IN QUEUE";
+"AdminCommandCenter_Pulse_EmptyTitle" = "Nothing in this priority";
+"AdminCommandCenter_Pulse_EmptyDetail" = "Choose another filter to see the remaining work.";
+"AdminCommandCenter_Pulse_Filter_All" = "All";
+"AdminCommandCenter_Pulse_Filter_Critical" = "Critical";
+"AdminCommandCenter_Pulse_Filter_Elevated" = "Elevated";
+"AdminCommandCenter_Pulse_Filter_Watch" = "Watch";
+
+"Staff_Permission_Matrix_Title" = "Role permission matrix";
+"Staff_Permission_Filter_All" = "All";
+"Staff_Permission_Filter_Granted" = "Granted";
+"Staff_Permission_Filter_Not_Granted" = "Not granted";
+"Staff_Permission_Snapshot_Title" = "Installed permission snapshot";
+"Staff_Permission_Snapshot_Notice" = "Installed app snapshot, not the live policy authority; this view does not grant or revoke access.";
+"Staff_Permission_Additional_Grants" = "Additional grants outside the local snapshot";
+"Staff_Permission_No_Results" = "No permissions match this search";
+"Staff_Permission_Clear_Search" = "Clear search";
+"Staff_Permission_Granted_State" = "Granted";
+"Staff_Permission_Not_Granted_State" = "Not granted";
+"Staff_Permission_Protected" = "Protected";
+"Staff_Permission_Loaded_Grants" = "Loaded grants";
+"Staff_Permission_Catalog_Entries" = "Known installed snapshot keys";
+"Staff_Permission_Search_Placeholder" = "Search permission title or key";
+"Staff_Permission_Catalog_Unavailable" = "The local permission snapshot could not be loaded";
+"Staff_Permission_Retry" = "Retry";
+"Staff_Role_Select_Hint" = "Select this role";
+"Staff_Status_Toggle_Hint" = "Change this team member's operational status";
+"Staff_Role_Grant_Snapshot_Format" = "%d loaded grants · %d snapshot keys";
+"Staff_Permission_Snapshot_Mismatch" = "Some keys do not match the displayed permission modules: %d";
+"Staff_Permission_Raw_Grants_Fallback" = "Loaded grants remain visible below as raw keys; completeness of the installed snapshot cannot be confirmed.";
+/* Customer support topics */
+"SupportTopic_Category" = "General support";
+"SupportTopic_General" = "General question";
+"SupportTopic_Account" = "Customer account";
+"SupportTopic_App" = "Using the app";
+"SupportTopic_Feedback" = "Feedback";
+"SupportTopic_Hub" = "Support hub";
+"SupportTopic_Label" = "Topic";
+"SupportTopic_NoOrder" = "No linked order";
+
+"Inventory_VideoPersistenceNotConfirmed" = "The product was saved, but the catalog service did not confirm the video metadata. The uploaded video is retained. Do not upload it again. Update the catalog service, then tap Save to sync the video.";
+
+// AXO Admin Work / People / More surfaces
+"AXO_Work_Eyebrow" = "Commerce at a glance";
+"AXO_Work_Metric" = "orders awaiting fulfillment";
+"AXO_Work_Quick" = "Quick actions";
+"AXO_People_Eyebrow" = "Your community";
+"AXO_People_Management" = "Customer management";
+"AXO_People_Quick" = "Team & support";
+"AXO_More_Settings_Description" = "Preferences and control";
+"AdminCommandCenter_Launchpad_Title" = "Payments & Delivery";
+"AdminCommandCenter_Launchpad_Detail" = "Manage orders, delivery companies, and fulfillment from one place.";
+"AdminCommandCenter_Launchpad_Eyebrow" = "MANAGEMENT";
+"AdminCommandCenter_Launchpad_DeliveryCompanies" = "Delivery companies";
+"AdminCommandCenter_Launchpad_DeliveryCompanies_Subtitle" = "Company delivery queues and driver assignments";
+"AdminCommandCenter_Launchpad_Fulfillment_Subtitle" = "Prepare orders and manage fulfillment";
+
+/* Order Details — compact order identity and item manifest */
+"OrderDetails_Title" = "Order Details";
+"OrderDetails_Subtitle" = "Order and payment record";
+"OrderDetails_Items_Title" = "Items";
+"OrderDetails_Items_Count" = "%d items";
+"OrderDetails_Items_ShowAll" = "Show all items (%d)";
+"OrderDetails_Items_ShowFewer" = "Show fewer";
+"OrderDetails_Items_ToggleHint" = "Expands or collapses the order item list.";
+"OrderDetails_Items_EmptyTitle" = "No items recorded";
+"OrderDetails_Items_EmptySubtitle" = "This order has no saved line-item details.";
+
+/* Order Details — accessible slide-to-confirm actions */
+"PaymentMgmt_ActionAuditNote_Title" = "Audit note (optional)";
+"PaymentMgmt_ActionAuditNote_Placeholder" = "Add a note (optional)";
+"PaymentMgmt_ActionAuditNote_Hint" = "Leave blank to use the generated audit note. Notes must be at least 3 characters.";
+"PaymentMgmt_SlideAction_Prompt" = "Slide to confirm";
+"PaymentMgmt_SlideAction_Release" = "Release to confirm";
+"PaymentMgmt_SlideAction_Progress" = "Updating order...";
+"PaymentMgmt_SlideAction_A11yHint" = "Double-tap to confirm this order action.";
+"PaymentMgmt_OfficialFulfillment_PickupStoreSelected" = "Pickup store selected. Slide again to request delivery.";
+"PaymentMgmt_OfficialFulfillment_ChangePickupStore" = "Change pickup store";
+"PaymentMgmt_OfficialFulfillment_PickupStoreMissing" = "Choose a pickup store before requesting delivery.";
+/* Request-delivery pickup prerequisite */
+"PaymentMgmt_SlideAction_ChoosePickupStore" = "Slide to choose pickup store";
+"PaymentMgmt_SlideAction_ReleaseChoosePickupStore" = "Release to choose pickup store";
+"PaymentMgmt_SlideAction_RequestDelivery" = "Slide to request delivery";
+"PaymentMgmt_SlideAction_ReleaseRequestDelivery" = "Release to request delivery";
+"PaymentMgmt_OfficialFulfillment_PickupStoreRequired" = "Choose a pickup store first. Slide again to request delivery.";
+
+
+/* Pickup-store assistive technology guidance */
+"PaymentMgmt_SlideAction_A11yHint_ChoosePickupStore" = "Double-tap to choose a pickup store before requesting delivery.";
+"PaymentMgmt_SlideAction_A11yHint_RequestDelivery" = "Double-tap to request delivery with the selected pickup store.";

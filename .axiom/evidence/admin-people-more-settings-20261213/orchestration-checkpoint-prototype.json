@@ -1,0 +1,106 @@
+{
+  "records": [
+    {
+      "phase": "art-direction",
+      "planDigest": "0fdc825e484dbc70bd3432188a97b125540bb015c6c7578ca8376ef8f4503112",
+      "modelTier": "highest",
+      "modelConfirmedByUser": true,
+      "artifacts": [
+        {
+          "role": "art-direction",
+          "path": "art-direction.json",
+          "sha256": "79c4829b2d726366599a4b2dac18b85e8b30ec8e9830fb132027ed07385d39f9"
+        }
+      ]
+    },
+    {
+      "phase": "prototype",
+      "planDigest": "0fdc825e484dbc70bd3432188a97b125540bb015c6c7578ca8376ef8f4503112",
+      "modelTier": "highest",
+      "modelConfirmedByUser": true,
+      "artifacts": [
+        {
+          "role": "prototype",
+          "path": "prototype-c1.png",
+          "sha256": "ba11c7c4a1e5b6e47a6b65691a5e845f88966c948f6a42583f0a751a5e464609",
+          "candidateId": "C1"
+        },
+        {
+          "role": "prototype",
+          "path": "prototype-c2.png",
+          "sha256": "4fbb5198e24d6c6d3c980b89107d2b7d585e671b437b152a75de2bdbbf22ce69",
+          "candidateId": "C2"
+        },
+        {
+          "role": "prototype",
+          "path": "prototype-c3.png",
+          "sha256": "0b0ecacafd24a59cc2cb137fa72258619b0d463d80e290158310a8758cd2589c",
+          "candidateId": "C3"
+        },
+        {
+          "role": "prototype",
+          "path": "prototype-c4.png",
+          "sha256": "d7883238fd379c265121b3b588ae161ec7d9032bd1412f96e0da09ac98bbc726",
+          "candidateId": "C4"
+        },
+        {
+          "role": "prototype",
+          "path": "prototype-c5.png",
+          "sha256": "9e8453f4080a6a3253bb2b2bf3fa0feaca7b4670a4563c28b9a6a7dd49e703fd",
+          "candidateId": "C5"
+        },
+        {
+          "role": "prototype",
+          "path": "prototype-c6.png",
+          "sha256": "8fb33072bc023db014e34b18cb67160043ab19ac79e53a96ed67aa74d0d70057",
+          "candidateId": "C6"
+        }
+      ]
+    }
+  ],
+  "result": {
+    "valid": true,
+    "status": "NEXT_PHASE_READY",
+    "planDigest": "0fdc825e484dbc70bd3432188a97b125540bb015c6c7578ca8376ef8f4503112",
+    "requestDigest": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+    "verifiedRecords": 5,
+    "verifiedArtifacts": 17,
+    "candidateIds": [
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5",
+      "C6"
+    ],
+    "conceptDigests": {
+      "C1": "448a1b9fd40cfaca5563776634e3cc570460ef38e043f144629a1b29f31e09ce",
+      "C2": "54a63428b5877795a471b23d57836f766e5e56b3311aaa1c4644fd878b98c69b",
+      "C3": "fe706170c3e5145f01f4a10a354384582c0add4b2cc8cce963fc4fdcc294ec14",
+      "C4": "9ff6baffdb9409153534ecd80140689b9c4dfc705469141a804bc8a61936bdf4",
+      "C5": "8d2ab2f19e35879b2b9fcff1e9b2cab66b14588f65b912d9b82037f37abd9753",
+      "C6": "0b2640f7c1a93e24104c123c3b872135afb5f46f07812ce73c11b30ebd524fec"
+    },
+    "material": true,
+    "similarPrototypes": [],
+    "nextPhase": {
+      "id": "competition",
+      "tier": "highest",
+      "purpose": "Blind and adversarial comparison against usability, originality, accessibility, feasibility and contract vetoes.",
+      "required": {
+        "comparative-review": 1
+      },
+      "agent": true
+    },
+    "modelSwitchRequired": false,
+    "readyForImplementationReview": false,
+    "declaredAgentMode": "sequential",
+    "agentIndependenceVerified": false,
+    "modelIdentityVerified": false,
+    "targetCertified": false,
+    "implementationAuthorized": false,
+    "readOnly": true,
+    "errors": [],
+    "proofBoundary": "Current artifact hashes and structural workflow records only. Independent signed native proof and authorization remain separate."
+  }
+}

@@ -284,20 +284,16 @@ open PurePetsAdmin.xcworkspace
 | Setting | Value | Reason |
 |---------|-------|--------|
 | `SWIFT_INSTALL_OBJC_HEADER` | `NO` | Required by `FirebaseFirestore` for Xcode 16+ |
-| iOS destination | Connected physical device only | All builds/tests run through Xcode GUI |
+| iOS destination | Paired physical iPhone/iPad | CLI shortcut for Debug rebuild/install/launch; Xcode GUI for tests and other native tasks |
 | Code signing | Xcode-managed signing | Do not disable signing for the connected-device workflow |
 
 ---
 
-## Build, Test & Run — Xcode GUI Only
+## Build, Test & Run — Approved CLI Shortcut
 
-1. Open `PurePetsAdmin.xcworkspace` in Xcode.
-2. Select the user's currently connected physical iPhone/iPad in Xcode's destination selector.
-3. Use Xcode's graphical Build, Run, and Archive controls.
-4. Execute unit/UI tests only through Xcode's Test Navigator on that same connected device.
-5. Inspect build and test diagnostics in Xcode's Issue and Report navigators.
+For the user's explicit `ios admin` shortcut, run `$HOME/bin/ios-admin`. It performs a Debug rebuild with `xcodebuild`, validates the signed app, installs it on a paired physical iPhone/iPad with `devicectl`, and launches `Ali-Ahmed.PurePetsAdmin`. Do not open the Xcode GUI for this shortcut.
 
-**Forbidden:** Terminal or shell builds/tests, `xcodebuild`, `swiftc`, `xcrun`, `devicectl`, `simctl`, scripts, CI/cloud runners, simulators, generic destinations, or another device. If Xcode GUI cannot see the connected device or the operation fails, stop and report the blocker.
+This exception covers Debug rebuild/install/launch only. XCTest/UI tests, archives, release signing/export, publishing, and other native operations retain their existing Xcode GUI requirements. Do not clean or delete DerivedData, and do not run parallel native builds. If device pairing or signing fails, report the blocker and preserve the build log.
 
 Push notifications and Google Sign-In require a real device and valid code signing; verify them on the connected physical device.
 

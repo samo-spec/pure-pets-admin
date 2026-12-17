@@ -1,0 +1,57 @@
+{
+  "platform": "ios",
+  "profile": "OMEGA",
+  "kind": "redesign",
+  "mode": "redesign",
+  "risk": "high",
+  "uncertainty": "medium",
+  "budgetMinutes": 90,
+  "target": "Order Details screen only; shared reusable Admin slide-action component",
+  "primaryOutcome": "Intentional, accessible slide-to-confirm for every order state mutation while preserving audit notes, permissions, pickup-store prerequisite and existing service methods.",
+  "baselineCommit": "db184dc6f59bbe712f66eac9586f1381986f33c1",
+  "workspace": "PurePetsAdmin.xcworkspace",
+  "sourceEvidence": [
+    {
+      "sourcePath": "PurePetsAdmin/Features/Payments/PaymentDetailView.swift",
+      "evidencePath": "inspection/sources/PurePetsAdmin__Features__Payments__PaymentDetailView.swift",
+      "sha256": "ed238d01078c157370648a7b178f9aea096e756afbfbe8d91f2eea724ee5803e",
+      "bytes": 92225
+    },
+    {
+      "sourcePath": "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+      "evidencePath": "inspection/sources/PurePetsAdmin__Shared__Components__AdminSharedComponents.swift",
+      "sha256": "f4072bb67fa8b5ffc07be7ee5f9077bbdbe6715b65f257453799c7acdf0b3873",
+      "bytes": 99417
+    },
+    {
+      "sourcePath": "PurePetsAdmin/Features/POS/POSFastSellView.swift",
+      "evidencePath": "inspection/sources/PurePetsAdmin__Features__POS__POSFastSellView.swift",
+      "sha256": "b063a730360250ae0692a2b5d80e752b91212563e13a14cd92a2a19102bab71e",
+      "bytes": 643747
+    },
+    {
+      "sourcePath": "PurePetsAdmin/App/AdminSpacing.swift",
+      "evidencePath": "inspection/sources/PurePetsAdmin__App__AdminSpacing.swift",
+      "sha256": "63faa4986f8901f457a68feb92501d7f467f00da2cc45577b513e4c7bd8c0279",
+      "bytes": 11262
+    },
+    {
+      "sourcePath": "PurePetsAdmin/en.lproj/Localizable.strings",
+      "evidencePath": "inspection/sources/PurePetsAdmin__en.lproj__Localizable.strings",
+      "sha256": "e6f20606215c1fc8c3197750408d90b5b800fa5ac7759add7f818a9fc99b6369",
+      "bytes": 799125
+    },
+    {
+      "sourcePath": "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "evidencePath": "inspection/sources/PurePetsAdmin__ar.lproj__Localizable.strings",
+      "sha256": "b63ad0dfa1f9982f3ad2d7104010f61cb3e18fb78fdaa2217c2c52198d12d4e2",
+      "bytes": 1006925
+    },
+    {
+      "sourcePath": "PurePetsAdmin.xcworkspace/contents.xcworkspacedata",
+      "evidencePath": "inspection/sources/PurePetsAdmin.xcworkspace__contents.xcworkspacedata",
+      "sha256": "e9ec6132c21130bd32db456fd1c2bf9323e143fa1859fc665ef99b5c09216aab",
+      "bytes": 231
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "division": "native-engineering",
+  "status": "pass",
+  "title": "Existing source ownership and native integration",
+  "observation": "People and More remain in AdminAppShell SwiftUI owners; Settings remains in PPSettingsViewController UIKit owner. BranchContextStore, CommandCenterState, AdminSession, AdminRoute, AdminRouter, and PPAdminRouteFactory remain authoritative. No backend or data-model change is required.",
+  "evidenceIds": [
+    "admin-app-shell-source",
+    "admin-route-permission-contracts",
+    "admin-settings-uikit-owner",
+    "admin-brand-theme-authority",
+    "user-supplied-people-more-settings-screenshots"
+  ],
+  "artifacts": [
+    "source-snapshot.json",
+    "execution-plan.json",
+    "design-spec.json"
+  ]
+}

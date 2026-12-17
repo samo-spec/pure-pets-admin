@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "changeSet": "PPL-Operational-Spine",
+  "scope": "Pure Pets Admin iOS only; People, More, System/Application Settings",
+  "sourceChanges": [
+    {
+      "file": "PurePetsAdmin/App/AdminAppShell.swift",
+      "methods": [
+        "iPhonePeopleDeckLayout",
+        "heroCustomerIntelligenceTile",
+        "securityGovernanceSentinelCard",
+        "iPhoneMoreDeckLayout",
+        "sovereignConsoleCard",
+        "broadcastStudioDesk"
+      ],
+      "changes": [
+        {
+          "method": "heroCustomerIntelligenceTile",
+          "change": "Read commandState.currentSnapshot rather than commandState.snapshot so a refresh/failure does not blank the last known customer count. Add truthful no-snapshot loading/unavailable/retry presentation using existing commandState.isRefreshing, phase, and refresh()."
+        },
+        {
+          "method": "iPhonePeopleDeckLayout",
+          "change": "Use the Operational Spine: branch context, one customer metric + directory action, then customer POS, staff, and chats route rows, followed by a neutral governance note. Keep route identifiers and permission filtering unchanged."
+        },
+        {
+          "method": "securityGovernanceSentinelCard",
+          "change": "Remove static green health dot and duplicate route action; replace with a neutral explanatory note. The actual staff and customer routes remain in the route list."
+        },
+        {
+          "method": "iPhoneMoreDeckLayout",
+          "change": "Keep the five-item global tab dock and existing route groups. Make identity and Settings the visual anchor, then group communication, governance, commerce, language, and session actions."
+        },
+        {
+          "method": "sovereignConsoleCard",
+          "change": "Retain account/profile and operations destinations. Ensure Settings is the single filled primary action and avoid duplicate Settings entry points."
+        },
+        {
+          "method": "broadcastStudioDesk",
+          "change": "Remove the static Live badge and blue/cyan gradient. Use a neutral PP semantic surface with one clear broadcast action and the existing destination."
+        }
+      ],
+      "preservation": [
+        "AdminPeopleDeckView",
+        "AdminMoreView",
+        "iPadPeopleDeckLayout",
+        "iPadMoreDeckLayout",
+        "AdminRoute.isAuthorized(for:session)",
+        "AdminRouteGroup",
+        "AdminRouter route closures",
+        "BranchContextStore.shared",
+        "CommandCenterState"
+      ]
+    },
+    {
+      "file": "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.m",
+      "methods": [
+        "setupLayout",
+        "pp_createOperatorHeroCard",
+        "updateProfileData",
+        "pp_createTelemetryCard",
+        "pp_createTelemetryRowWithIcon",
+        "pp_createInterfaceStudioCard",
+        "pp_createThemeChoiceCardForStyle",
+        "pp_themeButtonTapped",
+        "pp_selectThemeWithStyle",
+        "updateThemeSelectionVisuals",
+        "pp_createSectionHeaderWithTitle"
+      ],
+      "changes": [
+        {
+          "method": "setupLayout",
+          "change": "Keep the existing scroll view and content stack, center the stack with an 18pt minimum side inset and max width 720pt on iPad."
+        },
+        {
+          "method": "updateProfileData",
+          "change": "Clear identity labels when currentUser is nil; replace hard-coded admin@pure-pets.net fallback with localized unavailable text; isolate actual email as LTR."
+        },
+        {
+          "method": "pp_createTelemetryCard",
+          "change": "Initial Firestore, Cloud Functions, and App Check rows are neutral and truthful: not checked or not verified. Only a successful Firestore result may use success color."
+        },
+        {
+          "method": "pp_createTelemetryRowWithIcon",
+          "change": "Use neutral icon color for unverified/not-checked states, row min-height 48pt, wrapping title/value labels, and Dynamic Type-aware typography."
+        },
+        {
+          "method": "pp_createInterfaceStudioCard",
+          "change": "Replace three preview cards with a native UISegmentedControl for Light/Dark/System; keep language and haptics as separate accessible rows."
+        },
+        {
+          "method": "updateThemeSelectionVisuals",
+          "change": "Bind selectedSegmentIndex to the canonical shared appearance preference and update localized segment labels after language changes."
+        },
+        {
+          "method": "pp_createSectionHeaderWithTitle",
+          "change": "Use UIFontMetrics and multi-line labels so large Arabic text is not clipped."
+        }
+      ],
+      "preservation": [
+        "Firestore server-source read and UID revalidation",
+        "permissions inspector",
+        "security vault",
+        "language confirmation",
+        "haptics preference",
+        "cache confirmation/progress",
+        "portal routes",
+        "help",
+        "logout confirmation"
+      ]
+    },
+    {
+      "file": "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.h",
+      "changes": [
+        "Declare PPAdminPreferredUserInterfaceStyle",
+        "Declare PPAdminSetPreferredUserInterfaceStyle",
+        "Declare PPAdminApplyPreferredUserInterfaceStyleToWindow",
+        "Declare PPAdminApplyPreferredUserInterfaceStyleToConnectedWindows."
+      ]
+    },
+    {
+      "file": "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.m",
+      "changes": [
+        "Read integer PPAdminThemeStylePreference as canonical.",
+        "Migrate legacy string themePreference once (dark/light/system).",
+        "Apply style to every connected UIWindowScene window.",
+        "Post PPThemeDidChangeNotification after a preference change."
+      ]
+    },
+    {
+      "file": "PurePetsAdmin/AppDelegate.m",
+      "method": "setupAppAppearance",
+      "changes": [
+        "Replace legacy string-only theme read with shared preferred style helper; preserve navigation bar and tint setup."
+      ]
+    },
+    {
+      "file": "PurePetsAdmin/SceneDelegate.m",
+      "methods": [
+        "scene:willConnectToSession:options:",
+        "legacy scene:willConnectToSession:options:"
+      ],
+      "changes": [
+        "Apply saved preferred interface style to each newly created scene window before presenting the root controller; do not reset to Unspecified unconditionally."
+      ]
+    },
+    {
+      "file": "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "changes": [
+        "Append settings_email_unavailable and any missing theme segment labels; do not overwrite existing translations."
+      ]
+    },
+    {
+      "file": "PurePetsAdmin/en.lproj/Localizable.strings",
+      "changes": [
+        "Append settings_email_unavailable and any missing theme segment labels; do not overwrite existing translations."
+      ]
+    }
+  ],
+  "noTouch": [
+    "Pure Pets Users IOS repository",
+    "Firebase Storage/Firestore rules",
+    "Cloud Functions",
+    "indexes",
+    "backend models",
+    "project build settings",
+    "unrelated dirty files"
+  ],
+  "knownSourceDefects": [
+    "Customer count uses loaded-only snapshot and disappears during refresh/failure despite currentSnapshot retaining it.",
+    "Theme preference writer stores PPAdminThemeStylePreference integer while AppDelegate reads legacy themePreference string.",
+    "SceneDelegate creates a new window with UIUserInterfaceStyleUnspecified and can override the saved choice.",
+    "Initial Firestore status is presented as success before a server check has run.",
+    "Missing email falls back to a fixed administrator email.",
+    "App Check is not verified by this screen and must not be shown as healthy.",
+    "Fixed-height telemetry rows and fixed font sizes can clip Arabic at larger Dynamic Type."
+  ],
+  "changePolicy": "Apply only after the active Xcode build finishes. Never reset the repository, never overwrite pre-existing uncommitted DesignArtifacts, and never launch a competing build."
+}

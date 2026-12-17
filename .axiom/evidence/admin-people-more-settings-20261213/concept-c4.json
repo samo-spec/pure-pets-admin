@@ -1,0 +1,550 @@
+{
+  "id": "C4",
+  "round": 2,
+  "name": "Workspace Matrix",
+  "structuralSignature": {
+    "informationTopology": "The screens are organized by administrative workspace categories, each represented by a compact panel with its own grouped destinations.",
+    "dominantRegion": "A two-by-two workspace matrix is the main anchor, with each tile grouping related capabilities.",
+    "navigationFocusModel": "Focus moves category by category rather than action by action; opening a category reveals its route list.",
+    "disclosureStrategy": "Secondary actions are disclosed only after entering a workspace tile, reducing first-screen detail but adding a navigation step.",
+    "signatureInteraction": "Selecting a workspace tile opens an in-place disclosure panel with the routes available to the current session.",
+    "motionModel": "Panels expand and collapse with short height transitions; selection is reversible and respects Reduce Motion.",
+    "stateRecoveryModel": "If a workspace has no authorized routes, it is omitted; if a route fails, the user returns to the same category and retains focus.",
+    "adaptationModel": "A two-column matrix on iPhone and a three-column matrix on iPad, with panels expanding to full width for large text."
+  },
+  "invention": {
+    "hypothesis": "Category-based workspaces can reduce the apparent complexity of More by grouping communications, governance, and commerce into stable mental models.",
+    "counterfactual": "Replace the long sequence of independent cards with a small taxonomy and disclose routes only when a category is selected.",
+    "crossDomainTransfer": "Borrow workspace grouping from enterprise admin consoles; unlike a desktop console, the iPhone matrix must not require a second tap for the most important task.",
+    "falsificationTest": "Measure time to reach notification composition, accounting, and customer directory; reject if category names are unclear or users must open multiple panels to find a route.",
+    "mechanisms": [
+      {
+        "id": "workspace-taxonomy",
+        "stateOwner": "Existing owners only: CommandCenterState.currentSnapshot, BranchContextStore.shared, AdminSession, and PPSettingsViewController; no duplicated state.",
+        "navigationOwner": "Existing AdminRouter route closures through AdminPeopleDeckView/AdminMoreView, AdminRouteDestinationView, and PPAdminRouteFactory for the Settings UIKit destination.",
+        "userBenefit": "Related administrative destinations share a predictable category without changing their underlying routes.",
+        "nativePrimitive": "SwiftUI LazyVGrid, DisclosureGroup, Button",
+        "integrationSeam": "Group existing route booleans into visual categories; preserve route IDs and navigation closures.",
+        "availability": "SwiftUI grid and disclosure controls already exist in target.",
+        "fallback": "At accessibility text sizes, switch to a full-width vertical list with disclosure labels.",
+        "validation": "Test all permission combinations, category ordering, RTL expansion direction, and VoiceOver disclosure state.",
+        "sourceEvidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "user-supplied-people-more-settings-screenshots"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      },
+      {
+        "id": "in-place-disclosure",
+        "stateOwner": "Existing owners only: CommandCenterState.currentSnapshot, BranchContextStore.shared, AdminSession, and PPSettingsViewController; no duplicated state.",
+        "navigationOwner": "Existing AdminRouter route closures through AdminPeopleDeckView/AdminMoreView, AdminRouteDestinationView, and PPAdminRouteFactory for the Settings UIKit destination.",
+        "userBenefit": "The user can inspect available destinations without leaving the More hub.",
+        "nativePrimitive": "SwiftUI DisclosureGroup and animation(_:value:)",
+        "integrationSeam": "Disclosure controls are local UI state only; route navigation still goes through AdminRouter.",
+        "availability": "Existing SwiftUI state and navigation APIs.",
+        "fallback": "Provide explicit expand/collapse button labels and no gesture-only disclosure.",
+        "validation": "Verify state persistence only for the current view lifecycle, focus restoration, and Reduce Motion.",
+        "sourceEvidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "user-supplied-people-more-settings-screenshots"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "risky",
+      "deploymentCompatibility": "Uses existing SwiftUI grid and disclosure primitives.",
+      "performance": "Low cost, but multiple nested lazy containers and expanded content can complicate measurement.",
+      "stateAndConcurrency": "Local disclosure state is safe, but route authorization remains externally owned.",
+      "accessibilityAndRtl": "DisclosureGroup is accessible, but category-level nesting adds extra navigation and can increase focus steps.",
+      "rollback": "Return to explicit visible route rows if task discovery worsens."
+    }
+  },
+  "screens": {
+    "people": {
+      "anchor": "People workspace matrix",
+      "path": [
+        "Branch context",
+        "Customer workspace",
+        "Team workspace",
+        "Support workspace",
+        "Governance workspace"
+      ],
+      "primaryAction": "Open Customer workspace",
+      "secondaryActions": [
+        "POS customers",
+        "Staff access",
+        "Chats"
+      ]
+    },
+    "more": {
+      "anchor": "Four administrative workspaces",
+      "path": [
+        "Identity summary",
+        "Communications workspace",
+        "Governance workspace",
+        "Commerce workspace",
+        "Platform settings"
+      ],
+      "primaryAction": "Open Communications workspace",
+      "secondaryActions": [
+        "Accounting",
+        "Audit",
+        "Catalog",
+        "Adoption"
+      ]
+    },
+    "settings": {
+      "anchor": "Settings categories as workspace panels",
+      "path": [
+        "Identity",
+        "Platform health",
+        "Appearance",
+        "Language and haptics",
+        "Storage and session"
+      ],
+      "primaryAction": "Open Appearance workspace",
+      "secondaryActions": [
+        "Connectivity",
+        "Portals",
+        "Cache"
+      ]
+    }
+  },
+  "journeys": [
+    {
+      "conceptId": "C4",
+      "nodes": [
+        {
+          "id": "workspace-entry",
+          "role": "entry",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-workspace",
+          "role": "context",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-workspace-task",
+          "role": "task",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-directory",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-directory-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-directory-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-pos-customer",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-pos-customer-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-pos-customer-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "commerce-workspace",
+          "role": "context",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "governance-workspace-task",
+          "role": "task",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-accounting",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-accounting-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-accounting-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-audit",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-audit-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-audit-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "platform-workspace",
+          "role": "context",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "platform-workspace-task",
+          "role": "task",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-appearance",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-appearance-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "workspace-appearance-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "workspace-entry",
+          "to": "people-workspace",
+          "type": "progress"
+        },
+        {
+          "from": "people-workspace",
+          "to": "people-workspace-task",
+          "type": "progress"
+        },
+        {
+          "from": "people-workspace-task",
+          "to": "workspace-directory",
+          "type": "progress"
+        },
+        {
+          "from": "workspace-directory",
+          "to": "workspace-directory-done",
+          "type": "success"
+        },
+        {
+          "from": "workspace-directory",
+          "to": "workspace-directory-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "workspace-directory-recovery",
+          "to": "workspace-directory",
+          "type": "retry"
+        },
+        {
+          "from": "workspace-directory-done",
+          "to": "commerce-workspace",
+          "type": "progress"
+        },
+        {
+          "from": "people-workspace-task",
+          "to": "workspace-pos-customer",
+          "type": "progress"
+        },
+        {
+          "from": "workspace-pos-customer",
+          "to": "workspace-pos-customer-done",
+          "type": "success"
+        },
+        {
+          "from": "workspace-pos-customer",
+          "to": "workspace-pos-customer-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "workspace-pos-customer-recovery",
+          "to": "workspace-pos-customer",
+          "type": "retry"
+        },
+        {
+          "from": "workspace-pos-customer-done",
+          "to": "commerce-workspace",
+          "type": "progress"
+        },
+        {
+          "from": "commerce-workspace",
+          "to": "governance-workspace-task",
+          "type": "progress"
+        },
+        {
+          "from": "governance-workspace-task",
+          "to": "workspace-accounting",
+          "type": "progress"
+        },
+        {
+          "from": "workspace-accounting",
+          "to": "workspace-accounting-done",
+          "type": "success"
+        },
+        {
+          "from": "workspace-accounting",
+          "to": "workspace-accounting-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "workspace-accounting-recovery",
+          "to": "workspace-accounting",
+          "type": "retry"
+        },
+        {
+          "from": "workspace-accounting-done",
+          "to": "platform-workspace",
+          "type": "progress"
+        },
+        {
+          "from": "governance-workspace-task",
+          "to": "workspace-audit",
+          "type": "progress"
+        },
+        {
+          "from": "workspace-audit",
+          "to": "workspace-audit-done",
+          "type": "success"
+        },
+        {
+          "from": "workspace-audit",
+          "to": "workspace-audit-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "workspace-audit-recovery",
+          "to": "workspace-audit",
+          "type": "retry"
+        },
+        {
+          "from": "workspace-audit-done",
+          "to": "platform-workspace",
+          "type": "progress"
+        },
+        {
+          "from": "platform-workspace",
+          "to": "platform-workspace-task",
+          "type": "progress"
+        },
+        {
+          "from": "platform-workspace-task",
+          "to": "workspace-appearance",
+          "type": "progress"
+        },
+        {
+          "from": "workspace-appearance",
+          "to": "workspace-appearance-done",
+          "type": "success"
+        },
+        {
+          "from": "workspace-appearance",
+          "to": "workspace-appearance-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "workspace-appearance-recovery",
+          "to": "workspace-appearance",
+          "type": "retry"
+        }
+      ]
+    }
+  ],
+  "risk": "High. It reduces first-screen density but adds disclosure steps and risks becoming a card matrix.",
+  "antiGenericity": {
+    "productSpecificSignals": [
+      "The active branch is owned by BranchContextStore.shared and the branch switcher presents PPBranchSelectionGateView.",
+      "Customer directory .users and POS customerManagement are distinct routes; customer creation is gated by pos.sell.",
+      "Staff access and support conversations use separate AdminRoute permission checks and existing destinations.",
+      "More includes broadcast notifications, notification inbox, accounting, audit, catalog, listings, and adoption management.",
+      "Settings is a UIKit route with Firestore server-source connectivity check, PPAdminThemeStylePreference, haptics, cache, security vault, and logout."
+    ],
+    "transplantTest": "This structure depends on branch context, POS customer selection, staff permissions, support conversations, and the existing UIKit settings actions; it would not transfer unchanged to a generic dashboard."
+  },
+  "composition": "Branch-aware customer metric or operator identity anchors the screen; the remaining actions follow the exact Pure Pets route taxonomy.",
+  "artDirection": "Beiruti typography, PP semantic surfaces, one controlled crimson primary accent, and neutral status treatment.",
+  "interaction": "Explicit route rows and source-owned state actions; no hidden gestures, no new router, no invented live status.",
+  "colorMaterial": "PP semantic color tokens only; no decorative gradient, no glass, and no success color without a verified state."
+}

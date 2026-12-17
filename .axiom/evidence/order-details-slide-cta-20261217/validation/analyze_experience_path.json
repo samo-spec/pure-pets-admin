@@ -1,0 +1,151 @@
+{
+  "input": {
+    "journey": {
+      "id": "order-details-slide-action",
+      "goal": "Safely move an order to its next permitted fulfillment or payment state while preserving the audit note and pickup-store prerequisite.",
+      "entryStepId": "details",
+      "steps": [
+        {
+          "id": "details",
+          "title": "Review order status and available next actions",
+          "primaryActionVisible": true,
+          "accessible": true,
+          "recovery": "available",
+          "nextId": "audit-note"
+        },
+        {
+          "id": "audit-note",
+          "title": "Optionally enter an audit note or use the generated default",
+          "primaryActionVisible": true,
+          "accessible": true,
+          "recovery": "available",
+          "nextId": "slide-action"
+        },
+        {
+          "id": "slide-action",
+          "title": "Slide or use the accessible button to submit a permitted status change",
+          "primaryActionVisible": true,
+          "accessible": true,
+          "recovery": "available"
+        },
+        {
+          "id": "pickup-store",
+          "title": "Choose a pickup store before requesting delivery",
+          "primaryActionVisible": true,
+          "accessible": true,
+          "recovery": "available",
+          "nextId": "pickup-selected"
+        },
+        {
+          "id": "pickup-selected",
+          "title": "Review the selected pickup store and change it if needed",
+          "primaryActionVisible": true,
+          "accessible": true,
+          "recovery": "available",
+          "nextId": "delivery-slide"
+        },
+        {
+          "id": "delivery-slide",
+          "title": "Slide again to request delivery with the selected branch ID",
+          "primaryActionVisible": true,
+          "accessible": true,
+          "recovery": "available"
+        },
+        {
+          "id": "success",
+          "title": "Review the server-confirmed order status and success feedback",
+          "primaryActionVisible": true,
+          "accessible": true,
+          "recovery": "available"
+        },
+        {
+          "id": "failure",
+          "title": "Review the existing failure feedback without optimistic success",
+          "primaryActionVisible": true,
+          "accessible": true,
+          "recovery": "available",
+          "nextId": "retry"
+        },
+        {
+          "id": "retry",
+          "title": "Retry the same permitted action after resolving the failure",
+          "primaryActionVisible": true,
+          "accessible": true,
+          "recovery": "available",
+          "nextId": "retry-success"
+        },
+        {
+          "id": "retry-success",
+          "title": "Review the server-confirmed retry result",
+          "primaryActionVisible": true,
+          "accessible": true,
+          "recovery": "available"
+        }
+      ],
+      "edges": [
+        {
+          "from": "slide-action",
+          "to": "success",
+          "kind": "success"
+        },
+        {
+          "from": "slide-action",
+          "to": "failure",
+          "kind": "failure"
+        },
+        {
+          "from": "slide-action",
+          "to": "pickup-store",
+          "kind": "alternate"
+        },
+        {
+          "from": "delivery-slide",
+          "to": "success",
+          "kind": "success"
+        },
+        {
+          "from": "delivery-slide",
+          "to": "failure",
+          "kind": "failure"
+        }
+      ],
+      "observations": []
+    }
+  },
+  "result": {
+    "valid": true,
+    "status": "NEEDS_USER_OBSERVATIONS",
+    "journeyId": "order-details-slide-action",
+    "stepsAnalyzed": 10,
+    "hazards": [],
+    "graphAnalysis": {
+      "entryStepId": "details",
+      "edgeCount": 11,
+      "reachableSteps": 10,
+      "unreachableSteps": [],
+      "terminalSteps": [
+        "success",
+        "retry-success"
+      ],
+      "branchPoints": [
+        "slide-action",
+        "delivery-slide"
+      ],
+      "hasReachableTerminal": true,
+      "hasCycle": false
+    },
+    "sampleSize": 0,
+    "observedCompletionRate": null,
+    "medianCompletionSeconds": null,
+    "averageErrors": null,
+    "observationProvenanceVerified": false,
+    "targetCertified": false,
+    "limitations": [
+      "Observations are caller supplied; participant identity, device environment, independence and representativeness have not been verified.",
+      "Static step flags and graph transitions are declarations, not observed usability results.",
+      "The graph models declared transitions; it does not execute app state, asynchronous work, cancellation, or backend recovery."
+    ],
+    "errors": [],
+    "readOnly": true
+  }
+}

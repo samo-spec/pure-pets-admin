@@ -176,6 +176,22 @@ struct SupportContextMetaItem: Sendable, Equatable, Hashable, Identifiable {
     let value: String
 }
 
+/// A customer-selected label from supportChatCommand. Never used for authorization.
+enum SupportInquiryTopic: String, Sendable {
+    case general, account, app, feedback
+
+    var title: String {
+        switch self {
+        case .general: return supportText("SupportTopic_General", "استفسار عام")
+        case .account: return supportText("SupportTopic_Account", "حساب العميل")
+        case .app: return supportText("SupportTopic_App", "استخدام التطبيق")
+        case .feedback: return supportText("SupportTopic_Feedback", "اقتراح أو ملاحظة")
+        }
+    }
+
+    var category: String { supportText("SupportTopic_Category", "دعم عام") }
+}
+
 struct SupportChatContextDescriptor: Equatable, Sendable {
     enum Category: String, Sendable {
         case order
@@ -185,6 +201,7 @@ struct SupportChatContextDescriptor: Equatable, Sendable {
         case serviceBooking
         case appScreen
         case customerIntelligence
+        case generalSupport
 
         var iconName: String {
             switch self {
@@ -194,6 +211,7 @@ struct SupportChatContextDescriptor: Equatable, Sendable {
             case .hotelStay: return "bed.double.fill"
             case .serviceBooking: return "cross.case.fill"
             case .appScreen: return "arrow.triangle.turn.up.right.diamond.fill"
+            case .generalSupport: return "bubble.left.and.bubble.right"
             case .customerIntelligence: return "person.crop.circle.badge.checkmark"
             }
         }
@@ -206,6 +224,7 @@ struct SupportChatContextDescriptor: Equatable, Sendable {
             case .hotelStay: return supportText("SupportContext_Cat_Hotel", "حجز فندقي")
             case .serviceBooking: return supportText("SupportContext_Cat_Service", "خدمة بيطرية")
             case .appScreen: return supportText("SupportContext_Cat_AppScreen", "نقطة انطلاق")
+            case .generalSupport: return supportText("SupportTopic_Category", "دعم عام")
             case .customerIntelligence: return supportText("SupportContext_Cat_CustomerRadar", "سجل العميل")
             }
         }
@@ -218,7 +237,7 @@ struct SupportChatContextDescriptor: Equatable, Sendable {
             case .hotelStay: return Color(red: 0.60, green: 0.45, blue: 0.88)
             case .serviceBooking: return Color(red: 0.30, green: 0.75, blue: 0.65)
             case .appScreen: return Color(red: 0.88, green: 0.62, blue: 0.22)
-            case .customerIntelligence: return Color(uiColor: .ppPrimary)
+            case .generalSupport, .customerIntelligence: return Color(uiColor: .ppPrimary)
             }
         }
     }
@@ -249,7 +268,7 @@ struct SupportThread: Identifiable, Equatable, Sendable {
     let lastMessageID: String
     let lifecycleVersion: Int
     let sourcePlatform: String
-    let supportUnread: Bool
+    let supportTopic: SupportInquiryTopic?
     let customerID: String
     let contextType: String
     let contextID: String
@@ -260,7 +279,7 @@ struct SupportThread: Identifiable, Equatable, Sendable {
 
     init(data: [String: Any], documentID: String, currentUID: String) {
         id = documentID
-        lastMessage = supportTrimmed(data["lastMessage"])
+        lastMessage = SupportThread.preview(data: data)
         status = SupportStatus(raw: data["supportStatus"])
         displayName = SupportThread.customerDisplayName(data: data, currentUID: currentUID)
         isUnread = SupportThread.isUnread(data: data, currentUID: currentUID)
@@ -269,7 +288,7 @@ struct SupportThread: Identifiable, Equatable, Sendable {
         lastMessageID = projectedID.isEmpty ? supportTrimmed(data["lastProjectedMessageId"]) : projectedID
         lifecycleVersion = (data["supportLifecycleVersion"] as? NSNumber)?.intValue ?? 0
         sourcePlatform = supportTrimmed(data["sourcePlatform"])
-        supportUnread = (data["supportUnread"] as? NSNumber)?.boolValue ?? false
+        supportTopic = SupportInquiryTopic(rawValue: supportTrimmed(data["supportTopic"]))
 
         let cid = SupportThread.resolveCustomerID(data: data, currentUID: currentUID)
         customerID = cid
@@ -290,10 +309,10 @@ struct SupportThread: Identifiable, Equatable, Sendable {
         initialCustomerPhotoURL = photo
     }
 
-    /// Fields the local search blob matches, mirroring the legacy blob exactly:
-    /// resolved name, last message, localized status label, source platform, id.
+    /// Include the localized topic and category without changing the server query.
     var searchBlob: String {
-        [displayName, lastMessage, status.title, sourcePlatform, id]
+        [displayName, lastMessage, status.title, sourcePlatform, id,
+         supportTopic?.category ?? "", supportTopic?.title ?? ""]
             .filter { !$0.isEmpty }
             .joined(separator: " ")
     }
@@ -317,10 +336,20 @@ struct SupportThread: Identifiable, Equatable, Sendable {
         return senderID == SupportContract.officialSupportUserID
     }
 
-    /// `PPChatsThreadIsUnread` — all four conditions must hold.
+    private static func preview(data: [String: Any]) -> String {
+        let text = supportTrimmed(data["lastMessage"])
+        if text == "__pp_message_unsent__" { return SupportMessage.unsentText }
+        let type = (data["lastMessageType"] as? NSNumber)?.intValue ?? 0
+        guard [1, 2, 3, 4, 5, 10].contains(type) else { return text }
+        return SupportMessage.displayText(data: ["text": text, "type": type])
+    }
+
     static func isUnread(data: [String: Any], currentUID: String) -> Bool {
-        guard !supportTrimmed(data["lastMessage"]).isEmpty else { return false }
         guard !isOfficialSender(data: data) else { return false }
+        // Media and stickers can be unread without a text caption. Older
+        // documents may only provide the original sender and receipt fields.
+        if let unread = data["supportUnread"] as? Bool { return unread }
+        guard !preview(data: data).isEmpty else { return false }
         guard supportTrimmed(data["lastReadActorKey"]) != SupportContract.officialActorKey else { return false }
         let staffUID = currentUID.trimmingCharacters(in: .whitespacesAndNewlines)
         return supportTrimmed(data["lastReadBy"]) != staffUID
@@ -376,8 +405,12 @@ struct SupportMessage: Identifiable, Equatable, Sendable {
     let isOfficial: Bool
     let date: Date?
     let isSticker: Bool
-    let fileURL: String?
+    var fileURL: String?
     let stickerStoragePath: String?
+
+    static var unsentText: String {
+        supportText("SupportChats_MessageUnsent", "تم سحب الرسالة")
+    }
 
     init(data: [String: Any], documentID: String) {
         id = documentID
@@ -386,11 +419,12 @@ struct SupportMessage: Identifiable, Equatable, Sendable {
         let path = supportTrimmed(data["stickerStoragePath"])
         let fURL = supportTrimmed(data["fileURL"])
 
-        let stickerDetected = (rawType == 10) || (kind == "sticker") || (!path.isEmpty && (path.hasPrefix("stickers/") || path.hasPrefix("sticker/")))
-        isSticker = stickerDetected
-        fileURL = fURL.isEmpty ? nil : fURL
-        stickerStoragePath = path.isEmpty ? nil : path
-        text = SupportMessage.displayText(data: data)
+        let withdrawn = (data["isDeleted"] as? Bool) == true || (data["is_deleted"] as? Bool) == true
+        isSticker = !withdrawn && (rawType == 10 || kind == "sticker" ||
+            path.hasPrefix("stickers/") || path.hasPrefix("sticker/"))
+        fileURL = withdrawn || fURL.isEmpty ? nil : fURL
+        stickerStoragePath = withdrawn || path.isEmpty ? nil : path
+        text = withdrawn ? Self.unsentText : SupportMessage.displayText(data: data)
         isOfficial = SupportThread.isOfficialSender(data: data)
         date = supportDate(data["timestamp"]) ?? supportDate(data["createdAt"])
     }
@@ -432,6 +466,7 @@ struct SupportMessage: Identifiable, Equatable, Sendable {
 private struct SupportCommandResult: Sendable {
     let supportStatus: String?
     let lifecycleVersion: Int?
+    let isStale: Bool
 }
 
 private enum SupportCommand {
@@ -454,19 +489,10 @@ private enum SupportCommand {
             let status = supportTrimmed(data["supportStatus"])
             completion(SupportCommandResult(
                 supportStatus: status.isEmpty ? nil : status,
-                lifecycleVersion: (data["supportLifecycleVersion"] as? NSNumber)?.intValue
+                lifecycleVersion: (data["supportLifecycleVersion"] as? NSNumber)?.intValue,
+                isStale: (data["stale"] as? Bool) == true
             ))
         }
-    }
-
-    /// Fire-and-forget, exactly like the legacy screen: no UI feedback, no retry.
-    static func markRead(threadID: String, expectedLastMessageID: String) {
-        guard !threadID.isEmpty else { return }
-        invoke(payload: [
-            "action": "mark_read",
-            "threadId": threadID,
-            "expectedLastMessageId": expectedLastMessageID
-        ]) { _ in }
     }
 }
 
@@ -606,12 +632,6 @@ final class AdminSupportChatsViewModel: ObservableObject {
 
     var isSearching: Bool {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    /// Legacy side effect on row tap: fire-and-forget mark_read, manage-gated.
-    func markRead(_ thread: SupportThread) {
-        guard canManage, !currentUID.isEmpty else { return }
-        SupportCommand.markRead(threadID: thread.id, expectedLastMessageID: thread.lastMessageID)
     }
 }
 
@@ -864,7 +884,6 @@ struct AdminChatsView: View {
                 LazyVStack(spacing: AdminSpacing.sm) {
                     ForEach(viewModel.filteredThreads) { thread in
                         Button {
-                            viewModel.markRead(thread)
                             selectedThread = thread
                         } label: {
                             SupportThreadRow(thread: thread)
@@ -946,6 +965,13 @@ private struct SupportThreadRow: View {
                         .lineLimit(1)
                 }
 
+                if let topic = thread.supportTopic {
+                    Text(topic.title)
+                        .font(AdminType.caption2Bold)
+                        .foregroundColor(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 Text(thread.lastMessage.isEmpty
                      ? supportText("SupportChats_MessageFallback", "لا توجد رسائل بعد.")
                      : thread.lastMessage)
@@ -992,6 +1018,7 @@ private struct SupportThreadRow: View {
             thread.displayName,
             thread.isUnread ? supportText("SupportChats_HeroMetricUnread", "غير مقروء") : "",
             thread.status.title,
+            thread.supportTopic?.title ?? "",
             thread.lastMessage,
             thread.relativeDate
         ]
@@ -1022,6 +1049,8 @@ final class AdminSupportThreadViewModel: ObservableObject {
     let canManage: Bool
     let customerID: String
     let sourcePlatform: String
+    private var currentTopic: SupportInquiryTopic?
+    private var contextRevision = 0
     let initialContextType: String
     let initialContextID: String
     let initialOrderID: String
@@ -1043,7 +1072,11 @@ final class AdminSupportThreadViewModel: ObservableObject {
     @Published var isShowingCustomerDossier: Bool = false
     @Published var isShowingContextDetail: Bool = false
 
-    private var lastMessageID: String
+    private var listenerGeneration = 0
+    private var messagesGeneration = 0
+    // nil means there is no active unread snapshot. Legacy threads may have an empty ID.
+    private var unreadMessageID: String?
+    private var lastAcknowledgedID: String?
     private var isMarkingRead = false
 
     /// Idempotency: a retry of the same text reuses the same messageId.
@@ -1060,9 +1093,9 @@ final class AdminSupportThreadViewModel: ObservableObject {
         status = thread.status
         lifecycleVersion = thread.lifecycleVersion
         title = thread.displayName
-        lastMessageID = thread.lastMessageID
         customerID = thread.customerID
         sourcePlatform = thread.sourcePlatform
+        currentTopic = thread.supportTopic
         initialContextType = thread.contextType
         initialContextID = thread.contextID
         initialOrderID = thread.orderID
@@ -1109,15 +1142,22 @@ final class AdminSupportThreadViewModel: ObservableObject {
     // MARK: Listeners
 
     func start() {
+        listenerGeneration &+= 1
+        unreadMessageID = nil
+        lastAcknowledgedID = nil
+        isMarkingRead = false
         listenThread()
         listenMessages()
-        markRead()
         enrichCustomerProfile()
         PPAdminStickerStore.shared.warmStickerCache()
         resolveInitialChatContext()
     }
 
     func stop() {
+        listenerGeneration &+= 1
+        messagesGeneration &+= 1
+        unreadMessageID = nil
+        contextRevision &+= 1
         messagesListener?.remove()
         messagesListener = nil
         threadListener?.remove()
@@ -1129,6 +1169,7 @@ final class AdminSupportThreadViewModel: ObservableObject {
         threadListener?.remove()
 
         let uid = currentUID
+        let generation = listenerGeneration
         threadListener = Firestore.firestore()
             .collection(SupportContract.chatsCollection)
             .document(threadID)
@@ -1141,17 +1182,17 @@ final class AdminSupportThreadViewModel: ObservableObject {
                     currentUID: uid
                 )
                 Task { @MainActor in
-                    guard let self else { return }
+                    guard let self, self.listenerGeneration == generation else { return }
                     self.status = projected.status
                     self.lifecycleVersion = projected.lifecycleVersion
                     if !projected.displayName.isEmpty && (self.customerName.isEmpty || self.customerName == self.threadID.prefix(8) || self.customerName == self.customerID.prefix(8)) {
                         self.customerName = projected.displayName
                         self.title = projected.displayName
                     }
-                    self.lastMessageID = projected.lastMessageID
-                    if self.canManage && projected.supportUnread {
-                        self.markRead()
-                    }
+                    self.unreadMessageID = projected.isUnread ? projected.lastMessageID : nil
+                    self.markRead()
+                    // A missing field on a later customer message clears the prior topic.
+                    self.currentTopic = projected.supportTopic
                     self.resolveInitialChatContext(threadData: data)
                 }
             }
@@ -1163,6 +1204,8 @@ final class AdminSupportThreadViewModel: ObservableObject {
             return
         }
         messagesListener?.remove()
+        messagesGeneration &+= 1
+        let generation = messagesGeneration
         isLoading = true
         hasMessagesError = false
 
@@ -1180,7 +1223,7 @@ final class AdminSupportThreadViewModel: ObservableObject {
                     .reversed()
                     .map { SupportMessage(data: $0.data(), documentID: $0.documentID) }
                 Task { @MainActor in
-                    guard let self else { return }
+                    guard let self, self.messagesGeneration == generation else { return }
                     self.isLoading = false
                     if failed {
                         self.hasMessagesError = true
@@ -1190,7 +1233,7 @@ final class AdminSupportThreadViewModel: ObservableObject {
                     self.hasMessagesError = false
                     self.messages = parsed
                     self.markRead()
-                    self.resolveMissingStickerURLs(docs: rawDocs)
+                    self.resolveMissingStickerURLs()
                 }
             }
     }
@@ -1265,6 +1308,31 @@ final class AdminSupportThreadViewModel: ObservableObject {
     }
 
     func resolveInitialChatContext(threadData: [String: Any]? = nil) {
+        contextRevision &+= 1
+        let revision = contextRevision
+        // A general message on a reused thread supersedes stale entity fields.
+        // Do not look up a recent order or pass a customer UID to an order route.
+        if let topic = currentTopic {
+            let origin = supportText("SupportTopic_Hub", "مركز الدعم")
+            chatContext = SupportChatContextDescriptor(
+                category: .generalSupport,
+                title: topic.title,
+                referenceId: "",
+                primaryMetric: supportText("SupportTopic_NoOrder", "بدون طلب مرتبط"),
+                statusText: status.title,
+                statusColor: status.tint,
+                originScreen: origin,
+                platform: sourcePlatform,
+                metadataItems: [
+                    SupportContextMetaItem(label: supportText("SupportTopic_Label", "الموضوع"), value: topic.title),
+                    SupportContextMetaItem(label: supportText("SupportContext_OriginScreen", "شاشة البدء"), value: origin)
+                ],
+                rawEntityId: ""
+            )
+            isLoadingContext = false
+            return
+        }
+        if chatContext?.category == .generalSupport { chatContext = nil }
         isLoadingContext = true
         let db = Firestore.firestore()
         let cid = customerID
@@ -1336,7 +1404,7 @@ final class AdminSupportThreadViewModel: ObservableObject {
                 .order(by: "createdAt", descending: true)
                 .limit(to: 1)
                 .getDocuments { [weak self] snap, _ in
-                    guard let self else { return }
+                    guard let self, self.contextRevision == revision else { return }
                     if let doc = snap?.documents.first, doc.exists {
                         self.buildOrderDescriptor(docID: doc.documentID, data: doc.data(), isProactiveRecent: true, platform: platform)
                     } else {
@@ -1350,13 +1418,14 @@ final class AdminSupportThreadViewModel: ObservableObject {
 
     private func resolveOrderContext(orderID: String, screen: String, platform: String) {
         let db = Firestore.firestore()
+        let revision = contextRevision
         db.collection("Orders").document(orderID).getDocument { [weak self] snapshot, _ in
-            guard let self else { return }
+            guard let self, self.contextRevision == revision else { return }
             if let data = snapshot?.data(), snapshot?.exists == true {
                 self.buildOrderDescriptor(docID: snapshot?.documentID ?? orderID, data: data, isProactiveRecent: false, platform: platform)
             } else {
                 db.collection("Orders").whereField("orderNumber", isEqualTo: orderID).limit(to: 1).getDocuments { [weak self] querySnap, _ in
-                    guard let self else { return }
+                    guard let self, self.contextRevision == revision else { return }
                     if let doc = querySnap?.documents.first, doc.exists {
                         self.buildOrderDescriptor(docID: doc.documentID, data: doc.data(), isProactiveRecent: false, platform: platform)
                     } else {
@@ -1388,8 +1457,9 @@ final class AdminSupportThreadViewModel: ObservableObject {
         let col = (category == "adopt" || category == "adopt_pets") ? "adopt_pets" : "pet_ads"
         let isAdopt = (category == "adopt" || category == "adopt_pets")
 
+        let revision = contextRevision
         db.collection(col).document(petID).getDocument { [weak self] snapshot, _ in
-            guard let self else { return }
+            guard let self, self.contextRevision == revision else { return }
             if let data = snapshot?.data(), snapshot?.exists == true {
                 let name = supportTrimmed(data["name"]).isEmpty ? supportTrimmed(data["title"]) : supportTrimmed(data["name"])
                 let breed = supportTrimmed(data["breed"]).isEmpty ? supportTrimmed(data["kind"]) : supportTrimmed(data["breed"])
@@ -1432,8 +1502,9 @@ final class AdminSupportThreadViewModel: ObservableObject {
 
     private func resolveHotelContext(reservationID: String, screen: String, platform: String) {
         let db = Firestore.firestore()
+        let revision = contextRevision
         db.collection("hotelReservations").document(reservationID).getDocument { [weak self] snapshot, _ in
-            guard let self else { return }
+            guard let self, self.contextRevision == revision else { return }
             if let data = snapshot?.data(), snapshot?.exists == true {
                 let suite = supportTrimmed(data["suiteName"]).isEmpty ? supportTrimmed(data["roomName"]) : supportTrimmed(data["suiteName"])
                 let petName = supportTrimmed(data["petName"])
@@ -1575,16 +1646,31 @@ final class AdminSupportThreadViewModel: ObservableObject {
 
     // MARK: Mutations
 
-    func markRead() {
-        guard canManage, !isMarkingRead, !threadID.isEmpty, !currentUID.isEmpty else { return }
+    private func markRead() {
+        // Thread and message snapshots arrive independently. Wait for both before acknowledging.
+        guard canManage, !isMarkingRead, !threadID.isEmpty, !currentUID.isEmpty,
+              Auth.auth().currentUser?.uid == currentUID,
+              threadListener != nil, messagesListener != nil, !isLoading, !hasMessagesError,
+              let expected = unreadMessageID, let newest = messages.last, !newest.isOfficial,
+              expected.isEmpty || expected == newest.id, newest.id != lastAcknowledgedID else { return }
         isMarkingRead = true
-        let expected = lastMessageID
+        let generation = listenerGeneration
+        let messageID = newest.id
         SupportCommand.invoke(payload: [
             "action": "mark_read",
             "threadId": threadID,
             "expectedLastMessageId": expected
-        ]) { [weak self] _ in
-            Task { @MainActor in self?.isMarkingRead = false }
+        ]) { [weak self] response in
+            Task { @MainActor in
+                guard let self, self.listenerGeneration == generation else { return }
+                self.isMarkingRead = false
+                if let response, !response.isStale { self.lastAcknowledgedID = messageID }
+                // A newer snapshot may have arrived while the callable was in flight.
+                // Recheck once for a changed target, never loop on the same failed request.
+                if self.messages.last?.id != messageID || self.unreadMessageID != expected {
+                    self.markRead()
+                }
+            }
         }
     }
 
@@ -1629,24 +1715,20 @@ final class AdminSupportThreadViewModel: ObservableObject {
         }
     }
 
-    private func resolveMissingStickerURLs(docs: [QueryDocumentSnapshot]) {
-        for doc in docs {
-            let data = doc.data()
-            let rawType = (data["type"] as? NSNumber)?.intValue ?? 0
-            let kind = supportTrimmed(data["kind"]).lowercased()
-            let path = supportTrimmed(data["stickerStoragePath"])
-            let fURL = supportTrimmed(data["fileURL"])
-            let isSticker = (rawType == 10) || (kind == "sticker") || (!path.isEmpty && (path.hasPrefix("stickers/") || path.hasPrefix("sticker/")))
-            if isSticker && fURL.isEmpty && !path.isEmpty {
-                PPAdminStickerStore.shared.resolveURL(for: path) { [weak self] (url: URL?) in
-                    guard let self, let url else { return }
-                    Task { @MainActor in
-                        if let index = self.messages.firstIndex(where: { $0.id == doc.documentID }) {
-                            var mutableData = data
-                            mutableData["fileURL"] = url.absoluteString
-                            self.messages[index] = SupportMessage(data: mutableData, documentID: doc.documentID)
-                        }
-                    }
+    private func resolveMissingStickerURLs() {
+        for message in messages where message.isSticker && message.fileURL == nil {
+            guard let path = message.stickerStoragePath else { continue }
+            let messageID = message.id
+            PPAdminStickerStore.shared.resolveURL(for: path) { [weak self] (url: URL?) in
+                guard let url else { return }
+                Task { @MainActor [weak self] in
+                    // A late URL must never restore a withdrawn or replaced sticker.
+                    guard let self, self.messagesListener != nil,
+                          let index = self.messages.firstIndex(where: { $0.id == messageID }),
+                          self.messages[index].isSticker,
+                          self.messages[index].stickerStoragePath == path,
+                          self.messages[index].fileURL == nil else { return }
+                    self.messages[index].fileURL = url.absoluteString
                 }
             }
         }
@@ -1992,26 +2074,28 @@ private struct SupportChatContextFlightDeck: View {
 
                         // Action Toolbar
                         HStack(spacing: 8) {
-                            // Copy Reference Button
-                            Button {
-                                UIPasteboard.general.string = context.referenceId
-                                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                                withAnimation { copiedNotice = true }
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-                                    withAnimation { copiedNotice = false }
+                            if !context.referenceId.isEmpty {
+                                // Copy Reference Button
+                                Button {
+                                    UIPasteboard.general.string = context.referenceId
+                                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                    withAnimation { copiedNotice = true }
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                                        withAnimation { copiedNotice = false }
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: copiedNotice ? "checkmark" : "doc.on.doc")
+                                            .font(.system(size: 11, weight: .bold))
+                                        Text(copiedNotice ? supportText("Copied", "تم النسخ ✓") : supportText("SupportContext_CopyRef", "نسخ المرجع"))
+                                            .font(AdminType.caption2Bold)
+                                    }
+                                    .foregroundColor(copiedNotice ? Color(uiColor: .ppSuccess) : AdminSurface.primaryText)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 32)
+                                    .background(AdminSurface.surface, in: Capsule())
+                                    .overlay(Capsule().stroke(copiedNotice ? Color(uiColor: .ppSuccess) : AdminSurface.hairline))
                                 }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: copiedNotice ? "checkmark" : "doc.on.doc")
-                                        .font(.system(size: 11, weight: .bold))
-                                    Text(copiedNotice ? supportText("Copied", "تم النسخ ✓") : supportText("SupportContext_CopyRef", "نسخ المرجع"))
-                                        .font(AdminType.caption2Bold)
-                                }
-                                .foregroundColor(copiedNotice ? Color(uiColor: .ppSuccess) : AdminSurface.primaryText)
-                                .padding(.horizontal, 12)
-                                .frame(height: 32)
-                                .background(AdminSurface.surface, in: Capsule())
-                                .overlay(Capsule().stroke(copiedNotice ? Color(uiColor: .ppSuccess) : AdminSurface.hairline))
                             }
 
                             // Customer Call Button (if phone available)
@@ -2285,7 +2369,7 @@ private struct SupportContextDetailSheet: View {
                         heroIdentityView
 
                         // 2. Interactive Reference Token Command Bar ("The Crypto Pass")
-                        referenceTokenBar
+                        if !context.referenceId.isEmpty { referenceTokenBar }
 
                         // 3. Operational Context Bento Matrix
                         bentoMatrixView

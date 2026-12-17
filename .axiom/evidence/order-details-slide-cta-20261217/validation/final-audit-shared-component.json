@@ -1,0 +1,16 @@
+{
+  "classification": "STATIC_HINT",
+  "targetCertified": false,
+  "scope": "Bounded lexical hints; optional Swift compiler parse-only validation does not typecheck, link, build, or prove native runtime behavior.",
+  "language": "swiftui",
+  "findings": [],
+  "findingIds": [],
+  "requiresStructuredAnalysis": true,
+  "requiresBuildVerification": true,
+  "requiresNativeRuntimeVerification": true,
+  "limitations": [
+    "Lexical matching cannot resolve types, macros, availability deployment context, or runtime ownership.",
+    "A finding is a review hint, while absence of a finding is not certification evidence."
+  ],
+  "readOnly": true
+}

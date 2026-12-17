@@ -1,0 +1,22 @@
+{
+  "division": "invention",
+  "status": "pass",
+  "title": "Material task architecture comparison",
+  "observation": "Six distinct screen mechanisms were explored across three rounds. C1 Task Spine scored highest on the 1,000-point rubric because it preserves a clear customer task anchor and the existing route model; C5 and C6 contribute grouped-list and truthful-state mechanisms without replacing the task hierarchy.",
+  "evidenceIds": [
+    "admin-app-shell-source",
+    "admin-route-permission-contracts",
+    "admin-settings-uikit-owner",
+    "admin-brand-theme-authority",
+    "user-supplied-people-more-settings-screenshots"
+  ],
+  "artifacts": [
+    "concept-c1.json",
+    "concept-c2.json",
+    "concept-c3.json",
+    "concept-c4.json",
+    "concept-c5.json",
+    "concept-c6.json",
+    "comparative-review.json"
+  ]
+}

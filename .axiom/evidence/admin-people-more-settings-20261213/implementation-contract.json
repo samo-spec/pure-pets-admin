@@ -1,0 +1,265 @@
+{
+  "schemaVersion": 1,
+  "target": "Pure Pets Admin iOS",
+  "selectedDirection": "Operational Spine",
+  "implementationPolicy": "SOURCE_ONLY_UNTIL_USER_OWNED_XCODE_BUILD_COMPLETES",
+  "sourceFiles": [
+    {
+      "path": "PurePetsAdmin/App/AdminAppShell.swift",
+      "owner": "AdminPeopleDeckView and AdminMoreView",
+      "changes": [
+        "Replace iPhone People composition with task spine and source-backed customer metric.",
+        "Use currentSnapshot to retain last known count during refresh and failure.",
+        "Remove static green governance indicator and keep a neutral explanation.",
+        "Replace iPhone More composition with compact identity, one Settings primary action, and grouped route sections.",
+        "Remove static Live badge and blue/cyan broadcast gradient.",
+        "Preserve iPad-specific compositions, AdminRoute identifiers, route closures, and authorization checks."
+      ]
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.m",
+      "owner": "Settings UIKit controller",
+      "changes": [
+        "Use a max-width centered content stack on iPad and safe minimum insets.",
+        "Use Dynamic Type-scaled Beiruti fonts and allow telemetry rows to grow.",
+        "Replace theme preview cards with a native Light/Dark/System segmented control.",
+        "Show a localized unavailable value instead of admin@pure-pets.net when current-user email is missing.",
+        "Use neutral icon color for unverified App Check and not-checked services.",
+        "Preserve Firestore server-source check, security vault, permission inspector, language, haptics, cache, portals, help, and logout actions."
+      ]
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.h",
+      "owner": "Shared appearance contract",
+      "changes": [
+        "Declare canonical read, write, and apply functions for PPAdminThemeStylePreference."
+      ]
+    },
+    {
+      "path": "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.m",
+      "owner": "Shared appearance contract",
+      "changes": [
+        "Migrate legacy string themePreference to the integer canonical key once.",
+        "Apply the saved UIUserInterfaceStyle to all connected UIWindowScene windows.",
+        "Post the existing theme refresh notification after a preference change."
+      ]
+    },
+    {
+      "path": "PurePetsAdmin/AppDelegate.m",
+      "owner": "Application appearance bootstrap",
+      "changes": [
+        "Use the shared preferred-interface-style helper instead of reading the legacy string key."
+      ]
+    },
+    {
+      "path": "PurePetsAdmin/SceneDelegate.m",
+      "owner": "Scene/window lifecycle",
+      "changes": [
+        "Apply the saved appearance to every newly created scene window before presenting the root controller."
+      ]
+    },
+    {
+      "path": "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "owner": "Arabic localization",
+      "changes": [
+        "Append the email-unavailable label and any new settings labels only; preserve existing content."
+      ]
+    },
+    {
+      "path": "PurePetsAdmin/en.lproj/Localizable.strings",
+      "owner": "English localization",
+      "changes": [
+        "Append the email-unavailable label and any new settings labels only; preserve existing content."
+      ]
+    }
+  ],
+  "preservedContracts": [
+    "AdminRoute.isAuthorized(for:session) remains the only route authorization source.",
+    "AdminRouter and existing route closures remain the only SwiftUI navigation owners.",
+    "AdminRouteDestinationView and PPAdminRouteFactory remain the Settings destination path.",
+    "customerManagement remains POSCustomerPickerSheet and is not merged with the users directory.",
+    "BranchContextStore.shared remains the branch context owner.",
+    "CommandCenterState remains the customer count and refresh state owner.",
+    "AdminSession remains the current identity and permission owner.",
+    "PPSettingsViewController remains the owner of UIKit settings actions.",
+    "No Firebase, backend, index, data model, or API contract changes."
+  ],
+  "implementationUnits": [
+    {
+      "id": "PPL-01",
+      "name": "People task spine",
+      "file": "PurePetsAdmin/App/AdminAppShell.swift",
+      "dependsOn": [],
+      "doneWhen": [
+        "Current customer count remains visible during refresh via currentSnapshot.",
+        "Initial loading, no-data, failure, and retry states are explicit.",
+        "Users, POS customer management, staff, and chat routes remain distinct and permission-filtered.",
+        "No static governance status dot remains."
+      ]
+    },
+    {
+      "id": "PPL-02",
+      "name": "More identity and route groups",
+      "file": "PurePetsAdmin/App/AdminAppShell.swift",
+      "dependsOn": [],
+      "doneWhen": [
+        "Profile and operations actions remain reachable.",
+        "Settings is the single filled primary CTA.",
+        "Broadcast composer has no static Live badge or unrelated blue/cyan gradient.",
+        "All existing route groups remain available when authorized."
+      ]
+    },
+    {
+      "id": "PPL-03",
+      "name": "Canonical appearance persistence",
+      "file": "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.m",
+      "dependsOn": [],
+      "doneWhen": [
+        "Integer PPAdminThemeStylePreference is canonical.",
+        "Legacy string key is migrated safely.",
+        "AppDelegate and SceneDelegate apply System/Light/Dark consistently.",
+        "Settings changes apply to all connected scene windows."
+      ]
+    },
+    {
+      "id": "PPL-04",
+      "name": "Settings UIKit reflow",
+      "file": "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.m",
+      "dependsOn": [
+        "PPL-03"
+      ],
+      "doneWhen": [
+        "Beiruti uses UIFontMetrics and adjustsFontForContentSizeCategory.",
+        "Telemetry rows grow beyond 44pt and wrap.",
+        "Settings content is centered with max width 720pt on iPad.",
+        "Email fallback cannot misidentify the current user.",
+        "Unverified states use neutral styling."
+      ]
+    },
+    {
+      "id": "PPL-05",
+      "name": "Localization and source audit",
+      "file": "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "dependsOn": [
+        "PPL-01",
+        "PPL-02",
+        "PPL-03",
+        "PPL-04"
+      ],
+      "doneWhen": [
+        "Arabic and English keys are appended without overwriting existing work.",
+        "git diff --check passes.",
+        "Only the declared files change."
+      ]
+    }
+  ],
+  "testMatrix": [
+    {
+      "area": "People",
+      "cases": [
+        "Loaded count",
+        "Refresh with currentSnapshot retained",
+        "Initial loading",
+        "No snapshot/unavailable",
+        "Fetch failure and retry",
+        "No authorized routes",
+        "Customer directory vs POS picker route parity"
+      ]
+    },
+    {
+      "area": "More",
+      "cases": [
+        "Profile route",
+        "Command center action",
+        "Settings primary action",
+        "Broadcast composer",
+        "Notifications inbox/settings",
+        "Accounting/audit/catalog/listings/adoption route parity",
+        "Signing-out disabled state"
+      ]
+    },
+    {
+      "area": "Settings",
+      "cases": [
+        "System/Light/Dark persistence",
+        "Cold-launch theme",
+        "New scene theme",
+        "Firestore idle/loading/success/error/session-changed",
+        "App Check remains unverified",
+        "Cloud Functions remains not checked",
+        "Missing email fallback",
+        "Language change continuity",
+        "Haptics on/off",
+        "Cache clear confirmation/progress/success/error",
+        "Logout confirmation and cancellation"
+      ]
+    },
+    {
+      "area": "Accessibility",
+      "cases": [
+        "VoiceOver labels/values/hints",
+        "Reading and focus order",
+        "44pt minimum targets",
+        "Dynamic Type through AX5",
+        "Large Arabic labels wrapping",
+        "Reduce Motion",
+        "Increased contrast"
+      ]
+    },
+    {
+      "area": "Localization",
+      "cases": [
+        "Arabic RTL layout",
+        "English LTR layout",
+        "LTR email and identifiers",
+        "Mirrored directional indicators",
+        "Long branch names and long role names"
+      ]
+    },
+    {
+      "area": "Adaptivity",
+      "cases": [
+        "iPhone compact width",
+        "iPad regular width",
+        "iPad split view",
+        "Rotation",
+        "Safe-area and bottom-tab clearance"
+      ]
+    },
+    {
+      "area": "Performance",
+      "cases": [
+        "Stable SwiftUI ForEach IDs",
+        "No image decoding in rows",
+        "No extra Firestore reads",
+        "Theme change without repeated layout churn",
+        "No animation loop or main-thread blocking"
+      ]
+    }
+  ],
+  "rollback": {
+    "strategy": "Restore only the changed methods in the declared source files from the captured pre-change source snapshot; do not reset the repository or overwrite unrelated dirty files.",
+    "protectedPreexistingWork": "DesignArtifacts/ServiceDetailsViewer/AXIOM-OMEGA-1.3.0/* and all other pre-existing uncommitted files remain untouched."
+  },
+  "validationBoundary": {
+    "allowed": [
+      "Source edits after Xcode activity completes",
+      "Read-only source inspection",
+      "Static diff and whitespace checks",
+      "Source-level contract validation"
+    ],
+    "prohibited": [
+      "Launching xcodebuild or another competing build",
+      "Opening or changing Xcode project/build settings without a proven need",
+      "Deploying backend or Firebase resources",
+      "Claiming native runtime success without user-owned Xcode evidence"
+    ],
+    "pendingUserOwnedEvidence": [
+      "Xcode build result",
+      "iPhone simulator screenshots",
+      "iPad layout screenshots",
+      "VoiceOver and AX5 test results",
+      "Dark mode and increased contrast captures"
+    ]
+  }
+}

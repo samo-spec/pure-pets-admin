@@ -1,0 +1,78 @@
+{
+  "id": "authority-spine",
+  "round": 3,
+  "name": "Authority Spine",
+  "composition": "The role catalog becomes a rank-sorted authority register. A narrow rank column and tier key form a quiet spine; each role row shows provenance, assignment count and permission coverage.",
+  "artDirection": "The strongest hierarchy comes from typography and alignment: rank is a numeric anchor, role name is the headline, tier is a restrained semantic key, and coverage is a single low-noise progress track.",
+  "interaction": "The tier summary becomes the filter rail. Search filters title/description/rank/permission. Each row has a direct permission inspector and assignee count; infrequent edit/clone/reset/delete actions are grouped in a labeled More menu.",
+  "colorMaterial": "Use SecurityClearanceTier colors as small rail markers, PP surfaces and hairlines for structure, and PP primary for the create action and selected filter. Progress bars are single-color, not gradients.",
+  "antiGenericity": {
+    "productSpecificSignals": [
+      "The rank spine uses the existing role.rank ordering and SecurityClearanceTier mapping.",
+      "Coverage is explicitly permissions.count divided by SecurityPermissionCatalog.totalPermissionsCount, never described as authority or safety score.",
+      "Built-in, custom and modified-built-in provenance remain distinct, and assigned staff count is actionable."
+    ]
+  },
+  "structuralSignature": {
+    "informationTopology": "A single descending rank register with tier filters and permission-coverage facts on each role row.",
+    "dominantRegion": "One role list anchored by a narrow numeric rank column and tier marker, with coverage track aligned beneath each role identity.",
+    "navigationFocusModel": "The operator filters by tier/search, selects a role row to inspect permissions, or selects the assignee count to inspect staff.",
+    "disclosureStrategy": "Role identity, rank, tier, provenance, description, assignment count and permission coverage stay visible; secondary mutations live in a labeled contextual menu.",
+    "signatureInteraction": "The four-tier overview doubles as the primary filter and the rank spine keeps the selected hierarchy position legible.",
+    "motionModel": "Only selected tier state, list replacement and numeric count changes animate; no moving rail, staggered card entrance or ornamental pulse.",
+    "stateRecoveryModel": "The existing role ViewModel preserves search and selectedTierFilter across listener updates; sheets return to the same rank-sorted list.",
+    "adaptationModel": "One-column role register on iPhone and a wider aligned register on iPad; descriptions wrap and actions remain at least 44pt."
+  },
+  "invention": {
+    "hypothesis": "A rank spine gives administrators a stable mental model of authority while reducing card chrome and keeping permission coverage and assigned people visible.",
+    "counterfactual": "What if rank, not a large colored role badge, became the primary spatial anchor?",
+    "crossDomainTransfer": "Borrow the ranked register from a policy catalog: each item has a stable position, a concise identity and a measurable scope footprint.",
+    "falsificationTest": "Ask an administrator to locate the highest authority role, compare a custom role with a modified built-in role, inspect assigned staff and open the permission matrix at compact width; reject if provenance or action discovery becomes less clear.",
+    "mechanisms": [
+      {
+        "id": "rank-spine-role-register",
+        "userBenefit": "A stable rank column makes hierarchy scannable while preserving role identity and permission facts.",
+        "nativePrimitive": "SwiftUI LazyVStack rows with aligned rank column, semantic tier marker and native ProgressView.",
+        "integrationSeam": "Replace only SovereignRoleRankCard and the role list composition; consume existing filteredRoles and PlatformRoleModel fields.",
+        "stateOwner": "AdminRoleRankViewModel owns allRoles, filteredRoles, selectedTierFilter, searchText and role mutation permissions.",
+        "navigationOwner": "Existing RolePermissionsMatrixSheet, RoleAssignedStaffSheet, RoleRankEditorSheet and RoleCloneSheet remain the detail/navigation owners.",
+        "availability": "All role rank, tier, provenance, permissions, assignments and coverage values already exist in the current model.",
+        "fallback": "If the iPhone width is too narrow, stack description and coverage under the identity without shrinking the action hit targets.",
+        "validation": "Verify descending rank, tier filters, custom/modified badges, permission count/coverage, assigned staff, and all role actions.",
+        "sourceEvidenceIds": [
+          "iam-role-source",
+          "generated-iam-catalog",
+          "admin-service-contract",
+          "pure-pets-brand-tokens"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      },
+      {
+        "id": "permission-footprint-track",
+        "userBenefit": "A restrained track exposes the actual share of canonical permissions included by a role without implying an authority score.",
+        "nativePrimitive": "SwiftUI ProgressView(value:) with an explicit text label and accessibility value.",
+        "integrationSeam": "Bind to existing role.coveragePercentage and SecurityPermissionCatalog.shared.totalPermissionsCount.",
+        "stateOwner": "AdminRoleRankViewModel owns role records; SecurityPermissionCatalog owns the total permission count.",
+        "navigationOwner": "Existing permission matrix sheet remains the exact-detail route.",
+        "availability": "Coverage numerator and denominator are already calculated by PlatformRoleModel.",
+        "fallback": "Always show the numeric count and percentage; never rely on color or bar length alone.",
+        "validation": "Verify zero permissions, full permissions, custom role coverage and VoiceOver value.",
+        "sourceEvidenceIds": [
+          "iam-role-source",
+          "generated-iam-catalog"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "feasible",
+      "deploymentCompatibility": "Uses only existing SwiftUI role list, current models, existing sheets and iOS 17 native controls.",
+      "performance": "LazyVStack, stable role.id, no per-row full role catalog construction; progress values are precomputed model properties.",
+      "stateAndConcurrency": "No new state owner; the ViewModel remains owner of filters and data.",
+      "accessibilityAndRtl": "Role rank is text, tier is text plus color, progress has numeric accessibility value, and menu actions have explicit labels.",
+      "rollback": "Revert only role list and card component; view model, role editor, sheets and callable paths remain untouched."
+    }
+  }
+}

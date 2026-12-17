@@ -1,0 +1,501 @@
+{
+  "id": "C6",
+  "round": 3,
+  "name": "State-Truth Console",
+  "structuralSignature": {
+    "informationTopology": "Each screen begins with a truthful state summary and then exposes only the actions relevant to that state and permission set.",
+    "dominantRegion": "A compact state ledger is the anchor: customer count for People, signed-in role and branch for More, and verified platform checks for Settings.",
+    "navigationFocusModel": "Focus starts on the current state summary and moves to the single action that can change or inspect that state.",
+    "disclosureStrategy": "Only source-backed status is shown; unverified checks remain explicitly unverified and secondary routes stay in grouped lists.",
+    "signatureInteraction": "The user can inspect the status source and immediately act or retry from the same row without navigating to a separate diagnostic page.",
+    "motionModel": "State changes animate only when a verified asynchronous result arrives; no continuous live pulse.",
+    "stateRecoveryModel": "Every status carries a provenance-aware loading, not-checked, verified, or failed state; stale data remains labeled as last known.",
+    "adaptationModel": "A compact status rail on iPhone and a wider two-column state/action layout on iPad."
+  },
+  "invention": {
+    "hypothesis": "Administrative trust improves when the interface distinguishes current, stale, not checked, and not verified states before presenting high-impact actions.",
+    "counterfactual": "Do not use a dashboard-style green/red health score; present each system fact with its real verification boundary and attach retry to the exact check.",
+    "crossDomainTransfer": "Borrow provenance and freshness semantics from observability consoles, but do not turn every admin task into a monitoring dashboard.",
+    "falsificationTest": "Ask administrators to identify which systems are actually verified and complete a people task; reject if state labels are misunderstood or the screen overweights checks that have no live source.",
+    "mechanisms": [
+      {
+        "id": "truthful-state-ledger",
+        "stateOwner": "Existing owners only: CommandCenterState.currentSnapshot, BranchContextStore.shared, AdminSession, and PPSettingsViewController; no duplicated state.",
+        "navigationOwner": "Existing AdminRouter route closures through AdminPeopleDeckView/AdminMoreView, AdminRouteDestinationView, and PPAdminRouteFactory for the Settings UIKit destination.",
+        "userBenefit": "The interface never implies live or healthy status without evidence and keeps recoverable checks attached to their source.",
+        "nativePrimitive": "SwiftUI status rows, UIKit UILabel and UIActivityIndicatorView",
+        "integrationSeam": "Bind only existing state values; do not add App Check or Cloud Functions probes.",
+        "availability": "Existing state sources and Firestore server-read callback.",
+        "fallback": "Show Not checked / Not verified here when no data source exists.",
+        "validation": "Verify stale state, failure, retry, session change, and no false success.",
+        "sourceEvidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "user-supplied-people-more-settings-screenshots"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      },
+      {
+        "id": "permission-scoped-action-surface",
+        "stateOwner": "Existing owners only: CommandCenterState.currentSnapshot, BranchContextStore.shared, AdminSession, and PPSettingsViewController; no duplicated state.",
+        "navigationOwner": "Existing AdminRouter route closures through AdminPeopleDeckView/AdminMoreView, AdminRouteDestinationView, and PPAdminRouteFactory for the Settings UIKit destination.",
+        "userBenefit": "Actions are visible only when the current administrator can open them, while status descriptions remain informative.",
+        "nativePrimitive": "SwiftUI Section and Button; UIKit grouped rows",
+        "integrationSeam": "Keep authorization in AdminRoute; the view only filters and displays existing results.",
+        "availability": "Existing permission contract.",
+        "fallback": "Preserve AdminEmptyRoutesView for users with no authorized destinations.",
+        "validation": "Test all route combinations and ensure no view-only permission logic is introduced.",
+        "sourceEvidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "user-supplied-people-more-settings-screenshots"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "feasible",
+      "deploymentCompatibility": "Can use existing state sources and native controls, but full provenance semantics require careful UI copy.",
+      "performance": "Low rendering cost, but status recalculation must not trigger extra network reads.",
+      "stateAndConcurrency": "Existing state sources are adequate for People and Firestore only; App Check and Functions remain unverified.",
+      "accessibilityAndRtl": "Clear text labels are accessible, but multiple status categories increase reading complexity.",
+      "rollback": "Return to the simpler Task Spine while retaining neutral status wording and truthful recovery."
+    }
+  },
+  "screens": {
+    "people": {
+      "anchor": "Customer count with explicit freshness and refresh state",
+      "path": [
+        "Branch context",
+        "Last known customer count",
+        "Directory action",
+        "Permission-scoped team/support actions"
+      ],
+      "primaryAction": "Browse directory",
+      "secondaryActions": [
+        "Staff access",
+        "Chats"
+      ]
+    },
+    "more": {
+      "anchor": "Signed-in identity and current operational state",
+      "path": [
+        "Branch context",
+        "Identity and role",
+        "Current command-center health if available",
+        "Settings action",
+        "Permission-scoped communication/governance/commerce"
+      ],
+      "primaryAction": "System settings",
+      "secondaryActions": [
+        "Command center",
+        "Broadcast",
+        "Accounting",
+        "Audit"
+      ]
+    },
+    "settings": {
+      "anchor": "Verification ledger with provenance-aware states",
+      "path": [
+        "Current account",
+        "Firestore not checked / server read action",
+        "Functions not checked",
+        "App Check not verified here",
+        "Build version",
+        "Appearance and session"
+      ],
+      "primaryAction": "Check Firestore connection",
+      "secondaryActions": [
+        "Appearance",
+        "Language",
+        "Haptics",
+        "Storage"
+      ]
+    }
+  },
+  "journeys": [
+    {
+      "conceptId": "C6",
+      "nodes": [
+        {
+          "id": "truth-entry",
+          "role": "entry",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "state-context",
+          "role": "context",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "firestore-state-task",
+          "role": "task",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-firestore-check",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-firestore-check-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-firestore-check-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-state-context",
+          "role": "context",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "people-count-task",
+          "role": "task",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-directory",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-directory-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-directory-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "more-state-context",
+          "role": "context",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "identity-state-task",
+          "role": "task",
+          "screen": "More",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-settings",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-settings-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-settings-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "appearance-state-task",
+          "role": "task",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-appearance",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-appearance-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "truth-appearance-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "truth-entry",
+          "to": "state-context",
+          "type": "progress"
+        },
+        {
+          "from": "state-context",
+          "to": "firestore-state-task",
+          "type": "progress"
+        },
+        {
+          "from": "firestore-state-task",
+          "to": "truth-firestore-check",
+          "type": "progress"
+        },
+        {
+          "from": "truth-firestore-check",
+          "to": "truth-firestore-check-done",
+          "type": "success"
+        },
+        {
+          "from": "truth-firestore-check",
+          "to": "truth-firestore-check-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "truth-firestore-check-recovery",
+          "to": "truth-firestore-check",
+          "type": "retry"
+        },
+        {
+          "from": "truth-firestore-check-done",
+          "to": "people-state-context",
+          "type": "progress"
+        },
+        {
+          "from": "people-state-context",
+          "to": "people-count-task",
+          "type": "progress"
+        },
+        {
+          "from": "people-count-task",
+          "to": "truth-directory",
+          "type": "progress"
+        },
+        {
+          "from": "truth-directory",
+          "to": "truth-directory-done",
+          "type": "success"
+        },
+        {
+          "from": "truth-directory",
+          "to": "truth-directory-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "truth-directory-recovery",
+          "to": "truth-directory",
+          "type": "retry"
+        },
+        {
+          "from": "truth-directory-done",
+          "to": "more-state-context",
+          "type": "progress"
+        },
+        {
+          "from": "more-state-context",
+          "to": "identity-state-task",
+          "type": "progress"
+        },
+        {
+          "from": "identity-state-task",
+          "to": "truth-settings",
+          "type": "progress"
+        },
+        {
+          "from": "truth-settings",
+          "to": "truth-settings-done",
+          "type": "success"
+        },
+        {
+          "from": "truth-settings",
+          "to": "truth-settings-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "truth-settings-recovery",
+          "to": "truth-settings",
+          "type": "retry"
+        },
+        {
+          "from": "truth-settings-done",
+          "to": "appearance-state-task",
+          "type": "progress"
+        },
+        {
+          "from": "appearance-state-task",
+          "to": "truth-appearance",
+          "type": "progress"
+        },
+        {
+          "from": "truth-appearance",
+          "to": "truth-appearance-done",
+          "type": "success"
+        },
+        {
+          "from": "truth-appearance",
+          "to": "truth-appearance-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "truth-appearance-recovery",
+          "to": "truth-appearance",
+          "type": "retry"
+        }
+      ]
+    }
+  ],
+  "risk": "Medium. Strong truthfulness, but status-first hierarchy may distract from the administrator's primary task.",
+  "antiGenericity": {
+    "productSpecificSignals": [
+      "The active branch is owned by BranchContextStore.shared and the branch switcher presents PPBranchSelectionGateView.",
+      "Customer directory .users and POS customerManagement are distinct routes; customer creation is gated by pos.sell.",
+      "Staff access and support conversations use separate AdminRoute permission checks and existing destinations.",
+      "More includes broadcast notifications, notification inbox, accounting, audit, catalog, listings, and adoption management.",
+      "Settings is a UIKit route with Firestore server-source connectivity check, PPAdminThemeStylePreference, haptics, cache, security vault, and logout."
+    ],
+    "transplantTest": "This structure depends on branch context, POS customer selection, staff permissions, support conversations, and the existing UIKit settings actions; it would not transfer unchanged to a generic dashboard."
+  },
+  "composition": "Branch-aware customer metric or operator identity anchors the screen; the remaining actions follow the exact Pure Pets route taxonomy.",
+  "artDirection": "Beiruti typography, PP semantic surfaces, one controlled crimson primary accent, and neutral status treatment.",
+  "interaction": "Explicit route rows and source-owned state actions; no hidden gestures, no new router, no invented live status.",
+  "colorMaterial": "PP semantic color tokens only; no decorative gradient, no glass, and no success color without a verified state."
+}

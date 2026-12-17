@@ -1,0 +1,71 @@
+{
+  "specialistId": "axiom-studio",
+  "requestSha256": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+  "criteria": [
+    {
+      "id": "native-source",
+      "passed": true,
+      "observation": "The selected implementation maps to existing SwiftUI AdminAppShell and UIKit PPSettingsViewController owners.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "component-integration",
+      "passed": false,
+      "observation": "The selected design has not yet been integrated into the native source.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "state-coverage",
+      "passed": true,
+      "observation": "The implementation contract identifies existing state owners and all required loading, empty, error, recovery, and success states.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "build-test",
+      "passed": false,
+      "observation": "No build or test result is claimed; Xcode is active and under user control.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "performance",
+      "passed": false,
+      "observation": "No native Instruments or runtime performance profile has been captured.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    }
+  ],
+  "openDefects": [
+    "component-integration",
+    "build-test",
+    "performance"
+  ]
+}

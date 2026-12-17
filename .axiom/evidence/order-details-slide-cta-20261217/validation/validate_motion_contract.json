@@ -1,0 +1,202 @@
+{
+  "input": {
+    "contract": {
+      "schemaVersion": "8.0",
+      "mode": "refactor",
+      "decision": "direct-manipulation",
+      "trigger": {
+        "event": "The operator intentionally drags the thumb across an Order Details action track to request one status transition.",
+        "modality": "gesture",
+        "frequency": "occasional",
+        "estimatedUsesPerDay": 6,
+        "userInitiated": true
+      },
+      "intent": {
+        "purpose": "direct-manipulation",
+        "userBenefit": "The operator must deliberately commit an order state change rather than accidentally activating a tap-first CTA.",
+        "causalStory": "The thumb follows the operator finger; reaching the end requests the existing view-model action, while release or reversal before the threshold cancels without changing order state.",
+        "attentionCost": "low",
+        "attentionCostRationale": "The gesture occurs only when an operator intentionally changes a state and has a compact track with no ambient animation.",
+        "spatial": true,
+        "decorative": false
+      },
+      "phases": [
+        {
+          "id": "thumb-tracking",
+          "intent": "Keep the thumb attached to direct finger movement and expose the release-to-confirm state near the completion threshold.",
+          "owner": "AdminSlideActionButton.settleDragOffset",
+          "startCondition": "A horizontal drag begins on the thumb while the action is enabled and the parent is not busy.",
+          "completionCondition": "At 88 percent progress the guarded callback is invoked; below threshold or on reversal the thumb returns to rest without submission.",
+          "interactive": true,
+          "properties": [
+            "dragOffset"
+          ]
+        }
+      ],
+      "ownership": {
+        "stateOwner": "PaymentDetailViewModel owns the authoritative busy, error, success and server transition state; AdminPaymentDetailView owns the optional note and selected pickup branch ID.",
+        "animationOwner": "AdminSlideActionButton.settleDragOffset",
+        "singleOwner": true
+      },
+      "interaction": {
+        "interruptible": true,
+        "interruptionBehavior": "Busy state, action identity, enabled state, geometry width, layout direction, Dynamic Type, Reduce Motion, scene phase and disappearance invalidate the active gesture and settle the thumb.",
+        "reversible": true,
+        "reversalBehavior": "The thumb follows the finger in both directions and progress decreases when the operator reverses before release.",
+        "cancellationBehavior": "A release below 88 percent, system cancellation or invalidated gesture returns the thumb to rest without calling the order service; a false parent callback also releases the local pending lock.",
+        "completionState": "The existing view model enters busy state synchronously; only its server-confirmed success or existing error feedback represents the result.",
+        "interactionDuringMotion": "Only the active thumb tracks direct input; the parent busy state disables every action slider once a mutation starts."
+      },
+      "lifecycle": {
+        "startsWhen": "The action card is visible, enabled and the app scene is active.",
+        "stopsWhen": "The gesture ends, reverses below threshold, is invalidated, or the parent starts a mutation.",
+        "stopsOnDisappear": true,
+        "stopsOnBackground": true,
+        "staticAlternative": "Accessibility Dynamic Type sizes use a full-width native Button; Reduce Motion snaps the thumb to rest without spatial animation."
+      },
+      "accessibility": {
+        "reduceMotionStrategy": "static",
+        "equivalentMeaning": "A native Button is exposed through accessibilityRepresentation and is visibly used at accessibility Dynamic Type sizes; VoiceOver, Switch Control and Voice Control invoke the same guarded callback without requiring a drag.",
+        "liveChangeHandling": "The busy state exposes a progress value and spinner; validation and server failures remain in existing feedback; no success is shown optimistically.",
+        "haptics": {
+          "used": true,
+          "purpose": "A light haptic marks drag initiation and a medium haptic marks the deliberate submission attempt.",
+          "meaningIndependent": true,
+          "fallback": "If haptics are unavailable or disabled, the thumb movement, action label, progress state and server feedback carry the same meaning."
+        },
+        "audio": {
+          "used": false,
+          "purpose": "No audio cue is used for this administrative order action.",
+          "meaningIndependent": true,
+          "fallback": "The complete interaction remains understandable through visual and accessibility feedback without audio."
+        }
+      },
+      "mechanics": {
+        "mechanism": "swiftui-with-animation",
+        "valueScope": [
+          "dragOffset"
+        ],
+        "broadImplicitAnimation": false,
+        "loop": "none",
+        "timingHypothesis": {
+          "kind": "spring",
+          "durationMs": null,
+          "rationale": "Only the thumb return-to-rest uses the existing AdminAnimation.standard spring; direct tracking remains finger-driven and unanimated."
+        },
+        "easingHypothesis": {
+          "family": "spring",
+          "parameters": "AdminAnimation.standard uses response 0.30s and dampingFraction 0.75; it is applied only to the settling offset.",
+          "rationale": "A restrained native spring returns an abandoned gesture to rest without overshoot or decorative motion."
+        },
+        "springHypothesis": {
+          "used": true,
+          "parameters": {
+            "response": 0.3,
+            "dampingFraction": 0.75,
+            "blendDuration": 0,
+            "initialVelocity": 0
+          },
+          "rationale": "These values match the existing AdminAnimation.standard token used by the shared admin interface."
+        },
+        "identityHypothesis": {
+          "stable": true,
+          "key": "actionID",
+          "rationale": "Each slider is keyed by a stable official action identifier, initialization action identifier or legacy action ID."
+        },
+        "performanceHypothesis": {
+          "animatedProperties": [
+            "dragOffset"
+          ],
+          "continuousWork": false,
+          "lifecycleBound": true,
+          "expectedFrameBudget": "One scalar thumb offset follows the active finger; no timer, background animation, blur or per-frame network work is introduced.",
+          "measurementPlan": "After the user-owned Xcode build, inspect SwiftUI Instruments and Core Animation frame pacing on a supported iPhone, including rapid reversal and repeated action rows.",
+          "expensiveEffects": []
+        }
+      },
+      "sourceEvidence": [
+        {
+          "id": "shared-slide-action",
+          "locator": "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift:2488-2830",
+          "sha256": "98e43acc131c4a553cf0bab24ac6fc5d737965f41daa61fede4a49374226608e",
+          "observation": "The shared AdminSlideActionButton displays action context, tracks the thumb in logical direction, invalidates stale gestures, respects Reduce Motion, exposes a native Button alternative and clears its local pending lock on interruption or disappearance."
+        }
+      ]
+    },
+    "mode": "refactor",
+    "required": true
+  },
+  "result": {
+    "valid": true,
+    "status": "VALID_MOTION_CONTRACT",
+    "classification": "STRUCTURAL_MOTION_POLICY",
+    "mode": "refactor",
+    "decision": "direct-manipulation",
+    "executableMotion": true,
+    "notRequired": false,
+    "sourceEvidenceBound": true,
+    "sourceEvidenceBinding": "CANONICAL_SOURCE_EVIDENCE_MATCHED",
+    "requiresCanonicalSourceEvidence": false,
+    "taxonomy": {
+      "motionIntent": {
+        "owns": [
+          "whether motion should exist",
+          "trigger and observed frequency",
+          "user benefit and causal purpose",
+          "attention cost and spatial meaning"
+        ],
+        "excludes": [
+          "duration",
+          "curve",
+          "spring parameters",
+          "rendering mechanism",
+          "animated properties"
+        ]
+      },
+      "animationMechanics": {
+        "owns": [
+          "native mechanism",
+          "explicit value and property scope",
+          "timing, easing, and spring hypotheses",
+          "stable identity",
+          "looping, lifecycle, and rendering cost"
+        ],
+        "excludes": [
+          "product purpose",
+          "user benefit",
+          "attention priority",
+          "decision to animate"
+        ]
+      }
+    },
+    "durationLimitsMs": {
+      "reduce": 300,
+      "feedback": 300,
+      "transition": 600,
+      "direct-manipulation": 500,
+      "ambient-brand-expression": 1200,
+      "ambient-status": 10000
+    },
+    "durationLimitsSource": "PACKAGE_DEFAULT_HYPOTHESIS",
+    "findings": [],
+    "findingIds": [],
+    "errors": [],
+    "proofBoundary": "STRUCTURAL_POLICY_ONLY_NOT_RUNTIME_MOTION_OR_PERFORMANCE_PROOF",
+    "readOnly": true
+  },
+  "canonicalSourceEvidence": [
+    {
+      "id": "shared-slide-action",
+      "authority": "target-source",
+      "path": "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+      "sha256": "98e43acc131c4a553cf0bab24ac6fc5d737965f41daa61fede4a49374226608e",
+      "bytes": 113940,
+      "locator": {
+        "startLine": 2488,
+        "endLine": 2830
+      },
+      "excerptSha256": "7d150691fbb80ae31d38c2ab9370f63d2ddce99db07e38ae9d364b32ad7f807d",
+      "observation": "The shared AdminSlideActionButton displays action context, tracks the thumb in logical direction, invalidates stale gestures, respects Reduce Motion, exposes a native Button alternative and clears its local pending lock on interruption or disappearance."
+    }
+  ]
+}

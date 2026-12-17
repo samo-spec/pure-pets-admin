@@ -1,0 +1,77 @@
+{
+  "id": "roster-ledger",
+  "round": 1,
+  "name": "Roster Ledger",
+  "composition": "A single people-first register. The list is the dominant region; search and status scopes sit directly above it. Every member appears as a calm ledger row separated by one hairline, not a floating card.",
+  "artDirection": "Quiet operational precision: white and porcelain surfaces, one semantic crimson action, charcoal Beiruti typography, role color only as a small identifier. No glass, no glow, no hero gradient.",
+  "interaction": "Search is live and scoped to members. All/active/disabled counts become the only filter rail. A row opens the existing member editor; the IAM link is a secondary navigation affordance.",
+  "colorMaterial": "Use PP semantic light/dark surfaces, text and border tokens. Crimson is reserved for create and selected filter; green/amber indicate active/disabled with text labels as well as dots.",
+  "antiGenericity": {
+    "productSpecificSignals": [
+      "Roster fields are sourced from PPStaffDoc: identity, verification, status, roleIdentifier, permissions, global scope and branch IDs.",
+      "The roster row exposes role permission count and branch/global scope without deriving access from color or an invented role score.",
+      "Member editing and IAM navigation retain the existing UIKit-hosted NavigationLink owner."
+    ]
+  },
+  "structuralSignature": {
+    "informationTopology": "A flat people-first register with one list and local status/search scopes; no role grouping or secondary data source.",
+    "dominantRegion": "One continuous roster ledger with stable row columns and hairline separators rather than a card wall.",
+    "navigationFocusModel": "Selecting a member row opens the existing AdminStaffMemberEditorView route and restores the same UID row on return.",
+    "disclosureStrategy": "Identity, contact, status, role, permission count and available scope remain visible; infrequent mutation controls stay inside the existing editor.",
+    "signatureInteraction": "A live query field paired with count-bearing All, Active and Disabled scopes filters the existing filteredStaff collection.",
+    "motionModel": "A short ease-out replaces filtered rows and moves the selected scope marker; no cascading row animation or decorative parallax.",
+    "stateRecoveryModel": "The existing ViewModel owns query and status; listener refresh preserves them, retry reuses startListening, and editor return does not create duplicate writes.",
+    "adaptationModel": "Compact iPhone rows stack identity and authority metadata; regular iPad rows align those facts horizontally while AX5 reflows labels without clipping."
+  },
+  "invention": {
+    "hypothesis": "Removing nested cards and repeated headings will make member identity and access facts faster to compare because each row shares one consistent reading baseline.",
+    "counterfactual": "What if the screen stopped treating every member as an individual card and instead treated the entire roster as one inspectable register?",
+    "crossDomainTransfer": "Borrow the ledger principle from accounting: keep identity, state and authority as separate aligned facts so the operator can scan differences without reading a paragraph.",
+    "falsificationTest": "Compare lookup of a named member, disabled member and branch-scoped member at compact width and AX5; reject if status, scope or permission count becomes harder to locate than in the current card layout.",
+    "mechanisms": [
+      {
+        "id": "semantic-roster-row",
+        "userBenefit": "The operator can compare people and authority facts without opening each member because every row exposes the same stable fields.",
+        "nativePrimitive": "SwiftUI Button rows inside LazyVStack, HStack/VStack reflow, AsyncImage-compatible avatar and semantic accessibility labels.",
+        "integrationSeam": "Replace only the staff list row presentation; consume the existing filteredStaff array and member properties.",
+        "stateOwner": "AdminStaffManagementViewModel owns staff, filteredStaff, search, status and permissions; row view is presentation-only.",
+        "navigationOwner": "Existing hidden NavigationLink state in AdminStaffManagementView routes to AdminStaffMemberEditorView.",
+        "availability": "Uses existing PPStaffDoc fields, roleTitle helper, permission count, hasGlobalScope and assignedBranchIDs.",
+        "fallback": "If a contact or scope value is absent, omit that fact rather than inventing a placeholder or inferred tier.",
+        "validation": "Verify all/active/disabled, search, current-user editability, verified state, long Arabic names, mixed email direction and row reuse.",
+        "sourceEvidenceIds": [
+          "staff-management-source",
+          "admin-service-contract",
+          "pure-pets-brand-tokens"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      },
+      {
+        "id": "counted-status-scopes",
+        "userBenefit": "Status filters become a compact control that communicates the number of active, disabled and total staff while remaining directly actionable.",
+        "nativePrimitive": "SwiftUI Button scope controls with selected-state underline/background and Reduce Motion-aware ease-out.",
+        "integrationSeam": "Bind directly to selectedFilter and the existing totalCount/activeCount/disabledCount computed properties.",
+        "stateOwner": "AdminStaffManagementViewModel remains the sole filter and count owner.",
+        "navigationOwner": "No new navigation; filters only mutate selectedFilter.",
+        "availability": "All counts and filters already exist in the ViewModel.",
+        "fallback": "Keep the current status selection if counts update; never reset the search query on filter changes.",
+        "validation": "Verify status counts after live listener updates and keyboard/search interaction.",
+        "sourceEvidenceIds": [
+          "staff-management-source",
+          "pure-pets-brand-tokens"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "feasible",
+      "deploymentCompatibility": "Uses the existing iOS 17 SwiftUI screen and existing data/navigation owners; no project or backend contract changes.",
+      "performance": "LazyVStack with stable PPStaffDoc UID identity; avoid building role catalogs inside every row.",
+      "stateAndConcurrency": "Single ViewModel continues to own listeners and filters; presentation rows do not mutate state.",
+      "accessibilityAndRtl": "44pt controls, explicit status labels, Beiruti dynamic type, logical RTL/LTR and no color-only meaning.",
+      "rollback": "Revert only the staff listing section and row component; member editor and service APIs remain untouched."
+    }
+  }
+}

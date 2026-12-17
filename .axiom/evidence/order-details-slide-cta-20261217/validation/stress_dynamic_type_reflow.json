@@ -1,0 +1,464 @@
+{
+  "input": {
+    "container": {
+      "id": "order-details-ax5-accessible-action",
+      "orientation": "vertical",
+      "availableWidthPt": 320,
+      "availableHeightPt": 1400,
+      "elements": [
+        {
+          "id": "accessible-action-button",
+          "type": "button",
+          "baseWidthPt": 260,
+          "baseHeightPt": 64,
+          "numberOfLines": 4,
+          "hitTargetWidthPt": 260,
+          "hitTargetHeightPt": 64,
+          "isInteractive": true
+        },
+        {
+          "id": "optional-audit-note",
+          "type": "input",
+          "baseWidthPt": 260,
+          "baseHeightPt": 56,
+          "numberOfLines": 3,
+          "hitTargetWidthPt": 260,
+          "hitTargetHeightPt": 56,
+          "isInteractive": true
+        }
+      ]
+    }
+  },
+  "result": {
+    "valid": true,
+    "evaluationStatus": "COMPUTED_WITH_LIMITATIONS",
+    "evidenceLevel": "DECLARED",
+    "scaleProfile": "AXIOM_APPROXIMATE_STRESS_FACTORS_NOT_NATIVE_UIKIT_METRICS",
+    "nativeTypographyMetricsVerified": false,
+    "containerId": "order-details-ax5-accessible-action",
+    "configuredOrientation": "vertical",
+    "viewportWidthPt": 320,
+    "viewportHeightPt": 1400,
+    "scaleEvaluations": {
+      "xSmall": {
+        "scale": 0.82,
+        "isAccessibility": false,
+        "totalHorizontalWidthPt": 426.4,
+        "maxHeightPt": 52.5,
+        "requiredHeightPt": 98.4,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 213.2,
+            "displayedWidth": 213.2,
+            "scaledHeight": 52.5,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 213.2,
+            "displayedWidth": 213.2,
+            "scaledHeight": 45.9,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      },
+      "small": {
+        "scale": 0.88,
+        "isAccessibility": false,
+        "totalHorizontalWidthPt": 457.6,
+        "maxHeightPt": 56.3,
+        "requiredHeightPt": 105.6,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 228.8,
+            "displayedWidth": 228.8,
+            "scaledHeight": 56.3,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 228.8,
+            "displayedWidth": 228.8,
+            "scaledHeight": 49.3,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      },
+      "medium": {
+        "scale": 0.94,
+        "isAccessibility": false,
+        "totalHorizontalWidthPt": 488.8,
+        "maxHeightPt": 60.2,
+        "requiredHeightPt": 112.8,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 244.4,
+            "displayedWidth": 244.4,
+            "scaledHeight": 60.2,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 244.4,
+            "displayedWidth": 244.4,
+            "scaledHeight": 52.6,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      },
+      "large": {
+        "scale": 1,
+        "isAccessibility": false,
+        "totalHorizontalWidthPt": 520,
+        "maxHeightPt": 64,
+        "requiredHeightPt": 120,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 260,
+            "displayedWidth": 260,
+            "scaledHeight": 64,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 260,
+            "displayedWidth": 260,
+            "scaledHeight": 56,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      },
+      "xLarge": {
+        "scale": 1.12,
+        "isAccessibility": false,
+        "totalHorizontalWidthPt": 582.4,
+        "maxHeightPt": 71.7,
+        "requiredHeightPt": 134.4,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 291.2,
+            "displayedWidth": 291.2,
+            "scaledHeight": 71.7,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 291.2,
+            "displayedWidth": 291.2,
+            "scaledHeight": 62.7,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      },
+      "xxLarge": {
+        "scale": 1.24,
+        "isAccessibility": false,
+        "totalHorizontalWidthPt": 640,
+        "maxHeightPt": 158.7,
+        "requiredHeightPt": 297.6,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 322.4,
+            "displayedWidth": 320,
+            "scaledHeight": 158.7,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 322.4,
+            "displayedWidth": 320,
+            "scaledHeight": 138.9,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      },
+      "xxxLarge": {
+        "scale": 1.35,
+        "isAccessibility": false,
+        "totalHorizontalWidthPt": 640,
+        "maxHeightPt": 172.8,
+        "requiredHeightPt": 324,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 351,
+            "displayedWidth": 320,
+            "scaledHeight": 172.8,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 351,
+            "displayedWidth": 320,
+            "scaledHeight": 151.2,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      },
+      "accessibility1": {
+        "scale": 1.6,
+        "isAccessibility": true,
+        "totalHorizontalWidthPt": 640,
+        "maxHeightPt": 204.8,
+        "requiredHeightPt": 384,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 416,
+            "displayedWidth": 320,
+            "scaledHeight": 204.8,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 416,
+            "displayedWidth": 320,
+            "scaledHeight": 179.2,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      },
+      "accessibility2": {
+        "scale": 1.9,
+        "isAccessibility": true,
+        "totalHorizontalWidthPt": 640,
+        "maxHeightPt": 243.2,
+        "requiredHeightPt": 456,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 494,
+            "displayedWidth": 320,
+            "scaledHeight": 243.2,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 494,
+            "displayedWidth": 320,
+            "scaledHeight": 212.8,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      },
+      "accessibility3": {
+        "scale": 2.35,
+        "isAccessibility": true,
+        "totalHorizontalWidthPt": 640,
+        "maxHeightPt": 300.8,
+        "requiredHeightPt": 564,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 611,
+            "displayedWidth": 320,
+            "scaledHeight": 300.8,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 611,
+            "displayedWidth": 320,
+            "scaledHeight": 263.2,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      },
+      "accessibility4": {
+        "scale": 2.75,
+        "isAccessibility": true,
+        "totalHorizontalWidthPt": 640,
+        "maxHeightPt": 528,
+        "requiredHeightPt": 990,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 715,
+            "displayedWidth": 320,
+            "scaledHeight": 528,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 715,
+            "displayedWidth": 320,
+            "scaledHeight": 462,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      },
+      "accessibility5": {
+        "scale": 3.1,
+        "isAccessibility": true,
+        "totalHorizontalWidthPt": 640,
+        "maxHeightPt": 595.2,
+        "requiredHeightPt": 1116,
+        "fitsHeight": true,
+        "fitsInSingleRow": false,
+        "reflowToVerticalRequired": false,
+        "elements": [
+          {
+            "id": "accessible-action-button",
+            "scaledWidth": 806,
+            "displayedWidth": 320,
+            "scaledHeight": 595.2,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 64
+            },
+            "touchTargetOk": true
+          },
+          {
+            "id": "optional-audit-note",
+            "scaledWidth": 806,
+            "displayedWidth": 320,
+            "scaledHeight": 520.8,
+            "effectiveTouchTarget": {
+              "width": 260,
+              "height": 56
+            },
+            "touchTargetOk": true
+          }
+        ]
+      }
+    },
+    "hazards": [],
+    "reflowStrategyRecommendation": "Modeled width and targets have no detected hazards; rendered layout and focus remain unverified.",
+    "accessibilityComplianceVerdict": "GEOMETRY_CHECKS_PASSED_RENDER_UNVERIFIED",
+    "targetCertified": false,
+    "limitations": [
+      "Scale factors are bounded stress approximations, not exact per-font Apple Dynamic Type metrics.",
+      "The model does not shape real localized text, calculate glyph advances, or render UIKit/SwiftUI views.",
+      "Touch-target declarations are caller supplied; VoiceOver focus and physical hit testing remain unverified."
+    ],
+    "errors": [],
+    "readOnly": true
+  }
+}

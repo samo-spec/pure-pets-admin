@@ -1,0 +1,418 @@
+{
+  "id": "C5",
+  "round": 3,
+  "name": "Native Ledger",
+  "structuralSignature": {
+    "informationTopology": "A native grouped-list hierarchy replaces large hero cards; one compact summary precedes short, clearly separated action rows.",
+    "dominantRegion": "The page title and a restrained summary line anchor the screen; no large card dominates the content.",
+    "navigationFocusModel": "Standard top-to-bottom grouped list focus with stable row labels, values, and accessory indicators.",
+    "disclosureStrategy": "No nested cards; sections expose all authorized actions directly, with detail text only where it clarifies destination or state.",
+    "signatureInteraction": "A standard row tap opens its destination; controls in Settings use native segmented, switch, and destructive confirmation patterns.",
+    "motionModel": "System navigation and control transitions carry the motion; custom animations are minimal and optional.",
+    "stateRecoveryModel": "Status values are inline and truthful; loading, error, and retry appear adjacent to the owning row.",
+    "adaptationModel": "Grouped list on iPhone; centered max-width content on iPad with two-column grouping only for independent sections."
+  },
+  "invention": {
+    "hypothesis": "An iOS-native ledger is the clearest pattern for a utility-heavy administrative screen because it minimizes decoration, preserves scan order, and scales naturally with Dynamic Type.",
+    "counterfactual": "Remove most card surfaces and colored icon plates; let typography, spacing, separators, and disclosure indicators carry hierarchy.",
+    "crossDomainTransfer": "Borrow the clarity of iOS Settings and account-management lists, but preserve the product-specific customer metric and branch context that generic settings screens lack.",
+    "falsificationTest": "Compare task discovery and visual density with the existing card design; reject if the page loses its product identity or the customer-directory action no longer stands out.",
+    "mechanisms": [
+      {
+        "id": "native-grouped-ledger",
+        "stateOwner": "Existing owners only: CommandCenterState.currentSnapshot, BranchContextStore.shared, AdminSession, and PPSettingsViewController; no duplicated state.",
+        "navigationOwner": "Existing AdminRouter route closures through AdminPeopleDeckView/AdminMoreView, AdminRouteDestinationView, and PPAdminRouteFactory for the Settings UIKit destination.",
+        "userBenefit": "Standard rows provide predictable touch, focus, and reading order while preserving route-specific authorization.",
+        "nativePrimitive": "SwiftUI Section, Button, Divider, accessibilityAddTraits(.isButton)",
+        "integrationSeam": "Reuse route state and labels; replace only visual composition, not destinations.",
+        "availability": "Native SwiftUI controls are already used throughout the app.",
+        "fallback": "Keep existing AdminRouteGroup for unsupported routes and use a single-column list at all Dynamic Type sizes.",
+        "validation": "Verify VoiceOver order, row hit areas, long Arabic subtitles, and permission-driven row removal.",
+        "sourceEvidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "user-supplied-people-more-settings-screenshots"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      },
+      {
+        "id": "settings-form-controls",
+        "stateOwner": "Existing owners only: CommandCenterState.currentSnapshot, BranchContextStore.shared, AdminSession, and PPSettingsViewController; no duplicated state.",
+        "navigationOwner": "Existing AdminRouter route closures through AdminPeopleDeckView/AdminMoreView, AdminRouteDestinationView, and PPAdminRouteFactory for the Settings UIKit destination.",
+        "userBenefit": "Settings choices use native controls with explicit selected and enabled states instead of decorative preview cards.",
+        "nativePrimitive": "UIKit UISegmentedControl, UISwitch, UIStackView, UIFontMetrics",
+        "integrationSeam": "Keep existing selectors and actions; replace the theme preview cards with one segmented control if the control remains legible in Arabic.",
+        "availability": "UIKit controls are available in the current deployment target.",
+        "fallback": "Fallback to three full-width buttons if localized segment labels truncate.",
+        "validation": "Verify selected state, system theme persistence, RTL, Dynamic Type, and VoiceOver value announcements.",
+        "sourceEvidenceIds": [
+          "admin-app-shell-source",
+          "admin-route-permission-contracts",
+          "admin-settings-uikit-owner",
+          "admin-brand-theme-authority",
+          "user-supplied-people-more-settings-screenshots"
+        ],
+        "requiresNewBackend": false,
+        "incompatibleWith": []
+      }
+    ],
+    "feasibility": {
+      "status": "feasible",
+      "deploymentCompatibility": "Uses native SwiftUI and UIKit primitives already supported by the project.",
+      "performance": "Very low rendering cost; no unnecessary gradients, shadows, or image assets.",
+      "stateAndConcurrency": "Preserves current data owners and action callbacks.",
+      "accessibilityAndRtl": "Strong native defaults, with explicit RTL, LTR email, Dynamic Type, and 44pt row sizing.",
+      "rollback": "Restore prior card composition and theme cards while retaining any independently safe state fixes."
+    }
+  },
+  "screens": {
+    "people": {
+      "anchor": "A single count summary followed by grouped route rows",
+      "path": [
+        "Branch context",
+        "86-style live count from state",
+        "Customer directory row",
+        "Customer POS row",
+        "Team and support rows",
+        "Governance note"
+      ],
+      "primaryAction": "Customer directory row",
+      "secondaryActions": [
+        "POS customers",
+        "Staff access",
+        "Chats"
+      ]
+    },
+    "more": {
+      "anchor": "Identity header and native grouped destination list",
+      "path": [
+        "Branch context",
+        "Account identity",
+        "Settings row",
+        "Operations row",
+        "Communication section",
+        "Governance section",
+        "Commerce section",
+        "Session actions"
+      ],
+      "primaryAction": "System settings row",
+      "secondaryActions": [
+        "Command center",
+        "Broadcast",
+        "Accounting",
+        "Audit"
+      ]
+    },
+    "settings": {
+      "anchor": "Standard grouped settings form",
+      "path": [
+        "Identity summary",
+        "Platform status section",
+        "Appearance segmented control",
+        "Language and haptics rows",
+        "Portals",
+        "Storage",
+        "Session"
+      ],
+      "primaryAction": "Firestore check row",
+      "secondaryActions": [
+        "Appearance",
+        "Language",
+        "Haptics",
+        "Logout"
+      ]
+    }
+  },
+  "journeys": [
+    {
+      "conceptId": "C5",
+      "nodes": [
+        {
+          "id": "ledger-entry",
+          "role": "entry",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "customer-section",
+          "role": "context",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "customer-row-task",
+          "role": "task",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "ledger-directory",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "ledger-directory-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "ledger-directory-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "staff-row-task",
+          "role": "task",
+          "screen": "People",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "ledger-staff",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "ledger-staff-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "ledger-staff-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "settings-row-context",
+          "role": "context",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "appearance-row-task",
+          "role": "task",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "ledger-appearance",
+          "role": "action",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "ledger-appearance-done",
+          "role": "completion",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        },
+        {
+          "id": "ledger-appearance-recovery",
+          "role": "recovery",
+          "screen": "Settings",
+          "evidenceIds": [
+            "admin-app-shell-source",
+            "admin-route-permission-contracts",
+            "admin-settings-uikit-owner",
+            "admin-brand-theme-authority",
+            "user-supplied-people-more-settings-screenshots"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "ledger-entry",
+          "to": "customer-section",
+          "type": "progress"
+        },
+        {
+          "from": "customer-section",
+          "to": "customer-row-task",
+          "type": "progress"
+        },
+        {
+          "from": "customer-row-task",
+          "to": "ledger-directory",
+          "type": "progress"
+        },
+        {
+          "from": "ledger-directory",
+          "to": "ledger-directory-done",
+          "type": "success"
+        },
+        {
+          "from": "ledger-directory",
+          "to": "ledger-directory-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "ledger-directory-recovery",
+          "to": "ledger-directory",
+          "type": "retry"
+        },
+        {
+          "from": "ledger-directory-done",
+          "to": "staff-row-task",
+          "type": "progress"
+        },
+        {
+          "from": "staff-row-task",
+          "to": "ledger-staff",
+          "type": "progress"
+        },
+        {
+          "from": "ledger-staff",
+          "to": "ledger-staff-done",
+          "type": "success"
+        },
+        {
+          "from": "ledger-staff",
+          "to": "ledger-staff-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "ledger-staff-recovery",
+          "to": "ledger-staff",
+          "type": "retry"
+        },
+        {
+          "from": "ledger-staff-done",
+          "to": "settings-row-context",
+          "type": "progress"
+        },
+        {
+          "from": "settings-row-context",
+          "to": "appearance-row-task",
+          "type": "progress"
+        },
+        {
+          "from": "appearance-row-task",
+          "to": "ledger-appearance",
+          "type": "progress"
+        },
+        {
+          "from": "ledger-appearance",
+          "to": "ledger-appearance-done",
+          "type": "success"
+        },
+        {
+          "from": "ledger-appearance",
+          "to": "ledger-appearance-recovery",
+          "type": "failure"
+        },
+        {
+          "from": "ledger-appearance-recovery",
+          "to": "ledger-appearance",
+          "type": "retry"
+        }
+      ]
+    }
+  ],
+  "risk": "Low. Familiar and accessible, but may feel too generic unless branch context and customer metric retain the Pure Pets identity.",
+  "antiGenericity": {
+    "productSpecificSignals": [
+      "The active branch is owned by BranchContextStore.shared and the branch switcher presents PPBranchSelectionGateView.",
+      "Customer directory .users and POS customerManagement are distinct routes; customer creation is gated by pos.sell.",
+      "Staff access and support conversations use separate AdminRoute permission checks and existing destinations.",
+      "More includes broadcast notifications, notification inbox, accounting, audit, catalog, listings, and adoption management.",
+      "Settings is a UIKit route with Firestore server-source connectivity check, PPAdminThemeStylePreference, haptics, cache, security vault, and logout."
+    ],
+    "transplantTest": "This structure depends on branch context, POS customer selection, staff permissions, support conversations, and the existing UIKit settings actions; it would not transfer unchanged to a generic dashboard."
+  },
+  "composition": "Branch-aware customer metric or operator identity anchors the screen; the remaining actions follow the exact Pure Pets route taxonomy.",
+  "artDirection": "Beiruti typography, PP semantic surfaces, one controlled crimson primary accent, and neutral status treatment.",
+  "interaction": "Explicit route rows and source-owned state actions; no hidden gestures, no new router, no invented live status.",
+  "colorMaterial": "PP semantic color tokens only; no decorative gradient, no glass, and no success color without a verified state."
+}

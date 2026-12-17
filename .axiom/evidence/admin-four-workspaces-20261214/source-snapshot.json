@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "target": "Pure Pets Admin iOS — People, Work, Operations, More",
+  "repositoryRoot": "/Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin",
+  "sourceRevision": "db184dc6f59bbe712f66eac9586f1381986f33c1",
+  "capturedAt": "2026-12-14",
+  "sourceEvidence": [
+    {
+      "id": "admin-app-shell-source",
+      "path": "PurePetsAdmin/App/AdminAppShell.swift",
+      "locator": "AdminAppShell shellContent; V6GlobalTabBar; AdminWorkDeckView; AdminPeopleDeckView; AdminOperationsDeckView; AdminMoreView; AdminNextGenBranchHorizonBar",
+      "bytes": 242749,
+      "sha256": "ba0b5e4a2ede701282ad6e5c99e408c600e85e59168f05dc4d1629ae321785e5",
+      "observation": "Owns all four workspace compositions, tab shell, branch selector and iPhone/iPad layout dispatch."
+    },
+    {
+      "id": "admin-branch-context",
+      "path": "PurePetsAdmin/BranchSection/PPBranchContextBridge.swift",
+      "locator": "BranchContextStore.shared; activeBranch; currentBranchDisplayName; isSyncingBackend",
+      "bytes": 6844,
+      "sha256": "39f61241e165b07253afd52f847dd754cd20bb90b3d2ca5333cb2f73aaab7969",
+      "observation": "Owns active branch context and branch switching."
+    },
+    {
+      "id": "admin-brand-font",
+      "path": "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+      "locator": "PPBrandFont; AdminType",
+      "bytes": 99417,
+      "sha256": "f4072bb67fa8b5ffc07be7ee5f9077bbdbe6715b65f257453799c7acdf0b3873",
+      "observation": "Source of truth for Beiruti regular/medium/bold typography."
+    },
+    {
+      "id": "admin-brand-tokens",
+      "path": "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.m",
+      "locator": "ppPrimary; ppBackground; ppSurface; ppElevatedSurface; ppTextPrimary; ppTextSecondary",
+      "bytes": 5911,
+      "sha256": "e558a86ddec41410d88230a74f6213baa1447d63653f0ba193dda1646400ea80",
+      "observation": "Source of truth for semantic light/dark brand colors."
+    },
+    {
+      "id": "admin-command-center-state",
+      "path": "PurePetsAdmin/Features/CommandCenter/CommandCenterState.swift",
+      "locator": "currentSnapshot, snapshot, phase, isRefreshing, refresh()",
+      "bytes": 10087,
+      "sha256": "b4be23bfc09a49b21fcc907519b5f843ca5af8e6b6fcf6a85e2c61a90fb8b5ce",
+      "observation": "Owns source-backed customer count, fulfillment count, health and refresh state."
+    },
+    {
+      "id": "admin-global-navigation",
+      "path": "PurePetsAdmin/PPComponent/PPGlobalNavigation.swift",
+      "locator": "PPGlobalNavigationScrollShell; PPGlobalNavigationConfiguration",
+      "bytes": 97471,
+      "sha256": "1fb408963bf6ec93780ff6780433e265f9ab1a829a78d34178f363d8736fedf5",
+      "observation": "Owns shared context-deck title, safe-area and scroll-shell behavior."
+    },
+    {
+      "id": "admin-route-destination-contract",
+      "path": "PurePetsAdmin/App/AdminRouteDestinationView.swift",
+      "locator": "AdminRouteDestinationView route switch",
+      "bytes": 5865,
+      "sha256": "ab66da3f3cd4bd05ab30a0a64c6b4cbf7b4b426ba302ebc381ac169c8a6a5203",
+      "observation": "Maps route identifiers to existing destinations; customerManagement remains a POS customer picker distinct from users directory."
+    },
+    {
+      "id": "admin-route-permission-contracts",
+      "path": "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+      "locator": "AdminRoute.requiredPermissions and isAuthorized(for:session)",
+      "bytes": 31829,
+      "sha256": "158c7526ef7ec859e2f3ae68245e6a358a3fa9ca5214f2ecaae31d0887a78307",
+      "observation": "Owns route identity and per-session authorization; must remain the sole permission authority."
+    },
+    {
+      "id": "admin-tab-route-contract",
+      "path": "PurePetsAdmin/App/AdminTab.swift",
+      "locator": "AdminTab routes(for:), isAuthorized(for:), stable rawValue identifiers",
+      "bytes": 4522,
+      "sha256": "8a354a3110587df9b3b31d0e15883a39a4f8632594027a297257cf1ef3209d8d",
+      "observation": "Owns tab identifiers, availability filtering and route inventory."
+    },
+    {
+      "id": "apple-hig-split-views",
+      "path": "external/apple-hig-split-views.json",
+      "locator": "Best practices and iOS/iPadOS platform considerations",
+      "bytes": 740,
+      "sha256": "5999c56aadd061053a86afd8a0039152738264b2d8568c969a46cb0aa1d1cf8b",
+      "observation": "Apple positions split views for showing multiple hierarchy levels at once, with primary-pane selection updating the secondary pane, and recommends them in regular rather than compact environments. This supports a real iPad section-index/content-pane adaptation and a one-column phone fallback."
+    },
+    {
+      "id": "apple-hig-tab-bars",
+      "path": "external/apple-hig-tab-bars.json",
+      "locator": "Lines 13-27 and 47-61",
+      "bytes": 658,
+      "sha256": "18a4b04262c3249ba95c2469b87bf10cb5f6d1e43a3a3609b2046b8e2c5721e3",
+      "observation": "Apple describes tab bars as top-level navigation that preserves each section state, recommends labels and visible tabs, and says iPad can use a tab bar or an adaptable sidebar. This supports preserving the existing global dock and keeping section selection separate from route actions."
+    },
+    {
+      "id": "apple-hig-typography",
+      "path": "external/apple-hig-typography.json",
+      "locator": "Lines 17-34, 56-60 and 65-83",
+      "bytes": 650,
+      "sha256": "4bea7934a716465922331bc2270db2277abbd39d1e440d8862fccb2da71a40c8",
+      "observation": "Apple recommends legible weights and hierarchy, custom-font accessibility behavior, Dynamic Type, minimal truncation and fewer columns at large accessibility sizes. This supports Beiruti with scalable styles, flexible row heights and collapsing the iPad split at AX5."
+    }
+  ],
+  "preExistingWork": [
+    "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift",
+    "PurePetsAdmin/Features/Customers/AdminRoleRankSecurityLevelsView.swift",
+    "PurePetsAdmin/Features/Customers/StaffManagementView.swift",
+    "PurePetsAdmin/ar.lproj/Localizable.strings",
+    "PurePetsAdmin/en.lproj/Localizable.strings"
+  ],
+  "notes": [
+    "No source edits have been made in this task at capture time.",
+    "User-provided screenshots are visible in the current conversation; they are visual references, not local source files.",
+    "Xcode is user-owned; no build, test, simulator, install or launch was run."
+  ]
+}

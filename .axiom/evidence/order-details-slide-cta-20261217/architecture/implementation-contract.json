@@ -1,0 +1,81 @@
+{
+  "schema": "axiom.implementation-contract/1",
+  "scope": {
+    "include": [
+      "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift — add AdminSlideActionButton",
+      "PurePetsAdmin/Features/Payments/PaymentDetailView.swift — add one optional note editor, replace official and legacy mutation rows, replace action prompt flow, preserve company delivery navigation"
+    ],
+    "exclude": [
+      "PurePetsAdmin/Features/POS/POSFastSellView.swift",
+      "PurePetsAdmin/Fulfillment/FulfillmentListView.swift",
+      "PurePetsAdmin/Payments/PPPaymentDetailsViewController.m",
+      "All backend, Firebase, Firestore, data models, permissions and deployment"
+    ]
+  },
+  "sharedComponent": {
+    "name": "AdminSlideActionButton",
+    "inputs": [
+      "actionID",
+      "title",
+      "subtitle",
+      "symbol",
+      "tint",
+      "isDestructive",
+      "isBusy",
+      "isEnabled",
+      "onSlideComplete: () -> Bool"
+    ],
+    "states": [
+      "idle",
+      "dragging",
+      "release-to-confirm",
+      "submitting",
+      "disabled",
+      "cancelled"
+    ],
+    "motion": "Only a small thumb travel and restrained fill reveal. Use AdminAnimation.motion with Reduce Motion; no looping, bounce or large-scale transitions.",
+    "rtl": "Logical leading edge is the origin; translate left in RTL and right in LTR. Invalidate on layout direction change.",
+    "accessibility": "Dynamic Type accessibility sizes use a full-width native Button. Slider exposes an accessibilityRepresentation Button with label/hint/disabled state. Thumb >=44pt.",
+    "lifecycle": "Invalidate intent on actionID, enabled/busy, width, layoutDirection, Dynamic Type, scenePhase inactive/background, and onDisappear. Reset on cancelled/reversed drag.",
+    "commit": "Set local pending synchronously before callback. Callback returns false for validation/pickup-store precondition and true only after existing view-model method is invoked. Parent busy state remains source of truth."
+  },
+  "screen": {
+    "auditNote": "One optional multiline TextField above action list. Blank input resolves to exact existing generated default note. Non-empty trimmed note shorter than 3 characters is rejected with existing validation error.",
+    "legacy": "Call viewModel.perform(action,note:) with existing PaymentDetailLegacyAction.",
+    "official": "Call viewModel.transitionOfficialFulfillment(action:note:pickupBranchID:) with the same action identifier and optional branch ID.",
+    "initialization": "Call viewModel.initializeOfficialFulfillment(action:note:) with existing action identifier.",
+    "pickupStore": "First slide for request_delivery opens existing PPDeliveryPickupStoreViewController. On confirmed non-empty branchID, store branchID and return false; user must slide again to transition. Provide a Change pickup store button.",
+    "feedback": "Existing viewModel error/success state remains authoritative; no optimistic success.",
+    "nonMutating": "Company delivery navigation remains PaymentDetailActionButton and unchanged. Refresh/retry/copy/disclosure remain unchanged."
+  },
+  "files": {
+    "modified": [
+      "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+      "PurePetsAdmin/Features/Payments/PaymentDetailView.swift",
+      "PurePetsAdmin/en.lproj/Localizable.strings",
+      "PurePetsAdmin/ar.lproj/Localizable.strings"
+    ],
+    "untouched": [
+      "PurePetsAdmin/Features/POS/POSFastSellView.swift"
+    ]
+  },
+  "validation": {
+    "allowed": [
+      "git diff --check",
+      "source-level assertions for all action families, note validation/default note, branchID payload, RTL and accessibility hooks, unchanged POS file hash"
+    ],
+    "prohibited": [
+      "xcodebuild",
+      "simulator launch",
+      "device build or launch",
+      "backend deploy"
+    ]
+  },
+  "openGates": [
+    "Native compile and layout review in user-owned Xcode",
+    "VoiceOver/Switch Control/Voice Control interaction test",
+    "Dynamic Type AX5 layout test",
+    "Reduce Motion and app interruption on device",
+    "Visual validation at narrow iPhone width"
+  ]
+}

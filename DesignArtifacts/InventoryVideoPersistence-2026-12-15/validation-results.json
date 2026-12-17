@@ -1,0 +1,25 @@
+{
+  "sourceContractChecks": {
+    "passed": 12,
+    "failed": 0
+  },
+  "targetedDiffCheck": "PASS",
+  "arabicStringsPlutil": "PASS",
+  "englishStringsPlutil": "PASS",
+  "nativeBuild": "PASS",
+  "bundleIdentifierVerification": "PASS",
+  "codeSignatureVerification": "PASS",
+  "physicalDeviceInstall": "PASS",
+  "physicalDeviceLaunch": "PASS_LAUNCH_REQUEST_ACCEPTED",
+  "physicalDeviceRuntimeSmokeTest": "NOT_RUN",
+  "firebaseDeployment": "NOT_RUN",
+  "liveFirestoreRead": "NOT_RUN",
+  "usersAppSourceChanged": false,
+  "infraSourceChanged": false,
+  "storageRulesChanged": false,
+  "installedAppVerification": "PASS",
+  "deviceProcessRunning": "PASS",
+  "simulatorTestExecution": "BLOCKED_NO_AVAILABLE_IPHONE_SIMULATOR",
+  "inventoryVideoUITestCoverage": "NO_DEDICATED_TEST_FOUND",
+  "physicalDeviceEditorMediaSmokeTest": "PENDING_USER_NAVIGATION"
+}

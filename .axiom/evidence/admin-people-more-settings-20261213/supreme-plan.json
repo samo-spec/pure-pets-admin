@@ -1,0 +1,133 @@
+{
+  "valid": true,
+  "status": "PLAN_READY",
+  "errors": [],
+  "minimumConcepts": 6,
+  "minimumRounds": 3,
+  "maximumConcepts": 12,
+  "maximumRounds": 6,
+  "maximumCorrectionPasses": 4,
+  "divisions": [
+    "invention",
+    "art",
+    "human-experience",
+    "native-engineering",
+    "correction",
+    "independent-proof"
+  ],
+  "dimensions": [
+    {
+      "id": "creative-intelligence",
+      "obligation": "Challenge assumptions; record counterexamples, uncertainty, and reasoned convergence.",
+      "minimumTarget": 100
+    },
+    {
+      "id": "idea-generation",
+      "obligation": "Explore distinct causal mechanisms and reject cosmetic variants.",
+      "minimumTarget": 100
+    },
+    {
+      "id": "category-invention",
+      "obligation": "Compare real baseline and external references; falsify the claimed advantage.",
+      "minimumTarget": 100
+    },
+    {
+      "id": "artistic-mastery",
+      "obligation": "Inspect authored composition, iconography, materials and expressive restraint.",
+      "minimumTarget": 100
+    },
+    {
+      "id": "composition-typography",
+      "obligation": "Measure optical balance, typography, contrast, adaptive layout and Arabic shaping.",
+      "minimumTarget": 100
+    },
+    {
+      "id": "native-engineering",
+      "obligation": "Preserve contracts; profile actual rendering, memory, concurrency and image work.",
+      "minimumTarget": 100
+    },
+    {
+      "id": "ux-engineering",
+      "obligation": "Verify discoverability, recovery, focus, accessibility and user task outcomes.",
+      "minimumTarget": 100
+    },
+    {
+      "id": "motion-craft",
+      "obligation": "Verify causal transitions, interruption, cancellation, reduced motion and frame pacing.",
+      "minimumTarget": 100
+    },
+    {
+      "id": "cross-screen-coherence",
+      "obligation": "Compare source-owned tokens, components, flows and neighboring screens.",
+      "minimumTarget": 100
+    },
+    {
+      "id": "independent-verification",
+      "obligation": "Authenticate independent reviewers, current source, captured artifacts and runtime proof.",
+      "minimumTarget": 100
+    }
+  ],
+  "workPackets": [
+    {
+      "division": "invention",
+      "deliverables": [
+        "baseline task friction",
+        "distinct mechanism hypotheses",
+        "external comparison and falsification"
+      ],
+      "territories": [
+        "radical simplicity",
+        "information architecture",
+        "native interaction",
+        "contextual adaptation",
+        "accessibility-led invention",
+        "cross-domain mechanisms"
+      ]
+    },
+    {
+      "division": "art",
+      "deliverables": [
+        "composition alternatives",
+        "optical type and Arabic layout",
+        "semantic material and iconography",
+        "pixel-level critique"
+      ]
+    },
+    {
+      "division": "human-experience",
+      "deliverables": [
+        "task journeys",
+        "recovery paths",
+        "first-use and assistive task observations"
+      ]
+    },
+    {
+      "division": "native-engineering",
+      "deliverables": [
+        "source-owned integration",
+        "behavior ledger",
+        "primary-task/navigation/stress performance profiles"
+      ]
+    },
+    {
+      "division": "correction",
+      "deliverables": [
+        "baseline and candidate captures",
+        "defect ledger",
+        "revision-specific retest"
+      ]
+    },
+    {
+      "division": "independent-proof",
+      "deliverables": [
+        "separate reviewer",
+        "host-bound artifact verification",
+        "ten signed dimension judgments"
+      ]
+    }
+  ],
+  "independentExecutionRequired": true,
+  "targetCertified": false,
+  "automaticModelCall": false,
+  "readOnly": true
+}

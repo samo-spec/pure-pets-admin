@@ -1,0 +1,71 @@
+{
+  "records": [
+    {
+      "phase": "inspect",
+      "planDigest": "110c02aca8152e3685d56f448aadc74ffce599a65909520942941ea1e8bb7b3b",
+      "modelTier": "inspection",
+      "modelConfirmedByUser": true,
+      "artifacts": [
+        {
+          "role": "source-snapshot",
+          "path": "source-snapshot.json",
+          "sha256": "c6b1d359abba280cbd53b2319527e758a45c3cc2415983eb0f0be4c866f66b99"
+        },
+        {
+          "role": "behavior-ledger",
+          "path": "behavior-ledger.json",
+          "sha256": "8a9383992cb8828c6b536597da7cab6ff2fb5cf0794cd81078b55cffe7e9c81c"
+        }
+      ]
+    },
+    {
+      "phase": "context",
+      "planDigest": "110c02aca8152e3685d56f448aadc74ffce599a65909520942941ea1e8bb7b3b",
+      "modelTier": "highest",
+      "modelConfirmedByUser": true,
+      "artifacts": [
+        {
+          "role": "context-validation",
+          "path": "context-validation.json",
+          "sha256": "983d5a0319184764a559f68ab6ae297a4f5217493cb24baf8fc90bfbfbe5545b"
+        },
+        {
+          "role": "acceptance-criteria",
+          "path": "acceptance-criteria.json",
+          "sha256": "8d02b7e5fa71b0e44a2c0bbbd7582313d0548b21a18205d1e9cc9d58a9d1fa65"
+        }
+      ]
+    }
+  ],
+  "result": {
+    "valid": true,
+    "status": "NEXT_PHASE_READY",
+    "planDigest": "110c02aca8152e3685d56f448aadc74ffce599a65909520942941ea1e8bb7b3b",
+    "requestDigest": "38db3566b5b65009337fdf550dcc227ec51a8b2238d2f61d9b131e83660de1d9",
+    "verifiedRecords": 2,
+    "verifiedArtifacts": 4,
+    "candidateIds": [],
+    "conceptDigests": {},
+    "material": true,
+    "similarPrototypes": [],
+    "nextPhase": {
+      "id": "explore",
+      "tier": "highest",
+      "purpose": "Generate genuinely different task architectures in isolated contexts, then run inherited adaptive invention rounds.",
+      "required": {
+        "concept": 6
+      },
+      "agent": true
+    },
+    "modelSwitchRequired": false,
+    "readyForImplementationReview": false,
+    "declaredAgentMode": "sequential",
+    "agentIndependenceVerified": false,
+    "modelIdentityVerified": false,
+    "targetCertified": false,
+    "implementationAuthorized": false,
+    "readOnly": true,
+    "errors": [],
+    "proofBoundary": "Current artifact hashes and structural workflow records only. Independent signed native proof and authorization remain separate."
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "specialistId": "axiom-brand-steward",
+  "requestSha256": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+  "criteria": [
+    {
+      "id": "token-provenance",
+      "passed": true,
+      "observation": "Primary, surface, border, and typography choices are grounded in PPDesignTokens and registered Beiruti assets.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "contrast-states",
+      "passed": true,
+      "observation": "The declared prototype text pairs pass the applicable WCAG contrast thresholds; unverified statuses use neutral colors.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "type-locale",
+      "passed": true,
+      "observation": "Beiruti is retained, with UIFontMetrics required for UIKit and logical RTL/LTR alignment specified.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "asset-authority",
+      "passed": true,
+      "observation": "The direction uses existing SF Symbols and source-owned fonts; no unapproved decorative image assets are introduced.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "cross-screen-identity",
+      "passed": true,
+      "observation": "People, More, and Settings share the same semantic surface and primary-action language.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    }
+  ],
+  "openDefects": []
+}

@@ -97,6 +97,24 @@ public enum ProviderTab: String, CaseIterable, Sendable {
     }
 }
 
+// Official delivery access review is available to technical roots and the
+// canonical Pure Pets Owner only. The UID check is intentional: ordinary
+// company owners and delegated staff must not gain workforce-provisioning access.
+private enum AdminDeliveryAccessReviewerPolicy {
+    static let officialOwnerUID = "PUIDPOFFICILAL20262214"
+
+    static func allows(uid: String, staff: PPStaffDoc) -> Bool {
+        guard staff.uid == uid, staff.isActive(), staff.hasGlobalScope() else { return false }
+        if staff.roleIdentifier == "super_admin" {
+            return staff.hasPermission("iam.staff.create")
+        }
+        return uid == officialOwnerUID
+            && staff.roleIdentifier == "owner"
+            && staff.hasPermission("providers.manage")
+            && staff.hasPermission("delivery.driver.manage")
+    }
+}
+
 // MARK: - Main Providers Hub (Tabbed: Subscriptions · Applications · Plans · Features · Accounting)
 
 public struct AdminProvidersView: View {
@@ -107,11 +125,26 @@ public struct AdminProvidersView: View {
     @State private var selectedTab: ProviderTab
     @StateObject private var sharedViewModel = ProviderApplicationsViewModel()
     @State private var deliveryAccessPresentation: AdminDeliveryReviewerPresentation? = nil
+    @State private var deliveryReviewerUID: String? = nil
+    @State private var deliveryReviewerAuthListener: AuthStateDidChangeListenerHandle? = nil
     private let initialApplicationID: String?
-    private var deliveryReviewerUID: String? {
-        guard let uid = Auth.auth().currentUser?.uid, let staff = PPStaffAuth.shared().cachedCurrentStaff,
-              staff.uid == uid, staff.isActive(), staff.roleIdentifier == "super_admin" else { return nil }
-        return uid
+
+    // The staff cache is populated asynchronously and is not observable by this
+    // view. Resolve it into local state so the owner entry appears after the
+    // canonical staff read instead of being permanently omitted on first render.
+    private func refreshDeliveryReviewerAccess(for uid: String) {
+        PPStaffAuth.shared().refreshCurrentStaff { staff, error in
+            DispatchQueue.main.async {
+                guard Auth.auth().currentUser?.uid == uid,
+                      error == nil,
+                      let staff,
+                      AdminDeliveryAccessReviewerPolicy.allows(uid: uid, staff: staff) else {
+                    self.deliveryReviewerUID = nil
+                    return
+                }
+                self.deliveryReviewerUID = uid
+            }
+        }
     }
 
     public init(initialTab: ProviderTab = .subscriptions,
@@ -157,6 +190,24 @@ public struct AdminProvidersView: View {
         }
         .ignoresSafeArea()
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .onAppear {
+            if deliveryReviewerAuthListener == nil {
+                deliveryReviewerAuthListener = Auth.auth().addStateDidChangeListener { _, user in
+                    guard let uid = user?.uid else {
+                        DispatchQueue.main.async { self.deliveryReviewerUID = nil }
+                        return
+                    }
+                    self.refreshDeliveryReviewerAccess(for: uid)
+                }
+            }
+        }
+        .onDisappear {
+            if let deliveryReviewerAuthListener {
+                Auth.auth().removeStateDidChangeListener(deliveryReviewerAuthListener)
+            }
+            deliveryReviewerAuthListener = nil
+            deliveryReviewerUID = nil
+        }
         .sheet(item: $deliveryAccessPresentation) { presentation in
             AdminDeliveryAccessReviewSheet(uid: presentation.id).id(presentation.id)
         }
@@ -6264,7 +6315,12 @@ private struct AdminDeliveryAccessReviewSheet: View {
     @State private var visible = false
     @State private var loadEpoch = UUID()
     private func l(_ key: String) -> String { accessReviewText(key) }
-    private var isCurrentReviewer: Bool { Auth.auth().currentUser?.uid == uid && PPStaffAuth.shared().cachedCurrentStaff?.uid == uid && PPStaffAuth.shared().cachedCurrentStaff?.roleIdentifier == "super_admin" && PPStaffAuth.shared().cachedCurrentStaff?.isActive() == true }
+    private var isCurrentReviewer: Bool {
+        guard Auth.auth().currentUser?.uid == uid,
+              let staff = PPStaffAuth.shared().cachedCurrentStaff,
+              staff.uid == uid else { return false }
+        return AdminDeliveryAccessReviewerPolicy.allows(uid: uid, staff: staff)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -6459,10 +6515,8 @@ private struct AdminDeliveryAccessReviewSheet: View {
     private func verifyReviewerForRead(force: Bool = false, epoch: UUID) async throws {
         try checkReadEpoch(epoch)
         if !force, isCurrentReviewer { return }
-        if !force, let staff = PPStaffAuth.shared().cachedCurrentStaff,
-           staff.uid == uid, (!staff.isActive() || staff.roleIdentifier != "super_admin") {
-            throw AccessReviewFailure.permission
-        }
+        // A cached role can lag behind the canonical staff document. Refresh it
+        // from the server before deciding; the callable reauthorizes every read.
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             PPStaffAuth.shared().refreshCurrentStaff { _, error in
                 if let error { continuation.resume(throwing: error) }

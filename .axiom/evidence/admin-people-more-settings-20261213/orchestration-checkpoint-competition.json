@@ -1,0 +1,63 @@
+{
+  "records": {
+    "phase": "competition",
+    "planDigest": "0fdc825e484dbc70bd3432188a97b125540bb015c6c7578ca8376ef8f4503112",
+    "modelTier": "highest",
+    "modelConfirmedByUser": true,
+    "agentMode": "sequential",
+    "fallbackReason": "Comparative review is performed by the current model against the frozen rubric and six actual same-viewport renders; no independent reviewer is available or claimed.",
+    "artifacts": [
+      {
+        "role": "comparative-review",
+        "path": "comparative-review.json",
+        "sha256": "a7e12c5c47543af4c6ff8fad26143382259c6389433070e267be6d4785e1637d"
+      }
+    ]
+  },
+  "result": {
+    "valid": true,
+    "status": "NEXT_PHASE_READY",
+    "planDigest": "0fdc825e484dbc70bd3432188a97b125540bb015c6c7578ca8376ef8f4503112",
+    "requestDigest": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+    "verifiedRecords": 6,
+    "verifiedArtifacts": 18,
+    "candidateIds": [
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5",
+      "C6"
+    ],
+    "conceptDigests": {
+      "C1": "448a1b9fd40cfaca5563776634e3cc570460ef38e043f144629a1b29f31e09ce",
+      "C2": "54a63428b5877795a471b23d57836f766e5e56b3311aaa1c4644fd878b98c69b",
+      "C3": "fe706170c3e5145f01f4a10a354384582c0add4b2cc8cce963fc4fdcc294ec14",
+      "C4": "9ff6baffdb9409153534ecd80140689b9c4dfc705469141a804bc8a61936bdf4",
+      "C5": "8d2ab2f19e35879b2b9fcff1e9b2cab66b14588f65b912d9b82037f37abd9753",
+      "C6": "0b2640f7c1a93e24104c123c3b872135afb5f46f07812ce73c11b30ebd524fec"
+    },
+    "material": true,
+    "similarPrototypes": [],
+    "nextPhase": {
+      "id": "synthesis",
+      "tier": "highest",
+      "purpose": "Select and synthesize the strongest coherent direction; record rejected alternatives and exact visual and motion specification.",
+      "required": {
+        "design-spec": 1,
+        "selection-record": 1
+      },
+      "agent": false
+    },
+    "modelSwitchRequired": false,
+    "readyForImplementationReview": false,
+    "declaredAgentMode": "sequential",
+    "agentIndependenceVerified": false,
+    "modelIdentityVerified": false,
+    "targetCertified": false,
+    "implementationAuthorized": false,
+    "readOnly": true,
+    "errors": [],
+    "proofBoundary": "Current artifact hashes and structural workflow records only. Independent signed native proof and authorization remain separate."
+  }
+}

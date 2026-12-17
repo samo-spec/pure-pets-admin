@@ -1,0 +1,355 @@
+{
+  "schema": "axiom.source-qa/1",
+  "scope": "Source-only validation; no Xcode build, simulator or device runtime was run.",
+  "checks": [
+    {
+      "check": "Swift parser only; no build",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "English and Arabic .strings parse",
+      "status": "PASS",
+      "detail": "PurePetsAdmin/en.lproj/Localizable.strings: OK\nPurePetsAdmin/ar.lproj/Localizable.strings: OK"
+    },
+    {
+      "check": "git diff whitespace validation",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "old tap-first prompt removed",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "legacy action family uses shared slider",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "official action family uses shared slider",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "official initialization family uses shared slider",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "legacy service call preserved",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "official transition service call preserved",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "official initialization service call preserved",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "pickup-store controller preserved",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "branch ID payload passed unchanged",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "pickup selection requires a second slide",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "change-store path is available",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "optional audit note retains default fallback",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "three-character note validation retained",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "company-delivery navigation retained",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "regular slider includes title and subtitle",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "accessibility-size button fallback exists",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "VoiceOver button representation includes context",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "accessibility busy value is exposed",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "RTL drag direction is mirrored",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Reduce Motion snaps without animation",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "background and disappearance cancel drag",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "pending lock resets on interruption and disappearance",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "semantic intent changes invalidate drag",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "submission lock is synchronous",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "stable action identities are used",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "keyboard can be interactively dismissed after note entry",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_ActionAuditNote_Title",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_ActionAuditNote_Placeholder",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_ActionAuditNote_Hint",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_SlideAction_Prompt",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_SlideAction_Release",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_SlideAction_Progress",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_SlideAction_A11yHint",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_OfficialFulfillment_PickupStoreSelected",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_OfficialFulfillment_ChangePickupStore",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_OfficialFulfillment_PickupStoreMissing",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_SlideAction_ChoosePickupStore",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_SlideAction_ReleaseChoosePickupStore",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_SlideAction_RequestDelivery",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_SlideAction_ReleaseRequestDelivery",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_OfficialFulfillment_PickupStoreRequired",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_SlideAction_A11yHint_ChoosePickupStore",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/en.lproj/Localizable.strings:PaymentMgmt_SlideAction_A11yHint_RequestDelivery",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_ActionAuditNote_Title",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_ActionAuditNote_Placeholder",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_ActionAuditNote_Hint",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_SlideAction_Prompt",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_SlideAction_Release",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_SlideAction_Progress",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_SlideAction_A11yHint",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_OfficialFulfillment_PickupStoreSelected",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_OfficialFulfillment_ChangePickupStore",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_OfficialFulfillment_PickupStoreMissing",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_SlideAction_ChoosePickupStore",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_SlideAction_ReleaseChoosePickupStore",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_SlideAction_RequestDelivery",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_SlideAction_ReleaseRequestDelivery",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_OfficialFulfillment_PickupStoreRequired",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_SlideAction_A11yHint_ChoosePickupStore",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "PurePetsAdmin/ar.lproj/Localizable.strings:PaymentMgmt_SlideAction_A11yHint_RequestDelivery",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "POSFastSellView remains byte-identical",
+      "status": "PASS",
+      "detail": ""
+    }
+  ],
+  "passed": 64,
+  "failed": 0,
+  "posFileUnchanged": true,
+  "modifiedFiles": [
+    {
+      "path": "PurePetsAdmin/Features/Payments/PaymentDetailView.swift",
+      "sha256": "dc70ef4d128aac1d14412faba720e555078881c47464fc075fe67a6b6a0b5c27",
+      "bytes": 97980,
+      "changedFromPreImplementation": true
+    },
+    {
+      "path": "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift",
+      "sha256": "98e43acc131c4a553cf0bab24ac6fc5d737965f41daa61fede4a49374226608e",
+      "bytes": 113940,
+      "changedFromPreImplementation": true
+    },
+    {
+      "path": "PurePetsAdmin/en.lproj/Localizable.strings",
+      "sha256": "dfe36cd1cf8fdee673ba773ff01081ec9735deac25d48c1606bbcd73a47d2028",
+      "bytes": 800762,
+      "changedFromPreImplementation": true
+    },
+    {
+      "path": "PurePetsAdmin/ar.lproj/Localizable.strings",
+      "sha256": "a0ace20d79abe85891a1e69737268147eb21e7f1a350fd52ccc80b9f4863b42c",
+      "bytes": 1008915,
+      "changedFromPreImplementation": true
+    }
+  ]
+}

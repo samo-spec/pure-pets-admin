@@ -1,0 +1,39 @@
+{
+  "validInput": true,
+  "mode": "redesign",
+  "defaultMode": "redesign",
+  "status": "BLOCKED/UNVERIFIED",
+  "platform": "ios",
+  "capabilities": {
+    "browserCapture": false,
+    "browserDomInspection": false,
+    "responsiveViewportControl": false,
+    "localRenderer": false,
+    "imageInspection": true,
+    "physicalDeviceCapture": false,
+    "accessibilityRuntime": false,
+    "motionCapture": false,
+    "performanceProfiler": false,
+    "brandAssetAccess": true
+  },
+  "recommendedTools": [
+    "Xcode device workflow: physical-device build, capture, accessibility, motion, and performance evidence"
+  ],
+  "blockers": [
+    "No connected physical-device capture path is available for this native Apple target",
+    "No runtime assistive-technology path is available for this native Apple target",
+    "No motion/interruption capture path is available for this native Apple target",
+    "No required-device performance measurement path is available for this native Apple target"
+  ],
+  "plan": [
+    "Freeze the current surface, behavior ledger, content states, brand sources, and intended viewport matrix.",
+    "Capture the baseline before implementation when the mode is redesign; mark a missing baseline rather than recreating one from memory.",
+    "Render the candidate in named states, inspect the actual pixels, then record the visual-review bundle before proof.",
+    "Use the connected physical iPhone or iPad only; a simulator or web preview cannot close native evidence gates.",
+    "Capture authored Arabic RTL and English LTR compositions with mixed-script content at compact and regular widths.",
+    "Capture start, interruption, completion, and Reduce Motion equivalents; static screenshots cannot prove motion behavior."
+  ],
+  "errors": [],
+  "nativeProofBoundary": "Requires current physical-device evidence; browser evidence remains supplementary",
+  "readOnly": true
+}

@@ -1,0 +1,138 @@
+{
+  "schema": "axiom.order-details-bottom-dock-qa/1",
+  "scope": "Targeted source assertions and parser/lint checks; no Xcode build or runtime run.",
+  "passed": 25,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "Pinned dock is a sibling below the scrollable detail region",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Copy toast stays above the dock instead of covering the slider",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Existing toast appearance and animation are preserved",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Background still extends through all safe areas",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Top safe-area extension remains while bottom and keyboard insets are respected",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Dock background extends behind the home-indicator area",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Only bottom dock contains slide CTA instances",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "All official forward statuses are pinned",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "All legacy forward statuses are pinned",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Dock requires payment-management permission",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Official dock hides while fulfillment is loading or errored",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Only forward-status actions move into the dock",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Reject/cancel official actions remain ordinary buttons",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Legacy cancel and collect-payment remain ordinary buttons",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Audit note remains in scroll content, not dock",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Pickup-store change remains a normal button",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Delivery slider preserves pickup-store prompt and accessibility hint",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Existing status-action service callbacks remain intact",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Entire order ScrollView, sections, refresh and keyboard behavior unchanged",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Shared slide-action implementation remains byte-identical",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "English localization remains byte-identical",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Arabic localization remains byte-identical",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "Swift parser only",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "English/Arabic localization lint",
+      "status": "PASS",
+      "detail": "PurePetsAdmin/en.lproj/Localizable.strings: OK\nPurePetsAdmin/ar.lproj/Localizable.strings: OK"
+    },
+    {
+      "check": "git whitespace check",
+      "status": "PASS",
+      "detail": ""
+    }
+  ],
+  "sourceSha256": "824a125268e33183d9cfd7cd4f34eb2a3b748a43eaed81c0c746bc8e213d3280",
+  "backupSha256": "3f3665262d03d7349fe3c5ef624d6d5eeaf812278cf691de8f2e4b143412951d",
+  "sharedSha256": "98e43acc131c4a553cf0bab24ac6fc5d737965f41daa61fede4a49374226608e",
+  "englishSha256": "dfe36cd1cf8fdee673ba773ff01081ec9735deac25d48c1606bbcd73a47d2028",
+  "arabicSha256": "a0ace20d79abe85891a1e69737268147eb21e7f1a350fd52ccc80b9f4863b42c"
+}

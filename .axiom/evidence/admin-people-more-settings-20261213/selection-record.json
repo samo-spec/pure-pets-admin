@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "selectedConceptId": "C1",
+  "selectedDirection": "Operational Spine",
+  "contributions": [
+    {
+      "conceptId": "C1",
+      "mechanism": "Task Spine",
+      "use": "Primary information hierarchy and customer directory anchor."
+    },
+    {
+      "conceptId": "C5",
+      "mechanism": "Native Ledger",
+      "use": "Grouped route rows, native settings controls, low-noise separators."
+    },
+    {
+      "conceptId": "C6",
+      "mechanism": "State-Truth Console",
+      "use": "Honest loading, stale, not-checked, and not-verified states; no fabricated live indicators."
+    }
+  ],
+  "benchmark": {
+    "total": 1000,
+    "selectedScore": 827,
+    "ranking": [
+      {
+        "id": "C1",
+        "score": 827
+      },
+      {
+        "id": "C6",
+        "score": 807
+      },
+      {
+        "id": "C5",
+        "score": 788
+      },
+      {
+        "id": "C2",
+        "score": 744
+      },
+      {
+        "id": "C3",
+        "score": 727
+      },
+      {
+        "id": "C4",
+        "score": 704
+      }
+    ],
+    "unverifiedDimension": "Independent verification = 0/100 for all concepts because independent agent execution and native Xcode proof are unavailable."
+  },
+  "rationale": "C1 provides the strongest product-specific hierarchy. C5 contributes native list discipline without making the whole experience generic. C6 contributes truthful status semantics without making diagnostics the main task.",
+  "rejected": [
+    {
+      "id": "C2",
+      "reason": "Persistent identity rail consumes too much iPhone space and complicates RTL focus order."
+    },
+    {
+      "id": "C3",
+      "reason": "Tile launcher creates generic icon-grid density and weakens large-text labels."
+    },
+    {
+      "id": "C4",
+      "reason": "Workspace matrix adds disclosure steps and duplicates the app's existing top-level tabs."
+    },
+    {
+      "id": "C5",
+      "reason": "Not selected alone because it lacks the product-specific customer task anchor."
+    },
+    {
+      "id": "C6",
+      "reason": "Not selected alone because it overweights system status that is not fully verified."
+    }
+  ],
+  "hardGateReview": [
+    {
+      "gate": "Route and permission parity",
+      "status": "pass",
+      "evidence": "AdminRoute and AdminRouteDestinationView source contracts preserved."
+    },
+    {
+      "gate": "Backend and data contracts",
+      "status": "pass",
+      "evidence": "No backend or data model changes planned."
+    },
+    {
+      "gate": "Truthful state",
+      "status": "pass",
+      "evidence": "Static Live/green/unverified success cues removed; counts and email remain source-owned."
+    },
+    {
+      "gate": "Arabic/English",
+      "status": "pass",
+      "evidence": "Logical RTL/LTR and explicit mixed-script isolation are specified."
+    },
+    {
+      "gate": "Native runtime",
+      "status": "unverified",
+      "evidence": "Xcode build, simulator, and device run remain under user control."
+    },
+    {
+      "gate": "Independent reviewer",
+      "status": "unverified",
+      "evidence": "Sequential same-host review only; no independent reviewer is claimed."
+    }
+  ],
+  "author": "GPT-6.2 / AXO Creative Author",
+  "reviewer": "GPT-6.2 / AXO Sequential Adversarial Reviewer (same host; not independent)",
+  "implementationOwner": "GPT-6.2 / AXO Native Implementation",
+  "decision": "Proceed with C1-derived native implementation under the exact source scope. Do not certify native quality until the user completes Xcode verification."
+}

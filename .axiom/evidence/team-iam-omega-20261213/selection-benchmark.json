@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-13T21:05:00+02:00",
+  "method": "Heuristic 1,000-point design and engineering benchmark. Scores are expert judgments from source contracts, six structurally distinct concepts, and same-canvas concept sketches; they are not measured task-completion results or independent-user research.",
+  "weights": [
+    {
+      "id": "taskFit",
+      "label": "Primary task fit and lookup efficiency",
+      "weight": 170
+    },
+    {
+      "id": "hierarchy",
+      "label": "Information hierarchy and scan speed",
+      "weight": 130
+    },
+    {
+      "id": "domainTruth",
+      "label": "Domain truth and security semantics",
+      "weight": 140
+    },
+    {
+      "id": "actions",
+      "label": "Action discoverability",
+      "weight": 100
+    },
+    {
+      "id": "contracts",
+      "label": "Existing contract and integration safety",
+      "weight": 140
+    },
+    {
+      "id": "accessibility",
+      "label": "Accessibility, RTL/LTR and Dynamic Type",
+      "weight": 100
+    },
+    {
+      "id": "adaptation",
+      "label": "iPhone/iPad adaptation",
+      "weight": 80
+    },
+    {
+      "id": "performance",
+      "label": "Performance and stable list identity",
+      "weight": 60
+    },
+    {
+      "id": "motion",
+      "label": "Motion, interruption and state recovery",
+      "weight": 40
+    },
+    {
+      "id": "brand",
+      "label": "Brand discipline and visual restraint",
+      "weight": 40
+    }
+  ],
+  "teamMembers": {
+    "candidates": [
+      {
+        "id": "roster-ledger",
+        "name": "Roster Ledger",
+        "score": 957,
+        "dimensionScores": {
+          "taskFit": 164,
+          "hierarchy": 123,
+          "domainTruth": 138,
+          "actions": 94,
+          "contracts": 138,
+          "accessibility": 93,
+          "adaptation": 76,
+          "performance": 57,
+          "motion": 37,
+          "brand": 37
+        },
+        "decision": "SELECT",
+        "reasons": [
+          "People-first flat register matches the dominant name/email lookup task.",
+          "Search and All/Active/Disabled scopes remain owned by AdminStaffManagementViewModel.",
+          "Identity, status, role, permission count and scope can share one stable row without new data ownership.",
+          "Existing NavigationLink and editor route remain unchanged."
+        ]
+      },
+      {
+        "id": "role-clusters",
+        "name": "Role Clusters",
+        "score": 818,
+        "dimensionScores": {
+          "taskFit": 143,
+          "hierarchy": 104,
+          "domainTruth": 119,
+          "actions": 82,
+          "contracts": 118,
+          "accessibility": 77,
+          "adaptation": 62,
+          "performance": 48,
+          "motion": 31,
+          "brand": 34
+        },
+        "decision": "REJECT",
+        "reasons": [
+          "Role grouping adds expand/collapse steps to the most common named-person lookup.",
+          "Unknown/custom role identifiers create uneven group structure and fallback behavior.",
+          "Search results can become harder to scan when a single matching person remains nested under a group."
+        ]
+      },
+      {
+        "id": "split-inspector",
+        "name": "Split Inspector",
+        "score": 750,
+        "dimensionScores": {
+          "taskFit": 130,
+          "hierarchy": 102,
+          "domainTruth": 115,
+          "actions": 80,
+          "contracts": 78,
+          "accessibility": 72,
+          "adaptation": 70,
+          "performance": 43,
+          "motion": 27,
+          "brand": 33
+        },
+        "decision": "REJECT_FOR_THIS_RELEASE",
+        "reasons": [
+          "Persistent inspector requires a new selected-entity state and host-navigation integration that is not runtime-verified.",
+          "Its main benefit is iPad-only; iPhone falls back to the existing push route.",
+          "The extra pane competes with long Arabic identity/contact content and adds selection restoration cases."
+        ]
+      }
+    ],
+    "selected": "roster-ledger"
+  },
+  "iam": {
+    "candidates": [
+      {
+        "id": "authority-spine",
+        "name": "Authority Spine",
+        "score": 957,
+        "dimensionScores": {
+          "taskFit": 162,
+          "hierarchy": 126,
+          "domainTruth": 140,
+          "actions": 94,
+          "contracts": 136,
+          "accessibility": 91,
+          "adaptation": 75,
+          "performance": 58,
+          "motion": 37,
+          "brand": 38
+        },
+        "decision": "SELECT",
+        "reasons": [
+          "Rank remains the primary spatial anchor and preserves the existing descending-rank model order.",
+          "Tier, built-in/custom/modified provenance, assignment count and permission coverage remain distinct facts.",
+          "Permission matrix and assigned-staff inspection stay direct actions; mutations move into a native More menu.",
+          "No new state owner, listener, callable, payload or navigation stack is required."
+        ]
+      },
+      {
+        "id": "clearance-lanes",
+        "name": "Clearance Lanes",
+        "score": 841,
+        "dimensionScores": {
+          "taskFit": 146,
+          "hierarchy": 114,
+          "domainTruth": 133,
+          "actions": 80,
+          "contracts": 104,
+          "accessibility": 82,
+          "adaptation": 67,
+          "performance": 50,
+          "motion": 31,
+          "brand": 34
+        },
+        "decision": "REJECT",
+        "reasons": [
+          "Tier-first grouping weakens the continuous rank order that administrators need to compare.",
+          "Custom-role tier fallbacks and built-in overrides increase grouping edge cases.",
+          "Expand/collapse adds disclosure steps without improving exact permission inspection."
+        ]
+      },
+      {
+        "id": "permission-atlas",
+        "name": "Permission Atlas",
+        "score": 736,
+        "dimensionScores": {
+          "taskFit": 125,
+          "hierarchy": 99,
+          "domainTruth": 137,
+          "actions": 76,
+          "contracts": 88,
+          "accessibility": 69,
+          "adaptation": 44,
+          "performance": 38,
+          "motion": 25,
+          "brand": 35
+        },
+        "decision": "REJECT_AS_PRIMARY_SCREEN",
+        "reasons": [
+          "A role-by-module matrix is too wide and dense as the default iPhone catalog view.",
+          "VoiceOver row/column traversal and horizontal scanning increase task cost.",
+          "The existing RolePermissionsMatrixSheet already owns detailed permission inspection; keep it as the direct drill-in."
+        ]
+      },
+      {
+        "id": "split-inspector",
+        "name": "Split Inspector",
+        "score": 748,
+        "dimensionScores": {
+          "taskFit": 124,
+          "hierarchy": 103,
+          "domainTruth": 118,
+          "actions": 74,
+          "contracts": 78,
+          "accessibility": 72,
+          "adaptation": 77,
+          "performance": 43,
+          "motion": 27,
+          "brand": 32
+        },
+        "decision": "REJECT_FOR_THIS_RELEASE",
+        "reasons": [
+          "Adds selection and pane-restoration state while existing NavigationLink and sheet owners already work.",
+          "No verified benefit for iPhone; RTL pane order and UIKit host integration remain untested.",
+          "Persistent detail duplicates information already available in the existing matrix and editor sheets."
+        ]
+      }
+    ],
+    "selected": "authority-spine"
+  },
+  "caveats": [
+    "No independent external reviewer or live administrator task study was available; creation, critique and adversarial passes were sequential, not independent.",
+    "All six concept PNG renders pass image-integrity checks and are bundled in prototypes/prototype-bundle-verified.zip. Split Inspector was reconstructed as a 780x852 SVG-rendered PNG and retained separately from the original corrupt artifact.",
+    "The sketches compare structural mechanisms; they are not native runtime captures.",
+    "Physical-device VoiceOver, Dynamic Type AX5, Reduce Motion interruption and frame pacing remain pending."
+  ],
+  "finalPair": {
+    "teamMembers": "roster-ledger",
+    "iam": "authority-spine",
+    "sharedGrammar": "one calm semantic register; native navigation; Beiruti typography; PP semantic tokens; hairline separators; no hero panels or decorative security theatre"
+  }
+}

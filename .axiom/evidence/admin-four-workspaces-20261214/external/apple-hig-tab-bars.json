@@ -1,0 +1,9 @@
+{
+  "id": "apple-hig-tab-bars",
+  "title": "Apple Human Interface Guidelines — Tab bars",
+  "url": "https://developer.apple.com/design/human-interface-guidelines/tab-bars",
+  "sourceRef": "turn559438view0",
+  "locator": "Lines 13-27 and 47-61",
+  "observation": "Apple describes tab bars as top-level navigation that preserves each section state, recommends labels and visible tabs, and says iPad can use a tab bar or an adaptable sidebar. This supports preserving the existing global dock and keeping section selection separate from route actions.",
+  "use": "Preserve the five global workspace tabs; do not turn the tab bar into a button/action menu."
+}

@@ -1,0 +1,15 @@
+{
+  "evidenceId": "admin-route-permission-contracts",
+  "title": "Route and permission contracts",
+  "files": [
+    "PurePetsAdmin/Shared/Routing/AdminRoute.swift",
+    "PurePetsAdmin/App/AdminRouteDestinationView.swift"
+  ],
+  "observations": [
+    "AdminRoute.isAuthorized(for:) is the authorization source and must not be duplicated in view-only logic.",
+    "The users directory and customerManagement are distinct destinations.",
+    "customerManagement presents POSCustomerPickerSheet and gates customer creation with session.hasPermission('pos.sell').",
+    "Staff access and conversations retain their existing .staff and .chats routes.",
+    "The Settings route is authorized and resolves through the existing legacy route factory."
+  ]
+}

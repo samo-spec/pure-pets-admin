@@ -1,0 +1,98 @@
+{
+  "schema": "axiom.behavior-ledger/1",
+  "screen": "AdminPaymentDetailView",
+  "stateOwners": {
+    "screen": "AdminPaymentDetailView local @State for view presentation and pickup-store selection",
+    "actions": "PaymentDetailViewModel",
+    "permissions": "PPPaymentManagementService.currentAdminCanManagePayments",
+    "officialAvailability": "PPFulfillmentService.availableOfficialActions(forStatus:)"
+  },
+  "actionFamilies": [
+    {
+      "id": "official-existing",
+      "source": "officialActionsContent",
+      "actionIdentifiers": [
+        "accept",
+        "reject",
+        "start_preparing",
+        "mark_ready",
+        "request_delivery",
+        "confirm_handover",
+        "cancel_request"
+      ],
+      "currentConfirmation": "PPAlertHelper.showTextPrompt via presentActionPrompt",
+      "service": "transitionOfficialFulfillment(action:note:pickupBranchID:)"
+    },
+    {
+      "id": "official-initialize",
+      "source": "missingOfficialFulfillmentActions",
+      "actionIdentifiers": "PPFulfillmentService.availableOfficialActions(forStatus: \"new_request\")",
+      "currentConfirmation": "PPAlertHelper.showTextPrompt via presentActionPrompt",
+      "service": "initializeOfficialFulfillment(action:note:)"
+    },
+    {
+      "id": "legacy",
+      "source": "legacyActionsContent / legacyActions(for:)",
+      "actionIdentifiers": [
+        "approve",
+        "processing",
+        "shipped",
+        "delivered",
+        "collectPayment",
+        "cancel"
+      ],
+      "currentConfirmation": "PPAlertHelper.showTextPrompt via presentActionPrompt",
+      "service": "PaymentDetailViewModel.perform(_:note:)"
+    }
+  ],
+  "specialPrerequisites": [
+    {
+      "action": "request_delivery",
+      "prerequisite": "PPDeliveryPickupStoreViewController.present(for:from:completion:)",
+      "requiredPayload": "branchID",
+      "sequence": "Choose pickup store first; only after confirmed selection may the final action be submitted."
+    }
+  ],
+  "nonMutatingActions": [
+    {
+      "id": "refresh",
+      "behavior": "reload data"
+    },
+    {
+      "id": "retry",
+      "behavior": "reload official fulfillment"
+    },
+    {
+      "id": "copy-order-number",
+      "behavior": "copy only"
+    },
+    {
+      "id": "items-disclosure",
+      "behavior": "show/hide items"
+    },
+    {
+      "id": "company-delivery-handoff",
+      "behavior": "navigation to AdminDeliveryListView; not a status mutation"
+    }
+  ],
+  "audit": {
+    "current": "Text prompt accepts optional blank; trimmed blank becomes existing generated defaultNote. Non-empty note must be >=3 characters; resolved note must be >=3. Note is passed into existing service action.",
+    "mustPreserve": true
+  },
+  "concurrency": {
+    "legacy": "viewModel.isPerformingAction",
+    "official": "viewModel.officialActionInFlight",
+    "sharedBusy": "viewModel.isBusy",
+    "duplicateActivation": "must lock synchronously before invoking viewModel action"
+  },
+  "failure": {
+    "legacy": "viewModel.errorMessage",
+    "official": "officialFulfillmentError / feedback banner",
+    "success": "viewModel.lastSuccessMessage"
+  },
+  "exclusions": [
+    "Do not edit POSFastSellView.swift or POSSlideToSaleButton",
+    "No changes to Firebase, Firestore, Functions, models, permissions, deployment or action identifiers",
+    "No CLI Xcode build, simulator, concurrent build or cleanup; Xcode GUI is user-owned"
+  ]
+}

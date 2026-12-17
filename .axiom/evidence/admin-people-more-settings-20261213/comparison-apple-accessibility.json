@@ -1,0 +1,7 @@
+{
+  "reference": "Apple Human Interface Guidelines — Accessibility",
+  "url": "https://developer.apple.com/design/human-interface-guidelines/accessibility",
+  "citation": "turn604258search5",
+  "observation": "Apple recommends supporting text enlargement of at least 200 percent and adopting Dynamic Type. The UIKit Settings screen's fixed font sizes and fixed telemetry row height therefore require a reflow and scaling correction.",
+  "differentiator": "Pure Pets must preserve Beiruti brand typography while scaling it through UIFontMetrics and allowing settings rows to grow, rather than replacing the brand font with an unstyled system font."
+}

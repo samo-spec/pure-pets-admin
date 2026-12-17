@@ -10,11 +10,15 @@ struct AdminPaymentDetailView: View {
     var onDismiss: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var viewModel: PaymentDetailViewModel
     @State private var copiedToastMessage: String? = nil
     @State private var toastTask: Task<Void, Never>? = nil
     @State private var selectingPickupStore = false
+    @State private var selectedPickupBranchID: String? = nil
+    @State private var adminActionNote = ""
     @State private var deliveryHandoff: AdminDeliveryOrderFocus?
+    @State private var isShowingAllOrderItems = false
 
     init(orderID: String, session: AdminSession? = nil, onDismiss: (() -> Void)? = nil) {
         self.orderID = orderID
@@ -39,33 +43,43 @@ struct AdminPaymentDetailView: View {
 
             VStack(spacing: 0) {
                 dossierHeader
-                detailContent
-            }
 
-            // Floating Copy Notification Toast
-            if let message = copiedToastMessage {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(Color(UIColor.ppSuccess))
-                        Text(message)
-                            .font(AdminType.subheadlineBold)
-                            .foregroundColor(.white)
+                // Pin the slide button view itself directly at the bottom safe area,
+                // keeping transient feedback above it and allowing scrolled content
+                // to glide cleanly underneath with automatic bottom scroll clearance.
+                ZStack(alignment: .bottom) {
+                    detailContent
+
+                    if let message = copiedToastMessage {
+                        VStack {
+                            Spacer()
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundColor(Color(UIColor.ppSuccess))
+                                Text(message)
+                                    .font(AdminType.subheadlineBold)
+                                    .foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .background(Color.black.opacity(0.85), in: Capsule(style: .continuous))
+                            .shadow(color: Color.black.opacity(0.18), radius: 12, y: 4)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .padding(.bottom, AdminSpacing.base)
+                        }
+                        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: copiedToastMessage)
+                        .zIndex(100)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(Color.black.opacity(0.85), in: Capsule(style: .continuous))
-                    .shadow(color: Color.black.opacity(0.18), radius: 12, y: 4)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .padding(.bottom, AdminSpacing.xl)
                 }
-                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: copiedToastMessage)
-                .zIndex(100)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let record = viewModel.record {
+                        pinnedSlideAction(record)
+                    }
+                }
             }
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(.container, edges: .top)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .navigationBarHidden(true)
         .fullScreenCover(item: $deliveryHandoff, onDismiss: {
@@ -157,8 +171,8 @@ struct AdminPaymentDetailView: View {
 
     private var dossierHeader: some View {
         AdminSovereignNavigationBar(
-            title: Language.get("PaymentMgmt_Title_Details", alter: "ملف الطلب والمدفوعات"),
-            subtitle: Language.get("SV11_PaymentRecord", alter: "سجل الدفع والتنفيذ"),
+            title: Language.get("OrderDetails_Title", alter: "Order Details"),
+            subtitle: Language.get("OrderDetails_Subtitle", alter: "Order and payment record"),
             statusDotColor: nil,
             onBack: closeScreen
         ) {
@@ -241,55 +255,171 @@ struct AdminPaymentDetailView: View {
                 overviewSection(record)
                 customerSection(record)
                 paymentSection(record)
-                itemsSection(record)
             }
             .padding(.horizontal, AdminSpacing.screenMargin)
             .padding(.top, AdminSpacing.xs)
             .padding(.bottom, AdminSpacing.xxl + 20)
         }
         .refreshable { viewModel.loadData() }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     // MARK: - 1. Executive Decision Apex (Crown Briefing Chamber)
 
     private func briefingSection(_ record: PPPaymentAdminRecord) -> some View {
         let status = statusPresentation(for: record)
-        let decision = nextDecision(for: record)
         let reference = record.displayOrderReference() as String? ?? orderID
-        return VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(Language.get("PaymentMgmt_Field_Total", alter: "المبلغ الإجمالي"))
-                    .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
-                Text(formatCurrency(record.totalAmount, currency: record.currency as String?))
-                    .font(AdminType.largeTitle).monospacedDigit().foregroundStyle(AdminSurface.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { receiptStatus(status); receiptMethod(record) }
-                    VStack(alignment: .leading, spacing: 8) { receiptStatus(status); receiptMethod(record) }
+        let items = record.items as? [[String: Any]] ?? []
+        let visibleItems = isShowingAllOrderItems ? items : Array(items.prefix(2))
+        let itemCount = String.localizedStringWithFormat(
+            Language.get("OrderDetails_Items_Count", alter: "%d items"),
+            items.count
+        )
+        let orderReferenceView = orderReferenceControl(reference)
+        let orderStatusView = receiptStatus(status)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Language.get("PaymentMgmt_Field_OrderStatus", alter: "Order status"))
+            .accessibilityValue(status.title)
+        let totalView = VStack(alignment: .leading, spacing: 2) {
+            Text(Language.get("PaymentMgmt_Field_Total", alter: "Total"))
+                .font(AdminType.caption)
+                .foregroundStyle(AdminSurface.secondaryText)
+
+            Text(formatCurrency(record.totalAmount, currency: record.currency as String?))
+                .font(.custom("Beiruti-Bold", size: 22, relativeTo: .title2))
+                .monospacedDigit()
+                .foregroundStyle(AdminSurface.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        let methodView = receiptMethod(record)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            // Identity leads. Stack only when the available width or text size requires it.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 10) {
+                    orderReferenceView
+                    Spacer(minLength: 6)
+                    orderStatusView
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    orderReferenceView
+                    orderStatusView
                 }
             }
-            Divider()
-            Button {
-                copyToClipboard(text: reference, label: Language.get("PaymentMgmt_Field_OrderReference", alter: "رقم الطلب"))
-            } label: {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Language.get("PaymentMgmt_Field_OrderReference", alter: "رقم الطلب"))
-                            .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
-                        Text(verbatim: "#\(reference)").font(AdminType.headline)
-                            .foregroundStyle(AdminSurface.primaryText).environment(\.layoutDirection, .leftToRight)
-                            .fixedSize(horizontal: false, vertical: true)
+
+            Divider().overlay(AdminSurface.hairline.opacity(0.55))
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(Language.get("OrderDetails_Items_Title", alter: "Items"))
+                    .font(AdminType.subheadlineBold)
+                    .foregroundStyle(AdminSurface.primaryText)
+
+                Spacer(minLength: 4)
+
+                Text(itemCount)
+                    .font(AdminType.caption)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .monospacedDigit()
+            }
+
+            if items.isEmpty {
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "bag.badge.minus")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Language.get("OrderDetails_Items_EmptyTitle", alter: "No items recorded"))
+                            .font(AdminType.subheadlineBold)
+                            .foregroundStyle(AdminSurface.primaryText)
+                        Text(Language.get(
+                            "OrderDetails_Items_EmptySubtitle",
+                            alter: "This order has no saved line-item details."
+                        ))
+                        .font(AdminType.caption)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: 6)
-                    Image(systemName: "doc.on.doc").foregroundStyle(AdminSurface.primary)
-                        .frame(width: 44, height: 44)
-                }.contentShape(Rectangle())
-            }.buttonStyle(.plain)
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AdminSurface.control.opacity(0.55), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(Array(visibleItems.enumerated()), id: \.offset) { index, item in
+                        PaymentDetailItemRow(
+                            name: orderItemDisplayName(item),
+                            quantity: quantityText(item["quantity"] ?? item["qty"]),
+                            imageURL: orderItemImageURL(item),
+                            index: index + 1
+                        )
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
+
+                if items.count > 2 {
+                    let toggleTitle = isShowingAllOrderItems
+                        ? Language.get("OrderDetails_Items_ShowFewer", alter: "Show fewer")
+                        : String.localizedStringWithFormat(
+                            Language.get("OrderDetails_Items_ShowAll", alter: "Show all items (%d)"),
+                            items.count
+                        )
+
+                    Button {
+                        withAnimation(AdminAnimation.motion(
+                            AdminAnimation.disclosure,
+                            reduceMotion: reduceMotion
+                        )) {
+                            isShowingAllOrderItems.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(toggleTitle)
+                                .font(AdminType.captionBold)
+                            Image(systemName: isShowingAllOrderItems ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 11, weight: .bold))
+                                .accessibilityHidden(true)
+                        }
+                        .foregroundStyle(AdminSurface.primary)
+                        .frame(maxWidth: .infinity, minHeight: AdminTouchTarget.minimum, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Language.get(
+                        "OrderDetails_Items_ToggleHint",
+                        alter: "Expands or collapses the order item list."
+                    ))
+                    .accessibilityIdentifier("orderDetails.items.toggle")
+                }
+            }
+
+            Divider().overlay(AdminSurface.hairline.opacity(0.55))
+
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 12) {
+                    totalView
+                    Spacer(minLength: 4)
+                    methodView
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    totalView
+                    methodView
+                }
+            }
+
+            // Keep this existing company-delivery handoff and its route untouched.
             if let focus = companyDeliveryFocus(for: record) {
+                Divider().overlay(AdminSurface.hairline.opacity(0.55))
+
                 VStack(alignment: .leading, spacing: AdminSpacing.xs) {
                     Text(Language.get("PaymentDetail_NextAction", alter: nil))
                         .font(AdminType.captionBold)
                         .foregroundStyle(AdminSurface.secondaryText)
+
                     PaymentDetailActionButton(
                         title: Language.get("PaymentDetail_ContinueCompanyDeliveries", alter: nil),
                         subtitle: Language.get("PaymentDetail_ContinueCompanyDeliveries_Subtitle", alter: nil),
@@ -305,25 +435,120 @@ struct AdminPaymentDetailView: View {
                     }
                     .accessibilityIdentifier("paymentDetail.continueCompanyDeliveries")
                 }
-            } else {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: decision.symbol)
-                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(decision.tint)
-                        .frame(width: 44, height: 44)
-                        .background(decision.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Language.get("PaymentDetail_NextAction", alter: "الإجراء التشغيلي الموصى به"))
-                            .font(AdminType.captionBold).foregroundStyle(AdminSurface.secondaryText)
-                        Text(decision.title).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
-                        Text(decision.subtitle).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 15))
             }
-        }.padding(18).background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .accessibilityIdentifier("orderDetails.hero")
+    }
+
+    private func orderItemDisplayName(_ item: [String: Any]) -> String {
+        for key in ["name", "nameEn", "title", "productName"] {
+            if let value = item[key] as? String {
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        }
+        return valueOrUnavailable(item["id"] as? String ?? item["itemID"] as? String)
+    }
+
+    /// Checkout snapshots use imageURL. Legacy snapshots may still carry the
+    /// original catalog image arrays; read them without fetching catalog records.
+    private func orderItemImageURL(_ item: [String: Any]) -> String? {
+        let directKeys = [
+            "imageURL", "imageUrl", "image_url",
+            "productImageURL", "productImageUrl",
+            "thumbnailURL", "thumbnailUrl", "photoURL", "photoUrl"
+        ]
+
+        for key in directKeys {
+            if let url = normalizedOrderImageURL(item[key]) { return url }
+        }
+
+        let collectionKeys = ["imageURLsArray", "imageURLs", "imagesURLs", "imageItems", "images"]
+        let nestedKeys = ["url", "imageURL", "imageUrl", "src", "downloadURL"]
+
+        for key in collectionKeys {
+            guard let values = item[key] as? [Any] else { continue }
+            for value in values {
+                if let url = normalizedOrderImageURL(value) { return url }
+                guard let image = value as? [String: Any] else { continue }
+                for nestedKey in nestedKeys {
+                    if let url = normalizedOrderImageURL(image[nestedKey]) { return url }
+                }
+            }
+        }
+
+        return nil
+    }
+
+    private func normalizedOrderImageURL(_ candidate: Any?) -> String? {
+        let raw: String
+        if let value = candidate as? String {
+            raw = value
+        } else if let value = candidate as? URL {
+            raw = value.absoluteString
+        } else {
+            return nil
+        }
+
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        if let direct = URL(string: trimmed),
+           let scheme = direct.scheme?.lowercased(),
+           ["http", "https"].contains(scheme),
+           direct.host != nil {
+            return trimmed
+        }
+
+        let allowed = CharacterSet.urlQueryAllowed.union(.urlPathAllowed)
+        guard let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: allowed),
+              let url = URL(string: encoded),
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              url.host != nil else {
+            return nil
+        }
+        return encoded
+    }
+
+    private func orderReferenceControl(_ reference: String) -> some View {
+        Button {
+            copyToClipboard(
+                text: reference,
+                label: Language.get("PaymentMgmt_Field_OrderReference", alter: "Order number")
+            )
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(Language.get("PaymentMgmt_Field_OrderReference", alter: "Order number"))
+                    .font(AdminType.caption)
+                    .foregroundStyle(AdminSurface.secondaryText)
+
+                HStack(spacing: 7) {
+                    Text(verbatim: "#\(reference)")
+                        .font(AdminType.headline)
+                        .monospacedDigit()
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .environment(\.layoutDirection, .leftToRight)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AdminSurface.primary)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: AdminTouchTarget.minimum, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            "\(Language.get("PaymentMgmt_Field_OrderReference", alter: "Order number")), \(reference)"
+        )
+        .accessibilityHint(Language.get("Copy", alter: "Copy"))
+        .accessibilityIdentifier("orderDetails.copyOrderNumber")
     }
 
     private func receiptStatus(_ status: PaymentDetailStatusPresentation) -> some View {
@@ -342,44 +567,23 @@ struct AdminPaymentDetailView: View {
     // MARK: - 2. Overview Section (Reimagined Bento Chrono Grid)
 
     private func overviewSection(_ record: PPPaymentAdminRecord) -> some View {
-        let reference = record.displayOrderReference() as String? ?? orderID
-        let statusTitle = PPPaymentAdminDisplayTitleForOrderStatus(record.rawStatus as String? ?? "")
-
         return PaymentDetailSection(
-            title: Language.get("PaymentMgmt_Section_Overview", alter: "نظرة عامة والبيانات الزمنية"),
+            title: Language.get("PaymentMgmt_Section_Overview", alter: "Overview"),
             symbol: "doc.text.fill"
         ) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                // Tile 1: Order Reference
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                spacing: 12
+            ) {
                 BentoInfoCard(
-                    title: Language.get("PaymentMgmt_Field_OrderReference", alter: "رقم الطلب"),
-                    value: reference,
-                    symbol: "number.square.fill",
-                    tint: AdminSurface.primary,
-                    onTap: {
-                        copyToClipboard(text: reference, label: Language.get("PaymentMgmt_Field_OrderReference", alter: "رقم الطلب"))
-                    }
-                )
-
-                // Tile 2: Order Status
-                BentoInfoCard(
-                    title: Language.get("PaymentMgmt_Field_OrderStatus", alter: "حالة الطلب"),
-                    value: statusTitle,
-                    symbol: "bolt.ring.closed",
-                    tint: statusPresentation(for: record).tint
-                )
-
-                // Tile 3: Created Date
-                BentoInfoCard(
-                    title: Language.get("PaymentMgmt_Field_Created", alter: "تاريخ الإنشاء"),
+                    title: Language.get("PaymentMgmt_Field_Created", alter: "Created"),
                     value: formatDate(record.createdAt as Date?),
                     symbol: "calendar.badge.clock",
                     tint: Color(UIColor.ppInfo)
                 )
 
-                // Tile 4: Last Updated
                 BentoInfoCard(
-                    title: Language.get("PaymentMgmt_Field_Updated", alter: "آخر تحديث"),
+                    title: Language.get("PaymentMgmt_Field_Updated", alter: "Last updated"),
                     value: formatDate(record.updatedAt as Date?),
                     symbol: "arrow.triangle.2.circlepath.circle.fill",
                     tint: Color(UIColor.ppQuickActionCommunity)
@@ -466,9 +670,6 @@ struct AdminPaymentDetailView: View {
     // MARK: - 4. Payments Section (Luxury Settlement Ledger)
 
     private func paymentSection(_ record: PPPaymentAdminRecord) -> some View {
-        let total = formatCurrency(record.totalAmount, currency: record.currency as String?)
-        let method = paymentMethodTitle(record)
-        let methodIcon = paymentMethodIcon(record)
         let payStatus = record.paymentStatus as String? ?? ""
         let verification = record.verificationStatus as String? ?? ""
         let txId = record.transactionId as String? ?? ""
@@ -478,36 +679,6 @@ struct AdminPaymentDetailView: View {
             symbol: "creditcard.fill"
         ) {
             VStack(spacing: AdminSpacing.md) {
-                // Hero Settlement Card
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("PaymentMgmt_Field_Total", alter: "المبلغ الإجمالي المسجل"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                        Text(total)
-                            .font(.custom("Beiruti-Bold", size: 24, relativeTo: .title2))
-                            .foregroundColor(AdminSurface.primaryText)
-                    }
-
-                    Spacer(minLength: 0)
-
-                    // Payment Method Chip
-                    HStack(spacing: 6) {
-                        Image(systemName: methodIcon)
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
-                        Text(method)
-                            .font(AdminType.captionBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(AdminSurface.primary.opacity(0.09), in: Capsule(style: .continuous))
-                }
-                .padding(AdminSpacing.md)
-                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5))
-
                 // An old order without a saved fee is unknown, not free.
                 DetailAttributeRow(
                     label: Language.get("PaymentMgmt_Field_RecordedDeliveryFee", alter: "رسوم التوصيل وقت الطلب"),
@@ -549,37 +720,7 @@ struct AdminPaymentDetailView: View {
         }
     }
 
-    // MARK: - 5. Items Section (Package Manifest Gallery)
-
-    private func itemsSection(_ record: PPPaymentAdminRecord) -> some View {
-        let items = record.items as? [[String: Any]] ?? []
-
-        return PaymentDetailSection(
-            title: Language.get("PaymentMgmt_Section_Items", alter: "بيان الأصناف والطرود"),
-            symbol: "bag.fill"
-        ) {
-            if items.isEmpty {
-                PaymentDetailInlineState(
-                    title: Language.get("PaymentMgmt_Placeholder_NoItemsTitle", alter: "لا توجد أصناف مرفقة"),
-                    subtitle: Language.get("PaymentMgmt_Placeholder_NoItemsSubtitle", alter: "لم يتم تسجيل عناصر تفصيلية في بيانات هذا الطلب."),
-                    symbol: "bag.badge.minus",
-                    tint: AdminSurface.secondaryText
-                )
-            } else {
-                VStack(spacing: 8) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                        PaymentDetailItemRow(
-                            name: valueOrUnavailable(item["name"] as? String),
-                            quantity: quantityText(item["quantity"]),
-                            index: index + 1
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - 6. Actions Section (Command Dock)
+    // MARK: - 5. Actions Section (Command Dock)
 
     private func actionsSection(_ record: PPPaymentAdminRecord) -> some View {
         PaymentDetailSection(
@@ -629,18 +770,44 @@ struct AdminPaymentDetailView: View {
                 label: Language.get("PaymentMgmt_Field_OrderStatus", alter: "حالة التنفيذ الحالية"),
                 value: PPPaymentAdminDisplayTitleForOrderStatus(fulfillment.status)
             )
-            if !viewModel.officialActions.isEmpty {
+            if viewModel.officialActions.contains(where: { isForwardStatusAction($0) }) {
+                actionNoteEditor
                 Divider().background(AdminSurface.hairline)
             }
             ForEach(Array(viewModel.officialActions.enumerated()), id: \.element) { index, action in
-                PaymentDetailActionButton(
-                    title: officialActionTitle(action),
-                    subtitle: Language.get("PaymentMgmt_OfficialFulfillment_Action_Subtitle", alter: "تحديث الحالة المعتمدة لهذا الطلب"),
-                    symbol: officialActionSymbol(action),
-                    tint: officialActionColor(action),
-                    isPrimary: index == 0 && action != "reject" && action != "cancel_request",
-                    isBusy: viewModel.isBusy
-                ) { requestOfficialAction(action) }
+                if isForwardStatusAction(action) {
+                    if action == "request_delivery", selectedPickupBranchID != nil {
+                        Button {
+                            guard let currentFulfillment = viewModel.officialFulfillment else { return }
+                            selectPickupStore(for: currentFulfillment)
+                        } label: {
+                            Label(
+                                Language.get("PaymentMgmt_OfficialFulfillment_ChangePickupStore", alter: "Change pickup store"),
+                                systemImage: "mappin.and.ellipse"
+                            )
+                            .font(AdminType.captionBold)
+                            .foregroundStyle(AdminSurface.primary)
+                            .frame(minHeight: AdminTouchTarget.minimum, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(viewModel.isBusy || selectingPickupStore)
+                    }
+                } else {
+                    PaymentDetailActionButton(
+                        title: officialActionTitle(action),
+                        subtitle: Language.get(
+                            "PaymentMgmt_OfficialFulfillment_Action_Subtitle",
+                            alter: "تحديث الحالة المعتمدة لهذا الطلب"
+                        ),
+                        symbol: officialActionSymbol(action),
+                        tint: officialActionColor(action),
+                        isPrimary: index == 0 && action != "reject" && action != "cancel_request",
+                        isBusy: viewModel.isBusy
+                    ) {
+                        requestOfficialButtonAction(action)
+                    }
+                }
             }
         } else {
             PaymentDetailInlineState(
@@ -649,18 +816,23 @@ struct AdminPaymentDetailView: View {
                 symbol: "shippingbox.and.arrow.backward.fill",
                 tint: Color(UIColor.ppWarning)
             )
-            if !viewModel.missingOfficialFulfillmentActions.isEmpty {
+            if viewModel.missingOfficialFulfillmentActions.contains(where: { isForwardStatusAction($0) }) {
+                actionNoteEditor
                 Divider().background(AdminSurface.hairline)
             }
             ForEach(Array(viewModel.missingOfficialFulfillmentActions.enumerated()), id: \.element) { index, action in
-                PaymentDetailActionButton(
-                    title: officialActionTitle(action),
-                    subtitle: Language.get("PaymentMgmt_OfficialFulfillment_Initialize_Action_Subtitle", alter: "ينشئ سجل التنفيذ الرسمي ثم يطبق هذا الإجراء المعتمد."),
-                    symbol: officialActionSymbol(action),
-                    tint: officialActionColor(action),
-                    isPrimary: index == 0 && action != "reject" && action != "cancel_request",
-                    isBusy: viewModel.isBusy
-                ) { requestOfficialInitializationAction(action) }
+                if !isForwardStatusAction(action) {
+                    PaymentDetailActionButton(
+                        title: officialActionTitle(action),
+                        subtitle: Language.get("PaymentMgmt_OfficialFulfillment_Initialize_Action_Subtitle", alter: "ينشئ سجل التنفيذ الرسمي ثم يطبق هذا الإجراء المعتمد."),
+                        symbol: officialActionSymbol(action),
+                        tint: officialActionColor(action),
+                        isPrimary: index == 0 && action != "reject" && action != "cancel_request",
+                        isBusy: viewModel.isBusy
+                    ) {
+                        requestOfficialInitializationButtonAction(action)
+                    }
+                }
             }
         }
     }
@@ -676,16 +848,103 @@ struct AdminPaymentDetailView: View {
                 tint: Color(UIColor.ppSuccess)
             )
         } else {
-            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
-                PaymentDetailActionButton(
-                    title: action.title,
-                    subtitle: action.subtitle,
-                    symbol: action.symbol,
-                    tint: action.tint,
-                    isPrimary: index == 0 && !action.isDestructive,
-                    isBusy: viewModel.isBusy
-                ) { requestLegacyAction(action) }
+            if actions.contains(where: { isForwardStatusAction($0) }) {
+                actionNoteEditor
             }
+            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                if !isForwardStatusAction(action) {
+                    PaymentDetailActionButton(
+                        title: action.title,
+                        subtitle: action.subtitle,
+                        symbol: action.symbol,
+                        tint: action.tint,
+                        isPrimary: index == 0 && !action.isDestructive,
+                        isBusy: viewModel.isBusy
+                    ) {
+                        requestLegacyButtonAction(action)
+                    }
+                }
+            }
+        }
+    }
+
+    private func officialForwardStatusActions(for record: PPPaymentAdminRecord) -> [String] {
+        guard record.fulfillmentVersion == 1,
+              !viewModel.officialFulfillmentLoading,
+              viewModel.officialFulfillmentError == nil
+        else { return [] }
+
+        let availableActions = viewModel.officialFulfillment == nil
+            ? viewModel.missingOfficialFulfillmentActions
+            : viewModel.officialActions
+        return availableActions.filter { isForwardStatusAction($0) }
+    }
+
+    private func legacyForwardStatusActions(for record: PPPaymentAdminRecord) -> [PaymentDetailLegacyAction] {
+        guard record.fulfillmentVersion != 1 else { return [] }
+        return legacyActions(for: record).filter { isForwardStatusAction($0) }
+    }
+
+    /// Direct-pinned full-width slide action without a parent deck card or boxed footer.
+    @ViewBuilder
+    private func pinnedSlideAction(_ record: PPPaymentAdminRecord) -> some View {
+        let officialActions = officialForwardStatusActions(for: record)
+        let legacyActions = legacyForwardStatusActions(for: record)
+
+        if canManagePayments && (!officialActions.isEmpty || !legacyActions.isEmpty) {
+            VStack(spacing: AdminSpacing.sm) {
+                if record.fulfillmentVersion == 1 {
+                    ForEach(officialActions, id: \.self) { action in
+                        AdminSlideActionButton(
+                            actionID: "official-\(action)",
+                            title: officialActionTitle(action),
+                            subtitle: officialActionSubtitle(action),
+                            symbol: officialActionSymbol(action),
+                            tint: officialActionColor(action),
+                            promptTextOverride: officialDeliveryPrompt(action, release: false),
+                            releaseTextOverride: officialDeliveryPrompt(action, release: true),
+                            accessibilityHintOverride: officialDeliveryAccessibilityHint(action),
+                            isBusy: viewModel.isBusy || selectingPickupStore,
+                            onSlideComplete: {
+                                viewModel.officialFulfillment == nil
+                                    ? requestOfficialInitializationAction(action)
+                                    : requestOfficialAction(action)
+                            }
+                        )
+                    }
+                } else {
+                    ForEach(legacyActions, id: \.id) { action in
+                        AdminSlideActionButton(
+                            actionID: "legacy-\(action.id)",
+                            title: action.title,
+                            subtitle: action.subtitle,
+                            symbol: action.symbol,
+                            tint: action.tint,
+                            isBusy: viewModel.isBusy,
+                            onSlideComplete: { requestLegacyAction(action) }
+                        )
+                    }
+                }
+            }
+            .padding(.horizontal, AdminSpacing.md)
+            .padding(.top, AdminSpacing.sm)
+            .padding(.bottom, AdminSpacing.sm)
+            .frame(maxWidth: .infinity)
+            .background {
+                LinearGradient(
+                    stops: [
+                        .init(color: AdminSurface.background.opacity(0), location: 0.0),
+                        .init(color: AdminSurface.background.opacity(0.92), location: 0.38),
+                        .init(color: AdminSurface.background, location: 1.0),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .accessibilityIdentifier("orderDetails.statusActionDock")
         }
     }
 
@@ -743,53 +1002,149 @@ struct AdminPaymentDetailView: View {
         PPPaymentManagementService.shared().currentAdminCanManagePayments()
     }
 
-    private func requestLegacyAction(_ action: PaymentDetailLegacyAction) {
+    private var actionNoteEditor: some View {
+        VStack(alignment: .leading, spacing: AdminSpacing.xs) {
+            Text(Language.get("PaymentMgmt_ActionAuditNote_Title", alter: "Audit note (optional)"))
+                .font(AdminType.captionBold)
+                .foregroundStyle(AdminSurface.primaryText)
+
+            TextField(
+                Language.get("PaymentMgmt_ActionAuditNote_Placeholder", alter: "Add a note (optional)"),
+                text: $adminActionNote,
+                axis: .vertical
+            )
+            .lineLimit(1...3)
+            .font(AdminType.subheadline)
+            .foregroundStyle(AdminSurface.primaryText)
+            .padding(.horizontal, AdminSpacing.md)
+            .padding(.vertical, AdminSpacing.sm)
+            .frame(minHeight: AdminTouchTarget.inputField, alignment: .topLeading)
+            .background(
+                AdminSurface.control,
+                in: RoundedRectangle(cornerRadius: AdminRadius.medium, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: AdminRadius.medium, style: .continuous)
+                    .stroke(AdminSurface.hairline.opacity(0.55), lineWidth: AdminStroke.thin)
+            }
+            .accessibilityLabel(Language.get("PaymentMgmt_ActionAuditNote_Title", alter: "Audit note (optional)"))
+            .accessibilityHint(Language.get("PaymentMgmt_ActionAuditNote_Hint", alter: "Leave blank to use the generated audit note. Notes must be at least 3 characters."))
+            .accessibilityIdentifier("orderDetails.actionAuditNote")
+
+            Text(Language.get("PaymentMgmt_ActionAuditNote_Hint", alter: "Leave blank to use the generated audit note. Notes must be at least 3 characters."))
+                .font(AdminType.caption)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, AdminSpacing.xs)
+    }
+
+    private func resolvedAdminActionNote(defaultNote: String) -> String? {
+        let trimmed = adminActionNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty, trimmed.count < 3 {
+            viewModel.showValidationError(
+                Language.get("PaymentMgmt_Prompt_NoteRequired_Subtitle", alter: "يجب ألا تقل الملاحظة عن 3 أحرف.")
+            )
+            return nil
+        }
+
+        let resolvedNote = trimmed.isEmpty ? defaultNote : trimmed
+        guard resolvedNote.count >= 3 else {
+            viewModel.showValidationError(
+                Language.get("PaymentMgmt_Error_AdminNoteRequired", alter: "الملاحظة الإدارية مطلوبة لتوثيق الإجراء.")
+            )
+            return nil
+        }
+        return resolvedNote
+    }
+
+    private func requestLegacyAction(_ action: PaymentDetailLegacyAction) -> Bool {
+        guard canManagePayments, !viewModel.isBusy,
+              let note = resolvedAdminActionNote(defaultNote: viewModel.defaultNote(for: action.callableAction))
+        else { return false }
+
+        viewModel.perform(action, note: note)
+        adminActionNote = ""
+        return true
+    }
+
+    private func requestLegacyButtonAction(_ action: PaymentDetailLegacyAction) {
+        guard canManagePayments, !viewModel.isBusy, !isForwardStatusAction(action) else { return }
         presentActionPrompt(
             title: action.title,
             confirmation: action.confirmation,
             prompt: action.prompt,
             defaultNote: viewModel.defaultNote(for: action.callableAction)
-        ) { note in viewModel.perform(action, note: note) }
-    }
-
-    private func requestOfficialAction(_ action: String) {
-        guard !selectingPickupStore else { return }
-        if action == "request_delivery", let record = viewModel.officialFulfillment {
-            selectingPickupStore = true
-            PPDeliveryPickupStoreViewController.present(for: record, from: nil) { branchID, confirmed in
-                selectingPickupStore = false
-                guard confirmed else { return }
-                presentOfficialActionPrompt(action, pickupBranchID: branchID)
-            }
-            return
+        ) { note in
+            viewModel.perform(action, note: note)
         }
-        presentOfficialActionPrompt(action)
     }
 
-    private func presentOfficialActionPrompt(_ action: String, pickupBranchID: String? = nil) {
+    private func isForwardStatusAction(_ action: String) -> Bool {
+        switch action {
+        case "accept", "start_preparing", "mark_ready", "request_delivery", "confirm_handover":
+            return true
+        default:
+            // Unknown or alternate actions stay ordinary buttons by default.
+            return false
+        }
+    }
+
+    private func isForwardStatusAction(_ action: PaymentDetailLegacyAction) -> Bool {
+        switch action {
+        case .approve, .processing, .shipped, .delivered:
+            return true
+        case .collectPayment, .cancel:
+            return false
+        }
+    }
+
+    private func requestOfficialButtonAction(_ action: String) {
+        guard canManagePayments, !viewModel.isBusy, !selectingPickupStore,
+              !isForwardStatusAction(action),
+              viewModel.officialActions.contains(action)
+        else { return }
+
         let title = officialActionTitle(action)
+        let defaultNote = String(
+            format: Language.get("PaymentMgmt_OfficialFulfillment_DefaultNote", alter: "إجراء إداري: %@"),
+            title
+        )
         presentActionPrompt(
             title: title,
             confirmation: Language.get("PaymentMgmt_OfficialFulfillment_Confirm", alter: "تأكيد تنفيذ الإجراء"),
             prompt: Language.get("PaymentMgmt_OfficialFulfillment_Prompt", alter: "يرجى كتابة الملاحظة الإدارية لتسجيلها في مسار التدقيق."),
-            defaultNote: String(
-                format: Language.get("PaymentMgmt_OfficialFulfillment_DefaultNote", alter: "إجراء إداري: %@"),
-                title
-            )
-        ) { note in viewModel.transitionOfficialFulfillment(action: action, note: note, pickupBranchID: pickupBranchID) }
+            defaultNote: defaultNote
+        ) { note in
+            viewModel.transitionOfficialFulfillment(action: action, note: note)
+        }
     }
 
-    private func requestOfficialInitializationAction(_ action: String) {
+    private func requestOfficialInitializationButtonAction(_ action: String) {
+        guard canManagePayments, !viewModel.isBusy,
+              !isForwardStatusAction(action),
+              viewModel.missingOfficialFulfillmentActions.contains(action)
+        else { return }
+
         let title = officialActionTitle(action)
+        let defaultNote = String(
+            format: Language.get("PaymentMgmt_OfficialFulfillment_DefaultNote", alter: "إجراء موظف المدفوعات: %@"),
+            title
+        )
         presentActionPrompt(
             title: title,
-            confirmation: Language.get("PaymentMgmt_OfficialFulfillment_Initialize_Confirm", alter: "سيُنشئ النظام سجل التنفيذ الرسمي المفقود، ثم يطبق الإجراء المعتمد ويسجله في سجل التدقيق."),
-            prompt: Language.get("PaymentMgmt_OfficialFulfillment_Prompt", alter: "أضف ملاحظة تشغيلية قصيرة. سيُسجّل الإجراء في سجل تدقيق التنفيذ."),
-            defaultNote: String(
-                format: Language.get("PaymentMgmt_OfficialFulfillment_DefaultNote", alter: "إجراء موظف المدفوعات: %@"),
-                title
-            )
-        ) { note in viewModel.initializeOfficialFulfillment(action: action, note: note) }
+            confirmation: Language.get(
+                "PaymentMgmt_OfficialFulfillment_Initialize_Confirm",
+                alter: "سيُنشئ النظام سجل التنفيذ الرسمي المفقود، ثم يطبق الإجراء المعتمد ويسجله في سجل التدقيق."
+            ),
+            prompt: Language.get(
+                "PaymentMgmt_OfficialFulfillment_Prompt",
+                alter: "أضف ملاحظة تشغيلية قصيرة. سيُسجّل الإجراء في سجل تدقيق التنفيذ."
+            ),
+            defaultNote: defaultNote
+        ) { note in
+            viewModel.initializeOfficialFulfillment(action: action, note: note)
+        }
     }
 
     private func presentActionPrompt(
@@ -832,6 +1187,128 @@ struct AdminPaymentDetailView: View {
             }
             action(resolvedNote)
         }
+    }
+
+    private func requestOfficialAction(_ action: String) -> Bool {
+        guard canManagePayments, !viewModel.isBusy, !selectingPickupStore else { return false }
+
+        if action == "request_delivery" {
+            guard let fulfillment = viewModel.officialFulfillment else { return false }
+            guard let branchID = selectedPickupBranchID,
+                  !branchID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                selectPickupStore(for: fulfillment)
+                return false
+            }
+
+            let title = officialActionTitle(action)
+            let defaultNote = String(
+                format: Language.get("PaymentMgmt_OfficialFulfillment_DefaultNote", alter: "إجراء إداري: %@"),
+                title
+            )
+            guard let note = resolvedAdminActionNote(defaultNote: defaultNote) else { return false }
+
+            viewModel.transitionOfficialFulfillment(
+                action: action,
+                note: note,
+                pickupBranchID: branchID
+            )
+            selectedPickupBranchID = nil
+            adminActionNote = ""
+            return true
+        }
+
+        let title = officialActionTitle(action)
+        let defaultNote = String(
+            format: Language.get("PaymentMgmt_OfficialFulfillment_DefaultNote", alter: "إجراء إداري: %@"),
+            title
+        )
+        guard let note = resolvedAdminActionNote(defaultNote: defaultNote) else { return false }
+
+        viewModel.transitionOfficialFulfillment(action: action, note: note)
+        adminActionNote = ""
+        return true
+    }
+
+    private func selectPickupStore(for fulfillment: PPFulfillmentRecord) {
+        guard !selectingPickupStore, !viewModel.isBusy else { return }
+        selectingPickupStore = true
+        PPDeliveryPickupStoreViewController.present(for: fulfillment, from: nil) { branchID, confirmed in
+            selectingPickupStore = false
+            guard confirmed else { return }
+            guard let branchID,
+                  !branchID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                viewModel.showValidationError(
+                    Language.get("PaymentMgmt_OfficialFulfillment_PickupStoreMissing", alter: "Choose a pickup store before requesting delivery.")
+                )
+                return
+            }
+            selectedPickupBranchID = branchID
+        }
+    }
+
+    private func requestOfficialInitializationAction(_ action: String) -> Bool {
+        guard canManagePayments, !viewModel.isBusy,
+              viewModel.missingOfficialFulfillmentActions.contains(action)
+        else { return false }
+
+        let title = officialActionTitle(action)
+        let defaultNote = String(
+            format: Language.get("PaymentMgmt_OfficialFulfillment_DefaultNote", alter: "إجراء موظف المدفوعات: %@"),
+            title
+        )
+        guard let note = resolvedAdminActionNote(defaultNote: defaultNote) else { return false }
+
+        viewModel.initializeOfficialFulfillment(action: action, note: note)
+        adminActionNote = ""
+        return true
+    }
+
+    private func officialActionSubtitle(_ action: String) -> String {
+        let subtitle = Language.get(
+            "PaymentMgmt_OfficialFulfillment_Action_Subtitle",
+            alter: "تحديث الحالة المعتمدة لهذا الطلب"
+        )
+        guard action == "request_delivery" else { return subtitle }
+        if selectedPickupBranchID != nil {
+            return subtitle + " · " + Language.get(
+                "PaymentMgmt_OfficialFulfillment_PickupStoreSelected",
+                alter: "Pickup store selected. Slide again to request delivery."
+            )
+        }
+        return subtitle + " · " + Language.get(
+            "PaymentMgmt_OfficialFulfillment_PickupStoreRequired",
+            alter: "Choose a pickup store first. Slide again to request delivery."
+        )
+    }
+
+    private func officialDeliveryPrompt(_ action: String, release: Bool) -> String? {
+        guard action == "request_delivery" else { return nil }
+        if selectedPickupBranchID == nil {
+            return Language.get(
+                release ? "PaymentMgmt_SlideAction_ReleaseChoosePickupStore" : "PaymentMgmt_SlideAction_ChoosePickupStore",
+                alter: release ? "Release to choose pickup store" : "Slide to choose pickup store"
+            )
+        }
+        return Language.get(
+            release ? "PaymentMgmt_SlideAction_ReleaseRequestDelivery" : "PaymentMgmt_SlideAction_RequestDelivery",
+            alter: release ? "Release to request delivery" : "Slide to request delivery"
+        )
+    }
+
+    private func officialDeliveryAccessibilityHint(_ action: String) -> String? {
+        guard action == "request_delivery" else { return nil }
+        if selectedPickupBranchID == nil {
+            return Language.get(
+                "PaymentMgmt_SlideAction_A11yHint_ChoosePickupStore",
+                alter: "Double-tap to choose a pickup store before requesting delivery."
+            )
+        }
+        return Language.get(
+            "PaymentMgmt_SlideAction_A11yHint_RequestDelivery",
+            alter: "Double-tap to request delivery with the selected pickup store."
+        )
     }
 
     private func officialActionTitle(_ action: String?) -> String {
@@ -1226,45 +1703,95 @@ private struct PaymentDetailFieldRow: View {
 private struct PaymentDetailItemRow: View {
     let name: String
     let quantity: String
+    let imageURL: String?
     var index: Int = 1
 
-    var body: some View {
-        HStack(alignment: .center, spacing: AdminSpacing.md) {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var productThumbnail: some View {
+        AdminRemoteImage(
+            urlString: imageURL,
+            contentMode: .fit,
+            targetSize: CGSize(width: 64, height: 64)
+        ) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(AdminSurface.primary.opacity(0.08))
-                    .frame(width: 40, height: 40)
                 Image(systemName: "shippingbox.fill")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(AdminSurface.primary)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(AdminSurface.primary.opacity(0.78))
+                    .accessibilityHidden(true)
             }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                    .font(AdminType.body)
-                    .foregroundColor(AdminSurface.primaryText)
-                    .lineLimit(2)
-            }
-
-            Spacer(minLength: 0)
-
-            // Quantity Capsule
-            HStack(spacing: 3) {
-                Text("×")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(AdminSurface.primary)
-                Text(quantity)
-                    .font(AdminType.headline)
-                    .foregroundColor(AdminSurface.primaryText)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(AdminSurface.control, in: Capsule(style: .continuous))
-            .overlay(Capsule(style: .continuous).stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(AdminSurface.control.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(width: 52, height: 52)
+        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(AdminSurface.hairline.opacity(0.22), lineWidth: 0.5)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var quantityLabel: String {
+        String.localizedStringWithFormat(
+            Language.get("PaymentDetail_Quantity_Format", alter: "Quantity: %@"),
+            quantity
+        )
+    }
+
+    private var quantityCapsule: some View {
+        HStack(spacing: 4) {
+            Text("×")
+                .font(AdminType.captionBold)
+                .foregroundColor(AdminSurface.primary)
+            Text(quantity)
+                .font(AdminType.headline)
+                .monospacedDigit()
+                .foregroundColor(AdminSurface.primaryText)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(AdminSurface.surface, in: Capsule(style: .continuous))
+        .overlay(Capsule(style: .continuous).stroke(AdminSurface.hairline.opacity(0.22), lineWidth: 0.5))
+        .fixedSize()
+    }
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: AdminSpacing.md) {
+                        productThumbnail
+                        Text(name)
+                            .font(AdminType.body)
+                            .foregroundColor(AdminSurface.primaryText)
+                            .lineLimit(5)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    quantityCapsule
+                }
+            } else {
+                HStack(alignment: .center, spacing: AdminSpacing.md) {
+                    productThumbnail
+                    Text(name)
+                        .font(AdminType.body)
+                        .foregroundColor(AdminSurface.primaryText)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    quantityCapsule
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, minHeight: AdminTouchTarget.minimum, alignment: .leading)
+        .background(AdminSurface.control.opacity(0.58), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name), \(quantityLabel)")
+        .accessibilityIdentifier("orderDetails.item.\(index)")
     }
 }
 

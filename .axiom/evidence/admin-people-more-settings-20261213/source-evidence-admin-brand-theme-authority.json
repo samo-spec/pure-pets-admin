@@ -1,0 +1,18 @@
+{
+  "evidenceId": "admin-brand-theme-authority",
+  "title": "Brand, typography, and theme authority",
+  "files": [
+    "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.h",
+    "PurePetsAdmin/ThirdParty/PPStyles/PPDesignTokens.m",
+    "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.h",
+    "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.m",
+    "PurePetsAdmin/Features/Authentication/AdminLoginView.swift",
+    "PurePetsAdmin/Shared/Components/AdminSharedComponents.swift"
+  ],
+  "observations": [
+    "Beiruti Bold, Medium, and Regular are the registered brand typefaces.",
+    "PPDesignTokens supplies light and dark semantic colors; use source tokens rather than hard-coded palette values.",
+    "The brand primary is #CB2654, with #F6E2E8 as the light primary wash and dynamic surface/text roles.",
+    "The Settings appearance selector writes integer PPAdminThemeStylePreference, while AppDelegate currently reads string themePreference; SceneDelegate does not apply the saved appearance to its new window."
+  ]
+}

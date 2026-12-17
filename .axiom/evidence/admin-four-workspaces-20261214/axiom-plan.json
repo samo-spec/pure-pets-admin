@@ -1,0 +1,150 @@
+{
+  "valid": true,
+  "schemaVersion": "9.0",
+  "strategy": {
+    "id": "38db3566b5b65009337fdf550dcc227ec51a8b2238d2f61d9b131e83660de1d9",
+    "tier": "SOVEREIGN",
+    "budgetStatus": "WITHIN_DECLARED_BUDGET",
+    "creativeLenses": [
+      "first-principles",
+      "category-invention",
+      "cross-domain-transfer",
+      "art-direction",
+      "optical-composition",
+      "typography",
+      "signature-interaction",
+      "native-craft",
+      "accessibility",
+      "adversarial-critique"
+    ],
+    "profile": "adaptive-invention",
+    "minimumConcepts": 6,
+    "maximumConcepts": 12,
+    "maximumRounds": 7,
+    "minimumRounds": 3,
+    "supremeRequired": true,
+    "maximumCorrectionPasses": 6,
+    "batchSize": 2,
+    "structuralDifferenceMinimum": 2,
+    "operators": [
+      "first-principles",
+      "counterfactual",
+      "cross-domain",
+      "spatial-behavioral",
+      "adversarial",
+      "synthesis"
+    ],
+    "hardGates": [
+      "usefulness",
+      "productSpecificity",
+      "discoverability",
+      "accessibilityAndRtl",
+      "implementationFeasibility",
+      "preservedContracts",
+      "recovery",
+      "meaningfulMotion"
+    ],
+    "stopPolicy": "Challenge the first viable direction against distinct task mechanisms and the creative lenses. Converge only with substantive comparative tradeoffs and diminished value; report unresolved gates at budget bounds."
+  },
+  "modelExecution": "HOST_MODEL_REQUIRED",
+  "capabilityGaps": [
+    "nativeBuild",
+    "deviceRuntime"
+  ],
+  "capabilityBoundary": "Capabilities are caller declarations used for planning; availability and execution require live host observation.",
+  "targetCertified": false,
+  "errors": [],
+  "request": {
+    "target": "Pure Pets Admin iOS — People, Work, Operations, and More workspace screens",
+    "domain": "Arabic-first branch-aware staff administration spanning customer relationships, point of sale, fulfillment, inventory, logistics, providers, veterinary care, branch infrastructure, governance, and communication.",
+    "purpose": "Help staff reach the correct permitted task quickly while keeping branch context, task state, and recovery visible across four distinct workspaces.",
+    "primaryOutcome": "Complete the intended administrative action in the correct branch and permission context with a clear next step, truthful status, and safe recovery.",
+    "platform": "ios",
+    "profile": "OMEGA",
+    "mode": "redesign",
+    "kind": "redesign",
+    "risk": "high",
+    "uncertainty": "high",
+    "budgetMinutes": 150,
+    "constraints": [
+      "Use the four user-provided iPhone screenshots as content and workflow references, not as a visual template.",
+      "Reinvent People, Work, Operations and More as four distinct but coherent native workspaces.",
+      "Preserve Arabic RTL as primary, English LTR, mixed-script identifiers, and the existing Beiruti font family.",
+      "Use source-owned PP semantic tokens; keep PP primary #CB2654 for primary actions, selected states and focus only.",
+      "Adapt iPhone, iPad portrait and iPad landscape, narrow widths, safe areas, keyboard and Dynamic Type through AX5.",
+      "Preserve SwiftUI ownership in AdminAppShell, AdminRoute/AdminRouter navigation, BranchContextStore, CommandCenterState, AdminSession and the current UIKit boundaries.",
+      "Do not invent operational counts, live states, connectivity, shift status, inventory synchronization or backend capabilities.",
+      "Preserve all current routes, permission filtering, action destinations, data owners and route identifiers.",
+      "No Firebase, backend, data-model, security-rule, deployment, production-data or API contract changes.",
+      "No Xcode build, test, simulator, install, launch or compile-triggering preview; Xcode is user-owned and reserved for the user.",
+      "Preserve all pre-existing uncommitted work and store task evidence only under this task-owned .axiom directory."
+    ],
+    "preservedContracts": [
+      "AdminTab persisted identifiers, initial tab selection, driver-specific behavior, available-tab filtering and existing bottom navigation behavior.",
+      "AdminRoute identifiers, AdminRoute.isAuthorized(for:session), AdminRouter, AdminRouteDestinationView and all existing destination closures.",
+      "People: .users directory, .customerManagement POS picker, .staff team access and .chats support remain distinct routes.",
+      "Work: .pointOfSale, .fulfillment, .pointOfSaleHistory, .payments, .paymentSettings, .accessories, .food, .livePets, .pharmacy and .wantedPets remain distinct routes.",
+      "Operations: .delivery, .driverWorkspace, provider routes, .branches, .agents, .homeControl, .services, .veterinarians, .moderation, .community, .adoptionManager and .hotel remain distinct routes.",
+      "More: .account, .settings, notification composer/inbox/settings, accounting, audit, categories, banners, listings, adoption, language switching and logout remain reachable under existing rules.",
+      "BranchContextStore.shared remains the owner of active branch and branch switching.",
+      "CommandCenterState remains the owner of customer metrics, fulfillment metrics, operational health and refresh state.",
+      "AdminSession remains the owner of identity, role and permissions.",
+      "Current Beiruti typography, PP semantic color roles, app identity and localization authority."
+    ],
+    "sourceEvidenceIds": [
+      "admin-app-shell-source",
+      "admin-branch-context",
+      "admin-brand-font",
+      "admin-brand-tokens",
+      "admin-command-center-state",
+      "admin-global-navigation",
+      "admin-route-destination-contract",
+      "admin-route-permission-contracts",
+      "admin-tab-route-contract",
+      "apple-hig-split-views",
+      "apple-hig-tab-bars",
+      "apple-hig-typography"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": true,
+      "renderer": true,
+      "nativeBuild": false,
+      "deviceRuntime": false
+    }
+  },
+  "engines": [
+    "creative",
+    "invention",
+    "art",
+    "optical",
+    "typography",
+    "human",
+    "ios",
+    "android",
+    "motion",
+    "performance",
+    "brand",
+    "adaptive",
+    "accessibility",
+    "adversarial",
+    "evidence",
+    "evolution"
+  ],
+  "qualityTarget": {
+    "points": 100000,
+    "perDimension": 100,
+    "independentEvidenceRequired": true
+  },
+  "craftDirectives": [
+    "Identify existing task and every source-owned action before layout exploration.",
+    "Challenge at least one radically simplified interaction and one alternative task architecture.",
+    "Use source-backed product identity, meaningful data and a falsifiable signature mechanism.",
+    "Reject duplicated controls, hidden primary actions and decorative chrome that crowds actual task content.",
+    "Inspect compact and large text layouts in Arabic RTL, English LTR, light and dark.",
+    "Use current native renders and an independent reviewer; never convert declared craft checks into an artistic score."
+  ],
+  "mode": "OMEGA",
+  "extensionPolicy": "New capability modules require scoped tests and explicit versioned contracts; never self-install.",
+  "readOnly": true
+}

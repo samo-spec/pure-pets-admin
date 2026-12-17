@@ -1,0 +1,70 @@
+{
+  "specialistId": "axiom-motion-director",
+  "requestSha256": "8e1663ed8dccd556931b47b2d9e8ccd1732734463c5283b0f7c10375f8e171a1",
+  "criteria": [
+    {
+      "id": "causal-transition",
+      "passed": true,
+      "observation": "The proposed motion is limited to native press feedback, system navigation, and actual asynchronous state changes.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "interrupt-reversal",
+      "passed": true,
+      "observation": "All proposed state transitions remain controlled by their owning action and can be interrupted without waiting for animation completion.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "reduce-motion",
+      "passed": true,
+      "observation": "Reduce Motion uses system transitions or immediate state changes without looping or positional effects.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "frame-profile",
+      "passed": false,
+      "observation": "No native frame-time or animation profiling has been captured because the implementation has not run in Xcode.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    },
+    {
+      "id": "lifecycle-cancellation",
+      "passed": false,
+      "observation": "UIKit/SwiftUI lifecycle cancellation and repeated navigation have not yet been exercised in the native target.",
+      "sourceEvidenceIds": [
+        "admin-app-shell-source",
+        "admin-route-permission-contracts",
+        "admin-settings-uikit-owner",
+        "admin-brand-theme-authority",
+        "user-supplied-people-more-settings-screenshots"
+      ]
+    }
+  ],
+  "openDefects": [
+    "frame-profile",
+    "lifecycle-cancellation"
+  ]
+}

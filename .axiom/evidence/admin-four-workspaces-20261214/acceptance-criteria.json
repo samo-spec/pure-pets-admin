@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "target": "Pure Pets Admin iOS — People, Work, Operations, and More workspace screens",
+  "benchmark": {
+    "totalPoints": 1000,
+    "dimensions": [
+      {
+        "name": "Task architecture and cognitive cost",
+        "weight": 100
+      },
+      {
+        "name": "Visual hierarchy and composition",
+        "weight": 100
+      },
+      {
+        "name": "Brand and typography intelligence",
+        "weight": 100
+      },
+      {
+        "name": "Native interaction quality",
+        "weight": 100
+      },
+      {
+        "name": "Information topology and discoverability",
+        "weight": 100
+      },
+      {
+        "name": "Motion and feedback causality",
+        "weight": 100
+      },
+      {
+        "name": "Arabic RTL / English LTR integrity",
+        "weight": 100
+      },
+      {
+        "name": "Accessibility and Dynamic Type",
+        "weight": 100
+      },
+      {
+        "name": "Adaptive iPhone/iPad engineering",
+        "weight": 100
+      },
+      {
+        "name": "Behavior parity, recovery and performance",
+        "weight": 100
+      }
+    ]
+  },
+  "acceptance": [
+    "One primary action per workspace; no duplicate semantic actions.",
+    "Each screen has a distinct task architecture, not merely a different color or card layout.",
+    "All source-owned routes remain reachable and permission-filtered.",
+    "Branch context remains explicit and switchable.",
+    "No fabricated live/verified state or hardcoded business metric.",
+    "iPhone, iPad portrait and iPad landscape compositions are separately considered.",
+    "Beiruti, PP tokens, Arabic RTL, English LTR and mixed-script identifiers are preserved.",
+    "VoiceOver, keyboard, alternate input, AX5, Reduce Motion, dark mode and increased contrast have defined treatments.",
+    "Loading, empty, unavailable, failure, retry, success, cancellation and sign-out states remain truthful.",
+    "Native Xcode verification remains pending until user runs it."
+  ],
+  "unverifiedDimensions": [
+    "Native build and runtime",
+    "VoiceOver on device",
+    "Physical-device motion and performance",
+    "Independent reviewer provenance",
+    "Human task-study evidence"
+  ]
+}

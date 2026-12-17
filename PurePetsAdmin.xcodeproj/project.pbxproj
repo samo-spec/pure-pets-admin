@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4907DFBAE4284DD68E949D2A /* admin-notification.caf in Resources */ = {isa = PBXBuildFile; fileRef = C32EE42BDA1249CD9D4808F1 /* admin-notification.caf */; };
+		1C8D0A29112C4CF394D7E436 /* NotificationService.m in Sources */ = {isa = PBXBuildFile; fileRef = 9E76C1EB47BC4EA2A1325681 /* NotificationService.m */; };
+		D76EB3463FC6424092F1E8EB /* AdminNotificationService.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A20D81B49DAD4EE5AF945CD8 /* AdminNotificationService.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		C32EE42BDA1249CD9D4808F2 /* admin-notification.caf in Resources */ = {isa = PBXBuildFile; fileRef = C32EE42BDA1249CD9D4808F1 /* admin-notification.caf */; };
 		A6C26B011115000100A6C001 /* PPDeliveryPickupStoreViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = A6C26B021115000100A6C002 /* PPDeliveryPickupStoreViewController.m */; };
 		A6C26B041115000100A6C004 /* PPDeliveryPickupStoreSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C26B051115000100A6C005 /* PPDeliveryPickupStoreSheet.swift */; };
 		99CB650CAE4A4C5BB49DA371 /* PPProviderSubscriptionsViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = ACE76CEA9BA84E469E09EA21 /* PPProviderSubscriptionsViewController.m */; };
@@ -434,9 +438,35 @@
 			remoteGlobalIDString = F2B41E912E5647BD0054D8CD;
 			remoteInfo = PurePetsAdmin;
 		};
+		35D16A4451414C8893A9578A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F2B41E8A2E5647BD0054D8CD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 49EE811096FB4842BC3EDCC9;
+			remoteInfo = AdminNotificationService;
+		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		A698AA15C548478E95DDD2CB /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				D76EB3463FC6424092F1E8EB /* AdminNotificationService.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		A20D81B49DAD4EE5AF945CD8 /* AdminNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AdminNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		9E76C1EB47BC4EA2A1325681 /* NotificationService.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NotificationService.m; sourceTree = "<group>"; };
+		F7E3D9B566E04F0EB77C5451 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		2F7F288A86F2446EB5E41924 /* AdminNotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AdminNotificationService.entitlements; sourceTree = "<group>"; };
+		C32EE42BDA1249CD9D4808F1 /* admin-notification.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "admin-notification.caf"; sourceTree = "<group>"; };
 		A6C26B021115000100A6C002 /* PPDeliveryPickupStoreViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPDeliveryPickupStoreViewController.m; sourceTree = "<group>"; };
 		A6C26B051115000100A6C005 /* PPDeliveryPickupStoreSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PPDeliveryPickupStoreSheet.swift; sourceTree = "<group>"; };
 		A6C26B031115000100A6C003 /* PPDeliveryPickupStoreViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPDeliveryPickupStoreViewController.h; sourceTree = "<group>"; };
@@ -1091,6 +1121,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		AF38B57D0959473C819A6E33 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		F2B41E8F2E5647BD0054D8CD /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -1127,6 +1164,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		14AFC5CA76F042149EE7CF01 /* AdminNotificationService */ = {
+			isa = PBXGroup;
+			children = (
+				9E76C1EB47BC4EA2A1325681 /* NotificationService.m */,
+				F7E3D9B566E04F0EB77C5451 /* Info.plist */,
+				2F7F288A86F2446EB5E41924 /* AdminNotificationService.entitlements */,
+			);
+			path = AdminNotificationService;
+			sourceTree = "<group>";
+		};
 		4CA6DBD4B98B228FE77852BD /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -1408,6 +1455,7 @@
 				F28AE10D2E568D50007279F5 /* PurePetsAdmin.app */,
 				F28AE10E2E568D50007279F5 /* PurePetsAdminTests.xctest */,
 				F28AE10F2E568D50007279F5 /* PurePetsAdminUITests.xctest */,
+				A20D81B49DAD4EE5AF945CD8 /* AdminNotificationService.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -1551,6 +1599,7 @@
 				C6ED1500A1000000C6ED1502 /* Development/PPLocalCreditEmulator.m */,
 				C6ED1500A1000000C6ED1503 /* Development/PPLocalCreditEmulator.h */,
 				F28AE11E2E569026007279F5 /* Assets.xcassets */,
+				C32EE42BDA1249CD9D4808F1 /* admin-notification.caf */,
 				F28AE11F2E569026007279F5 /* GoogleService-Info.plist */,
 				F28AE1202E569026007279F5 /* Info.plist */,
 				F28AE1222E569026007279F5 /* LaunchScreen.storyboard */,
@@ -2088,6 +2137,7 @@
 				F28AE13C2E569031007279F5 /* PurePetsAdminTests */,
 				F28AE1402E56903C007279F5 /* PurePetsAdminUITests */,
 				F28AE1102E568D50007279F5 /* Products */,
+				14AFC5CA76F042149EE7CF01 /* AdminNotificationService */,
 				D477AF9E737C43FC89A024EC /* Pods */,
 				F28AE1112E568FE4007279F5 /* PurePetsAdmin.app */,
 				F28AE1122E568FE4007279F5 /* PurePetsAdminTests.xctest */,
@@ -2297,6 +2347,21 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		49EE811096FB4842BC3EDCC9 /* AdminNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A7E937A834AA4CA9883E99D9 /* Build configuration list for PBXNativeTarget "AdminNotificationService" */;
+			buildPhases = (
+				F27DFA31F19942069A690536 /* Sources */,
+				AF38B57D0959473C819A6E33 /* Frameworks */,
+				8C3BE9C2E122468BB395F891 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = AdminNotificationService;
+			productName = AdminNotificationService;
+			productReference = A20D81B49DAD4EE5AF945CD8 /* AdminNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		F2B41E912E5647BD0054D8CD /* PurePetsAdmin */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = F2B41EC02E5647C00054D8CD /* Build configuration list for PBXNativeTarget "PurePetsAdmin" */;
@@ -2305,11 +2370,13 @@
 				F2B41E8E2E5647BD0054D8CD /* Sources */,
 				F2B41E8F2E5647BD0054D8CD /* Frameworks */,
 				F2B41E902E5647BD0054D8CD /* Resources */,
+				A698AA15C548478E95DDD2CB /* Embed App Extensions */,
 				6A51991F6D27507FB76507A5 /* [CP] Copy Pods Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AA8C58DBDF854CD5876BDBA7 /* PBXTargetDependency */,
 			);
 			name = PurePetsAdmin;
 			productName = PurePetsAdmin;
@@ -2361,9 +2428,14 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastUpgradeCheck = 1640;
 				TargetAttributes = {
+					49EE811096FB4842BC3EDCC9 = {
+						CreatedOnToolsVersion = 16.4;
+						SystemCapabilities = { com.apple.ApplicationGroups.iOS = {enabled = 1; }; };
+					};
 					F2B41E912E5647BD0054D8CD = {
 						CreatedOnToolsVersion = 16.4;
 						LastSwiftMigration = 1640;
+						SystemCapabilities = { com.apple.ApplicationGroups.iOS = {enabled = 1; }; };
 					};
 					F2B41EAC2E5647C00054D8CD = {
 						CreatedOnToolsVersion = 16.4;
@@ -2398,11 +2470,20 @@
 				F2B41E912E5647BD0054D8CD /* PurePetsAdmin */,
 				F2B41EAC2E5647C00054D8CD /* PurePetsAdminTests */,
 				F2B41EB62E5647C00054D8CD /* PurePetsAdminUITests */,
+				49EE811096FB4842BC3EDCC9 /* AdminNotificationService */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		8C3BE9C2E122468BB395F891 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4907DFBAE4284DD68E949D2A /* admin-notification.caf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		F2B41E902E5647BD0054D8CD /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -2414,6 +2495,7 @@
 				F28AE2882E57A1EA007279F5 /* Shop2.json in Resources */,
 				F28AE2722E56D5D5007279F5 /* Beiruti-Medium.ttf in Resources */,
 				F28AE12F2E569026007279F5 /* Assets.xcassets in Resources */,
+				C32EE42BDA1249CD9D4808F2 /* admin-notification.caf in Resources */,
 				F2E33F2B30055F98005E31C6 /* README.md in Resources */,
 				F29D11E22E730B52001A3F2E /* CLImageEditor.bundle in Resources */,
 				F23BF9282E62F36700D7BA85 /* UserRoles.json in Resources */,
@@ -2492,6 +2574,14 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		F27DFA31F19942069A690536 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1C8D0A29112C4CF394D7E436 /* NotificationService.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		F2B41E8E2E5647BD0054D8CD /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -2895,6 +2985,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		AA8C58DBDF854CD5876BDBA7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 49EE811096FB4842BC3EDCC9 /* AdminNotificationService */;
+			targetProxy = 35D16A4451414C8893A9578A /* PBXContainerItemProxy */;
+		};
 		F2B41EAF2E5647C00054D8CD /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = F2B41E912E5647BD0054D8CD /* PurePetsAdmin */;
@@ -2937,6 +3032,64 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		FC4387C6000D414089990927 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = NO;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_ENTITLEMENTS = AdminNotificationService/AdminNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9J4UK6N4AU;
+				GCC_PRECOMPILE_PREFIX_HEADER = NO;
+				GCC_PREFIX_HEADER = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AdminNotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "Ali-Ahmed.PurePetsAdmin.AdminNotificationService";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C0167C126F62422FAAF0B859 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = NO;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_ENTITLEMENTS = AdminNotificationService/AdminNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9J4UK6N4AU;
+				GCC_PRECOMPILE_PREFIX_HEADER = NO;
+				GCC_PREFIX_HEADER = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AdminNotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "Ali-Ahmed.PurePetsAdmin.AdminNotificationService";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		F2B41EC12E5647C00054D8CD /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = FDA9A31358CA7D77ACEC6933 /* Pods-PurePetsAdmin.debug.xcconfig */;
@@ -3402,6 +3555,12 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		A7E937A834AA4CA9883E99D9 /* Build configuration list for PBXNativeTarget "AdminNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (C0167C126F62422FAAF0B859 /* Debug */, FC4387C6000D414089990927 /* Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		F2B41E8D2E5647BD0054D8CD /* Build configuration list for PBXProject "PurePetsAdmin" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

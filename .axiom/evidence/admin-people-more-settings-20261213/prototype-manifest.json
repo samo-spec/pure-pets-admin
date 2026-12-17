@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "viewportPerScreen": {
+    "width": 393,
+    "height": 852
+  },
+  "compositeViewport": {
+    "width": 1215,
+    "height": 852
+  },
+  "renderer": "Sharp SVG-to-PNG rasterization with installed Beiruti typeface",
+  "candidates": [
+    {
+      "id": "C1",
+      "path": "prototype-c1.png",
+      "screenOrder": [
+        "People",
+        "More",
+        "Settings"
+      ],
+      "mechanism": "Task Spine"
+    },
+    {
+      "id": "C2",
+      "path": "prototype-c2.png",
+      "screenOrder": [
+        "People",
+        "More",
+        "Settings"
+      ],
+      "mechanism": "Identity Rail"
+    },
+    {
+      "id": "C3",
+      "path": "prototype-c3.png",
+      "screenOrder": [
+        "People",
+        "More",
+        "Settings"
+      ],
+      "mechanism": "Quick Action Launcher"
+    },
+    {
+      "id": "C4",
+      "path": "prototype-c4.png",
+      "screenOrder": [
+        "People",
+        "More",
+        "Settings"
+      ],
+      "mechanism": "Workspace Matrix"
+    },
+    {
+      "id": "C5",
+      "path": "prototype-c5.png",
+      "screenOrder": [
+        "People",
+        "More",
+        "Settings"
+      ],
+      "mechanism": "Native Ledger"
+    },
+    {
+      "id": "C6",
+      "path": "prototype-c6.png",
+      "screenOrder": [
+        "People",
+        "More",
+        "Settings"
+      ],
+      "mechanism": "State-Truth Console"
+    }
+  ],
+  "limitations": [
+    "These are rendered concept prototypes, not screenshots of the compiled native target.",
+    "They demonstrate visual structure and Arabic typography only; interactive, dark-mode, Dynamic Type, VoiceOver, and runtime behavior remain to be validated in the native app."
+  ]
+}

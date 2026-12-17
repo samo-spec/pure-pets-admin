@@ -1,0 +1,218 @@
+{
+  "schemaVersion": 1,
+  "name": "Operational Spine",
+  "selectedConcept": "C1",
+  "synthesis": [
+    "C1 Task Spine",
+    "C5 Native Ledger",
+    "C6 State-Truth Console"
+  ],
+  "target": "People, More, and System/Application Settings",
+  "nonGoals": [
+    "No backend or Firebase changes.",
+    "No route identifier or permission-policy changes.",
+    "No replacement of existing data owners.",
+    "No Xcode build, simulator, or device execution without user-owned Xcode authorization."
+  ],
+  "sharedRules": {
+    "visualHierarchy": "One dominant anchor and one primary action per screen. Supporting actions are grouped as native rows, not competing hero cards.",
+    "spacing": "8pt base rhythm; 18pt page inset; 22pt section spacing; 56pt route rows; 44pt minimum interactive targets.",
+    "typography": "Beiruti Regular/Medium/Bold through existing AdminType in SwiftUI and UIFontMetrics in UIKit. No fixed-height text rows.",
+    "color": "Use PP semantic tokens. PP primary #CB2654 is limited to primary action, focus, and selected state. Neutral text for unverified states.",
+    "material": "Opaque semantic surfaces, subtle separators, no glass, no gradient, no ornamental shadow.",
+    "iconography": "SF Symbols or existing assets; monochrome by default; primary only for selected or primary action.",
+    "motion": "System navigation transitions and native button feedback; no ambient pulse, looping motion, or screen-wide decorative animation.",
+    "localization": "Arabic RTL first; English LTR; logical leading/trailing; email, version, build number, and IDs explicitly LTR.",
+    "accessibility": "VoiceOver names/values/hints; 44pt minimum hit areas; Dynamic Type up to accessibility sizes; visible focus; Reduce Motion fallback.",
+    "performance": "No image work in route rows; use stable ForEach identity; keep branch, session, count, and permission data in their current owners."
+  },
+  "screens": {
+    "people": {
+      "owner": "AdminPeopleDeckView",
+      "primaryAnchor": "Customer directory metric",
+      "primaryAction": "استعراض دليل العملاء",
+      "order": [
+        "Existing global header",
+        "Branch context row",
+        "Customer metric and directory action",
+        "Grouped People routes",
+        "Neutral governance note",
+        "Existing global tab bar"
+      ],
+      "routes": [
+        {
+          "route": ".users",
+          "label": "دليل العملاء",
+          "subtitle": "سجلات الحسابات والملفات الشخصية",
+          "authorization": "AdminRoute.users.isAuthorized(for:session)",
+          "destination": "Existing AdminUsersListView"
+        },
+        {
+          "route": ".customerManagement",
+          "label": "إدارة العملاء",
+          "subtitle": "اختيار أو إنشاء عميل في نقطة البيع عند امتلاك pos.sell",
+          "authorization": "AdminRoute.customerManagement.isAuthorized(for:session)",
+          "destination": "Existing POSCustomerPickerSheet; do not merge with .users"
+        },
+        {
+          "route": ".staff",
+          "label": "إدارة وصول الفريق",
+          "subtitle": "الرتب والمستويات والصلاحيات",
+          "authorization": "AdminRoute.staff.isAuthorized(for:session)",
+          "destination": "Existing staff destination"
+        },
+        {
+          "route": ".chats",
+          "label": "المحادثات",
+          "subtitle": "خدمة العملاء والدعم",
+          "authorization": "AdminRoute.chats.isAuthorized(for:session)",
+          "destination": "Existing chat destination"
+        }
+      ],
+      "count": "Use commandState.currentSnapshot?.business.users. Keep last known count while refreshing. If absent, show an honest loading/unavailable/retry state based on CommandCenterState.phase.",
+      "governance": "Remove the static green dot. Retain a neutral, non-status explanatory note or a source-backed route label.",
+      "preserve": [
+        "BranchContextStore.shared",
+        "CommandCenterState",
+        "AdminRouteGroup route IDs",
+        "iPad layout and current route closures"
+      ]
+    },
+    "more": {
+      "owner": "AdminMoreView",
+      "primaryAnchor": "Signed-in administrator identity",
+      "primaryAction": "إعدادات النظام والتطبيق",
+      "order": [
+        "Existing global header",
+        "Branch context row",
+        "Compact identity card",
+        "Profile and operations rows",
+        "Primary Settings action",
+        "Communication group",
+        "Governance group",
+        "Commerce group",
+        "Language and logout",
+        "Existing global tab bar"
+      ],
+      "identity": "Use AdminSession displayName, localized role, email, and monogram fallback; preserve existing account route.",
+      "settings": "Keep .settings route and PPAdminRouteFactory destination; the button is the only filled primary CTA.",
+      "communication": [
+        ".notificationComposer",
+        ".notifications",
+        ".notificationSettings"
+      ],
+      "governance": [
+        ".accounting",
+        ".audit"
+      ],
+      "commerce": [
+        ".categories",
+        ".banners",
+        ".listings",
+        ".adoptionManager"
+      ],
+      "broadcast": "Remove static Live badge and blue/cyan gradient. Present the composer as a normal administrative action using the brand primary only for the action.",
+      "preserve": [
+        "AdminRoute.isAuthorized(for:session)",
+        "onOpenCommand()",
+        "onLogout()",
+        "isSigningOut state",
+        "iPad composition and route order"
+      ]
+    },
+    "settings": {
+      "owner": "PPSettingsViewController",
+      "primaryAnchor": "Truthful platform status ledger",
+      "primaryAction": "فحص اتصال Firestore",
+      "order": [
+        "Custom navigation header",
+        "Compact operator identity",
+        "Platform status ledger",
+        "Appearance segmented control",
+        "Language row",
+        "Haptics switch",
+        "Privileged portals",
+        "Storage/cache",
+        "Session and logout"
+      ],
+      "profile": "Remove the hard-coded admin@pure-pets.net fallback. Show a localized unavailable value when current-user email is missing; keep valid email LTR.",
+      "telemetry": [
+        {
+          "item": "Firestore",
+          "value": "لم يُفحص بعد",
+          "iconColor": "neutral",
+          "action": "Server-source connectivity check"
+        },
+        {
+          "item": "Cloud Functions",
+          "value": "لم يُفحص",
+          "iconColor": "neutral",
+          "action": "No new probe"
+        },
+        {
+          "item": "App Check",
+          "value": "غير متحقق هنا",
+          "iconColor": "neutral",
+          "action": "No false success"
+        },
+        {
+          "item": "Build",
+          "value": "Read from bundle metadata",
+          "iconColor": "neutral",
+          "action": "No hard-coded version"
+        }
+      ],
+      "appearance": "Use Light / Dark / System segmented control bound to PPAdminThemeStylePreference; preserve current immediate selection behavior.",
+      "themePersistence": "Centralize preference migration and application in PPThemeRefresh. Canonical key is PPAdminThemeStylePreference. Migrate legacy string themePreference once. Apply saved style in AppDelegate and each SceneDelegate window.",
+      "dynamicType": "Scale registered Beiruti fonts using UIFontMetrics and adjustsFontForContentSizeCategory; telemetry and portal rows grow/wrap rather than fixed 38pt.",
+      "adaptiveWidth": "Center the settings content with max width 720pt on iPad; keep 18pt minimum side inset.",
+      "preserve": [
+        "Firestore server read and session revalidation",
+        "permissions inspector",
+        "security vault",
+        "language confirmation",
+        "haptics preference",
+        "cache confirmation/progress/success",
+        "help",
+        "logout confirmation and sign-out"
+      ]
+    }
+  },
+  "stateAndMotion": {
+    "people": [
+      "initial loading",
+      "retained count during refresh",
+      "unavailable without a snapshot",
+      "failure with retry",
+      "no authorized routes"
+    ],
+    "more": [
+      "missing avatar",
+      "missing role/email fallback",
+      "permission-filtered sections",
+      "signing out",
+      "empty route state"
+    ],
+    "settings": [
+      "Firestore idle/loading/success/error/session-changed",
+      "theme selected and applied",
+      "language confirmation",
+      "haptics enabled/disabled",
+      "cache idle/clearing/success/error",
+      "logout confirmation/signing out"
+    ],
+    "transitions": "Native navigation; 120–160ms press feedback only where needed; asynchronous loading uses UIActivityIndicatorView/ProgressView; no animation on status text unless the underlying value changes.",
+    "reduceMotion": "Immediate state change and system transition."
+  },
+  "implementationFiles": [
+    "PurePetsAdmin/App/AdminAppShell.swift",
+    "PurePetsAdmin/ThirdParty/PPCells/PPSettingsViewController.m",
+    "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.h",
+    "PurePetsAdmin/ThirdParty/PPStyles/PPThemeRefresh.m",
+    "PurePetsAdmin/AppDelegate.m",
+    "PurePetsAdmin/SceneDelegate.m",
+    "PurePetsAdmin/ar.lproj/Localizable.strings (append-only)",
+    "PurePetsAdmin/en.lproj/Localizable.strings (append-only)"
+  ],
+  "nativeVerificationBoundary": "Source implementation and static validation only. The user owns Xcode; build, simulator, and device verification remain pending."
+}

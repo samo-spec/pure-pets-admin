@@ -1,0 +1,10 @@
+{
+  "id": "apple-context-menus",
+  "title": "Apple HIG — Context menus",
+  "url": "https://developer.apple.com/design/human-interface-guidelines/context-menus",
+  "sourceRef": "turn561220search11",
+  "reference": "Apple Human Interface Guidelines: Context menus",
+  "differentiator": "Apple describes context menus as shortcuts to task-specific commands and recommends placing destructive actions at the end with destructive treatment.",
+  "decision": "Group infrequent clone/edit/reset/delete commands under a clearly labeled More menu, keep inspection actions visible, and put delete last with destructive semantics.",
+  "falsifier": "If administrators fail to discover edit or clone in usability testing, promote the most-used permitted action into the visible row action rail."
+}

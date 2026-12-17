@@ -1,0 +1,40 @@
+{
+  "status": "ADVISORY_REVIEW_READY",
+  "evaluation": {
+    "valid": true,
+    "selectedConceptId": "C1",
+    "eligibleConceptIds": [
+      "C1",
+      "C5",
+      "C6"
+    ],
+    "readyForImplementation": true,
+    "nextAction": "IMPLEMENT_SELECTED_DIRECTION",
+    "designScore": 827,
+    "qualityPacket": "ADVISORY_QUALITY_PACKET_COMPLETE",
+    "executionGate": "ADVISORY_ONLY",
+    "implementationAuthorized": false,
+    "judgmentProvenanceVerified": false,
+    "sourceEvidenceResolved": false
+  },
+  "supremeAssessment": {
+    "valid": true,
+    "status": "ADVISORY_REVIEW_READY",
+    "readyForReview": true,
+    "reviewerProvenanceVerified": false,
+    "artifactHashesVerified": false,
+    "marketNoveltyVerified": false,
+    "targetCertified": false
+  },
+  "supremeVerification": {
+    "valid": true,
+    "status": "ARTIFACT_BYTES_VERIFIED_ADVISORY",
+    "readyForReview": true,
+    "reviewerProvenanceVerified": false,
+    "artifactHashesVerified": true,
+    "marketNoveltyVerified": false,
+    "targetCertified": false
+  },
+  "proofBoundary": "Artifact bytes are verified. Independent reviewer provenance, market novelty, native Xcode runtime, and target certification remain false.",
+  "reviewerNote": "The local evaluator's generic selectionBasis text must not be interpreted as an independent review; its reviewerProvenanceVerified and judgmentProvenanceVerified flags are false."
+}

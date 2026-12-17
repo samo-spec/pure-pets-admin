@@ -1,0 +1,10 @@
+{
+  "id": "apple-search-fields",
+  "title": "Apple HIG — Search fields",
+  "url": "https://developer.apple.com/design/human-interface-guidelines/search-fields",
+  "sourceRef": "turn561220search2",
+  "reference": "Apple Human Interface Guidelines: Search fields",
+  "differentiator": "Apple recommends keeping inline search adjacent to the collection it filters, making scope clear; this supports a local member/role search rather than a global-looking search affordance.",
+  "decision": "Keep search directly above the roster or role list, with an explicit placeholder and visible clear action; retain status/tier scopes beside the same collection.",
+  "falsifier": "If operators routinely need to search across unrelated sections, a local search field may be too narrow; current screen contracts show two separate collections."
+}

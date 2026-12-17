@@ -1,0 +1,10 @@
+{
+  "id": "apple-split-views",
+  "title": "Apple HIG — Split views",
+  "url": "https://developer.apple.com/design/human-interface-guidelines/split-views",
+  "sourceRef": "turn561220search5",
+  "reference": "Apple Human Interface Guidelines: Split views",
+  "differentiator": "Apple recommends split views in regular environments and avoiding multi-pane layouts in compact iPhone environments.",
+  "decision": "Keep split inspector as an alternative concept only; it cannot be introduced until UIKit host navigation and iPad regular-width behavior are proven.",
+  "falsifier": "If the existing host already provides a compatible split container and device tests prove focus restoration, the split inspector risk may be lower than estimated."
+}

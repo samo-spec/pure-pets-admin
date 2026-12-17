@@ -1300,6 +1300,7 @@ fileprivate extension Color {
 public struct AdminRoleRankSecurityLevelsView: View {
     public var onDismiss: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var viewModel = AdminRoleRankViewModel()
 
     public init(onDismiss: (() -> Void)? = nil) {
@@ -1312,13 +1313,13 @@ public struct AdminRoleRankSecurityLevelsView: View {
 
             VStack(spacing: 0) {
                 sovereignTopBar
-                executiveClearanceCockpit
 
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: AdminSpacing.md) {
                         filterAndSearchMatrix
                         rankedRolesStream
                     }
+                    .frame(maxWidth: 1000)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, AdminSpacing.screenMargin)
                     .padding(.top, AdminSpacing.sm)
@@ -1489,248 +1490,133 @@ public struct AdminRoleRankSecurityLevelsView: View {
                 }
             }
         ) {
-            HStack(spacing: 8) {
-                if viewModel.canCreateRole {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        viewModel.editingRole = nil
-                        viewModel.isShowingEditor = true
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "plus.shield.fill")
-                                .font(.system(size: 14, weight: .bold))
-                            Text(Language.get("RoleRank_NewRole_Btn", alter: "إضافة دور"))
-                                .font(Font.custom("Beiruti-Bold", size: 14))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 10)
-                        .frame(height: 40)
-                        .background(
-                            LinearGradient(
-                                colors: [AdminSurface.primary, Color(red: 0.92, green: 0.18, blue: 0.35)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        )
-                        .shadow(color: AdminSurface.primary.opacity(0.3), radius: 8, x: 0, y: 3)
-                    }
-                    .buttonStyle(.plain)
-                }
-
+            if viewModel.canCreateRole {
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    viewModel.startListening()
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    viewModel.editingRole = nil
+                    viewModel.isShowingEditor = true
                 } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(AdminSurface.primaryText)
-                        .frame(width: 40, height: 40)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-                        )
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .bold))
+                        Text(Language.get("RoleRank_NewRole_Btn", alter: "إضافة دور"))
+                            .font(AdminType.footnoteBold)
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                    .background(
+                        AdminSurface.primary,
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    )
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(Language.get("RoleRank_NewRole_Btn", alter: "إضافة دور"))
             }
         }
-    }
-
-    // MARK: - Executive Clearance Cockpit (Telemetry & IAM Overview)
-
-    private var executiveClearanceCockpit: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.85, green: 0.12, blue: 0.28),
-                                    Color(red: 0.45, green: 0.10, blue: 0.65)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 44, height: 44)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.24), lineWidth: 1)
-                        )
-                        .shadow(color: Color(red: 0.85, green: 0.12, blue: 0.28).opacity(0.3), radius: 8, y: 3)
-
-                    Image(systemName: "shield.checkered")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(.white)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(Language.get("RoleRank_Badge", alter: "حوكمة IAM السيادية"))
-                            .font(Font.custom("Beiruti-Bold", size: 17))
-                            .foregroundColor(AdminSurface.primaryText)
-
-                        Text("100 / 100")
-                            .font(.system(size: 10, weight: .black, design: .monospaced))
-                            .foregroundColor(AdminSurface.primary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(AdminSurface.primary.opacity(0.12), in: Capsule())
-                    }
-
-                    Text(Language.isRTL() ? "مصفوفة المستويات الأمنية وحماية الصلاحيات الإدارية" : "Security clearance hierarchy & operational access radar")
-                        .font(Font.custom("Beiruti-Regular", size: 12))
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-
-                Spacer()
-
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text("\(viewModel.allRoles.count)")
-                        .font(.system(size: 22, weight: .black, design: .rounded))
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("RoleRank_TotalRoles", alter: "إجمالي الأدوار"))
-                        .font(Font.custom("Beiruti-Medium", size: 11))
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-            }
-
-            // 4-Tier Distribution Pulse Bar
-            HStack(spacing: 6) {
-                tierStatCard(tier: .tier1, count: viewModel.allRoles.filter { $0.clearanceTier == .tier1 }.count)
-                tierStatCard(tier: .tier2, count: viewModel.allRoles.filter { $0.clearanceTier == .tier2 }.count)
-                tierStatCard(tier: .tier3, count: viewModel.allRoles.filter { $0.clearanceTier == .tier3 }.count)
-                tierStatCard(tier: .tier4, count: viewModel.allRoles.filter { $0.clearanceTier == .tier4 }.count)
-            }
-        }
-        .padding(AdminSpacing.base)
-        .background(AdminSurface.surface)
-        .overlay(
-            Rectangle()
-                .fill(AdminSurface.hairline)
-                .frame(height: AdminStroke.hairline),
-            alignment: .bottom
-        )
-    }
-
-    private func tierStatCard(tier: SecurityClearanceTier, count: Int) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(tier.primaryColor)
-                .frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("\(count)")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundColor(AdminSurface.primaryText)
-                Text(tier.shortName.prefix(6))
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundColor(AdminSurface.secondaryText)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 6)
-        .padding(.horizontal, 8)
-        .background(tier.primaryColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     // MARK: - Filter and Search Matrix
 
     private var filterAndSearchMatrix: some View {
-        VStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 14))
-                    .foregroundColor(AdminSurface.secondaryText)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(viewModel.searchText.isEmpty ? AdminSurface.secondaryText : AdminSurface.primary)
 
                 TextField(
                     Language.get("RoleRank_Search_Placeholder", alter: "ابحث باسم الدور، الرتبة، أو الصلاحيات..."),
                     text: $viewModel.searchText
                 )
-                .font(Font.custom("Beiruti-Regular", size: 14))
+                .font(AdminType.callout)
                 .foregroundColor(AdminSurface.primaryText)
-                .multilineTextAlignment(.leading)
+                .textInputAutocapitalization(.never)
+                .disableAutocorrection(true)
 
                 if !viewModel.searchText.isEmpty {
-                    Button(action: { viewModel.searchText = "" }) {
+                    Button {
+                        viewModel.searchText = ""
+                    } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 14))
+                            .font(.system(size: 16))
                             .foregroundColor(AdminSurface.secondaryText)
+                            .frame(width: 36, height: 44)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(Language.get("Clear", alter: "مسح"))
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 42)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background(
+                AdminSurface.control,
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.7), lineWidth: 0.8)
+                    .strokeBorder(AdminSurface.hairline, lineWidth: 0.75)
             )
 
-            // Tier Segment Filter Chips
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: 18) {
                     tierFilterChip(id: "all", title: Language.get("RoleRank_AllTiers", alter: "جميع المستويات"))
-                    tierFilterChip(id: "tier_1", title: "Tier 1 — السيادية", color: SecurityClearanceTier.tier1.primaryColor)
-                    tierFilterChip(id: "tier_2", title: "Tier 2 — العمليات", color: SecurityClearanceTier.tier2.primaryColor)
-                    tierFilterChip(id: "tier_3", title: "Tier 3 — الخدمات", color: SecurityClearanceTier.tier3.primaryColor)
-                    tierFilterChip(id: "tier_4", title: "Tier 4 — المراقبة", color: SecurityClearanceTier.tier4.primaryColor)
+                    tierFilterChip(id: "tier_1", title: SecurityClearanceTier.tier1.title, color: SecurityClearanceTier.tier1.primaryColor)
+                    tierFilterChip(id: "tier_2", title: SecurityClearanceTier.tier2.title, color: SecurityClearanceTier.tier2.primaryColor)
+                    tierFilterChip(id: "tier_3", title: SecurityClearanceTier.tier3.title, color: SecurityClearanceTier.tier3.primaryColor)
+                    tierFilterChip(id: "tier_4", title: SecurityClearanceTier.tier4.title, color: SecurityClearanceTier.tier4.primaryColor)
                     tierFilterChip(id: "custom_only", title: Language.get("RoleRank_CustomRoles", alter: "أدوار مخصصة"), color: AdminSurface.primary)
                 }
-                .padding(.vertical, 2)
+                .padding(.horizontal, 2)
             }
         }
     }
 
     private func tierFilterChip(id: String, title: String, color: Color? = nil) -> some View {
         let isSelected = viewModel.selectedTierFilter == id
-        let activeColor = color ?? AdminSurface.primary
 
         return Button {
             UISelectionFeedbackGenerator().selectionChanged()
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
                 viewModel.selectedTierFilter = id
             }
         } label: {
-            HStack(spacing: 5) {
-                if let color {
-                    Circle()
-                        .fill(color)
-                        .frame(width: 6, height: 6)
+            VStack(spacing: 7) {
+                HStack(spacing: 6) {
+                    if let color {
+                        Circle()
+                            .fill(color)
+                            .frame(width: 6, height: 6)
+                    }
+
+                    Text(title)
+                        .font(isSelected ? AdminType.footnoteBold : AdminType.footnote)
+                        .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.secondaryText)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
-                Text(title)
-                    .font(Font.custom("Beiruti-Bold", size: 12.5))
-                    .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
+
+                Rectangle()
+                    .fill(isSelected ? AdminSurface.primary : Color.clear)
+                    .frame(height: 2)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(
-                isSelected ? activeColor : AdminSurface.surface,
-                in: Capsule()
-            )
-            .overlay(
-                Capsule()
-                    .strokeBorder(isSelected ? Color.clear : Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-            )
-            .shadow(color: isSelected ? activeColor.opacity(0.24) : Color.clear, radius: 6, y: 2)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    // MARK: - Ranked Roles Stream (Spatial Cards)
+    // MARK: - Ranked Authority Register
 
     private var rankedRolesStream: some View {
-        VStack(spacing: 12) {
+        Group {
             if viewModel.isLoading && viewModel.filteredRoles.isEmpty {
                 VStack(spacing: 14) {
-                    ProgressView()
-                        .tint(AdminSurface.primary)
+                    ProgressView().tint(AdminSurface.primary)
                     Text(Language.get("Loading", alter: "جارٍ تحميل مصفوفة الرتب..."))
-                        .font(Font.custom("Beiruti-Regular", size: 13))
+                        .font(AdminType.callout)
                         .foregroundColor(AdminSurface.secondaryText)
                 }
                 .frame(maxWidth: .infinity)
@@ -1738,41 +1624,54 @@ public struct AdminRoleRankSecurityLevelsView: View {
             } else if viewModel.filteredRoles.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "shield.slash")
-                        .font(.system(size: 36))
-                        .foregroundColor(AdminSurface.secondaryText.opacity(0.6))
+                        .font(.system(size: 32))
+                        .foregroundColor(AdminSurface.secondaryText)
                     Text(Language.get("NoResults", alter: "لا توجد أدوار مطابقة للبحث أو التصفية"))
-                        .font(Font.custom("Beiruti-Bold", size: 15))
+                        .font(AdminType.subheadlineBold)
                         .foregroundColor(AdminSurface.primaryText)
+                        .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 50)
+                .padding(.vertical, 48)
             } else {
-                ForEach(viewModel.filteredRoles) { role in
-                    SovereignRoleRankCard(
-                        role: role,
-                        staffMembers: viewModel.staffMembers,
-                        canEdit: viewModel.canUpdateRole,
-                        canDelete: viewModel.canDeleteRole,
-                        onInspectMatrix: {
-                            viewModel.inspectingMatrixRole = role
-                        },
-                        onInspectStaff: {
-                            viewModel.inspectingStaffRole = role
-                        },
-                        onResetToDefault: {
-                            promptResetRoleConfirmation(for: role)
-                        },
-                        onClone: {
-                            viewModel.cloningRole = role
-                        },
-                        onEdit: {
-                            viewModel.editingRole = role
-                            viewModel.isShowingEditor = true
-                        },
-                        onDelete: {
-                            promptDeleteRoleConfirmation(for: role)
+                let staffUIDs = Set(viewModel.staffMembers.map(\.uid))
+
+                LazyVStack(spacing: 0) {
+                    ForEach(viewModel.filteredRoles) { role in
+                        SovereignRoleRankCard(
+                            role: role,
+                            assignedStaffCount: role.assignedStaffUids.intersection(staffUIDs).count,
+                            canCreate: viewModel.canCreateRole,
+                            canEdit: viewModel.canUpdateRole,
+                            canDelete: viewModel.canDeleteRole,
+                            onInspectMatrix: {
+                                viewModel.inspectingMatrixRole = role
+                            },
+                            onInspectStaff: {
+                                viewModel.inspectingStaffRole = role
+                            },
+                            onResetToDefault: {
+                                promptResetRoleConfirmation(for: role)
+                            },
+                            onClone: {
+                                viewModel.cloningRole = role
+                            },
+                            onEdit: {
+                                viewModel.editingRole = role
+                                viewModel.isShowingEditor = true
+                            },
+                            onDelete: {
+                                promptDeleteRoleConfirmation(for: role)
+                            }
+                        )
+
+                        if role.id != viewModel.filteredRoles.last?.id {
+                            Rectangle()
+                                .fill(AdminSurface.hairline)
+                                .frame(height: 0.5)
+                                .padding(.leading, 54)
                         }
-                    )
+                    }
                 }
             }
         }
@@ -1821,11 +1720,12 @@ public struct AdminRoleRankSecurityLevelsView: View {
     }
 }
 
-// MARK: - 7. Sovereign Role Rank Card Component
+// MARK: - 7. Rank-spine Role Register Row
 
 private struct SovereignRoleRankCard: View {
     let role: PlatformRoleModel
-    let staffMembers: [PPStaffDoc]
+    let assignedStaffCount: Int
+    let canCreate: Bool
     let canEdit: Bool
     let canDelete: Bool
     let onInspectMatrix: () -> Void
@@ -1835,259 +1735,179 @@ private struct SovereignRoleRankCard: View {
     let onEdit: () -> Void
     let onDelete: () -> Void
 
-    private var assignedStaff: [PPStaffDoc] {
-        staffMembers.filter { role.assignedStaffUids.contains($0.uid) }
+    private var provenanceTitle: String {
+        if !role.isBuiltIn {
+            return Language.get("CustomRole", alter: "مخصص")
+        }
+        if role.isModifiedBuiltIn {
+            return Language.get("SystemRole", alter: "نظامي")
+                + " · "
+                + Language.get("RoleRank_Modified_Badge", alter: "مُعدّل")
+        }
+        return Language.get("SystemRole", alter: "نظامي")
+    }
+
+    private var hasMoreActions: Bool {
+        role.canResetToDefault || canCreate || canEdit || (!role.isBuiltIn && canDelete)
+    }
+
+    private var permissionCoverageTitle: String {
+        String.localizedStringWithFormat(
+            Language.get("RoleRank_PermissionCapacity", alter: "%d of %d permissions (%d%% coverage)"),
+            role.permissions.count,
+            SecurityPermissionCatalog.shared.totalPermissionsCount,
+            Int(role.coveragePercentage * 100)
+        )
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 10) {
-                // Rank Number Shield
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(role.accentColor.opacity(0.14))
-                        .frame(width: 48, height: 48)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(role.accentColor.opacity(0.4), lineWidth: 1)
-                        )
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 7) {
+                Text("#\(role.rank)")
+                    .font(.system(size: 15, weight: .bold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundColor(AdminSurface.primaryText)
 
-                    VStack(spacing: 0) {
-                        Image(systemName: role.iconName)
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(role.accentColor)
-                        Text("#\(role.rank)")
-                            .font(.system(size: 13, weight: .black, design: .monospaced))
-                            .foregroundColor(role.accentColor)
-                    }
-                }
+                Capsule()
+                    .fill(role.clearanceTier.primaryColor)
+                    .frame(width: 2, height: 38)
+            }
+            .frame(width: 42)
 
-                // Role Title & Tier Pill
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(role.localizedTitle)
-                            .font(Font.custom("Beiruti-Bold", size: 16))
+                            .font(AdminType.subheadlineBold)
                             .foregroundColor(AdminSurface.primaryText)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                        if role.isBuiltIn {
-                            Text(Language.get("SystemRole", alter: "نظامي"))
-                                .font(Font.custom("Beiruti-Bold", size: 9.5))
-                                .foregroundColor(role.clearanceTier.primaryColor)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1.5)
-                                .background(role.clearanceTier.primaryColor.opacity(0.12), in: Capsule())
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(role.clearanceTier.primaryColor)
+                                .frame(width: 6, height: 6)
 
-                            if role.isModifiedBuiltIn {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "arrow.triangle.2.circlepath")
-                                        .font(.system(size: 8, weight: .bold))
-                                    Text(Language.get("RoleRank_Modified_Badge", alter: "مُعدّل"))
-                                        .font(Font.custom("Beiruti-Bold", size: 9.5))
-                                }
-                                .foregroundColor(AdminSurface.amber)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1.5)
-                                .background(AdminSurface.amber.opacity(0.12), in: Capsule())
-                            }
-                        } else {
-                            Text(Language.get("CustomRole", alter: "مخصص"))
-                                .font(Font.custom("Beiruti-Bold", size: 9.5))
-                                .foregroundColor(Color(uiColor: .ppPrimary))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1.5)
-                                .background(Color(uiColor: .ppPrimary).opacity(0.12), in: Capsule())
+                            Text(role.clearanceTier.title)
+                                .font(AdminType.caption)
+                                .foregroundColor(AdminSurface.secondaryText)
+
+                            Text("·")
+                                .font(AdminType.caption)
+                                .foregroundColor(AdminSurface.secondaryText)
+
+                            Text(provenanceTitle)
+                                .font(AdminType.caption)
+                                .foregroundColor(AdminSurface.secondaryText)
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Text(role.clearanceTier.title)
-                        .font(Font.custom("Beiruti-Medium", size: 11.5))
-                        .foregroundColor(role.clearanceTier.primaryColor)
-                        .lineLimit(1)
+                    Spacer(minLength: 4)
+
+                    if hasMoreActions {
+                        Menu {
+                            if role.canResetToDefault {
+                                Button(action: onResetToDefault) {
+                                    Label(
+                                        Language.get("RoleRank_Reset_Btn", alter: "استعادة الافتراضي"),
+                                        systemImage: "arrow.counterclockwise"
+                                    ).font(AdminType.footnote)
+                                }
+                            }
+
+                            if canCreate {
+                                Button(action: onClone) {
+                                    Label(
+                                        Language.get("RoleRank_Copy_Btn", alter: "نسخ لمستوى جديد"),
+                                        systemImage: "doc.on.doc"
+                                    ).font(AdminType.footnote)
+                                }
+                            }
+
+                            if canEdit {
+                                Button(action: onEdit) {
+                                    Label(
+                                        Language.get("RoleRank_Edit_Btn", alter: "تعديل الدور"),
+                                        systemImage: "pencil"
+                                    ).font(AdminType.footnote)
+                                }
+                            }
+
+                            if !role.isBuiltIn && canDelete {
+                                Button(role: .destructive, action: onDelete) {
+                                    Label(
+                                        Language.get("RoleRank_Delete_Btn", alter: "حذف الدور"),
+                                        systemImage: "trash"
+                                    ).font(AdminType.footnote)
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(AdminSurface.secondaryText)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(Language.get("More", alter: "المزيد من الإجراءات"))
+                    }
                 }
 
-                Spacer()
+                if !role.localizedDesc.isEmpty {
+                    Text(role.localizedDesc)
+                        .font(AdminType.footnote)
+                        .foregroundColor(AdminSurface.secondaryText)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
-                // Assigned Staff Pill
-                Button(action: onInspectStaff) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "person.2.fill")
-                            .font(.system(size: 11))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(permissionCoverageTitle)
+                        .font(AdminType.caption)
+                        .foregroundColor(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    ProgressView(value: min(max(role.coveragePercentage, 0), 1))
+                        .tint(role.clearanceTier.primaryColor)
+                        .accessibilityHidden(true)
+                }
+
+                HStack(spacing: 14) {
+                    Button(action: onInspectMatrix) {
+                        Label(
+                            Language.get("RoleRank_Inspect_Matrix", alter: "مصفوفة الصلاحيات"),
+                            systemImage: "tablecells"
+                        )
+                        .font(AdminType.footnoteBold)
+                        .foregroundColor(AdminSurface.primary)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Language.get("RoleRank_Inspect_Matrix", alter: "فحص الصلاحيات الحالية"))
+
+                    Button(action: onInspectStaff) {
                         Text(String.localizedStringWithFormat(
                             Language.get("RoleRank_AssignedStaffCount_Format", alter: "%d موظف"),
-                            role.assignedStaffUids.count
+                            assignedStaffCount
                         ))
-                        .font(Font.custom("Beiruti-Bold", size: 12))
+                        .font(AdminType.footnote)
+                        .foregroundColor(AdminSurface.secondaryText)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                    .foregroundColor(role.assignedStaffUids.isEmpty ? AdminSurface.secondaryText : Color(uiColor: .ppPrimary))
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(
-                        role.assignedStaffUids.isEmpty
-                            ? AdminSurface.secondaryText.opacity(0.08)
-                            : Color(uiColor: .ppPrimary).opacity(0.10),
-                        in: Capsule()
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-
-            // Description
-            if !role.localizedDesc.isEmpty {
-                Text(role.localizedDesc)
-                    .font(Font.custom("Beiruti-Regular", size: 12.5))
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            // Permission Capacity Progress Gauge
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(String.localizedStringWithFormat(
-                        Language.get("RoleRank_PermissionCapacity", alter: "%d من %d صلاحية (%d%% تغطية)"),
-                        role.permissions.count,
-                        SecurityPermissionCatalog.shared.totalPermissionsCount,
-                        Int(role.coveragePercentage * 100)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String.localizedStringWithFormat(
+                        Language.get("RoleRank_AssignedStaffCount_Format", alter: "%d موظف"),
+                        assignedStaffCount
                     ))
-                    .font(Font.custom("Beiruti-Medium", size: 11))
-                    .foregroundColor(AdminSurface.secondaryText)
 
-                    Spacer()
-
-                    Text("\(Int(role.coveragePercentage * 100))%")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundColor(role.accentColor)
-                }
-
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(AdminSurface.hairline)
-                            .frame(height: 5)
-
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [role.accentColor, role.clearanceTier.secondaryColor],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: max(8, geo.size.width * CGFloat(role.coveragePercentage)), height: 5)
-                    }
-                }
-                .frame(height: 5)
-            }
-
-            // Action Rail
-            HStack(spacing: 8) {
-                Button(action: onInspectMatrix) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(Language.get("RoleRank_Inspect_Matrix", alter: "مصفوفة الصلاحيات"))
-                            .font(Font.custom("Beiruti-Bold", size: 12))
-                    }
-                    .foregroundColor(AdminSurface.primaryText)
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-                    )
-                }
-                .buttonStyle(.plain)
-
-                Button(action: onInspectStaff) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "person.crop.circle")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(Language.get("RoleRank_Personnel_Roster", alter: "الكادر"))
-                            .font(Font.custom("Beiruti-Bold", size: 12))
-                    }
-                    .foregroundColor(AdminSurface.primaryText)
-                    .padding(.horizontal, 10)
-                    .frame(height: 32)
-                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-                    )
-                }
-                .buttonStyle(.plain)
-
-                Spacer()
-
-                if role.canResetToDefault {
-                    Button(action: onResetToDefault) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.counterclockwise")
-                                .font(.system(size: 11, weight: .bold))
-                            Text(Language.get("RoleRank_Reset_Btn", alter: "استعادة الافتراضي"))
-                                .font(Font.custom("Beiruti-Bold", size: 11))
-                        }
-                        .foregroundColor(AdminSurface.amber)
-                        .padding(.horizontal, 8)
-                        .frame(height: 32)
-                        .background(AdminSurface.amber.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(AdminSurface.amber.opacity(0.3), lineWidth: 0.8)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Language.get("RoleRank_Reset_Btn", alter: "استعادة الافتراضي"))
-                }
-
-                Button(action: onClone) {
-                    Image(systemName: "doc.on.doc.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Color(uiColor: .ppPrimary))
-                        .frame(width: 32, height: 32)
-                        .background(Color(uiColor: .ppPrimary).opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Language.get("RoleRank_Copy_Btn", alter: "نسخ لمستوى جديد"))
-
-                if canEdit {
-                    Button(action: onEdit) {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(Color(uiColor: .ppPrimary))
-                            .frame(width: 32, height: 32)
-                            .background(Color(uiColor: .ppPrimary).opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Language.get("RoleRank_Edit_Btn", alter: "تعديل الدور"))
-                }
-
-                if !role.isBuiltIn && canDelete {
-                    Button(action: onDelete) {
-                        Image(systemName: "trash")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(Color(uiColor: .ppError))
-                            .frame(width: 32, height: 32)
-                            .background(Color(uiColor: .ppError).opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Language.get("RoleRank_Delete_Btn", alter: "حذف الدور"))
+                    Spacer(minLength: 0)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(AdminSpacing.base)
-        .background(AdminSurface.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(
-                    role.accentColor.opacity(0.24),
-                    lineWidth: 1
-                )
-        )
-        .shadow(color: Color.black.opacity(0.04), radius: 10, y: 3)
+        .padding(.vertical, 16)
+        .contentShape(Rectangle())
     }
 }
 
@@ -2095,187 +1915,567 @@ private struct SovereignRoleRankCard: View {
 
 public struct RolePermissionsMatrixSheet: View {
     let role: PlatformRoleModel
+
     @Environment(\.dismiss) private var dismiss
-    @State private var searchKeyword: String = ""
-    @State private var selectedModuleKey: String = "all"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var searchKeyword = ""
+    @State private var selectedFilter: GrantFilter = .all
+    @State private var expandedModuleKeys: Set<String> = []
+    @State private var modules: [PermissionModule] = []
+    @State private var catalogKeys: Set<String> = []
+    @State private var modulePermissionKeys: Set<String> = []
+    @State private var catalogVersion = ""
+    @State private var catalogHash = ""
+    @State private var isCatalogLoading = true
+    @State private var catalogLoadFailed = false
+
+    private enum GrantFilter: String, CaseIterable, Identifiable {
+        case all
+        case granted
+        case notGranted
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .all: return Language.get("Staff_Permission_Filter_All", alter: "الكل")
+            case .granted: return Language.get("Staff_Permission_Filter_Granted", alter: "ممنوحة")
+            case .notGranted: return Language.get("Staff_Permission_Filter_Not_Granted", alter: "غير ممنوحة")
+            }
+        }
+    }
+
+    private struct PermissionEntry: Identifiable {
+        let key: String
+        let titleAr: String
+        let titleEn: String
+        let riskTier: String
+        let isProtected: Bool
+
+        var id: String { key }
+        var localizedTitle: String { Language.isRTL() ? titleAr : titleEn }
+        var isHighImpact: Bool { isProtected || riskTier == "T3" || riskTier == "T4" }
+    }
+
+    private struct PermissionModule: Identifiable {
+        let key: String
+        let titleAr: String
+        let titleEn: String
+        let permissions: [PermissionEntry]
+
+        var id: String { key }
+        var localizedTitle: String { Language.isRTL() ? titleAr : titleEn }
+    }
+
+    private var knownGrantedCount: Int {
+        role.permissions.intersection(modulePermissionKeys).count
+    }
+
+    private var catalogMismatchCount: Int {
+        catalogKeys.symmetricDifference(modulePermissionKeys).count
+    }
+
+    private var additionalGrantedKeys: [String] {
+        role.permissions.subtracting(modulePermissionKeys).sorted()
+    }
+
+    private var visibleAdditionalGrants: [String] {
+        guard selectedFilter != .notGranted else { return [] }
+        let query = searchKeyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        return additionalGrantedKeys.filter {
+            query.isEmpty || $0.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private var filteredModules: [PermissionModule] {
+        modules.filter { !visiblePermissions(in: $0).isEmpty }
+    }
 
     public var body: some View {
-        NavigationView {
-            ZStack {
+        ZStack {
                 AdminSurface.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
                     headerView
 
                     ScrollView(.vertical, showsIndicators: false) {
-                        VStack(spacing: 14) {
+                        LazyVStack(alignment: .leading, spacing: AdminSpacing.md) {
+                            snapshotSummary
+                            snapshotProvenance
                             filterBar
 
-                            ForEach(filteredModules) { module in
-                                moduleMatrixCard(module: module)
+                            if isCatalogLoading {
+                                ProgressView()
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 36)
+                            } else if catalogLoadFailed {
+                                catalogUnavailableState
+                            } else if filteredModules.isEmpty && visibleAdditionalGrants.isEmpty {
+                                noResultsState
+                            } else {
+                                ForEach(filteredModules) { module in
+                                    moduleMatrixCard(module: module)
+                                }
+
+                                if !visibleAdditionalGrants.isEmpty {
+                                    additionalGrantsCard
+                                }
                             }
                         }
                         .padding(AdminSpacing.base)
                     }
                 }
-            }
-            .navigationBarHidden(true)
         }
-        .navigationViewStyle(.stack)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .onAppear(perform: loadCatalogSnapshot)
     }
 
     private var headerView: some View {
         HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(role.accentColor.opacity(0.14))
-                    .frame(width: 44, height: 44)
-                Image(systemName: role.iconName)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(role.accentColor)
-            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(Language.get("Staff_Permission_Matrix_Title", alter: "مصفوفة صلاحيات الدور"))
+                    .font(Font.custom("Beiruti-Bold", size: 17, relativeTo: .headline))
+                    .foregroundColor(AdminSurface.primaryText)
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                HStack(spacing: 7) {
                     Text(role.localizedTitle)
-                        .font(Font.custom("Beiruti-Bold", size: 17))
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text("#\(role.rank)")
-                        .font(.system(size: 12, weight: .black, design: .monospaced))
+                        .font(Font.custom("Beiruti-Medium", size: 13, relativeTo: .subheadline))
+                        .foregroundColor(AdminSurface.secondaryText)
+                    Text(verbatim: "#\(role.rank)")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundColor(role.accentColor)
+                        .environment(\.layoutDirection, .leftToRight)
+                    Text(role.clearanceTier.shortTitle)
+                        .font(Font.custom("Beiruti-Bold", size: 10, relativeTo: .caption))
+                        .foregroundColor(role.clearanceTier.primaryColor)
                 }
-
-                Text(role.clearanceTier.title)
-                    .font(Font.custom("Beiruti-Medium", size: 12))
-                    .foregroundColor(role.clearanceTier.primaryColor)
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
             Button(action: { dismiss() }) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(AdminSurface.primaryText)
-                    .frame(width: 36, height: 36)
-                    .background(AdminSurface.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(Color(uiColor: .ppSurfaceBorder), lineWidth: 0.8))
+                    .frame(width: 44, height: 44)
+                    .background(AdminSurface.control, in: Circle())
+                    .overlay(Circle().strokeBorder(AdminSurface.hairline, lineWidth: 1))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(Language.get("Close", alter: "إغلاق"))
+            .accessibilityIdentifier("admin.role.permissions.close")
         }
-        .padding(AdminSpacing.base)
+        .padding(.horizontal, AdminSpacing.base)
+        .padding(.vertical, AdminSpacing.sm)
         .background(AdminSurface.surface)
         .overlay(Rectangle().fill(AdminSurface.hairline).frame(height: 1), alignment: .bottom)
     }
 
-    private var filterBar: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13))
+    private var snapshotSummary: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AdminSpacing.sm) {
+                summaryMetric(value: "\(role.permissions.count)", title: Language.get("Staff_Permission_Loaded_Grants", alter: "منح محمّلة"))
+                summaryMetric(value: "\(knownGrantedCount) / \(modulePermissionKeys.count)", title: Language.get("Staff_Permission_Catalog_Entries", alter: "مطابقة مع لقطة التطبيق"))
+            }
+            VStack(spacing: AdminSpacing.sm) {
+                summaryMetric(value: "\(role.permissions.count)", title: Language.get("Staff_Permission_Loaded_Grants", alter: "منح محمّلة"))
+                summaryMetric(value: "\(knownGrantedCount) / \(modulePermissionKeys.count)", title: Language.get("Staff_Permission_Catalog_Entries", alter: "مطابقة مع لقطة التطبيق"))
+            }
+        }
+    }
+
+    private func summaryMetric(value: String, title: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(value)
+                .font(.title2.weight(.bold).monospacedDigit())
+                .foregroundColor(AdminSurface.primaryText)
+                .environment(\.layoutDirection, .leftToRight)
+            Text(title)
+                .font(Font.custom("Beiruti-Medium", size: 11, relativeTo: .caption))
+                .foregroundColor(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 1))
+    }
+
+    private var snapshotProvenance: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(AdminSurface.secondaryText)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Language.get("Staff_Permission_Snapshot_Title", alter: "لقطة الصلاحيات المثبّتة"))
+                    .font(Font.custom("Beiruti-Bold", size: 12.5, relativeTo: .subheadline))
+                    .foregroundColor(AdminSurface.primaryText)
+
+                Text(Language.get("Staff_Permission_Snapshot_Notice", alter: "عرض للقراءة فقط من نسخة التطبيق؛ لا يمنح أو يلغي أي صلاحية."))
+                    .font(Font.custom("Beiruti-Regular", size: 11, relativeTo: .caption))
                     .foregroundColor(AdminSurface.secondaryText)
-                TextField(Language.get("Search", alter: "تصفية الصلاحيات..."), text: $searchKeyword)
-                    .font(Font.custom("Beiruti-Regular", size: 13))
-                    .foregroundColor(AdminSurface.primaryText)
-                    .multilineTextAlignment(.leading)
-                if !searchKeyword.isEmpty {
-                    Button(action: { searchKeyword = "" }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 13))
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                    .buttonStyle(.plain)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(verbatim: "\(catalogVersion)  ·  \(String(catalogHash.prefix(10)))")
+                    .font(.caption.monospaced())
+                    .foregroundColor(AdminSurface.secondaryText)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .textSelection(.enabled)
+                if !catalogKeys.isEmpty && catalogMismatchCount > 0 {
+                    Text(String(format: Language.get("Staff_Permission_Snapshot_Mismatch", alter: "توجد مفاتيح لا تتطابق مع مجموعات الصلاحيات المعروضة: %d"), catalogMismatchCount))
+                        .font(Font.custom("Beiruti-Medium", size: 10.5, relativeTo: .caption))
+                        .foregroundColor(Color(uiColor: .ppWarning))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(height: 38)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(uiColor: .ppSurfaceBorder), lineWidth: 0.8))
-        }
-    }
-
-    private var filteredModules: [SecurityPermissionModule] {
-        let catalog = SecurityPermissionCatalog.shared.modules
-        let query = searchKeyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-
-        if query.isEmpty { return catalog }
-
-        return catalog.compactMap { mod in
-            let filteredPerms = mod.permissions.filter { perm in
-                perm.key.lowercased().contains(query) ||
-                perm.titleAr.lowercased().contains(query) ||
-                perm.titleEn.lowercased().contains(query)
-            }
-            if !filteredPerms.isEmpty || mod.titleAr.lowercased().contains(query) || mod.titleEn.lowercased().contains(query) {
-                return SecurityPermissionModule(
-                    key: mod.key,
-                    titleAr: mod.titleAr,
-                    titleEn: mod.titleEn,
-                    icon: mod.icon,
-                    permissions: filteredPerms.isEmpty ? mod.permissions : filteredPerms
-                )
-            }
-            return nil
-        }
-    }
-
-    private func moduleMatrixCard(module: SecurityPermissionModule) -> some View {
-        let grantedCount = module.permissions.filter { role.permissions.contains($0.key) }.count
-        let totalCount = module.permissions.count
-
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: module.icon)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(role.accentColor)
-                Text(module.localizedTitle)
-                    .font(Font.custom("Beiruti-Bold", size: 14))
-                    .foregroundColor(AdminSurface.primaryText)
-                Spacer()
-                Text("\(grantedCount) / \(totalCount)")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundColor(grantedCount > 0 ? Color(uiColor: .ppSuccess) : AdminSurface.secondaryText)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background((grantedCount > 0 ? Color(uiColor: .ppSuccess) : AdminSurface.secondaryText).opacity(0.12), in: Capsule())
-            }
-
-            VStack(spacing: 4) {
-                ForEach(module.permissions) { perm in
-                    let isGranted = role.permissions.contains(perm.key)
-                    HStack(spacing: 8) {
-                        Image(systemName: isGranted ? "checkmark.circle.fill" : "minus.circle")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(isGranted ? Color(uiColor: .ppSuccess) : AdminSurface.secondaryText.opacity(0.4))
-
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(perm.localizedTitle)
-                                .font(Font.custom("Beiruti-Medium", size: 12.5))
-                                .foregroundColor(isGranted ? AdminSurface.primaryText : AdminSurface.secondaryText.opacity(0.6))
-                            Text(perm.key)
-                                .font(.system(size: 9.5, design: .monospaced))
-                                .foregroundColor(AdminSurface.secondaryText.opacity(0.5))
-                        }
-
-                        Spacer()
-
-                        if perm.isHighRisk {
-                            Text(Language.isRTL() ? "عالي الحساسية" : "High Risk")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .foregroundColor(Color(uiColor: .ppError))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1.5)
-                                .background(Color(uiColor: .ppError).opacity(0.10), in: Capsule())
-                        }
-                    }
-                    .padding(.vertical, 3)
-                }
-            }
+            Spacer(minLength: 0)
         }
         .padding(12)
-        .background(AdminSurface.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8))
+        .background(AdminSurface.control.opacity(0.62), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var filterBar: some View {
+        VStack(spacing: AdminSpacing.sm) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(AdminSurface.secondaryText)
+                    .accessibilityHidden(true)
+
+                TextField(Language.get("Staff_Permission_Search_Placeholder", alter: "ابحث باسم الصلاحية أو مفتاحها"), text: $searchKeyword)
+                    .font(Font.custom("Beiruti-Regular", size: 14, relativeTo: .body))
+                    .foregroundColor(AdminSurface.primaryText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                    .multilineTextAlignment(.leading)
+                    .accessibilityLabel(Language.get("Staff_Permission_Search_Placeholder", alter: "ابحث باسم الصلاحية أو مفتاحها"))
+
+                if !searchKeyword.isEmpty {
+                    Button {
+                        searchKeyword = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(AdminSurface.secondaryText)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Language.get("Staff_Permission_Clear_Search", alter: "مسح البحث"))
+                }
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, searchKeyword.isEmpty ? 12 : 2)
+            .frame(minHeight: 48)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 1))
+
+            HStack(spacing: 6) {
+                ForEach(GrantFilter.allCases) { filter in
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                            selectedFilter = filter
+                        }
+                    } label: {
+                        Text(filter.title)
+                            .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption))
+                            .foregroundColor(selectedFilter == filter ? Color.white : AdminSurface.secondaryText)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(
+                                selectedFilter == filter ? AdminSurface.primary : AdminSurface.surface,
+                                in: Capsule()
+                            )
+                            .overlay(Capsule().strokeBorder(selectedFilter == filter ? Color.clear : AdminSurface.hairline, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(selectedFilter == filter ? Language.get("Selected", alter: "محدد") : "")
+                }
+            }
+        }
+    }
+
+    private func moduleMatrixCard(module: PermissionModule) -> some View {
+        let grantedCount = module.permissions.filter { role.permissions.contains($0.key) }.count
+        let visible = visiblePermissions(in: module)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            DisclosureGroup(isExpanded: moduleExpansionBinding(for: module.key)) {
+                VStack(spacing: 0) {
+                    ForEach(visible) { permission in
+                        permissionRow(permission)
+                        if permission.id != visible.last?.id {
+                            Divider().overlay(AdminSurface.hairline).padding(.leading, 30)
+                        }
+                    }
+                }
+                .padding(.top, 8)
+            } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(module.localizedTitle)
+                            .font(Font.custom("Beiruti-Bold", size: 14, relativeTo: .body))
+                            .foregroundColor(AdminSurface.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        HStack(spacing: 6) {
+                            Text(verbatim: "\(grantedCount) / \(module.permissions.count)")
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundColor(AdminSurface.secondaryText)
+                                .environment(\.layoutDirection, .leftToRight)
+
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(module.localizedTitle)
+            .accessibilityValue("\(grantedCount) / \(module.permissions.count)")
+        }
+        .padding(14)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(AdminSurface.hairline, lineWidth: 1))
+    }
+
+    private func permissionRow(_ permission: PermissionEntry) -> some View {
+        let isGranted = role.permissions.contains(permission.key)
+
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: isGranted ? "checkmark.circle.fill" : "minus.circle")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(isGranted ? Color(uiColor: .ppSuccess) : AdminSurface.secondaryText.opacity(0.68))
+                .frame(width: 22, height: 22)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(permission.localizedTitle)
+                    .font(Font.custom("Beiruti-Medium", size: 13, relativeTo: .body))
+                    .foregroundColor(isGranted ? AdminSurface.primaryText : AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(permission.key)
+                    .font(.caption.monospaced())
+                    .foregroundColor(AdminSurface.secondaryText)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .multilineTextAlignment(.leading)
+                    .textSelection(.enabled)
+            }
+
+            Spacer(minLength: 4)
+
+            if permission.isHighImpact {
+                VStack(spacing: 2) {
+                    Text(permission.riskTier)
+                        .font(.caption.weight(.bold))
+                    if permission.isProtected {
+                        Text(Language.get("Staff_Permission_Protected", alter: "محمي"))
+                            .font(Font.custom("Beiruti-Bold", size: 9, relativeTo: .caption2))
+                    }
+                }
+                .foregroundColor(permission.riskTier == "T4" || permission.isProtected ? Color(uiColor: .ppError) : Color(uiColor: .ppWarning))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 5)
+                .background(
+                    (permission.riskTier == "T4" || permission.isProtected ? Color(uiColor: .ppError) : Color(uiColor: .ppWarning)).opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .environment(\.layoutDirection, .leftToRight)
+            }
+        }
+        .padding(.vertical, 9)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(isGranted ? Language.get("Staff_Permission_Granted_State", alter: "ممنوحة") : Language.get("Staff_Permission_Not_Granted_State", alter: "غير ممنوحة"))
+        .accessibilityIdentifier("admin.role.permissions.\(permission.key)")
+    }
+
+    private var additionalGrantsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(Language.get("Staff_Permission_Additional_Grants", alter: "منح إضافية خارج اللقطة المحلية"))
+                    .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .subheadline))
+                    .foregroundColor(AdminSurface.primaryText)
+                Spacer()
+                Text(verbatim: "\(visibleAdditionalGrants.count)")
+                    .font(.caption.monospaced().weight(.bold))
+                    .foregroundColor(AdminSurface.secondaryText)
+            }
+
+            ForEach(visibleAdditionalGrants, id: \.self) { key in
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(Color(uiColor: .ppSuccess))
+                        .accessibilityHidden(true)
+                    Text(key)
+                        .font(.caption.monospaced())
+                        .foregroundColor(AdminSurface.primaryText)
+                        .environment(\.layoutDirection, .leftToRight)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 5)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(Language.get("Staff_Permission_Granted_State", alter: "ممنوحة"))
+            }
+        }
+        .padding(14)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color(uiColor: .ppWarning).opacity(0.32), lineWidth: 1))
+    }
+
+    private var noResultsState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .font(.system(size: 28, weight: .regular))
+                .foregroundColor(AdminSurface.secondaryText)
+                .accessibilityHidden(true)
+
+            Text(Language.get("Staff_Permission_No_Results", alter: "لا توجد صلاحيات تطابق البحث"))
+                .font(Font.custom("Beiruti-Bold", size: 14, relativeTo: .body))
+                .foregroundColor(AdminSurface.primaryText)
+
+            Button {
+                searchKeyword = ""
+                selectedFilter = .all
+            } label: {
+                Text(Language.get("Staff_Permission_Clear_Search", alter: "مسح البحث"))
+                    .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption))
+                    .foregroundColor(AdminSurface.primary)
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, 12)
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(24)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+    }
+
+    private var catalogUnavailableState: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(Language.get("Staff_Permission_Catalog_Unavailable", alter: "تعذر تحميل لقطة الصلاحيات المحلية"))
+                .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .body))
+                .foregroundColor(AdminSurface.primaryText)
+
+            Text(Language.get("Staff_Permission_Raw_Grants_Fallback", alter: "تظل المنح المحمّلة ظاهرة أدناه كمفاتيح خام؛ لا يمكن تأكيد اكتمال لقطة التطبيق."))
+                .font(Font.custom("Beiruti-Regular", size: 11, relativeTo: .caption))
+                .foregroundColor(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(role.permissions.sorted(), id: \.self) { key in
+                        Text(key)
+                            .font(.caption.monospaced())
+                            .foregroundColor(AdminSurface.primaryText)
+                            .environment(\.layoutDirection, .leftToRight)
+                            .textSelection(.enabled)
+                    }
+                }
+                .padding(.top, 8)
+            } label: {
+                HStack {
+                    Text(Language.get("Staff_Permission_Additional_Grants", alter: "المنح المحمّلة"))
+                        .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption))
+                    Spacer()
+                    Text(verbatim: "\(role.permissions.count)")
+                        .font(.caption.monospaced().weight(.bold))
+                }
+                .foregroundColor(AdminSurface.primaryText)
+                .frame(minHeight: 44)
+            }
+
+            Button {
+                isCatalogLoading = true
+                catalogLoadFailed = false
+                loadCatalogSnapshot()
+            } label: {
+                Text(Language.get("Staff_Permission_Retry", alter: "إعادة المحاولة"))
+                    .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption))
+                    .foregroundColor(AdminSurface.primary)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color(uiColor: .ppWarning).opacity(0.32), lineWidth: 1))
+    }
+
+    private func visiblePermissions(in module: PermissionModule) -> [PermissionEntry] {
+        let query = searchKeyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let moduleMatches = query.isEmpty ||
+            module.key.lowercased().contains(query) ||
+            module.titleAr.lowercased().contains(query) ||
+            module.titleEn.lowercased().contains(query)
+
+        return module.permissions.filter { permission in
+            let matchesQuery = moduleMatches ||
+                permission.key.lowercased().contains(query) ||
+                permission.titleAr.lowercased().contains(query) ||
+                permission.titleEn.lowercased().contains(query)
+            let isGranted = role.permissions.contains(permission.key)
+            let matchesFilter = selectedFilter == .all ||
+                (selectedFilter == .granted && isGranted) ||
+                (selectedFilter == .notGranted && !isGranted)
+            return matchesQuery && matchesFilter
+        }
+    }
+
+    private func moduleExpansionBinding(for key: String) -> Binding<Bool> {
+        Binding(
+            get: { expandedModuleKeys.contains(key) },
+            set: { expanded in
+                if expanded {
+                    expandedModuleKeys.insert(key)
+                } else {
+                    expandedModuleKeys.remove(key)
+                }
+            }
+        )
+    }
+
+    private func loadCatalogSnapshot() {
+        let parsedModules = PPStaffPermissionModules().compactMap { rawModule -> PermissionModule? in
+            guard let module = rawModule as? [String: Any],
+                  let key = module["key"] as? String else { return nil }
+
+            let rawActions = module["actions"] as? [[String: Any]] ?? []
+            let permissions = rawActions.compactMap { action -> PermissionEntry? in
+                guard let permissionKey = action["key"] as? String else { return nil }
+                return PermissionEntry(
+                    key: permissionKey,
+                    titleAr: action["labelAr"] as? String ?? permissionKey,
+                    titleEn: action["labelEn"] as? String ?? permissionKey,
+                    riskTier: action["riskTier"] as? String ?? "",
+                    isProtected: action["protected"] as? Bool ?? false
+                )
+            }
+
+            return PermissionModule(
+                key: key,
+                titleAr: module["labelAr"] as? String ?? key,
+                titleEn: module["labelEn"] as? String ?? key,
+                permissions: permissions
+            )
+        }
+
+        let keys = Set(PPStaffAllPermissionKeys().map { String(describing: $0) })
+        modules = parsedModules
+        catalogKeys = keys
+        modulePermissionKeys = Set(parsedModules.flatMap { $0.permissions.map(\.key) })
+        catalogVersion = String(describing: PPStaffIAMPolicyVersion)
+        catalogHash = String(describing: PPStaffIAMPolicySHA256)
+        catalogLoadFailed = parsedModules.isEmpty || keys.isEmpty
+        isCatalogLoading = false
+
+        if let firstGrantedModule = parsedModules.first(where: { module in
+            module.permissions.contains(where: { role.permissions.contains($0.key) })
+        }) {
+            expandedModuleKeys.insert(firstGrantedModule.key)
+        }
     }
 }
 

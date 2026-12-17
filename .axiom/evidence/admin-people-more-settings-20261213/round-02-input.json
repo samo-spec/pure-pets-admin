@@ -1,0 +1,59 @@
+{
+  "request": {
+    "target": "Pure Pets Admin iOS — People, More, and System/Application Settings screens",
+    "domain": "Arabic-first administrative control surface for customer records, staff access, support conversations, broadcast, financial governance, and app/system configuration",
+    "purpose": "Help an administrator reach the correct people or platform control quickly while understanding access, identity, and truthful system state.",
+    "primaryOutcome": "Complete the intended administrative action or settings change with clear permission boundaries, system status, and a safe recovery path.",
+    "platform": "ios",
+    "profile": "OMEGA",
+    "mode": "redesign",
+    "kind": "redesign",
+    "risk": "high",
+    "uncertainty": "high",
+    "budgetMinutes": 120,
+    "constraints": [
+      "Use the three user-provided iPhone screenshots as the target content and workflow reference, not as a mandate to copy their visual treatment.",
+      "Arabic RTL is primary; English LTR and mixed-script content must remain correct.",
+      "Preserve the existing SwiftUI and UIKit ownership boundaries unless a source-backed integration change is required.",
+      "Use the existing Beiruti font family and source-verified PP semantic design tokens.",
+      "Adapt cleanly across iPhone and iPad, narrow widths, large text, and safe-area changes.",
+      "Support VoiceOver, keyboard and alternate input, Reduce Motion, interruption, retry, empty, loading, error, and success states.",
+      "Do not modify Firebase, backend contracts, data models, server rules, permissions, or deployment.",
+      "Do not execute Xcode builds, tests, simulator runs, or device operations without explicit authorization through the user's Xcode workflow.",
+      "Preserve local uncommitted work and keep evidence under the task-owned .axiom directory."
+    ],
+    "preservedContracts": [
+      "AdminTab persisted identifiers, available-tab filtering, and existing bottom navigation behavior.",
+      "AdminRoute identifiers, AdminRouteDestinationView destinations, and AdminRoute.isAuthorized(for:) permission checks.",
+      "BranchContextStore as the owner of the active branch and branch-switcher presentation.",
+      "CommandCenterState as the owner of customer counts, refresh state, and operational health.",
+      "AdminSession as the owner of signed-in identity, role, and session details.",
+      "Existing customer, staff, and chat route closures and their current access requirements.",
+      "Existing More-screen actions for account, command center, settings, notifications, notification composition/settings, accounting, audit, categories, banners, listings, adoption, language, and logout.",
+      "PPSettingsViewController as the current UIKit settings/action owner, including profile, permissions, security vault, Firestore connectivity check, theme, language, haptics, cache, portal navigation, and logout.",
+      "Firestore connectivity check remains a server-source read of staff_users/{uid}; App Check and Cloud Functions status labels remain truthful and are not upgraded to verified without evidence.",
+      "Current Beiruti typography, PP semantic color roles, app identity, and Arabic/English localization authority."
+    ],
+    "sourceEvidenceIds": [
+      "admin-app-shell-source",
+      "admin-route-permission-contracts",
+      "admin-settings-uikit-owner",
+      "admin-brand-theme-authority",
+      "user-supplied-people-more-settings-screenshots"
+    ],
+    "capabilities": {
+      "modelReasoning": true,
+      "imageInspection": true,
+      "renderer": true,
+      "nativeBuild": false,
+      "deviceRuntime": false
+    }
+  },
+  "round": 2,
+  "priorDiscoveries": [
+    "Round one established that branch context must remain visible but a persistent vertical rail consumes too much iPhone space.",
+    "The customer directory metric is a task anchor, but the screen must retain distinct POS customer, staff, and support destinations.",
+    "The More screen has many routes; a quick-action launcher reduces taps but risks tile density, while workspace disclosure adds a second tap.",
+    "Static governance and Live indicators are not supported by source data and must not appear as live status."
+  ]
+}

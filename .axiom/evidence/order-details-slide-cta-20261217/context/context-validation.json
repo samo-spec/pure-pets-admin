@@ -1,0 +1,49 @@
+{
+  "schema": "axiom.context-validation/1",
+  "target": "AdminPaymentDetailView / Order Details",
+  "baselineCommit": "db184dc6f59bbe712f66eac9586f1381986f33c1",
+  "selectedDirection": "Action on Drag — current status and next action remain readable above the slider; while the thumb travels the track label yields so text never sits underneath it; near completion the track says Release to confirm.",
+  "sourceFacts": [
+    {
+      "fact": "POSSlideToSaleButton is private and cannot be referenced by the Order Details screen.",
+      "source": "PurePetsAdmin/Features/POS/POSFastSellView.swift",
+      "decision": "Add AdminSlideActionButton to the shared AdminSharedComponents.swift; do not change POS."
+    },
+    {
+      "fact": "Official actions, initialization actions and legacy payment/order actions all route through presentActionPrompt and PPAlertHelper.showTextPrompt.",
+      "source": "PurePetsAdmin/Features/Payments/PaymentDetailView.swift",
+      "decision": "Replace all three families with the shared slider."
+    },
+    {
+      "fact": "The existing prompt allows blank notes, substitutes a generated default note, rejects non-empty notes shorter than 3 characters and passes the resolved note to existing service methods.",
+      "source": "PaymentDetailView.swift / PaymentDetailViewModel.defaultNote",
+      "decision": "Move optional note entry inline; keep the same resolver/validation/default note and pass the result unchanged."
+    },
+    {
+      "fact": "request_delivery requires confirmed pickup-store selection and a branchID before transitionOfficialFulfillment.",
+      "source": "PaymentDetailView.swift / PPDeliveryPickupStoreViewController.present",
+      "decision": "Keep pickup store selection as a prerequisite; slider remains disabled until branchID is present."
+    },
+    {
+      "fact": "PaymentDetailViewModel owns busy, error and success state; it sets busy synchronously before calling services.",
+      "source": "PaymentDetailView.swift / PaymentDetailViewModel",
+      "decision": "Slider locks locally before callback and tracks the existing isBusy state; no second network-state owner."
+    },
+    {
+      "fact": "Company delivery handoff is navigation, not an order-state mutation; refresh/retry/copy/disclosure are also non-mutating.",
+      "source": "PaymentDetailView.swift",
+      "decision": "Keep these controls unchanged."
+    },
+    {
+      "fact": "Xcode is user-owned; native build/device runtime are not available to this task.",
+      "source": "AXIOM execution plan / local project policy",
+      "decision": "No CLI build, simulator or Xcode changes; report source-only verification and leave runtime gates open."
+    }
+  ],
+  "openQuestions": [
+    "Actual rendered geometry at compact iPhone width and AX5 requires user-owned Xcode runtime review.",
+    "VoiceOver/Switch Control/Voice Control behavior requires device verification.",
+    "Physical-device haptic cadence and frame pacing require device verification."
+  ],
+  "decision": "Proceed with the user-selected slider direction as a focused implementation; do not change order business logic, action identifiers, services, or backend."
+}

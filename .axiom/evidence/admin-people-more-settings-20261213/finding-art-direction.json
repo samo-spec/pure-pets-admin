@@ -1,0 +1,20 @@
+{
+  "division": "art",
+  "status": "pass",
+  "title": "Source-bound visual direction",
+  "observation": "Operational Spine uses Beiruti typography and PP semantic tokens, a single primary accent, neutral route rows, consistent spacing, and no decorative gradients or false status badges. The three-screen direction is coherent while preserving each screen's distinct task.",
+  "evidenceIds": [
+    "admin-app-shell-source",
+    "admin-route-permission-contracts",
+    "admin-settings-uikit-owner",
+    "admin-brand-theme-authority",
+    "user-supplied-people-more-settings-screenshots"
+  ],
+  "artifacts": [
+    "art-direction.json",
+    "prototype-manifest.json",
+    "prototype-c1.png",
+    "prototype-c5.png",
+    "prototype-c6.png"
+  ]
+}

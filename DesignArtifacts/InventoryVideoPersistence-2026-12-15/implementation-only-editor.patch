@@ -1,0 +1,253 @@
+--- /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/DesignArtifacts/InventoryVideoPersistence-2026-12-15/baseline/PPAccessoryEditorView.swift	2026-12-15 19:07:21
++++ /Users/mohammedahmed/Desktop/PurePets/PurePetsProjects/Pure Pets Admin/PurePetsAdmin/AccessorySection/PPAccessoryEditorView.swift	2026-12-15 19:58:11
+@@ -1258,22 +1258,7 @@
+         
+         isDraft = !acc.active
+         showInAppMarket = acc.showInAppMarket
+-        let rawMediaMetadata = (acc.imageMeta ?? []).map { $0 as? [AnyHashable: Any] ?? [:] }
+-        existingVideoMetadata = rawMediaMetadata.filter {
+-            String(describing: $0["media_type"] ?? $0["mediaType"] ?? "image").lowercased() == "video"
+-        }
+-        let videoURLs = Set(existingVideoMetadata.flatMap { metadata in
+-            [metadata["url"] as? String, metadata["video_url"] as? String, metadata["thumbnail_url"] as? String]
+-                .compactMap { $0 }
+-        })
+-        existingImageURLs = (acc.imageURLsArray ?? []).filter { !videoURLs.contains($0) }
+-        let imageMetadata = rawMediaMetadata.filter {
+-            String(describing: $0["media_type"] ?? $0["mediaType"] ?? "image").lowercased() != "video"
+-        }
+-        existingImageMetadata = alignedImageMetadata(
+-            urls: existingImageURLs,
+-            metadata: imageMetadata
+-        )
++        restoreMediaDraft(from: acc)
+ 
+         if acc.isAllCategories {
+             isAllCategoriesSelected = true
+@@ -3122,7 +3107,173 @@
+     }
+ 
+     // MARK: - Image Operations
++
++    private func restoreMediaDraft(from accessory: PetAccessory) {
++        let rawMediaMetadata = (accessory.imageMeta ?? []).map {
++            $0 as? [AnyHashable: Any] ?? [:]
++        }
++        let videoMetadata = rawMediaMetadata.filter {
++            String(describing: $0["media_type"] ?? $0["mediaType"] ?? "image")
++                .trimmingCharacters(in: .whitespacesAndNewlines)
++                .lowercased() == "video"
++        }
++        let videoURLs = Set(videoMetadata.flatMap { metadata in
++            [
++                metadata["url"] as? String,
++                metadata["video_url"] as? String,
++                metadata["thumbnail_url"] as? String
++            ]
++            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
++            .filter { !$0.isEmpty }
++        })
++        let imageURLs = (accessory.imageURLsArray ?? []).filter {
++            !videoURLs.contains($0.trimmingCharacters(in: .whitespacesAndNewlines))
++        }
++        let imageMetadata = rawMediaMetadata.filter {
++            String(describing: $0["media_type"] ?? $0["mediaType"] ?? "image")
++                .trimmingCharacters(in: .whitespacesAndNewlines)
++                .lowercased() != "video"
++        }
++
++        existingImageURLs = imageURLs
++        existingImageMetadata = alignedImageMetadata(
++            urls: imageURLs,
++            metadata: imageMetadata
++        )
++        existingVideoMetadata = videoMetadata
++    }
++
++    private func catalogVideoMetadataIsConfirmed(
++        expectedAccessory: PetAccessory,
++        confirmedAccessory: PetAccessory
++    ) -> Bool {
++        func videos(in accessory: PetAccessory) -> [[AnyHashable: Any]] {
++            (accessory.imageMeta ?? [])
++                .compactMap { $0 as? [AnyHashable: Any] }
++                .filter {
++                    String(describing: $0["media_type"] ?? $0["mediaType"] ?? "image")
++                        .trimmingCharacters(in: .whitespacesAndNewlines)
++                        .lowercased() == "video"
++                }
++        }
++
++        func value(_ key: String, in metadata: [AnyHashable: Any]) -> String {
++            (metadata[key] as? String)?
++                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
++        }
++
++        func mediaURL(_ metadata: [AnyHashable: Any]) -> String {
++            let canonicalURL = value("url", in: metadata)
++            return canonicalURL.isEmpty
++                ? value("video_url", in: metadata)
++                : canonicalURL
++        }
++
++        let expectedVideos = videos(in: expectedAccessory)
++        let confirmedVideos = videos(in: confirmedAccessory)
++        guard expectedVideos.count == confirmedVideos.count else {
++            return false
++        }
++        guard !expectedVideos.isEmpty else {
++            return true
++        }
++
++        return expectedVideos.allSatisfy { expected in
++            let expectedURL = mediaURL(expected)
++            guard !expectedURL.isEmpty else { return false }
++            let expectedPoster = value("thumbnail_url", in: expected)
++            let expectedMediaID = value("media_id", in: expected)
++
++            return confirmedVideos.contains { confirmed in
++                guard mediaURL(confirmed) == expectedURL else { return false }
++                if !expectedPoster.isEmpty,
++                   value("thumbnail_url", in: confirmed) != expectedPoster {
++                    return false
++                }
++                if !expectedMediaID.isEmpty,
++                   value("media_id", in: confirmed) != expectedMediaID {
++                    return false
++                }
++                return true
++            }
++        }
++    }
++
++    private func preserveVideoPersistenceRecovery(
++        accessory: PetAccessory,
++        productID: String,
++        confirmedRevision: Int,
++        branchID: String,
++        commercePayload: [String: Any]?,
++        oldMediaURLs: [String]
++    ) {
++        accessory.accessoryID = productID
++        accessory.revision = confirmedRevision
++        catalogEditRevision = max(1, confirmedRevision)
++
++        let retryCommandID = PPInventoryCommandService.shared.generateCommandId(
++            action: "update",
++            targetId: productID
++        )
++        let message = Language.get(
++            "Inventory_VideoPersistenceNotConfirmed",
++            alter: "The product was saved, but the catalog service did not confirm the video metadata. The uploaded video is retained. Do not upload it again. Update the catalog service, then tap Save to sync the video."
++        )
++
++        do {
++            let retryRequest = try PPInventoryCommandService.shared.prepareProductSave(
++                accessory: accessory,
++                branchId: branchID,
++                commerce: commercePayload,
++                expectedRevision: confirmedRevision > 0 ? confirmedRevision : nil,
++                commandId: retryCommandID,
++                clearingMedicineExpiryDate: isMedicine
++                    && !hasExpiryDate
++                    && editingAccessory?.expiryDate != nil
++            )
++            let recovery = PPStandardInventoryRecovery(
++                requestData: try JSONSerialization.data(
++                    withJSONObject: retryRequest,
++                    options: [.sortedKeys]
++                ),
++                oldImageURLs: oldMediaURLs,
++                failureMessage: message
++            )
++            let encodedRecovery = try JSONEncoder().encode(recovery)
++            UserDefaults.standard.set(encodedRecovery, forKey: standardInventoryRecoveryKey)
++
++            standardSaveCommandID = retryCommandID
++            pendingStandardRequest = retryRequest
++            pendingStandardCommerce = commercePayload
++            pendingStandardOldImageURLs = oldMediaURLs
++            pendingSavedAccessoryDraft = accessory
++            hasPendingStandardSave = true
++            standardSaveMayHaveCommitted = true
++            hasUnsavedChanges = true
++            isSubmitting = false
++            saveSuccessMessage = nil
++            submissionFailureKind = nil
++            errorMessage = message
++
++            NSLog(
++                "[CatalogMedia] Product %@ saved at revision %ld, but video metadata readback was incomplete. Recovery command retained.",
++                productID as NSString,
++                confirmedRevision
++            )
++        } catch {
++            isSubmitting = false
++            standardSaveMayHaveCommitted = true
++            errorMessage = message
++            persistStandardRecoveryFailure()
++            NSLog(
++                "[CatalogMedia] Product %@ media readback mismatch; existing recovery retained because a fresh retry request could not be prepared.",
++                productID
++            )
++        }
+ 
++        UINotificationFeedbackGenerator().notificationOccurred(.warning)
++    }
++
+     private func alignedImageMetadata(
+         urls: [String],
+         metadata: [[AnyHashable: Any]]
+@@ -4962,6 +5113,24 @@
+                                 alter: "اعتمد الخادم العملية، لكن تعذر العثور على الصنف عند التحقق النهائي. أعد المحاولة دون تغيير البيانات."
+                             )
+                             UINotificationFeedbackGenerator().notificationOccurred(.warning)
++                            return
++                        }
++
++                        // A successful revision proves the catalog command ran, not that
++                        // mixed media survived. Verify the MP4 and poster before releasing
++                        // recovery state or deleting the previous catalog media.
++                        guard self.catalogVideoMetadataIsConfirmed(
++                            expectedAccessory: accessory,
++                            confirmedAccessory: confirmed
++                        ) else {
++                            self.preserveVideoPersistenceRecovery(
++                                accessory: accessory,
++                                productID: productID,
++                                confirmedRevision: confirmed.revision,
++                                branchID: resolvedBranchId,
++                                commercePayload: self.pendingStandardCommerce,
++                                oldMediaURLs: oldImageURLs
++                            )
+                             return
+                         }
+ 
+@@ -5050,7 +5219,26 @@
+             pendingStandardRequest = request
+             standardSaveCommandID = command
+             pendingStandardOldImageURLs = recovery.oldImageURLs
+-            pendingSavedAccessoryDraft = PetAccessory(dictionary: payload, documentID: request["productId"] as? String ?? "")
++            pendingStandardCommerce = payload["commerce"] as? [String: Any]
++            pendingSavedAccessoryDraft = PetAccessory(
++                dictionary: payload,
++                documentID: request["productId"] as? String ?? ""
++            )
++            if let draft = pendingSavedAccessoryDraft {
++                restoreMediaDraft(from: draft)
++                let recoveredRevision: Int
++                if let expectedRevision = request["expectedRevision"] as? NSNumber {
++                    recoveredRevision = expectedRevision.intValue
++                } else if let expectedRevision = request["expectedRevision"] as? Int {
++                    recoveredRevision = expectedRevision
++                } else {
++                    recoveredRevision = draft.revision
++                }
++                if recoveredRevision > 0 {
++                    draft.revision = recoveredRevision
++                    catalogEditRevision = max(1, recoveredRevision)
++                }
++            }
+             hasPendingStandardSave = true
+             standardSaveMayHaveCommitted = true
+             hasUnsavedChanges = true
