@@ -1,4 +1,5 @@
 #import "SceneDelegate.h"
+#import "NotificationsSection/PPNewOrderAlertRepeat.h"
 #import "PPDriverWorkspaceViewController.h"
 #import "AppDelegate.h"
 #import <GoogleSignIn/GoogleSignIn.h>
@@ -481,6 +482,7 @@ static NSString *PPAdminNotificationOrderIDFromUserInfo(NSDictionary *userInfo)
 #pragma mark - Language
 
 - (void)reloadRootViewControllerForLanguageChange {
+     [PPNewOrderAlertRepeat setLanguageCode:[Language currentLanguageCode]];
      UISemanticContentAttribute attr = [Language semanticAttributeForCurrentLanguage];
      [UIView appearance].semanticContentAttribute = attr;
      [UINavigationBar appearance].semanticContentAttribute = attr;
@@ -606,6 +608,7 @@ static NSString *PPAdminNotificationOrderIDFromUserInfo(NSDictionary *userInfo)
 #pragma mark - Public: called by [Language userSelectedLanguage:]
 - (void)sceneDidBecomeActive:(UIScene *)scene {
      (void)scene;
+     [PPNewOrderAlertRepeat acknowledgeOpen];
      self.pp_requiresForegroundUnlock = NO;
      self.pp_didAutoPromptForCurrentLockCycle = NO;
      self.pp_requiresManualUnlockRetry = NO;
@@ -616,10 +619,12 @@ static NSString *PPAdminNotificationOrderIDFromUserInfo(NSDictionary *userInfo)
 
 - (void)sceneWillResignActive:(UIScene *)scene {
      (void)scene;
+     [PPNewOrderAlertRepeat setAppInForeground:NO];
 }
 
 - (void)sceneDidEnterBackground:(UIScene *)scene {
      (void)scene;
+     [PPNewOrderAlertRepeat setAppInForeground:NO];
 }
 
 #pragma mark - Root swapping

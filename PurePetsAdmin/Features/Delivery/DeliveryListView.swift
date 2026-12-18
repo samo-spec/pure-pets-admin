@@ -2669,7 +2669,7 @@ private struct SheetDismissButton: View {
     }
 }
 
-private struct DeliveryDriverPickerSheet: View {
+struct DeliveryDriverPickerSheet: View {
     let action: PPDeliveryAllowedAction
     let currentDriverName: String
     let drivers: [PPDeliveryDriverRecord]
@@ -2695,12 +2695,10 @@ private struct DeliveryDriverPickerSheet: View {
                                 subtitle: deliveryText(isReplacement ? "DeliveryDetail_ReplacementEmptyHint" : "DeliveryCompany_NoDrivers_Subtitle")
                             )
                             .frame(minHeight: 180)
-                            if isReplacement {
-                                Button(deliveryText("DeliveryDetail_RefreshAction"), action: refresh)
-                                    .buttonStyle(.bordered)
-                                    .frame(minHeight: 44)
-                                    .disabled(isExecuting)
-                            }
+                            Button(deliveryText("DeliveryDetail_RefreshAction"), action: refresh)
+                                .buttonStyle(.bordered)
+                                .frame(minHeight: 44)
+                                .disabled(isExecuting)
                         } else {
                             LazyVStack(spacing: 12) {
                                 ForEach(drivers, id: \.uid) { driver in

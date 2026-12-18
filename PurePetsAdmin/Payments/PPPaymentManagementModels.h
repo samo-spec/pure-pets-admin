@@ -129,6 +129,9 @@ typedef NS_ENUM(NSInteger, PPPaymentAdminRequestResolution) {
 @property (nonatomic, copy) NSString *userId;
 @property (nonatomic, copy) NSString *userDisplayName;
 @property (nonatomic, copy) NSString *userEmail;
+@property (nonatomic, copy) NSString *userPhone;
+@property (nonatomic, copy) NSString *userPhotoURL;
+@property (nonatomic, assign) BOOL userVerified;
 @property (nonatomic, copy) NSString *rawStatus;
 @property (nonatomic, copy) NSString *paymentMethodId;
 @property (nonatomic, copy) NSString *paymentStatus;
@@ -158,6 +161,7 @@ typedef NS_ENUM(NSInteger, PPPaymentAdminRequestResolution) {
 @property (nonatomic, strong, nullable) NSDate *paymentCollectedAt;
 @property (nonatomic, strong, nullable) NSDate *estimatedDeliveryAt;
 @property (nonatomic, copy) NSArray<NSDictionary *> *items;
+@property (nonatomic, readonly) NSArray<NSDictionary *> *officialOrderItems;
 @property (nonatomic, strong) NSDictionary *shippingAddressSnapshot;
 @property (nonatomic, assign) BOOL inventoryDeducted;
 @property (nonatomic, assign) BOOL inventoryRestocked;

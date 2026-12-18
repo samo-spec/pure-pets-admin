@@ -1,4 +1,5 @@
 #import "PPNotificationsManager.h"
+#import "PPNewOrderAlertRepeat.h"
 #import "AppDelegate.h"
 #import "NotificationModel.h"
 #import <UserNotifications/UserNotifications.h>
@@ -206,6 +207,7 @@ static BOOL PPNotificationV2AdminBindingEnvironmentIsSupported(NSString *environ
                 if ([[PPNotificationsManager pp_trimmedString:storedBinding[@"uid"]] isEqualToString:safeUID] &&
                     [[PPNotificationsManager pp_trimmedString:storedBinding[@"bindingGeneration"]] isEqualToString:bindingGeneration]) {
                     [NSUserDefaults.standardUserDefaults removeObjectForKey:kPPNotificationV2AdminBindingDefaultsKey];
+                    [PPNewOrderAlertRepeat reconcileAuthenticatedUID:nil];
                 }
             }
             NSLog(@"PPLAB NotificationsV2 admin deactivation finish | appId=%@ reason=%@ ok=%@ deactivated=%@ stale=%@",

@@ -6,6 +6,7 @@
 //
 
 #import "AppDelegate.h"
+#import "NotificationsSection/PPNewOrderAlertRepeat.h"
 #import "PPDriverWorkspaceViewController.h"
 #import "Development/PPLocalCreditEmulator.h"
 #import "SceneDelegate.h"
@@ -194,7 +195,9 @@ static NSString *PPAdminPaymentOrderIDFromRemoteNotification(NSDictionary *userI
 - (void)pp_finishAdminNotificationV2RegistrationCycle;
 - (void)pp_releaseNotificationV2LogoutBarrierWaiters;
 - (BOOL)pp_hasCurrentAdminNotificationV2BindingForUID:(NSString *)uid;
+- (void)pp_syncCachedNotificationV2BindingToRepeatStateForUID:(NSString *)uid;
 - (void)pp_handleAdminApplicationDidBecomeActive:(NSNotification *)notification;
+- (void)pp_handleAdminApplicationDidLeaveForeground:(NSNotification *)notification;
 - (BOOL)pp_adminNotificationV2RegistrationIsCurrentForUID:(NSString *)uid epoch:(NSUInteger)epoch;
 - (void)pp_compensateStaleAdminNotificationV2Registration:(NSDictionary *)response
                                                        uid:(NSString *)uid
@@ -270,6 +273,10 @@ extern BOOL PP_TouchDotsEnabled;
     [self setupAppAppearance];          // keep your existing method
     NSString *lang = [Language currentLanguageCode];
     [Language userSelectedLanguage:lang];
+    [PPNewOrderAlertRepeat setLanguageCode:lang];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        [PPNewOrderAlertRepeat prewarmFallbackLoopedSoundInBundle:NSBundle.mainBundle];
+    });
     
     [[NSUserDefaults standardUserDefaults] setObject:lang forKey:@"AppleLanguages"];
     [[NSUserDefaults standardUserDefaults] synchronize];
@@ -304,6 +311,18 @@ extern BOOL PP_TouchDotsEnabled;
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(pp_handleAdminApplicationDidBecomeActive:)
                                                  name:UIApplicationDidBecomeActiveNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(pp_handleAdminApplicationDidLeaveForeground:)
+                                                 name:UIApplicationWillResignActiveNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(pp_handleAdminApplicationDidLeaveForeground:)
+                                                 name:UIApplicationDidEnterBackgroundNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(pp_handleAdminApplicationDidLeaveForeground:)
+                                                 name:UIApplicationWillTerminateNotification
                                                object:nil];
     
     // Register for remote notifications
@@ -406,6 +425,21 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
         completionHandler(UIBackgroundFetchResultNoData);
         return;
     }
+    if ([PPNewOrderAlertRepeat isNewOrderPayload:userInfo]) {
+        if (application.applicationState == UIApplicationStateActive) {
+            [PPNewOrderAlertRepeat acknowledgeOpen];
+            completionHandler(UIBackgroundFetchResultNoData);
+            return;
+        }
+        [PPNewOrderAlertRepeat ensureScheduledFromAppBackgroundForPayload:userInfo
+                                                                   bundle:NSBundle.mainBundle
+                                                               completion:^{
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (completionHandler) completionHandler(UIBackgroundFetchResultNewData);
+            });
+        }];
+        return;
+    }
     completionHandler(UIBackgroundFetchResultNoData);
 }
 
@@ -448,15 +482,20 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
 
 - (void)pp_registerForAdminTokenSync {
     if ([PPLocalCreditEmulator isEnabled]) return;
+    NSUserDefaults *settings = NSUserDefaults.standardUserDefaults;
+    BOOL soundAllowed = ![settings objectForKey:@"PPNotifSound_Enabled"] || [settings boolForKey:@"PPNotifSound_Enabled"];
+    BOOL orderAllowed = ![settings objectForKey:@"PPNotifChannel_Order"] || [settings boolForKey:@"PPNotifChannel_Order"];
+    [PPNewOrderAlertRepeat setSoundAndOrderAllowed:soundAllowed && orderAllowed];
+    [self pp_syncCachedNotificationV2BindingToRepeatStateForUID:[FIRAuth auth].currentUser.uid];
     __weak typeof(self) weakSelf = self;
     [self pp_attemptAdminNotificationV2RegistrationForReason:@"launch_sync"];
 
     self.authStateHandle = [[FIRAuth auth] addAuthStateDidChangeListener:^(FIRAuth * _Nonnull auth, FIRUser * _Nullable user) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
-        if (user.uid.length == 0) {
-            return;
-        }
+        [PPNewOrderAlertRepeat reconcileAuthenticatedUID:user.uid];
+        if (user.uid.length == 0 || strongSelf.notificationV2LogoutBarrierActive) return;
+        [strongSelf pp_syncCachedNotificationV2BindingToRepeatStateForUID:user.uid];
         [strongSelf pp_attemptAdminNotificationV2RegistrationForReason:@"auth_change"];
     }];
 
@@ -501,6 +540,30 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
         [fcmTokenHash isEqualToString:PPAdminFCMTokenHash(self.fcmToken)] && leaseIsFresh;
 }
 
+- (void)pp_syncCachedNotificationV2BindingToRepeatStateForUID:(NSString *)uid
+{
+    NSString *safeUID = PPAdminRouteTrimmedString(uid);
+    if (safeUID.length == 0) return;
+    NSDictionary *binding = [NSUserDefaults.standardUserDefaults dictionaryForKey:PPAdminNotificationV2BindingDefaultsKey];
+    if (![binding isKindOfClass:NSDictionary.class]) return;
+    NSString *bindingUID = PPAdminRouteTrimmedString(binding[@"uid"]);
+    NSString *appId = PPAdminRouteTrimmedString(binding[@"appId"]);
+    NSNumber *leaseExpiresAtMillis = [binding[@"leaseExpiresAtMillis"] isKindOfClass:NSNumber.class]
+        ? binding[@"leaseExpiresAtMillis"]
+        : nil;
+    if ([bindingUID isEqualToString:safeUID] &&
+        [appId isEqualToString:PPAdminNotificationV2AppID] &&
+        leaseExpiresAtMillis.doubleValue > NSDate.date.timeIntervalSince1970 * 1000.0) {
+        [PPNewOrderAlertRepeat updateBindingForUID:safeUID leaseExpiresAtMillis:leaseExpiresAtMillis.doubleValue];
+    }
+}
+
+- (void)pp_handleAdminApplicationDidLeaveForeground:(NSNotification *)notification
+{
+    (void)notification;
+    [PPNewOrderAlertRepeat setAppInForeground:NO];
+}
+
 - (void)pp_handleAdminApplicationDidBecomeActive:(NSNotification *)notification
 {
     (void)notification;
@@ -510,6 +573,8 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
         });
         return;
     }
+    [PPNewOrderAlertRepeat acknowledgeOpen];
+    [PPNewOrderAlertRepeat setLanguageCode:[Language currentLanguageCode]];
     if (self.notificationV2LogoutBarrierActive) {
         return;
     }
@@ -521,6 +586,7 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
     if (uid.length == 0) {
         return;
     }
+    [self pp_syncCachedNotificationV2BindingToRepeatStateForUID:uid];
     if (self.apnsTokenHexString.length == 0) {
         self.notificationV2RegistrationNeedsForegroundRetry = YES;
         if (![PPLocalCreditEmulator isEnabled]) [UIApplication.sharedApplication registerForRemoteNotifications];
@@ -552,6 +618,7 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
     }
 
     if (!self.notificationV2LogoutBarrierActive) {
+        [PPNewOrderAlertRepeat reconcileAuthenticatedUID:nil];
         self.notificationV2LogoutBarrierActive = YES;
         self.notificationV2LifecycleEpoch += 1;
         self.notificationV2PendingReason = nil;
@@ -902,6 +969,7 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
                                         binding[@"leaseExpiresAtMillis"] = leaseExpiresAtMillis;
                                     }
                                     [NSUserDefaults.standardUserDefaults setObject:binding forKey:PPAdminNotificationV2BindingDefaultsKey];
+                                    [PPNewOrderAlertRepeat updateBindingForUID:uid leaseExpiresAtMillis:leaseExpiresAtMillis.doubleValue];
                                     storedCurrentBinding = YES;
                                     strongSelf.notificationV2LastRenewalAt = NSDate.date.timeIntervalSince1970;
                                 }
@@ -965,19 +1033,32 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions options))completionHandler {
     (void)center;
     NSDictionary *payload = notification.request.content.userInfo;
+    if ([PPNewOrderAlertRepeat isReminderRequest:notification.request]) {
+        [PPNewOrderAlertRepeat acknowledgeOpen];
+        completionHandler(UNNotificationPresentationOptionNone);
+        return;
+    }
+    BOOL isNewOrder = [PPNewOrderAlertRepeat isNewOrderPayload:payload];
+    if (isNewOrder) [PPNewOrderAlertRepeat acknowledgeOpen];
     if (![AppDelegate pp_isNotificationPayloadRoutable:payload]) {
         NSLog(@"PPLAB NotificationsV2 admin receive suppressed | targetApp_mismatch=yes appId=%@", PPAdminNotificationV2AppID);
         completionHandler(UNNotificationPresentationOptionNone);
         return;
     }
     if (PPDriverTaskRoute(payload).count) [[NSNotificationCenter defaultCenter] postNotificationName:PPDriverTasksDidChangeNotification object:nil];
+    BOOL loopedInForeground = isNewOrder && [payload[@"pp_looped_sound"] boolValue];
+    if (loopedInForeground) {
+        [PPNewOrderAlertRepeat playSingleFallbackAlertSoundInBundle:NSBundle.mainBundle];
+    }
     if (@available(iOS 14.0, *)) {
-        completionHandler(UNNotificationPresentationOptionBanner |
-                          UNNotificationPresentationOptionList |
-                          UNNotificationPresentationOptionSound);
+        UNNotificationPresentationOptions options = UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList;
+        if (!loopedInForeground) options |= UNNotificationPresentationOptionSound;
+        completionHandler(options);
         return;
     }
-    completionHandler(UNNotificationPresentationOptionAlert | UNNotificationPresentationOptionSound);
+    UNNotificationPresentationOptions legacyOptions = UNNotificationPresentationOptionAlert;
+    if (!loopedInForeground) legacyOptions |= UNNotificationPresentationOptionSound;
+    completionHandler(legacyOptions);
 }
 
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
@@ -985,6 +1066,17 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
          withCompletionHandler:(void (^)(void))completionHandler {
     (void)center;
     NSDictionary *payload = response.notification.request.content.userInfo;
+    if ([PPNewOrderAlertRepeat isReminderRequest:response.notification.request]) {
+        if ([response.actionIdentifier isEqualToString:UNNotificationDismissActionIdentifier]) {
+            if (completionHandler) completionHandler();
+            return;
+        }
+        [PPNewOrderAlertRepeat acknowledgeOpen];
+        if (![payload[@"targetUid"] isEqual:[FIRAuth auth].currentUser.uid]) {
+            if (completionHandler) completionHandler();
+            return;
+        }
+    }
     if (![AppDelegate pp_isNotificationPayloadRoutable:payload]) {
         NSLog(@"PPLAB NotificationsV2 admin tap ignored | targetApp_mismatch=yes appId=%@", PPAdminNotificationV2AppID);
         if (completionHandler) completionHandler();

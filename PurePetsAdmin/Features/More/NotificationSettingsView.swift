@@ -19,7 +19,10 @@ final class AdminNotificationSettingsViewModel: ObservableObject {
         didSet { UserDefaults.standard.set(generalChannelEnabled, forKey: "PPNotifChannel_General") }
     }
     @Published var orderChannelEnabled: Bool {
-        didSet { UserDefaults.standard.set(orderChannelEnabled, forKey: "PPNotifChannel_Order") }
+        didSet {
+            UserDefaults.standard.set(orderChannelEnabled, forKey: "PPNotifChannel_Order")
+            PPNewOrderAlertRepeat.setSoundAndOrderAllowed(soundsEnabled && orderChannelEnabled)
+        }
     }
     @Published var reviewChannelEnabled: Bool {
         didSet { UserDefaults.standard.set(reviewChannelEnabled, forKey: "PPNotifChannel_Review") }
@@ -30,7 +33,13 @@ final class AdminNotificationSettingsViewModel: ObservableObject {
 
     // Audio & Haptics
     @Published var soundsEnabled: Bool {
-        didSet { UserDefaults.standard.set(soundsEnabled, forKey: "PPNotifSound_Enabled") }
+        didSet {
+            UserDefaults.standard.set(soundsEnabled, forKey: "PPNotifSound_Enabled")
+            PPNewOrderAlertRepeat.setSoundAndOrderAllowed(soundsEnabled && orderChannelEnabled)
+        }
+    }
+    @Published var repeatNewOrderSound: Bool {
+        didSet { PPNewOrderAlertRepeat.setRepeatEnabled(repeatNewOrderSound) }
     }
     @Published var hapticsEnabled: Bool {
         didSet { UserDefaults.standard.set(hapticsEnabled, forKey: "PPNotifHaptics_Enabled") }
@@ -70,6 +79,7 @@ final class AdminNotificationSettingsViewModel: ObservableObject {
         self.warningChannelEnabled = def.object(forKey: "PPNotifChannel_Warning") == nil ? true : def.bool(forKey: "PPNotifChannel_Warning")
 
         self.soundsEnabled = def.object(forKey: "PPNotifSound_Enabled") == nil ? true : def.bool(forKey: "PPNotifSound_Enabled")
+        self.repeatNewOrderSound = PPNewOrderAlertRepeat.readEnabled()
         self.hapticsEnabled = def.object(forKey: "PPNotifHaptics_Enabled") == nil ? true : def.bool(forKey: "PPNotifHaptics_Enabled")
         self.quietHoursEnabled = def.bool(forKey: "PPNotifQuietHours_Enabled")
 
@@ -178,6 +188,7 @@ final class AdminNotificationSettingsViewModel: ObservableObject {
         reviewChannelEnabled = true
         warningChannelEnabled = true
         soundsEnabled = true
+        repeatNewOrderSound = true
         hapticsEnabled = true
         quietHoursEnabled = false
         showResetConfirmation = false
@@ -657,6 +668,36 @@ struct AdminNotificationSettingsView: View {
                     Toggle("", isOn: $viewModel.soundsEnabled)
                         .labelsHidden()
                         .tint(AdminSurface.primary)
+                }
+                .padding(AdminSpacing.cardPadding)
+
+                Divider().background(AdminSurface.hairline).padding(.horizontal, AdminSpacing.cardPadding)
+
+                // New-order reminder (device-local; all other alerts remain single-play)
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.teal.opacity(0.14))
+                            .frame(width: 36, height: 36)
+                        Image(systemName: "repeat")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.teal)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Language.get("NotificationSettings_RepeatNewOrder_Title", alter: "تكرار صوت الطلب الجديد"))
+                            .font(AdminType.calloutBold)
+                            .foregroundStyle(AdminSurface.primaryText)
+                        Text(Language.get("NotificationSettings_RepeatNewOrder_Sub", alter: "يتكرر صوت الطلب الجديد باستمرار حتى تفتح تطبيق الإدارة. عند إيقافه، يُشغّل الصوت مرة واحدة."))
+                            .font(AdminType.caption)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Toggle("", isOn: $viewModel.repeatNewOrderSound)
+                        .labelsHidden()
+                        .tint(AdminSurface.primary)
+                        .accessibilityLabel(Language.get("NotificationSettings_RepeatNewOrder_Title", alter: "تكرار صوت الطلب الجديد"))
+                        .disabled(!viewModel.soundsEnabled || !viewModel.orderChannelEnabled)
                 }
                 .padding(AdminSpacing.cardPadding)
 

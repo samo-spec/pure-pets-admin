@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A91E000430C8000100A91E04 /* PPMenuHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = A91E000230C8000100A91E02 /* PPMenuHelper.m */; };
+		A91E000530C8000100A91E05 /* PPMenuHelperSwiftUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A91E000330C8000100A91E03 /* PPMenuHelperSwiftUI.swift */; };
+		8722F70A1B474990B17CEE06 /* PPNewOrderAlertRepeat.m in Sources */ = {isa = PBXBuildFile; fileRef = 4072D42A3F2141BFAEFC07D0 /* PPNewOrderAlertRepeat.m */; };
+		4DBD4E76FA124FD0B50422E3 /* PPNewOrderAlertRepeat.m in Sources */ = {isa = PBXBuildFile; fileRef = 4072D42A3F2141BFAEFC07D0 /* PPNewOrderAlertRepeat.m */; };
 		4907DFBAE4284DD68E949D2A /* admin-notification.caf in Resources */ = {isa = PBXBuildFile; fileRef = C32EE42BDA1249CD9D4808F1 /* admin-notification.caf */; };
 		1C8D0A29112C4CF394D7E436 /* NotificationService.m in Sources */ = {isa = PBXBuildFile; fileRef = 9E76C1EB47BC4EA2A1325681 /* NotificationService.m */; };
 		D76EB3463FC6424092F1E8EB /* AdminNotificationService.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A20D81B49DAD4EE5AF945CD8 /* AdminNotificationService.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -462,6 +466,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A91E000130C8000100A91E01 /* PPMenuHelper.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPMenuHelper.h; sourceTree = "<group>"; };
+		A91E000230C8000100A91E02 /* PPMenuHelper.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPMenuHelper.m; sourceTree = "<group>"; };
+		A91E000330C8000100A91E03 /* PPMenuHelperSwiftUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PPMenuHelperSwiftUI.swift; sourceTree = "<group>"; };
+		0211A597B05D42E2B59641BB /* PPNewOrderAlertRepeat.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPNewOrderAlertRepeat.h; sourceTree = "<group>"; };
+		4072D42A3F2141BFAEFC07D0 /* PPNewOrderAlertRepeat.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPNewOrderAlertRepeat.m; sourceTree = "<group>"; };
 		A20D81B49DAD4EE5AF945CD8 /* AdminNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AdminNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		9E76C1EB47BC4EA2A1325681 /* NotificationService.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NotificationService.m; sourceTree = "<group>"; };
 		F7E3D9B566E04F0EB77C5451 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -1398,6 +1407,8 @@
 				F2D33B3B2F4014EB0007EC75 /* PPSelectUsersViewController.m */,
 				F251FCD62E765E1500DFA8DB /* PPNotificationsManager.h */,
 				F251FCD72E765E1D00DFA8DB /* PPNotificationsManager.m */,
+				0211A597B05D42E2B59641BB /* PPNewOrderAlertRepeat.h */,
+				4072D42A3F2141BFAEFC07D0 /* PPNewOrderAlertRepeat.m */,
 				F266EA4F2E5B581A0072C2C2 /* NotificationManager+Targets.h */,
 				F266EA502E5B582B0072C2C2 /* NotificationManager+Targets.m */,
 				F266EA3F2E5B2C740072C2C2 /* NotificationDetailViewController.h */,
@@ -2231,6 +2242,9 @@
 				F266EA302E5AFE7F0072C2C2 /* PPS.m */,
 				F2D543002E5AD21E004F6B9F /* PPButtonHelper.h */,
 				F2D543012E5AD22A004F6B9F /* PPButtonHelper.m */,
+				A91E000130C8000100A91E01 /* PPMenuHelper.h */,
+				A91E000230C8000100A91E02 /* PPMenuHelper.m */,
+				A91E000330C8000100A91E03 /* PPMenuHelperSwiftUI.swift */,
 				F2D542FA2E5ABB58004F6B9F /* PPOptionCell.h */,
 				F2D542FB2E5ABB5D004F6B9F /* PPOptionCell.m */,
 				F2D542F72E5AABC2004F6B9F /* PPSelectOptionViewController.h */,
@@ -2579,6 +2593,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1C8D0A29112C4CF394D7E436 /* NotificationService.m in Sources */,
+				4DBD4E76FA124FD0B50422E3 /* PPNewOrderAlertRepeat.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2766,6 +2781,7 @@
 				F23DDE6E2F8BEC670020D4F4 /* PPAgentModel.m in Sources */,
 				F2A347C82E585B6300C6713D /* PetAccessory.m in Sources */,
 				F251FCD82E765E1D00DFA8DB /* PPNotificationsManager.m in Sources */,
+				8722F70A1B474990B17CEE06 /* PPNewOrderAlertRepeat.m in Sources */,
 				F28A76632E68956200D40BCF /* PPHUD.m in Sources */,
 				F25AF32F2E674BCD00DD9787 /* FUManager.m in Sources */,
 				F2A347D72E5868A700C6713D /* AccessoryCell.m in Sources */,
@@ -2832,6 +2848,8 @@
 				F2C71B212F97412900716209 /* PPStaffManagementViewController.m in Sources */,
 				F2C71B242F97412900716209 /* PPStaffPreviewViewController.m in Sources */,
 				F2D543022E5AD22A004F6B9F /* PPButtonHelper.m in Sources */,
+				A91E000430C8000100A91E04 /* PPMenuHelper.m in Sources */,
+				A91E000530C8000100A91E05 /* PPMenuHelperSwiftUI.swift in Sources */,
 				F3E6A1012FA1000100A1D001 /* AddUserViewController.m in Sources */,
 				F28B83F02E70A49100697671 /* PPBannersListVC.m in Sources */,
 				F28B84122E70C00100697671 /* PPFlagshipBannerCardCell.m in Sources */,

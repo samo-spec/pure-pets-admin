@@ -2,43 +2,113 @@
 //  PPBranchModel.m
 //  PurePetsAdmin
 //
-//  Firestore collection: "branches"
-//  Follows the same serialization patterns as PPVetModel / PPServiceModel.
+//  Firestore collection: "branches" (Canonical Schema V2)
+//  Backend single-writer authority: Pure Pets Infra/functions/branches.js
 //
 
 #import "PPBranchModel.h"
 #import "PPFirebaseCompat.h"
- 
-// PPSafeString, PPSafeDict, PPSafeDouble, PPSafeDate, PPSafeArray —
-// defined in PrefixHeader.pch via FUManager.h / PPMacros.h
+#import <math.h>
 
 // ---------------------------------------------------------------------------
-// MARK: - Firestore Field Keys (avoids typos across serialize/deserialize)
+// MARK: - Capability Keys
 // ---------------------------------------------------------------------------
 
-static NSString * const kFldCode        = @"code";
-static NSString * const kFldNameAr      = @"nameAr";
-static NSString * const kFldNameEn      = @"nameEn";
-static NSString * const kFldAddress     = @"address";
-static NSString * const kFldPhone       = @"phone";
-static NSString * const kFldLatitude    = @"latitude";
-static NSString * const kFldLongitude   = @"longitude";
-static NSString * const kFldLocationPoints = @"locationPoints";
-static NSString * const kFldIsActive    = @"isActive";
-static NSString * const kFldIsDefault   = @"isDefault";
+NSString * const PPBranchCapabilityPOS               = @"pos";
+NSString * const PPBranchCapabilityPickup            = @"pickup";
+NSString * const PPBranchCapabilityDeliveryDispatch  = @"deliveryDispatch";
+NSString * const PPBranchCapabilityLivePetQuarantine = @"livePetQuarantine";
+NSString * const PPBranchCapabilityHotel             = @"hotel";
+NSString * const PPBranchCapabilityGrooming          = @"grooming";
+NSString * const PPBranchCapabilityVet               = @"vet";
+
+// ---------------------------------------------------------------------------
+// MARK: - Firestore Field Keys
+// ---------------------------------------------------------------------------
+
+static NSString * const kFldCode               = @"code";
+static NSString * const kFldNameAr             = @"nameAr";
+static NSString * const kFldNameEn             = @"nameEn";
+static NSString * const kFldAddress            = @"address";
+static NSString * const kFldCity               = @"city";
+static NSString * const kFldZoneNumber         = @"zoneNumber";
+static NSString * const kFldStreetNumber       = @"streetNumber";
+static NSString * const kFldBuildingNumber     = @"buildingNumber";
+static NSString * const kFldCountryCode        = @"countryCode";
+static NSString * const kFldTimezone           = @"timezone";
+static NSString * const kFldCurrency           = @"currency";
+static NSString * const kFldPhone              = @"phone";
+static NSString * const kFldWhatsapp           = @"whatsapp";
+static NSString * const kFldEmail              = @"email";
+static NSString * const kFldLatitude           = @"latitude";
+static NSString * const kFldLongitude          = @"longitude";
+static NSString * const kFldLocationPoints     = @"locationPoints";
+static NSString * const kFldIsActive           = @"isActive";
+static NSString * const kFldIsDefault          = @"isDefault";
 static NSString * const kFldIsConsumerAppStock = @"isConsumerAppStock";
-static NSString * const kFldStockMode   = @"stockMode";
-static NSString * const kFldManagerId   = @"managerId";
-static NSString * const kFldOperatingHours = @"operatingHours";
-static NSString * const kFldTaxNumber   = @"taxNumber";
-static NSString * const kFldCrNumber    = @"crNumber";
-static NSString * const kFldCreatedAt   = @"createdAt";
-static NSString * const kFldUpdatedAt   = @"updatedAt";
-static NSString * const kFldCreatedBy   = @"createdBy";
+static NSString * const kFldIsDeleted          = @"isDeleted";
+static NSString * const kFldStockMode          = @"stockMode";
+static NSString * const kFldCapabilities       = @"capabilities";
+static NSString * const kFldManagerId          = @"managerId";
+static NSString * const kFldManagerName        = @"managerName";
+static NSString * const kFldOperatingHours     = @"operatingHours";
+static NSString * const kFldOperatingSchedule  = @"operatingSchedule";
+static NSString * const kFldTaxNumber          = @"taxNumber";
+static NSString * const kFldCrNumber           = @"crNumber";
+static NSString * const kFldSchemaVersion      = @"schemaVersion";
+static NSString * const kFldRevision           = @"revision";
+static NSString * const kFldCreatedAt          = @"createdAt";
+static NSString * const kFldUpdatedAt          = @"updatedAt";
+static NSString * const kFldCreatedBy          = @"createdBy";
+static NSString * const kFldUpdatedBy          = @"updatedBy";
+static NSString * const kFldArchivedAt         = @"archivedAt";
+static NSString * const kFldArchivedBy         = @"archivedBy";
 
-// Raw Firestore stockMode strings (canonical values).
 static NSString * const kStockModePerAgent = @"perAgent";
 static NSString * const kStockModeBranch   = @"branch";
+
+// ---------------------------------------------------------------------------
+// MARK: - Helpers
+// ---------------------------------------------------------------------------
+
+static NSString * _Nullable PPBranchOptionalTrimmed(id _Nullable raw) {
+    NSString *s = [PPSafeString(raw) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return s.length > 0 ? s : nil;
+}
+
+static BOOL PPBranchParseStrictDouble(id _Nullable raw, double *outValue) {
+    if (!raw || raw == [NSNull null]) return NO;
+    if ([raw isKindOfClass:[NSNumber class]]) {
+        if (strcmp([(NSNumber *)raw objCType], @encode(BOOL)) == 0) return NO;
+        double v = [(NSNumber *)raw doubleValue];
+        if (!isfinite(v)) return NO;
+        if (outValue) *outValue = v;
+        return YES;
+    }
+    if ([raw isKindOfClass:[NSString class]]) {
+        NSString *trimmed = [(NSString *)raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (trimmed.length == 0) return NO;
+        NSScanner *scanner = [NSScanner scannerWithString:trimmed];
+        double v = 0.0;
+        if ([scanner scanDouble:&v] && scanner.isAtEnd && isfinite(v)) {
+            if (outValue) *outValue = v;
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static NSDictionary<NSString *, NSNumber *> *PPBranchDefaultCapabilities(void) {
+    return @{
+        PPBranchCapabilityPOS: @YES,
+        PPBranchCapabilityPickup: @YES,
+        PPBranchCapabilityDeliveryDispatch: @YES,
+        PPBranchCapabilityLivePetQuarantine: @NO,
+        PPBranchCapabilityHotel: @NO,
+        PPBranchCapabilityGrooming: @NO,
+        PPBranchCapabilityVet: @NO,
+    };
+}
 
 // ---------------------------------------------------------------------------
 // MARK: - Implementation
@@ -46,9 +116,31 @@ static NSString * const kStockModeBranch   = @"branch";
 
 @implementation PPBranchModel
 
-// ---------------------------------------------------------------------------
-// MARK: - Known-Key Set (used to populate extraFields safely)
-// ---------------------------------------------------------------------------
+- (instancetype)init {
+    if (self = [super init]) {
+        _branchID = @"";
+        _code = @"";
+        _nameAr = @"";
+        _nameEn = @"";
+        _address = @"";
+        _countryCode = @"QA";
+        _timezone = @"Asia/Qatar";
+        _currency = @"QAR";
+        _phone = @"";
+        _isActive = YES;
+        _isDefault = NO;
+        _isConsumerAppStock = NO;
+        _isDeleted = NO;
+        _stockMode = PPBranchStockModePerAgent;
+        _capabilities = PPBranchDefaultCapabilities();
+        _schemaVersion = 2;
+        _revision = 0;
+        _createdBy = @"";
+        _updatedBy = @"";
+        _extraFields = @{};
+    }
+    return self;
+}
 
 + (NSSet<NSString *> *)pp_knownKeys {
     static NSSet *set;
@@ -57,9 +149,18 @@ static NSString * const kStockModeBranch   = @"branch";
         set = [NSSet setWithArray:@[
             kFldCode,
             kFldNameAr, kFldNameEn,
-            @"name",           // legacy nested { ar, en } dict
+            @"name",
             kFldAddress,
+            kFldCity,
+            kFldZoneNumber,
+            kFldStreetNumber,
+            kFldBuildingNumber,
+            kFldCountryCode,
+            kFldTimezone,
+            kFldCurrency,
             kFldPhone,
+            kFldWhatsapp,
+            kFldEmail,
             kFldLatitude,
             kFldLongitude,
             kFldLocationPoints,
@@ -70,17 +171,48 @@ static NSString * const kStockModeBranch   = @"branch";
             kFldIsConsumerAppStock,
             @"isUserAppStock",
             @"isConsumerStockBranch",
+            kFldIsDeleted,
             kFldStockMode,
+            kFldCapabilities,
             kFldManagerId,
+            kFldManagerName,
             kFldOperatingHours,
+            kFldOperatingSchedule,
             kFldTaxNumber,
             kFldCrNumber,
+            kFldSchemaVersion,
+            kFldRevision,
             kFldCreatedAt,
             kFldUpdatedAt,
             kFldCreatedBy,
+            kFldUpdatedBy,
+            kFldArchivedAt,
+            kFldArchivedBy,
         ]];
     });
     return set;
+}
+
+// ---------------------------------------------------------------------------
+// MARK: - Validation & Canonical Code Helpers
+// ---------------------------------------------------------------------------
+
++ (BOOL)isValidLatitude:(double)latitude longitude:(double)longitude {
+    if (!isfinite(latitude) || !isfinite(longitude)) return NO;
+    if (fabs(latitude) > 90.0 || fabs(longitude) > 180.0) return NO;
+    return (fabs(latitude) > 0.0001 || fabs(longitude) > 0.0001);
+}
+
++ (NSString *)canonicalBranchCodeForSeed:(nullable NSString *)seed {
+    NSString *source = seed.length > 0 ? seed : [[NSUUID UUID] UUIDString];
+    NSCharacterSet *nonAlnum = [[NSCharacterSet alphanumericCharacterSet] invertedSet];
+    NSString *cleaned = [[[source componentsSeparatedByCharactersInSet:nonAlnum] componentsJoinedByString:@""] uppercaseString];
+    if (cleaned.length < 8) {
+        NSString *pad = [[[[NSUUID UUID] UUIDString] stringByReplacingOccurrencesOfString:@"-" withString:@""] uppercaseString];
+        cleaned = [cleaned stringByAppendingString:pad];
+    }
+    NSString *token = [cleaned substringToIndex:8];
+    return [NSString stringWithFormat:@"PP-BRCH-%@", token];
 }
 
 // ---------------------------------------------------------------------------
@@ -88,8 +220,8 @@ static NSString * const kStockModeBranch   = @"branch";
 // ---------------------------------------------------------------------------
 
 + (instancetype)fromDictionary:(NSDictionary *)dict withID:(NSString *)branchID {
-    PPBranchModel *m  = [[PPBranchModel alloc] init];
-    NSDictionary  *d  = PPSafeDict(dict);
+    PPBranchModel *m = [[PPBranchModel alloc] init];
+    NSDictionary *d  = PPSafeDict(dict);
 
     m.branchID = PPSafeString(branchID);
     m.code     = PPSafeString(d[kFldCode]);
@@ -97,57 +229,109 @@ static NSString * const kStockModeBranch   = @"branch";
     // Name — support both flat (nameAr / nameEn) and nested ({ ar, en }) shapes.
     NSDictionary *nameDict = ([d[@"name"] isKindOfClass:NSDictionary.class])
                              ? (NSDictionary *)d[@"name"] : @{};
+    NSString *legacySingleName = ([d[@"name"] isKindOfClass:NSString.class])
+                                 ? PPSafeString(d[@"name"]) : @"";
 
     NSString *flatAr = PPSafeString(d[kFldNameAr]);
     NSString *flatEn = PPSafeString(d[kFldNameEn]);
 
     m.nameAr = flatAr.length ? flatAr : PPSafeString(nameDict[@"ar"]);
-    m.nameEn = flatEn.length ? flatEn : PPSafeString(nameDict[@"en"]);
+    m.nameEn = flatEn.length ? flatEn : (PPSafeString(nameDict[@"en"]).length ? PPSafeString(nameDict[@"en"]) : legacySingleName);
 
-    m.address   = PPSafeString(d[kFldAddress]);
-    m.phone     = PPSafeString(d[kFldPhone]);
+    // Address, Blue Plate & Locale
+    m.address        = PPSafeString(d[kFldAddress]);
+    m.city           = PPBranchOptionalTrimmed(d[kFldCity]);
+    m.zoneNumber     = PPBranchOptionalTrimmed(d[kFldZoneNumber]);
+    m.streetNumber   = PPBranchOptionalTrimmed(d[kFldStreetNumber]);
+    m.buildingNumber = PPBranchOptionalTrimmed(d[kFldBuildingNumber]);
+    m.countryCode    = PPBranchOptionalTrimmed(d[kFldCountryCode]) ?: @"QA";
+    m.timezone       = PPBranchOptionalTrimmed(d[kFldTimezone]) ?: @"Asia/Qatar";
+    m.currency       = PPBranchOptionalTrimmed(d[kFldCurrency]) ?: @"QAR";
 
-    // Coordinates & Pickup Telemetry
+    // Contact Channels
+    m.phone    = PPSafeString(d[kFldPhone]);
+    m.whatsapp = PPBranchOptionalTrimmed(d[kFldWhatsapp]);
+    m.email    = PPBranchOptionalTrimmed(d[kFldEmail]);
+
+    // Coordinates & Pickup Telemetry (strict finite + range validation)
     double lat = 0.0;
     double lng = 0.0;
     BOOL hasCoords = NO;
-    if (d[kFldLatitude] != nil && d[kFldLongitude] != nil) {
-        lat = [d[kFldLatitude] doubleValue];
-        lng = [d[kFldLongitude] doubleValue];
-        hasCoords = (fabs(lat) > 0.0001 || fabs(lng) > 0.0001);
-    } else if (d[@"lat"] != nil && d[@"lng"] != nil) {
-        lat = [d[@"lat"] doubleValue];
-        lng = [d[@"lng"] doubleValue];
-        hasCoords = (fabs(lat) > 0.0001 || fabs(lng) > 0.0001);
+
+    double candidateLat = 0.0, candidateLng = 0.0;
+    if (PPBranchParseStrictDouble(d[kFldLatitude], &candidateLat) &&
+        PPBranchParseStrictDouble(d[kFldLongitude], &candidateLng) &&
+        [self isValidLatitude:candidateLat longitude:candidateLng]) {
+        lat = candidateLat;
+        lng = candidateLng;
+        hasCoords = YES;
+    } else if (PPBranchParseStrictDouble(d[@"lat"], &candidateLat) &&
+               PPBranchParseStrictDouble(d[@"lng"], &candidateLng) &&
+               [self isValidLatitude:candidateLat longitude:candidateLng]) {
+        lat = candidateLat;
+        lng = candidateLng;
+        hasCoords = YES;
     }
-    NSString *locPoints = PPSafeString(d[kFldLocationPoints]);
+
+    NSString *locPoints = PPBranchOptionalTrimmed(d[kFldLocationPoints]);
     if (!hasCoords && locPoints.length > 0) {
-        NSArray *parts = [locPoints componentsSeparatedByString:@","];
-        if (parts.count >= 2) {
-            lat = [[parts[0] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] doubleValue];
-            lng = [[parts[1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] doubleValue];
-            hasCoords = (fabs(lat) > 0.0001 || fabs(lng) > 0.0001);
+        NSArray<NSString *> *parts = [locPoints componentsSeparatedByString:@","];
+        if (parts.count == 2 &&
+            PPBranchParseStrictDouble(parts[0], &candidateLat) &&
+            PPBranchParseStrictDouble(parts[1], &candidateLng) &&
+            [self isValidLatitude:candidateLat longitude:candidateLng]) {
+            lat = candidateLat;
+            lng = candidateLng;
+            hasCoords = YES;
         }
     }
-    m.latitude = lat;
-    m.longitude = lng;
+
+    m.latitude       = hasCoords ? lat : 0.0;
+    m.longitude      = hasCoords ? lng : 0.0;
     m.hasCoordinates = hasCoords;
-    m.locationPoints = locPoints.length ? locPoints : (hasCoords ? [NSString stringWithFormat:@"%f,%f", lat, lng] : nil);
+    m.locationPoints = hasCoords ? [NSString stringWithFormat:@"%.6f,%.6f", lat, lng] : nil;
 
-    m.isActive  = [d[kFldIsActive]  boolValue];
-    m.isDefault = [d[kFldIsDefault] boolValue];
-    m.isConsumerAppStock = [d[kFldIsConsumerAppStock] boolValue] || [d[@"isUserAppStock"] boolValue] || [d[@"isConsumerStockBranch"] boolValue];
-    m.stockMode = [self stockModeFromRaw:PPSafeString(d[kFldStockMode])];
+    // Operational State
+    m.isActive           = d[kFldIsActive] != nil ? [d[kFldIsActive] boolValue] : YES;
+    m.isDefault          = [d[kFldIsDefault] boolValue];
+    m.isConsumerAppStock = [d[kFldIsConsumerAppStock] boolValue] ||
+                           [d[@"isUserAppStock"] boolValue] ||
+                           [d[@"isConsumerStockBranch"] boolValue];
+    m.isDeleted          = [d[kFldIsDeleted] boolValue];
+    m.stockMode          = [self stockModeFromRaw:PPSafeString(d[kFldStockMode])];
 
-    m.managerId        = PPSafeString(d[kFldManagerId]);
-    m.operatingHours   = PPSafeString(d[kFldOperatingHours]);
-    m.taxNumber        = PPSafeString(d[kFldTaxNumber]);
-    m.crNumber         = PPSafeString(d[kFldCrNumber]);
+    // Capabilities
+    NSMutableDictionary<NSString *, NSNumber *> *caps = [PPBranchDefaultCapabilities() mutableCopy];
+    if ([d[kFldCapabilities] isKindOfClass:[NSDictionary class]]) {
+        NSDictionary *rawCaps = (NSDictionary *)d[kFldCapabilities];
+        for (NSString *capKey in caps.allKeys) {
+            id rawVal = rawCaps[capKey];
+            if ([rawVal isKindOfClass:[NSNumber class]]) {
+                caps[capKey] = @([rawVal boolValue]);
+            }
+        }
+    }
+    m.capabilities = [caps copy];
 
-    // Timestamps — Firestore may send FIRTimestamp; PPSafeDate handles the cast.
-    m.createdAt = PPSafeDate(d[kFldCreatedAt]);
-    m.updatedAt = PPSafeDate(d[kFldUpdatedAt]);
-    m.createdBy = PPSafeString(d[kFldCreatedBy]);
+    // Enterprise Compliance & Governance Metadata
+    m.managerId      = PPBranchOptionalTrimmed(d[kFldManagerId]);
+    m.managerName    = PPBranchOptionalTrimmed(d[kFldManagerName]);
+    m.operatingHours = PPBranchOptionalTrimmed(d[kFldOperatingHours]);
+    m.taxNumber      = PPBranchOptionalTrimmed(d[kFldTaxNumber]);
+    m.crNumber       = PPBranchOptionalTrimmed(d[kFldCrNumber]);
+    if ([d[kFldOperatingSchedule] isKindOfClass:[NSDictionary class]]) {
+        m.operatingSchedule = [(NSDictionary *)d[kFldOperatingSchedule] copy];
+    }
+
+    // Versioning & Audit Meta
+    m.schemaVersion = d[kFldSchemaVersion] != nil ? [d[kFldSchemaVersion] integerValue] : 1;
+    m.revision      = d[kFldRevision] != nil ? [d[kFldRevision] integerValue] : 0;
+    m.createdAt     = PPSafeDate(d[kFldCreatedAt]);
+    m.updatedAt     = PPSafeDate(d[kFldUpdatedAt]);
+    m.createdBy     = PPSafeString(d[kFldCreatedBy]);
+    m.updatedBy     = PPSafeString(d[kFldUpdatedBy]);
+    m.archivedAt    = PPSafeDate(d[kFldArchivedAt]);
+    m.archivedBy    = PPBranchOptionalTrimmed(d[kFldArchivedBy]);
 
     // Preserve unknown fields for forward-compatibility.
     NSMutableDictionary *extras = [d mutableCopy];
@@ -162,12 +346,11 @@ static NSString * const kStockModeBranch   = @"branch";
 // ---------------------------------------------------------------------------
 
 + (PPBranchStockMode)stockModeFromRaw:(NSString *)raw {
-    NSString *lower = raw.lowercaseString;
+    NSString *lower = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].lowercaseString;
     if ([lower isEqualToString:@"branch"] ||
-        [lower isEqualToString:@"shared"]) {   // "shared" is a Console alias
+        [lower isEqualToString:@"shared"]) {
         return PPBranchStockModeBranch;
     }
-    // Default: "perAgent" (also handles "separate" Console alias)
     return PPBranchStockModePerAgent;
 }
 
@@ -178,10 +361,8 @@ static NSString * const kStockModeBranch   = @"branch";
 - (NSDictionary *)toDictionary {
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
 
-    // Merge preserved extras first; canonical fields override below.
     [d addEntriesFromDictionary:PPSafeDict(self.extraFields)];
 
-    // Core fields — write both flat and nested name for cross-app compat.
     d[kFldCode]    = PPSafeString(self.code);
     d[kFldNameAr]  = PPSafeString(self.nameAr);
     d[kFldNameEn]  = PPSafeString(self.nameEn);
@@ -190,38 +371,113 @@ static NSString * const kStockModeBranch   = @"branch";
         @"en": PPSafeString(self.nameEn)
     };
 
-    d[kFldAddress]   = PPSafeString(self.address);
-    d[kFldPhone]     = PPSafeString(self.phone);
+    d[kFldAddress]     = PPSafeString(self.address);
+    d[kFldCountryCode] = self.countryCode.length ? self.countryCode : @"QA";
+    d[kFldTimezone]    = self.timezone.length ? self.timezone : @"Asia/Qatar";
+    d[kFldCurrency]    = self.currency.length ? self.currency : @"QAR";
+    d[kFldPhone]       = PPSafeString(self.phone);
 
-    if (self.hasCoordinates) {
-        d[kFldLatitude] = @(self.latitude);
-        d[kFldLongitude] = @(self.longitude);
-        d[kFldLocationPoints] = self.locationPoints.length ? self.locationPoints : [NSString stringWithFormat:@"%f,%f", self.latitude, self.longitude];
+    if (self.city.length)           d[kFldCity]           = self.city;
+    if (self.zoneNumber.length)     d[kFldZoneNumber]     = self.zoneNumber;
+    if (self.streetNumber.length)   d[kFldStreetNumber]   = self.streetNumber;
+    if (self.buildingNumber.length) d[kFldBuildingNumber] = self.buildingNumber;
+    if (self.whatsapp.length)       d[kFldWhatsapp]       = self.whatsapp;
+    if (self.email.length)          d[kFldEmail]          = self.email;
+
+    if (self.hasCoordinates && [PPBranchModel isValidLatitude:self.latitude longitude:self.longitude]) {
+        d[kFldLatitude]       = @(self.latitude);
+        d[kFldLongitude]      = @(self.longitude);
+        d[kFldLocationPoints] = [NSString stringWithFormat:@"%.6f,%.6f", self.latitude, self.longitude];
     }
 
-    d[kFldIsActive]  = @(self.isActive);
-    d[kFldIsDefault] = @(self.isDefault);
+    d[kFldIsActive]           = @(self.isActive);
+    d[kFldIsDefault]          = @(self.isDefault);
     d[kFldIsConsumerAppStock] = @(self.isConsumerAppStock);
-    d[kFldStockMode] = [self stockModeRawValue];
+    d[kFldIsDeleted]          = @(self.isDeleted);
+    d[kFldStockMode]          = [self stockModeRawValue];
+    d[kFldCapabilities]       = self.capabilities ?: PPBranchDefaultCapabilities();
 
-    if (self.managerId.length)      d[kFldManagerId]      = self.managerId;
-    if (self.operatingHours.length) d[kFldOperatingHours] = self.operatingHours;
-    if (self.taxNumber.length)      d[kFldTaxNumber]      = self.taxNumber;
-    if (self.crNumber.length)       d[kFldCrNumber]       = self.crNumber;
+    if (self.managerId.length)         d[kFldManagerId]         = self.managerId;
+    if (self.managerName.length)       d[kFldManagerName]       = self.managerName;
+    if (self.operatingHours.length)    d[kFldOperatingHours]    = self.operatingHours;
+    if (self.operatingSchedule.count)  d[kFldOperatingSchedule] = self.operatingSchedule;
+    if (self.taxNumber.length)         d[kFldTaxNumber]         = self.taxNumber;
+    if (self.crNumber.length)          d[kFldCrNumber]          = self.crNumber;
 
-    // Always stamp updatedAt on every write.
-    d[kFldUpdatedAt] = [NSDate date];
+    d[kFldSchemaVersion] = @(self.schemaVersion > 0 ? self.schemaVersion : 2);
+    d[kFldRevision]      = @(MAX(0, self.revision));
 
-    // createdAt and createdBy only written when present (set at creation time).
-    if (self.createdAt)        d[kFldCreatedAt] = self.createdAt;
-    if (self.createdBy.length) d[kFldCreatedBy] = self.createdBy;
+    if (self.createdAt)           d[kFldCreatedAt]  = self.createdAt;
+    if (self.updatedAt)           d[kFldUpdatedAt]  = self.updatedAt;
+    if (self.createdBy.length)    d[kFldCreatedBy]  = self.createdBy;
+    if (self.updatedBy.length)    d[kFldUpdatedBy]  = self.updatedBy;
+    if (self.archivedAt)          d[kFldArchivedAt] = self.archivedAt;
+    if (self.archivedBy.length)   d[kFldArchivedBy] = self.archivedBy;
 
     return [d copy];
 }
 
 // ---------------------------------------------------------------------------
-// MARK: - Helpers
+// MARK: - Domain Helpers
 // ---------------------------------------------------------------------------
+
+- (BOOL)hasCapability:(NSString *)capabilityKey {
+    if (capabilityKey.length == 0) return NO;
+    NSNumber *flag = self.capabilities[capabilityKey];
+    return flag != nil ? flag.boolValue : NO;
+}
+
+- (double)metadataReadinessScore {
+    // 5-pillar weighted operational readiness (total = 1.00):
+    // 1. Identity (0.20): bilingual name + code
+    // 2. Spatial Pickup (0.25): valid coordinates + address
+    // 3. Contact (0.15): phone + optional secondary channel (whatsapp/email)
+    // 4. Operations (0.15): operatingHours + assigned manager
+    // 5. Enterprise Compliance (0.25): crNumber + taxNumber
+    double score = 0.0;
+
+    BOOL hasAr = [self.nameAr stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length > 0;
+    BOOL hasEn = [self.nameEn stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length > 0;
+    BOOL hasCode = [self.code stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length > 0;
+    if (hasAr && hasEn) score += 0.14;
+    else if (hasAr || hasEn) score += 0.08;
+    if (hasCode) score += 0.06;
+
+    BOOL hasAddr = [self.address stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length > 0;
+    if (self.hasCoordinates && [PPBranchModel isValidLatitude:self.latitude longitude:self.longitude]) score += 0.17;
+    if (hasAddr) score += 0.08;
+
+    BOOL hasPhone = [self.phone stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length > 0;
+    BOOL hasSecondaryContact = self.whatsapp.length > 0 || self.email.length > 0;
+    if (hasPhone) score += 0.11;
+    if (hasSecondaryContact) score += 0.04;
+
+    if (self.operatingHours.length > 0 || self.operatingSchedule.count > 0) score += 0.08;
+    if (self.managerId.length > 0) score += 0.07;
+
+    if (self.crNumber.length > 0) score += 0.13;
+    if (self.taxNumber.length > 0) score += 0.12;
+
+    return fmin(1.0, fmax(0.0, score));
+}
+
+- (nullable NSString *)formattedBluePlateAddress {
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    BOOL rtl = [Language isRTL];
+    if (self.zoneNumber.length) {
+        [parts addObject:[NSString stringWithFormat:@"%@ %@", rtl ? @"منطقة" : @"Zone", self.zoneNumber]];
+    }
+    if (self.streetNumber.length) {
+        [parts addObject:[NSString stringWithFormat:@"%@ %@", rtl ? @"شارع" : @"St", self.streetNumber]];
+    }
+    if (self.buildingNumber.length) {
+        [parts addObject:[NSString stringWithFormat:@"%@ %@", rtl ? @"مبنى" : @"Bldg", self.buildingNumber]];
+    }
+    if (self.city.length) {
+        [parts addObject:self.city];
+    }
+    return parts.count > 0 ? [parts componentsJoinedByString:@" · "] : nil;
+}
 
 - (NSString *)stockModeRawValue {
     switch (self.stockMode) {
@@ -253,29 +509,47 @@ static NSString * const kStockModeBranch   = @"branch";
 // ---------------------------------------------------------------------------
 
 - (id)copyWithZone:(NSZone *)zone {
-    PPBranchModel *copy        = [[PPBranchModel allocWithZone:zone] init];
-    copy.branchID   = self.branchID;
-    copy.code       = self.code;
-    copy.nameAr     = self.nameAr;
-    copy.nameEn     = self.nameEn;
-    copy.address    = self.address;
-    copy.phone      = self.phone;
-    copy.latitude   = self.latitude;
-    copy.longitude  = self.longitude;
-    copy.locationPoints = self.locationPoints;
-    copy.hasCoordinates = self.hasCoordinates;
-    copy.isActive   = self.isActive;
-    copy.isDefault  = self.isDefault;
-    copy.isConsumerAppStock = self.isConsumerAppStock;
-    copy.stockMode  = self.stockMode;
-    copy.managerId  = self.managerId;
-    copy.operatingHours = self.operatingHours;
-    copy.taxNumber  = self.taxNumber;
-    copy.crNumber   = self.crNumber;
-    copy.createdAt  = self.createdAt;
-    copy.updatedAt  = self.updatedAt;
-    copy.createdBy  = self.createdBy;
-    copy.extraFields = self.extraFields;
+    PPBranchModel *copy      = [[PPBranchModel allocWithZone:zone] init];
+    copy.branchID            = self.branchID;
+    copy.code                = self.code;
+    copy.nameAr              = self.nameAr;
+    copy.nameEn              = self.nameEn;
+    copy.address             = self.address;
+    copy.city                = self.city;
+    copy.zoneNumber          = self.zoneNumber;
+    copy.streetNumber        = self.streetNumber;
+    copy.buildingNumber      = self.buildingNumber;
+    copy.countryCode         = self.countryCode;
+    copy.timezone            = self.timezone;
+    copy.currency            = self.currency;
+    copy.phone               = self.phone;
+    copy.whatsapp            = self.whatsapp;
+    copy.email               = self.email;
+    copy.latitude            = self.latitude;
+    copy.longitude           = self.longitude;
+    copy.locationPoints      = self.locationPoints;
+    copy.hasCoordinates      = self.hasCoordinates;
+    copy.isActive            = self.isActive;
+    copy.isDefault           = self.isDefault;
+    copy.isConsumerAppStock  = self.isConsumerAppStock;
+    copy.isDeleted           = self.isDeleted;
+    copy.stockMode           = self.stockMode;
+    copy.capabilities        = self.capabilities;
+    copy.managerId           = self.managerId;
+    copy.managerName         = self.managerName;
+    copy.operatingHours      = self.operatingHours;
+    copy.operatingSchedule   = self.operatingSchedule;
+    copy.taxNumber           = self.taxNumber;
+    copy.crNumber            = self.crNumber;
+    copy.schemaVersion       = self.schemaVersion;
+    copy.revision            = self.revision;
+    copy.createdAt           = self.createdAt;
+    copy.updatedAt           = self.updatedAt;
+    copy.createdBy           = self.createdBy;
+    copy.updatedBy           = self.updatedBy;
+    copy.archivedAt          = self.archivedAt;
+    copy.archivedBy          = self.archivedBy;
+    copy.extraFields         = self.extraFields;
     return copy;
 }
 

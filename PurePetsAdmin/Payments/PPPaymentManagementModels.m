@@ -621,6 +621,21 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
     record.userId = PPPaymentAdminStringFromCandidates(dictionary, @[@"userId", @"uid"]);
     record.userDisplayName = PPPaymentAdminStringFromCandidates(dictionary, @[@"userDisplayName", @"customerName", @"customerDisplayName"]);
     record.userEmail = PPPaymentAdminStringFromCandidates(dictionary, @[@"userEmail", @"customerEmail"]);
+    NSDictionary *shippingSnapshot = PPPaymentAdminSafeDictionary(dictionary[@"shippingAddressSnapshot"]);
+    NSString *phone = PPPaymentAdminStringFromCandidates(dictionary, @[@"userPhone", @"customerPhone", @"phoneNumber", @"phone", @"MobileNo"]);
+    if (phone.length == 0) {
+        phone = PPPaymentAdminStringFromCandidates(shippingSnapshot, @[@"phoneNumber", @"phone", @"MobileNo"]);
+    }
+    record.userPhone = phone ?: @"";
+    NSString *photoCandidate = PPPaymentAdminStringFromCandidates(dictionary, @[@"userPhotoURL", @"customerPhotoURL", @"UserImageUrl", @"photoURL", @"photoUrl", @"avatarURL", @"avatarUrl"]);
+    NSURL *parsedPhotoURL = photoCandidate.length > 0 ? [NSURL URLWithString:photoCandidate] : nil;
+    NSString *photoScheme = parsedPhotoURL.scheme.lowercaseString;
+    if (parsedPhotoURL.host.length > 0 && ([photoScheme isEqualToString:@"https"] || [photoScheme isEqualToString:@"http"])) {
+        record.userPhotoURL = photoCandidate;
+    } else {
+        record.userPhotoURL = @"";
+    }
+    record.userVerified = NO;
     record.rawStatus = [self normalizedStatusString:dictionary[@"status"]];
     record.paymentMethodId = PPPaymentAdminNormalizedPaymentMethod(dictionary[@"paymentMethodId"], dictionary[@"paymentProvider"]);
     record.paymentProvider = PPPaymentAdminStringFromCandidates(dictionary, @[@"paymentProvider"]);
@@ -688,7 +703,7 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
                                                                 record.paidAt,
                                                                 record.paymentCollectedAt);
     record.items = [PPPaymentAdminSafeArray(dictionary[@"items"]) copy];
-    record.shippingAddressSnapshot = PPPaymentAdminSafeDictionary(dictionary[@"shippingAddressSnapshot"]);
+    record.shippingAddressSnapshot = shippingSnapshot;
     record.inventoryDeducted = [dictionary[@"inventoryDeducted"] boolValue];
     record.inventoryRestocked = [dictionary[@"inventoryRestocked"] boolValue];
     record.paymentResponse = [dictionary[@"paymentResponse"] isKindOfClass:NSDictionary.class] ? dictionary[@"paymentResponse"] : nil;
@@ -922,8 +937,27 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
     return @"pending";
 }
 
+// Keep the original payment record intact for financial review.
+- (NSArray<NSDictionary *> *)officialOrderItems
+{
+    NSMutableArray<NSDictionary *> *official = [NSMutableArray array];
+    for (id value in self.items) {
+        if (![value isKindOfClass:NSDictionary.class]) continue;
+        NSDictionary *line = value;
+        if ([line[@"ownerType"] isEqual:@"partner"] || [line[@"source"] isEqual:@"provider_marketplace"]) continue;
+        NSString *owner = PPPaymentAdminTrimmedString(line[@"ownerID"]);
+        if (!owner.length) owner = PPPaymentAdminTrimmedString(line[@"ownerId"]);
+        if (!owner.length) owner = PPPaymentAdminTrimmedString(line[@"providerId"]);
+        if (!owner.length || [owner isEqualToString:@"platform"] || [owner isEqualToString:@"PUIDPOFFICILAL20262214"]) {
+            [official addObject:line];
+        }
+    }
+    return official.copy;
+}
+
 - (BOOL)matchesFilters:(PPPaymentManagementFilters *)filters
 {
+    if (self.items.count > 0 && self.officialOrderItems.count == 0) return NO;
     PPPaymentManagementFilters *resolvedFilters = filters ?: [PPPaymentManagementFilters defaultFilters];
     NSString *statusFilter = PPPaymentAdminEffectiveString(resolvedFilters.statusKey);
     if (statusFilter.length > 0 && ![statusFilter isEqualToString:@"all"]) {
@@ -968,6 +1002,7 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
         PPPaymentAdminEffectiveString(self.orderNumber),
         PPPaymentAdminEffectiveString(self.userDisplayName),
         PPPaymentAdminEffectiveString(self.userEmail),
+        PPPaymentAdminEffectiveString(self.userPhone),
         PPPaymentAdminEffectiveString(self.paymentMethodId),
         PPPaymentAdminEffectiveString(self.paymentStatus),
         PPPaymentAdminEffectiveString(self.paymentProvider),

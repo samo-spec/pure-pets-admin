@@ -295,40 +295,100 @@
 
 - (void)testBranchModelSerializationAndEnterpriseFields {
     NSDictionary *raw = @{
-        @"code": @"DOH-01",
+        @"code": @"PP-BRCH-DOHA0001",
         @"nameAr": @"فرع الدوحة",
         @"nameEn": @"Doha Branch",
         @"address": @"Al Sadd, Doha",
+        @"city": @"Doha",
+        @"zoneNumber": @"45",
+        @"streetNumber": @"340",
+        @"buildingNumber": @"18",
         @"phone": @"+974 4444 1111",
+        @"whatsapp": @"+974 5555 1111",
+        @"email": @"doha@purepets.qa",
+        @"latitude": @(25.2605),
+        @"longitude": @(51.4880),
         @"isActive": @YES,
         @"isDefault": @YES,
+        @"isConsumerAppStock": @YES,
+        @"isDeleted": @NO,
         @"stockMode": @"branch",
+        @"capabilities": @{
+            @"pos": @YES,
+            @"pickup": @YES,
+            @"hotel": @YES,
+            @"vet": @NO
+        },
         @"managerId": @"staff_manager_99",
-        @"operatingHours": @"8:00 AM - 11:00 PM",
+        @"managerName": @"Sara Manager",
+        @"operatingHours": @"08:00 - 22:00",
         @"taxNumber": @"QA-974000123",
-        @"crNumber": @"CR-104928"
+        @"crNumber": @"CR-104928",
+        @"schemaVersion": @(2),
+        @"revision": @(4),
+        @"updatedBy": @"staff_owner_01"
     };
 
     PPBranchModel *model = [PPBranchModel fromDictionary:raw withID:@"branch_doha_01"];
     XCTAssertEqualObjects(model.branchID, @"branch_doha_01");
-    XCTAssertEqualObjects(model.code, @"DOH-01");
+    XCTAssertEqualObjects(model.code, @"PP-BRCH-DOHA0001");
     XCTAssertEqualObjects(model.nameAr, @"فرع الدوحة");
     XCTAssertEqualObjects(model.nameEn, @"Doha Branch");
+    XCTAssertEqualObjects(model.city, @"Doha");
+    XCTAssertEqualObjects(model.zoneNumber, @"45");
+    XCTAssertEqualObjects(model.streetNumber, @"340");
+    XCTAssertEqualObjects(model.buildingNumber, @"18");
+    XCTAssertEqualObjects(model.whatsapp, @"+974 5555 1111");
+    XCTAssertEqualObjects(model.email, @"doha@purepets.qa");
+    XCTAssertTrue(model.hasCoordinates);
     XCTAssertTrue(model.isActive);
     XCTAssertTrue(model.isDefault);
+    XCTAssertTrue(model.isConsumerAppStock);
+    XCTAssertFalse(model.isDeleted);
     XCTAssertEqual(model.stockMode, PPBranchStockModeBranch);
+    XCTAssertTrue([model hasCapability:PPBranchCapabilityHotel]);
+    XCTAssertFalse([model hasCapability:PPBranchCapabilityVet]);
     XCTAssertEqualObjects(model.managerId, @"staff_manager_99");
-    XCTAssertEqualObjects(model.operatingHours, @"8:00 AM - 11:00 PM");
+    XCTAssertEqualObjects(model.managerName, @"Sara Manager");
+    XCTAssertEqualObjects(model.operatingHours, @"08:00 - 22:00");
     XCTAssertEqualObjects(model.taxNumber, @"QA-974000123");
     XCTAssertEqualObjects(model.crNumber, @"CR-104928");
+    XCTAssertEqual(model.schemaVersion, 2);
+    XCTAssertEqual(model.revision, 4);
+    XCTAssertEqualObjects(model.updatedBy, @"staff_owner_01");
+    XCTAssertGreaterThanOrEqual([model metadataReadinessScore], 0.99);
+
+    // Coordinate strict bounds guard
+    XCTAssertTrue([PPBranchModel isValidLatitude:25.2605 longitude:51.4880]);
+    XCTAssertFalse([PPBranchModel isValidLatitude:0.0 longitude:0.0]);
+    XCTAssertFalse([PPBranchModel isValidLatitude:95.0 longitude:51.0]);
+    XCTAssertFalse([PPBranchModel isValidLatitude:25.0 longitude:200.0]);
+    XCTAssertFalse([PPBranchModel isValidLatitude:NAN longitude:51.0]);
+    XCTAssertFalse([PPBranchModel isValidLatitude:25.0 longitude:INFINITY]);
+
+    // Malformed coordinates ignored safely
+    PPBranchModel *badCoords = [PPBranchModel fromDictionary:@{@"latitude": @(120.0), @"longitude": @(51.0)} withID:@"bad_coords"];
+    XCTAssertFalse(badCoords.hasCoordinates);
+
+    // Canonical code format check
+    NSString *generated = [PPBranchModel canonicalBranchCodeForSeed:@"abc12345xyz"];
+    XCTAssertEqualObjects(generated, @"PP-BRCH-ABC12345");
+
+    // Partial metadata readiness must be strictly below 100%
+    PPBranchModel *partial = [PPBranchModel fromDictionary:@{@"nameEn": @"Partial Only", @"code": @"PP-BRCH-PARTIAL1"} withID:@"partial_1"];
+    XCTAssertLessThan([partial metadataReadinessScore], 0.5);
 
     NSDictionary *serialized = [model toDictionary];
-    XCTAssertEqualObjects(serialized[@"code"], @"DOH-01");
+    XCTAssertEqualObjects(serialized[@"code"], @"PP-BRCH-DOHA0001");
     XCTAssertEqualObjects(serialized[@"managerId"], @"staff_manager_99");
-    XCTAssertEqualObjects(serialized[@"operatingHours"], @"8:00 AM - 11:00 PM");
+    XCTAssertEqualObjects(serialized[@"managerName"], @"Sara Manager");
+    XCTAssertEqualObjects(serialized[@"operatingHours"], @"08:00 - 22:00");
     XCTAssertEqualObjects(serialized[@"taxNumber"], @"QA-974000123");
     XCTAssertEqualObjects(serialized[@"crNumber"], @"CR-104928");
     XCTAssertEqualObjects(serialized[@"stockMode"], @"branch");
+    XCTAssertEqualObjects(serialized[@"schemaVersion"], @(2));
+    XCTAssertEqualObjects(serialized[@"revision"], @(4));
+    XCTAssertEqualObjects(serialized[@"updatedBy"], @"staff_owner_01");
 }
 
 - (void)testStaffDocMultiBranchScopeAndPermissions {

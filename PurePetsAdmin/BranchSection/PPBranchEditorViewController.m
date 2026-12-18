@@ -12,6 +12,7 @@
 @import Firebase;
 @import FirebaseFirestore;
 @import FirebaseAuth;
+@import FirebaseFunctions;
 
 #pragma mark - Font Helpers (Dynamic Type)
 
@@ -295,7 +296,7 @@ static NSString *const kSwitchCellID = @"PPSwitchCell";
         _branch = branch;
         _isNew = branch == nil;
         _stockModeOptions = @[kLang(@"Branches_Stock_Shared"), kLang(@"Branches_Stock_Separate")];
-        _stockModeValues = @[@"shared", @"separate"];
+        _stockModeValues = @[@"branch", @"perAgent"];
         _fieldKeys = [NSMapTable weakToStrongObjectsMapTable];
     }
     return self;
@@ -350,9 +351,7 @@ static NSString *const kSwitchCellID = @"PPSwitchCell";
 }
 
 - (NSString *)generateCode {
-    NSString *uuid = [[NSUUID UUID] UUIDString];
-    NSString *seg = [[uuid substringToIndex:8] uppercaseString];
-    return [NSString stringWithFormat:@"PP-BRCH-%@", seg];
+    return [PPBranchModel canonicalBranchCodeForSeed:nil];
 }
 
 - (void)setupTableView {
@@ -557,10 +556,18 @@ static NSString *const kSwitchCellID = @"PPSwitchCell";
     [self.view endEditing:YES];
     if (self.isSaving) return;
 
-    NSString *nameEn = self.draft[@"nameEn"];
-    NSString *nameAr = self.draft[@"nameAr"];
+    NSString *nameEn = [self.draft[@"nameEn"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
+    NSString *nameAr = [self.draft[@"nameAr"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
     if (nameEn.length == 0 && nameAr.length == 0) {
         [PPHUD showError:kLang(@"Branches_Name_Required")];
+        [PPFunc pp_playErrorEffect];
+        return;
+    }
+
+    BOOL resolvedActive = self.isNew ? YES : self.branch.isActive;
+    BOOL wantsDefault = [self.draft[@"isDefault"] boolValue];
+    if (wantsDefault && !resolvedActive) {
+        [PPHUD showError:kLang(@"Branches_Cannot_Set_Inactive_Default")];
         [PPFunc pp_playErrorEffect];
         return;
     }
@@ -571,95 +578,48 @@ static NSString *const kSwitchCellID = @"PPSwitchCell";
     [PPHUD showIndeterminateIn:self.view title:kLang(@"Saving") subtitle:nil];
     [PPFunc pp_playTapEffect];
 
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        FIRFirestore *db = [FIRFirestore firestore];
-        dispatch_group_t group = dispatch_group_create();
-
-        if ([self.draft[@"isDefault"] boolValue]) {
-            dispatch_group_enter(group);
-            FIRQuery *q = [[db collectionWithPath:kPPBranchesCol] queryWhereField:@"isDefault" isEqualTo:@(YES)];
-            [q getDocumentsWithCompletion:^(FIRQuerySnapshot *snap, NSError *err) {
-                for (FIRDocumentSnapshot *doc in snap.documents) {
-                    if (![doc.documentID isEqualToString:self.branch.branchID]) {
-                        [[[db collectionWithPath:kPPBranchesCol] documentWithPath:doc.documentID]
-                         updateData:@{@"isDefault": @(NO), @"updatedAt": [FIRFieldValue fieldValueForServerTimestamp]}];
-                    }
-                }
-                dispatch_group_leave(group);
-            }];
-        }
-
-        if ([self.draft[@"isConsumerAppStock"] boolValue]) {
-            dispatch_group_enter(group);
-            FIRQuery *q = [[db collectionWithPath:kPPBranchesCol] queryWhereField:@"isConsumerAppStock" isEqualTo:@(YES)];
-            [q getDocumentsWithCompletion:^(FIRQuerySnapshot *snap, NSError *err) {
-                for (FIRDocumentSnapshot *doc in snap.documents) {
-                    if (![doc.documentID isEqualToString:self.branch.branchID]) {
-                        [[[db collectionWithPath:kPPBranchesCol] documentWithPath:doc.documentID]
-                         updateData:@{@"isConsumerAppStock": @(NO), @"updatedAt": [FIRFieldValue fieldValueForServerTimestamp]}];
-                    }
-                }
-                dispatch_group_leave(group);
-            }];
-        }
-
-        dispatch_group_notify(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            [self executeSave:db];
-        });
-    });
-}
-
-- (void)executeSave:(FIRFirestore *)db {
-    NSString *uid = [FIRAuth auth].currentUser.uid ?: @"";
-    NSString *stockRaw = [self.draft[@"stockMode"] isEqualToString:@"shared"] ? @"shared" : @"perAgent";
-
+    NSString *stockRaw = [self.draft[@"stockMode"] isEqualToString:@"branch"] ? @"branch" : @"perAgent";
     NSMutableDictionary *payload = [NSMutableDictionary dictionary];
-    NSString *nameEn = self.draft[@"nameEn"] ?: @"";
-    NSString *nameAr = self.draft[@"nameAr"] ?: @"";
-
-    payload[@"name"] = @{@"ar": nameAr, @"en": nameEn};
+    payload[@"action"] = @"save";
     payload[@"nameAr"] = nameAr;
     payload[@"nameEn"] = nameEn;
-    payload[@"address"] = self.draft[@"address"] ?: @"";
-    payload[@"phone"] = self.draft[@"phone"] ?: @"";
+    payload[@"address"] = [self.draft[@"address"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
+    payload[@"phone"] = [self.draft[@"phone"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
+    payload[@"code"] = [self.draft[@"code"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
     payload[@"stockMode"] = stockRaw;
-    payload[@"isDefault"] = self.draft[@"isDefault"] ?: @(NO);
+    payload[@"isActive"] = @(resolvedActive);
+    payload[@"isDefault"] = @(wantsDefault);
+    payload[@"isConsumerAppStock"] = @([self.draft[@"isConsumerAppStock"] boolValue]);
 
-    if (self.branch.hasCoordinates) {
-        payload[@"latitude"] = @(self.branch.latitude);
-        payload[@"longitude"] = @(self.branch.longitude);
-        if (self.branch.locationPoints.length) {
-            payload[@"locationPoints"] = self.branch.locationPoints;
+    if (!self.isNew && self.branch.branchID.length > 0) {
+        payload[@"branchId"] = self.branch.branchID;
+        payload[@"expectedRevision"] = @(self.branch.revision);
+    }
+
+    FIRHTTPSCallable *callable = [[FIRFunctions functionsForRegion:@"us-central1"]
+                                  HTTPSCallableWithName:@"adminBranchCommand"];
+    [callable callWithObject:payload
+                  completion:^(FIRHTTPSCallableResult * _Nullable result, NSError * _Nullable error) {
+        if (error) {
+            [self handleSaveCompletion:error savedBranchID:self.branch.branchID ?: @""];
+            return;
         }
-    }
-    payload[@"isConsumerAppStock"] = self.draft[@"isConsumerAppStock"] ?: @(NO);
-    payload[@"isActive"] = @(YES);
-    payload[@"updatedAt"] = [FIRFieldValue fieldValueForServerTimestamp];
-
-    if (self.isNew) {
-        payload[@"code"] = self.draft[@"code"] ?: @"";
-        payload[@"createdAt"] = [FIRFieldValue fieldValueForServerTimestamp];
-        payload[@"createdBy"] = uid;
-
-        FIRDocumentReference *newDocRef = [[db collectionWithPath:kPPBranchesCol] documentWithAutoID];
-        [newDocRef setData:payload completion:^(NSError *error) {
-            [self pp_completeBranchSave:error
-                               branchID:newDocRef.documentID
-                             branchCode:payload[@"code"]
-                                 nameAr:nameAr
-                                 nameEn:nameEn];
-        }];
-    } else {
-        NSString *docID = self.branch.branchID;
-        [[[db collectionWithPath:kPPBranchesCol] documentWithPath:docID]
-         updateData:payload completion:^(NSError *error) {
-            [self pp_completeBranchSave:error
-                               branchID:docID
-                             branchCode:payload[@"code"]
-                                 nameAr:nameAr
-                                 nameEn:nameEn];
-        }];
-    }
+        NSDictionary *data = [result.data isKindOfClass:[NSDictionary class]] ? (NSDictionary *)result.data : @{};
+        NSString *savedBranchID = [data[@"branchId"] isKindOfClass:[NSString class]] ? data[@"branchId"] : (self.branch.branchID ?: @"");
+        NSDictionary *sync = [data[@"consumerStockSync"] isKindOfClass:[NSDictionary class]] ? data[@"consumerStockSync"] : nil;
+        if (sync && ![sync[@"ok"] boolValue]) {
+            NSString *syncMsg = [sync[@"error"] isKindOfClass:[NSString class]] && [sync[@"error"] length] > 0
+                ? sync[@"error"]
+                : kLang(@"Error_Generic");
+            NSError *syncError = [NSError errorWithDomain:@"PPBranchEditor"
+                                                     code:-1002
+                                                 userInfo:@{NSLocalizedDescriptionKey: syncMsg}];
+            [self pp_markPersistedBranchForRetryWithID:savedBranchID];
+            [self handleSaveCompletion:syncError savedBranchID:savedBranchID];
+            return;
+        }
+        [self handleSaveCompletion:nil savedBranchID:savedBranchID];
+    }];
 }
 
 - (void)pp_markPersistedBranchForRetryWithID:(NSString *)branchID
@@ -667,59 +627,9 @@ static NSString *const kSwitchCellID = @"PPSwitchCell";
     if (!self.isNew || branchID.length == 0) return;
     PPBranchModel *savedBranch = [[PPBranchModel alloc] init];
     savedBranch.branchID = branchID;
+    savedBranch.revision = 1;
     self.branch = savedBranch;
     self.isNew = NO;
-}
-
-- (void)pp_completeBranchSave:(NSError *)saveError
-                       branchID:(NSString *)branchID
-                     branchCode:(NSString *)branchCode
-                         nameAr:(NSString *)nameAr
-                         nameEn:(NSString *)nameEn
-{
-    if (saveError) {
-        [self handleSaveCompletion:saveError savedBranchID:branchID];
-        return;
-    }
-
-    // The branch document must exist and contain the consumer-stock flag before
-    // the backend validates it. Never race syncConsumerBranchStock against save.
-    if (![self.draft[@"isConsumerAppStock"] boolValue]) {
-        [self handleSaveCompletion:nil savedBranchID:branchID];
-        return;
-    }
-
-    NSString *uid = [FIRAuth auth].currentUser.uid ?: @"";
-    NSMutableDictionary *config = [NSMutableDictionary dictionary];
-    config[@"branchId"] = branchID;
-    config[@"activeConsumerBranchId"] = branchID;
-    config[@"branchCode"] = branchCode ?: @"";
-    config[@"activeConsumerBranchCode"] = branchCode ?: @"";
-    config[@"nameAr"] = nameAr ?: @"";
-    config[@"activeConsumerBranchNameAr"] = nameAr ?: @"";
-    config[@"nameEn"] = nameEn ?: @"";
-    config[@"activeConsumerBranchNameEn"] = nameEn ?: @"";
-    config[@"updatedAt"] = [FIRFieldValue fieldValueForServerTimestamp];
-    config[@"updatedBy"] = uid;
-
-    FIRDocumentReference *configRef = [[[FIRFirestore firestore] collectionWithPath:@"AppConfigCol"]
-                                       documentWithPath:@"ConsumerStockConfig"];
-    [configRef setData:config merge:YES completion:^(NSError * _Nullable configError) {
-        if (configError) {
-            [self pp_markPersistedBranchForRetryWithID:branchID];
-            [self handleSaveCompletion:configError savedBranchID:branchID];
-            return;
-        }
-
-        FIRHTTPSCallable *sync = [[FIRFunctions functionsForRegion:@"us-central1"]
-                                  HTTPSCallableWithName:@"syncConsumerBranchStock"];
-        [sync callWithObject:@{@"branchId": branchID}
-                  completion:^(FIRHTTPSCallableResult * _Nullable result, NSError * _Nullable syncError) {
-            (void)result;
-            if (syncError) [self pp_markPersistedBranchForRetryWithID:branchID];
-            [self handleSaveCompletion:syncError savedBranchID:branchID];
-        }];
-    }];
 }
 
 - (void)handleSaveCompletion:(NSError *)error savedBranchID:(NSString *)branchID {
@@ -730,7 +640,8 @@ static NSString *const kSwitchCellID = @"PPSwitchCell";
         [PPHUD dismiss];
 
         if (error) {
-            [PPHUD showError:kLang(@"Error_Generic")];
+            NSString *msg = error.localizedDescription.length > 0 ? error.localizedDescription : kLang(@"Error_Generic");
+            [PPHUD showError:msg];
             [PPFunc pp_playErrorEffect];
         } else {
             if ([self.draft[@"isDefault"] boolValue] && branchID.length > 0) {

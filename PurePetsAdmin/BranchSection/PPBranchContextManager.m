@@ -141,6 +141,7 @@ static NSString * const kPPKnownSystemDefaultBranchStoragePrefix = @"PPAdminLast
     NSMutableArray<PPBranchModel *> *loaded = [NSMutableArray array];
     for (FIRDocumentSnapshot *doc in snapshot.documents) {
         PPBranchModel *branch = [PPBranchModel fromDictionary:doc.data withID:doc.documentID];
+        if (branch.isDeleted) continue;
         [all addObject:branch];
         if (branch.isActive) {
             if (self.isGlobalAccess || [self.currentStaff hasAccessToBranch:branch.branchID]) {
@@ -230,7 +231,7 @@ static NSString * const kPPKnownSystemDefaultBranchStoragePrefix = @"PPAdminLast
     if (branchID.length == 0 || [branchID isEqualToString:@"main_store"] || [branchID caseInsensitiveCompare:@"main store"] == NSOrderedSame) {
         if (fallback.length > 0 &&
             ![fallback isEqualToString:@"المتجر الرئيسي"] &&
-            ![fallback caseInsensitiveCompare:@"main store"] == NSOrderedSame) {
+            [fallback caseInsensitiveCompare:@"main store"] != NSOrderedSame) {
             return fallback;
         }
         return [Language isRTL] ? @"المتجر الرئيسي" : @"Main Store";

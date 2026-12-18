@@ -2504,6 +2504,8 @@ struct AdminSlideActionButton: View {
     let onSlideComplete: () -> Bool
 
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -2532,7 +2534,30 @@ struct AdminSlideActionButton: View {
     }
 
     private var isRTL: Bool { layoutDirection == .rightToLeft }
-    private var trackHeight: CGFloat { max(60, scaledTrackHeight) }
+    private var isCompactLandscape: Bool { verticalSizeClass == .compact }
+    private var isWideOrPadViewport: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad
+            || horizontalSizeClass == .regular
+            || isCompactLandscape
+    }
+    private var trackHeight: CGFloat {
+        if isCompactLandscape {
+            return max(54, min(scaledTrackHeight, 58))
+        }
+        return max(60, scaledTrackHeight)
+    }
+    private var maxControlWidth: CGFloat {
+        if dynamicTypeSize.isAccessibilitySize {
+            return isWideOrPadViewport ? 460 : .infinity
+        }
+        if isCompactLandscape {
+            return 340
+        }
+        if UIDevice.current.userInterfaceIdiom == .pad || horizontalSizeClass == .regular {
+            return 360
+        }
+        return .infinity
+    }
     private var isSubmitting: Bool { isBusy || isSubmissionPending }
     private var canSubmit: Bool { isEnabled && !isBusy && !isSubmissionPending }
     private var currentIntent: SlideIntent {
@@ -2572,6 +2597,8 @@ struct AdminSlideActionButton: View {
                 slideTrack
             }
         }
+        .frame(maxWidth: maxControlWidth)
+        .frame(maxWidth: .infinity, alignment: .center)
         .onChange(of: actionID) { _, _ in invalidateGesture() }
         .onChange(of: isBusy) { _, _ in
             invalidateGesture()
@@ -2582,6 +2609,8 @@ struct AdminSlideActionButton: View {
             if !isEnabled { isSubmissionPending = false }
         }
         .onChange(of: layoutDirection) { _, _ in invalidateGesture() }
+        .onChange(of: horizontalSizeClass) { _, _ in invalidateGesture() }
+        .onChange(of: verticalSizeClass) { _, _ in invalidateGesture() }
         .onChange(of: dynamicTypeSize) { _, _ in invalidateGesture() }
         .onChange(of: reduceMotion) { _, _ in invalidateGesture() }
         .onChange(of: title) { _, _ in invalidateGesture() }

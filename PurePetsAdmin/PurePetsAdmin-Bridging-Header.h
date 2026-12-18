@@ -62,6 +62,7 @@
 #import "Providers/PPProviderFeatureAccessViewController.h"
 #import "Providers/PPProviderPlansViewController.h"
 #import "POS/PPPOSService.h"
+#import "NotificationsSection/PPNewOrderAlertRepeat.h"
 #import "Payments/PPPaymentManagementModels.h"
 #import "Payments/PPPaymentManagementService.h"
 #import "ServicesSection/PPServiceModel.h"

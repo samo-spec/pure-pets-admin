@@ -123,7 +123,7 @@ public final class PPBranchLocationPickerViewModel: NSObject, ObservableObject {
         // Default to provided coordinate or Doha central commercial district
         let fallback = CLLocationCoordinate2D(latitude: 25.2854, longitude: 51.5310)
         let resolved = initialCoordinate.flatMap {
-            (abs($0.latitude) > 0.001 && abs($0.longitude) > 0.001) ? $0 : nil
+            PPBranchModel.isValidLatitude($0.latitude, longitude: $0.longitude) ? $0 : nil
         } ?? fallback
 
         self.currentCoordinate = resolved
@@ -144,6 +144,11 @@ public final class PPBranchLocationPickerViewModel: NSObject, ObservableObject {
         if self.formattedAddress.isEmpty {
             performReverseGeocode(for: resolved)
         }
+    }
+
+    deinit {
+        geocodeWorkItem?.cancel()
+        geocoder.cancelGeocode()
     }
 
     public func updateCenterCoordinate(_ coordinate: CLLocationCoordinate2D) {
@@ -526,8 +531,8 @@ public struct PPBranchLocationPicker: View {
                     .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
             }
             .buttonStyle(BranchPressStyle())
-
-            // Search Bar Field
+            .accessibilityLabel(Language.get("Branches_LocationPicker_CloseA11y", alter: "إغلاق محدد الموقع"))
+            .accessibilityIdentifier("branchLocationPicker.close")
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(AdminType.body)
@@ -548,7 +553,9 @@ public struct PPBranchLocationPicker: View {
                         Image(systemName: "xmark.circle.fill")
                             .font(AdminType.caption1)
                             .foregroundColor(AdminSurface.secondaryText)
+                            .frame(width: 32, height: 32)
                     }
+                    .accessibilityLabel(Language.get("Clear", alter: "مسح"))
                 }
             }
             .padding(.horizontal, 14)
@@ -570,6 +577,8 @@ public struct PPBranchLocationPicker: View {
                     .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
             }
             .buttonStyle(BranchPressStyle())
+            .accessibilityLabel(Language.get("Branches_LocationPicker_MapStyleA11y", alter: "تبديل نوع الخريطة"))
+            .accessibilityIdentifier("branchLocationPicker.mapStyle")
         }
     }
 
@@ -730,9 +739,10 @@ public struct PPBranchLocationPicker: View {
                             .font(AdminType.caption2)
                             .foregroundColor(AdminSurface.secondaryText)
 
-                        Text(String(format: "%.6f° N, %.6f° E", viewModel.currentCoordinate.latitude, viewModel.currentCoordinate.longitude))
+                        Text(PPBranchFormatters.bidiIsolated(String(format: "%.6f° N, %.6f° E", viewModel.currentCoordinate.latitude, viewModel.currentCoordinate.longitude)))
                             .font(.system(size: 12, weight: .semibold, design: .monospaced))
                             .foregroundColor(AdminSurface.secondaryText)
+                            .environment(\.layoutDirection, .leftToRight)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -783,8 +793,7 @@ public struct PPBranchLocationPicker: View {
                     .shadow(color: AdminSurface.primary.opacity(0.28), radius: 10, y: 4)
                 }
                 .buttonStyle(BranchPressStyle())
-            }
-            .padding(.horizontal, AdminSpacing.screenMargin)
+                .accessibilityIdentifier("branchLocationPicker.confirm")
             .padding(.top, 14)
             .padding(.bottom, 32)
             .background(

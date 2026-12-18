@@ -13,6 +13,7 @@
 @import Firebase;
 @import FirebaseFirestore;
 @import FirebaseAuth;
+@import FirebaseFunctions;
 
 #pragma mark - Font Helpers (Dynamic Type)
 
@@ -774,7 +775,7 @@ static NSString *const kBranchCellID = @"PPBranchCell";
         NSMutableArray *items = [NSMutableArray array];
         for (FIRDocumentSnapshot *doc in snapshot.documents) {
             PPBranchModel *branch = [PPBranchModel fromDictionary:doc.data withID:doc.documentID];
-            if (branch) [items addObject:branch];
+            if (branch && !branch.isDeleted) [items addObject:branch];
         }
         self.branches = items.copy;
         [self applyFilter];
@@ -921,31 +922,22 @@ static NSString *const kBranchCellID = @"PPBranchCell";
     }
 
     BOOL newActive = !branch.isActive;
-    [[[[FIRFirestore firestore] collectionWithPath:kPPBranchesCol] documentWithPath:branch.branchID]
-     updateData:@{
+    FIRHTTPSCallable *callable = [[FIRFunctions functionsForRegion:@"us-central1"]
+                                  HTTPSCallableWithName:@"adminBranchCommand"];
+    [callable callWithObject:@{
+        @"action": @"set_active",
+        @"branchId": branch.branchID ?: @"",
         @"isActive": @(newActive),
-        @"updatedAt": [FIRFieldValue fieldValueForServerTimestamp],
-    } completion:^(NSError *error) {
-        if (error) {
-            [PPHUD showError:kLang(@"Error_Generic")];
-        } else {
-            [PPHUD showSuccess:newActive ? kLang(@"Branches_Activated") : kLang(@"Branches_Deactivated")];
-            [self writeToggleAuditLog:branch newActive:newActive];
-        }
-    }];
-}
-
-- (void)writeToggleAuditLog:(PPBranchModel *)branch newActive:(BOOL)newActive {
-    NSString *uid = [FIRAuth auth].currentUser.uid ?: @"";
-    [[[[FIRFirestore firestore] collectionWithPath:@"AdminAuditLogs"] documentWithAutoID]
-     setData:@{
-        @"action": @"toggle_branch_active",
-        @"targetCollection": kPPBranchesCol,
-        @"targetId": branch.branchID ?: @"",
-        @"adminUid": uid,
-        @"before": @{@"isActive": @(!newActive)},
-        @"after": @{@"isActive": @(newActive)},
-        @"timestamp": [FIRFieldValue fieldValueForServerTimestamp],
+        @"expectedRevision": @(branch.revision),
+    } completion:^(FIRHTTPSCallableResult * _Nullable result, NSError * _Nullable error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (error) {
+                NSString *msg = error.localizedDescription.length > 0 ? error.localizedDescription : kLang(@"Error_Generic");
+                [PPHUD showError:msg];
+            } else {
+                [PPHUD showSuccess:newActive ? kLang(@"Branches_Activated") : kLang(@"Branches_Deactivated")];
+            }
+        });
     }];
 }
 

@@ -2,18 +2,25 @@
 //  BranchesView.swift
 //  PurePetsAdmin
 //
-//  NextGen V6 Category-Defining Native SwiftUI Branches Management.
-//  First-principles architecture with distinct form-factor separation for
-//  iPhone (Tactile Operations Deck) and iPad (Dual-Wing Operations Console).
-//  Enforces 100% Beiruti brand typography with zero system font references.
-//  Preserves all business logic, Firestore listeners, permissions, swipe
-//  actions, search, default branch mutual exclusion, and audit logging.
+//  AXIOM OMEGA 1.3.0 (AXO) × FIRECORE — Branches Operations Command Ledger.
+//  Architecture (M5 — Operational Readiness Command Ledger + Dual-Wing Studio):
+//  - All mutations route exclusively through FIRECORE `adminBranchCommand`
+//    (atomic RBAC/scope revalidation, optimistic `expectedRevision`, mutual exclusion,
+//    soft-archive `isDeleted`, and durable server `auditLogs`). Zero direct Firestore writes.
+//  - Authoritative `AppConfigCol/ConsumerStockConfig` real-time listener surfaces live
+//    consumer-stock branch identity and `syncState` (`active` / `syncing` / `failed`) with 1-tap retry.
+//  - Honest 5-pillar metadata readiness telemetry & `Needs Attention` filter across iPhone & iPad.
+//  - Full Qatar Blue Plate, Capabilities Matrix, Branch Manager, Compliance (CR/TIN/Hours),
+//    and Revision/Audit ledger in the iPad Dual-Wing Inspector.
+//  - 100% Beiruti typography, bidirectional Arabic RTL / English LTR, bidi isolation,
+//    AX1–AX5 Dynamic Type adaptation, VoiceOver semantics, and Reduce Motion safety.
 //
 
 import SwiftUI
-import FirebaseFirestore
+@preconcurrency import FirebaseFirestore
 import FirebaseAuth
-import FirebaseFunctions
+@preconcurrency import FirebaseFunctions
+import UIKit
 
 // MARK: - Sendable & Identifiable Conformance
 
@@ -24,7 +31,6 @@ extension PPBranchModel: @unchecked Sendable, Identifiable {
 // MARK: - Strict Brand Typography Engine (100% Beiruti)
 
 enum BranchType {
-    // Large Titles
     static let largeTitle = Font.custom("Beiruti-Bold", size: 34, relativeTo: .largeTitle)
     static let heroTitle = Font.custom("Beiruti-Bold", size: 28, relativeTo: .title)
     static let title2 = Font.custom("Beiruti-Bold", size: 22, relativeTo: .title2)
@@ -32,14 +38,12 @@ enum BranchType {
     static let headline = Font.custom("Beiruti-Bold", size: 17, relativeTo: .headline)
     static let headlineMedium = Font.custom("Beiruti-Medium", size: 17, relativeTo: .headline)
 
-    // Body & Callouts
     static let body = Font.custom("Beiruti-Regular", size: 16, relativeTo: .body)
     static let bodyMedium = Font.custom("Beiruti-Medium", size: 16, relativeTo: .body)
     static let bodyBold = Font.custom("Beiruti-Bold", size: 16, relativeTo: .body)
     static let callout = Font.custom("Beiruti-Regular", size: 15, relativeTo: .callout)
     static let calloutBold = Font.custom("Beiruti-Bold", size: 15, relativeTo: .callout)
 
-    // Subheadline & Footnotes
     static let subheadline = Font.custom("Beiruti-Regular", size: 14, relativeTo: .subheadline)
     static let subheadlineMedium = Font.custom("Beiruti-Medium", size: 14, relativeTo: .subheadline)
     static let subheadlineBold = Font.custom("Beiruti-Bold", size: 14, relativeTo: .subheadline)
@@ -47,7 +51,6 @@ enum BranchType {
     static let footnoteMedium = Font.custom("Beiruti-Medium", size: 13, relativeTo: .footnote)
     static let footnoteBold = Font.custom("Beiruti-Bold", size: 13, relativeTo: .footnote)
 
-    // Captions & Micro Badges
     static let caption = Font.custom("Beiruti-Regular", size: 12, relativeTo: .caption)
     static let captionMedium = Font.custom("Beiruti-Medium", size: 12, relativeTo: .caption)
     static let captionBold = Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption)
@@ -55,8 +58,7 @@ enum BranchType {
     static let microBold = Font.custom("Beiruti-Bold", size: 11, relativeTo: .caption2)
     static let badgePill = Font.custom("Beiruti-Bold", size: 11, relativeTo: .caption2)
 
-    // Numerical & Telemetry Displays
-    static let telemetryValue = Font.custom("Beiruti-Bold", size: 24, relativeTo: .title2)
+    static let telemetryValue = Font.custom("Beiruti-Bold", size: 22, relativeTo: .title2)
     static let telemetryLarge = Font.custom("Beiruti-Bold", size: 36, relativeTo: .largeTitle)
     static let chipText = Font.custom("Beiruti-Medium", size: 13, relativeTo: .caption)
     static let chipTextBold = Font.custom("Beiruti-Bold", size: 13, relativeTo: .caption)
@@ -68,6 +70,7 @@ enum BranchType {
 enum BranchFilterCategory: String, CaseIterable, Identifiable {
     case all = "all"
     case active = "active"
+    case needsAttention = "needsAttention"
     case inactive = "inactive"
     case defaultOnly = "default"
     case sharedStock = "shared"
@@ -81,6 +84,8 @@ enum BranchFilterCategory: String, CaseIterable, Identifiable {
             return Language.get("Branches_Filter_All", alter: "الكل")
         case .active:
             return Language.get("Branches_Filter_Active", alter: "نشط")
+        case .needsAttention:
+            return Language.get("Branches_Filter_NeedsAttention", alter: "يحتاج استكمال")
         case .inactive:
             return Language.get("Branches_Filter_Inactive", alter: "غير نشط")
         case .defaultOnly:
@@ -96,6 +101,7 @@ enum BranchFilterCategory: String, CaseIterable, Identifiable {
         switch self {
         case .all: return "square.grid.2x2.fill"
         case .active: return "checkmark.circle.fill"
+        case .needsAttention: return "exclamationmark.triangle.fill"
         case .inactive: return "pause.circle.fill"
         case .defaultOnly: return "star.fill"
         case .sharedStock: return "shippingbox.fill"
@@ -104,13 +110,24 @@ enum BranchFilterCategory: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Branch List ViewModel
+enum ConsumerStockSyncState: String {
+    case unknown
+    case active
+    case syncing
+    case failed
+}
+
+// MARK: - Branch List ViewModel (FIRECORE Authority Bound)
 
 @MainActor
 final class AdminBranchesViewModel: ObservableObject {
     @Published private(set) var branches: [PPBranchModel] = []
     @Published private(set) var filteredBranches: [PPBranchModel] = []
     @Published private(set) var agentCounts: [String: Int] = [:]
+    @Published private(set) var authoritativeConsumerBranchID: String? = nil
+    @Published private(set) var consumerStockSyncState: ConsumerStockSyncState = .unknown
+    @Published private(set) var consumerStockSyncError: String? = nil
+    @Published private(set) var isCommandBusy: Bool = false
     @Published var searchText: String = ""
     @Published var selectedFilter: BranchFilterCategory = .all
     @Published var selectedBranchID: String? = nil
@@ -120,17 +137,35 @@ final class AdminBranchesViewModel: ObservableObject {
 
     private nonisolated(unsafe) var branchesListener: (any ListenerRegistration)?
     private nonisolated(unsafe) var agentsListener: (any ListenerRegistration)?
+    private nonisolated(unsafe) var consumerStockConfigListener: (any ListenerRegistration)?
 
     var totalCount: Int { branches.count }
     var activeCount: Int { branches.filter { $0.isActive }.count }
     var inactiveCount: Int { branches.filter { !$0.isActive }.count }
+    var needsAttentionCount: Int { branches.filter { branchNeedsAttention($0) }.count }
     var defaultBranch: PPBranchModel? { branches.first { $0.isDefault } }
-    var consumerStockBranch: PPBranchModel? {
-        branches.first { $0.isConsumerAppStock } ?? defaultBranch
-    }
     var totalAgentsCount: Int { agentCounts.values.reduce(0, +) }
 
+    /// Resolves authoritative consumer stock branch in exact parity with Infra `deliveryPickupStore.js`:
+    /// 1. `AppConfigCol/ConsumerStockConfig.branchId` (authoritative)
+    /// 2. Legacy `isConsumerAppStock == true` flag
+    /// 3. Fallback `defaultBranch`
+    var consumerStockBranch: PPBranchModel? {
+        if let authID = authoritativeConsumerBranchID, !authID.isEmpty,
+           let matched = branches.first(where: { $0.branchID == authID }) {
+            return matched
+        }
+        return branches.first { $0.isConsumerAppStock } ?? defaultBranch
+    }
+
+    func branchNeedsAttention(_ branch: PPBranchModel) -> Bool {
+        !branch.hasCoordinates || branch.metadataReadinessScore() < 0.99
+    }
+
     func isConsumerStockBranch(_ branch: PPBranchModel) -> Bool {
+        if let authID = authoritativeConsumerBranchID, !authID.isEmpty {
+            return branch.branchID == authID
+        }
         if let current = consumerStockBranch {
             return current.branchID == branch.branchID
         }
@@ -144,22 +179,23 @@ final class AdminBranchesViewModel: ObservableObject {
     deinit {
         branchesListener?.remove()
         agentsListener?.remove()
+        consumerStockConfigListener?.remove()
     }
 
     func evaluatePermissions() {
         let staff = PPStaffAuth.shared().cachedCurrentStaff
-        let hasManage = staff?.hasPermission(kStaffPermBranchesManage) ?? false
-        self.canManage = hasManage
+        self.canManage = staff?.hasPermission(kStaffPermBranchesManage) ?? false
     }
 
     func startListening() {
+        stopListening()
         evaluatePermissions()
         isLoading = true
         errorMessage = nil
 
         let query = Firestore.firestore().collection(kPPBranchesCol).order(by: "createdAt", descending: true)
         branchesListener = query.addSnapshotListener { [weak self] snapshot, error in
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.isLoading = false
                 if let error {
@@ -167,12 +203,13 @@ final class AdminBranchesViewModel: ObservableObject {
                     return
                 }
                 guard let documents = snapshot?.documents else { return }
+                self.errorMessage = nil
                 self.branches = documents.compactMap { doc in
-                    PPBranchModel.fromDictionary(doc.data(), withID: doc.documentID)
+                    let model = PPBranchModel.fromDictionary(doc.data(), withID: doc.documentID)
+                    return model.isDeleted ? nil : model
                 }
                 self.applyFilter()
 
-                // Default selection for iPad master-detail if needed
                 if self.selectedBranchID == nil || !self.branches.contains(where: { $0.branchID == self.selectedBranchID }) {
                     self.selectedBranchID = self.defaultBranch?.branchID ?? self.branches.first?.branchID
                 }
@@ -180,16 +217,19 @@ final class AdminBranchesViewModel: ObservableObject {
         }
 
         startAgentCountListener()
+        startConsumerStockConfigListener()
     }
 
     private func startAgentCountListener() {
         agentsListener = Firestore.firestore().collection("agents").addSnapshotListener { [weak self] snapshot, error in
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
                 guard let self, error == nil, let documents = snapshot?.documents else { return }
                 var counts: [String: Int] = [:]
                 for doc in documents {
                     let data = doc.data()
-                    if (data["isActive"] as? Bool) == true, let branchId = data["branchId"] as? String, !branchId.isEmpty {
+                    if (data["isActive"] as? Bool) == true,
+                       let branchId = data["branchId"] as? String,
+                       !branchId.isEmpty {
                         counts[branchId, default: 0] += 1
                     }
                 }
@@ -198,24 +238,50 @@ final class AdminBranchesViewModel: ObservableObject {
         }
     }
 
+    private func startConsumerStockConfigListener() {
+        consumerStockConfigListener = Firestore.firestore()
+            .collection("AppConfigCol")
+            .document("ConsumerStockConfig")
+            .addSnapshotListener { [weak self] snapshot, error in
+                Task { @MainActor [weak self] in
+                    guard let self, error == nil else { return }
+                    let data = snapshot?.data() ?? [:]
+                    let rawId = (data["branchId"] as? String) ?? (data["activeConsumerBranchId"] as? String)
+                    let trimmedId = rawId?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    self.authoritativeConsumerBranchID = (trimmedId?.isEmpty == false) ? trimmedId : nil
+
+                    let rawState = (data["syncState"] as? String)?.lowercased() ?? ""
+                    switch rawState {
+                    case "active": self.consumerStockSyncState = .active
+                    case "syncing": self.consumerStockSyncState = .syncing
+                    case "failed": self.consumerStockSyncState = .failed
+                    default: self.consumerStockSyncState = self.authoritativeConsumerBranchID != nil ? .active : .unknown
+                    }
+                    self.consumerStockSyncError = (data["syncLastError"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+            }
+    }
+
     func stopListening() {
         branchesListener?.remove()
         branchesListener = nil
         agentsListener?.remove()
         agentsListener = nil
+        consumerStockConfigListener?.remove()
+        consumerStockConfigListener = nil
     }
 
     func applyFilter() {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-
         var pool = branches
 
-        // Category filter
         switch selectedFilter {
         case .all:
             break
         case .active:
             pool = pool.filter { $0.isActive }
+        case .needsAttention:
+            pool = pool.filter { branchNeedsAttention($0) }
         case .inactive:
             pool = pool.filter { !$0.isActive }
         case .defaultOnly:
@@ -226,7 +292,6 @@ final class AdminBranchesViewModel: ObservableObject {
             pool = pool.filter { $0.stockMode == .perAgent }
         }
 
-        // Search text filter
         if query.isEmpty {
             filteredBranches = pool
         } else {
@@ -234,25 +299,22 @@ final class AdminBranchesViewModel: ObservableObject {
                 b.nameEn.lowercased().contains(query) ||
                 b.nameAr.contains(query) ||
                 b.code.lowercased().contains(query) ||
-                b.address.lowercased().contains(query)
+                b.address.lowercased().contains(query) ||
+                (b.city?.lowercased().contains(query) ?? false) ||
+                (b.managerName?.lowercased().contains(query) ?? false)
             }
         }
     }
 
     func countForFilter(_ category: BranchFilterCategory) -> Int {
         switch category {
-        case .all:
-            return branches.count
-        case .active:
-            return branches.filter { $0.isActive }.count
-        case .inactive:
-            return branches.filter { !$0.isActive }.count
-        case .defaultOnly:
-            return branches.filter { $0.isDefault }.count
-        case .sharedStock:
-            return branches.filter { $0.stockMode == .branch }.count
-        case .perAgentStock:
-            return branches.filter { $0.stockMode == .perAgent }.count
+        case .all: return branches.count
+        case .active: return branches.filter { $0.isActive }.count
+        case .needsAttention: return branches.filter { branchNeedsAttention($0) }.count
+        case .inactive: return branches.filter { !$0.isActive }.count
+        case .defaultOnly: return branches.filter { $0.isDefault }.count
+        case .sharedStock: return branches.filter { $0.stockMode == .branch }.count
+        case .perAgentStock: return branches.filter { $0.stockMode == .perAgent }.count
         }
     }
 
@@ -266,9 +328,11 @@ final class AdminBranchesViewModel: ObservableObject {
         return branches.first { $0.branchID == id }
     }
 
+    // MARK: - FIRECORE Callable Mutations (Zero Direct Firestore Writes)
+
     func toggleActive(for branch: PPBranchModel, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
         let branchID = branch.branchID
-        guard !branchID.isEmpty else { return }
+        guard !branchID.isEmpty, !isCommandBusy else { return }
         guard canManage else {
             completion(false, Language.get("PPAlert_Error_Permission_Message", alter: "Missing or insufficient permissions."))
             return
@@ -276,25 +340,32 @@ final class AdminBranchesViewModel: ObservableObject {
 
         if branch.isActive {
             if branch.isDefault {
-                completion(false, Language.get("Branches_Cannot_Deactivate_Default", alter: "Cannot deactivate the primary default branch. Assign another default branch first."))
+                completion(false, Language.get("Branches_Cannot_Deactivate_Default", alter: "لا يمكن تعطيل الفرع الرئيسي الافتراضي قبل تعيين فرع رئيسي آخر."))
+                return
+            }
+            if isConsumerStockBranch(branch) {
+                completion(false, Language.get("Branches_Cannot_Deactivate_ConsumerStock", alter: "لا يمكن تعطيل فرع مخزون تطبيق العملاء قبل تعيين فرع آخر."))
                 return
             }
             let count = agentCount(for: branchID)
             if count > 0 {
                 let format = Language.get("Branches_Cannot_Deactivate_Agents", alter: nil)
-                let message = String(format: format, count)
-                completion(false, message)
+                completion(false, String(format: format, count))
                 return
             }
         }
 
         let newActive = !branch.isActive
-        let docRef = Firestore.firestore().collection(kPPBranchesCol).document(branchID)
-        docRef.updateData([
+        isCommandBusy = true
+        let callable = Functions.functions(region: "us-central1").httpsCallable("adminBranchCommand")
+        callable.call([
+            "action": "set_active",
+            "branchId": branchID,
             "isActive": newActive,
-            "updatedAt": FieldValue.serverTimestamp()
-        ]) { error in
-            DispatchQueue.main.async {
+            "expectedRevision": branch.revision
+        ]) { [weak self] _, error in
+            Task { @MainActor [weak self] in
+                self?.isCommandBusy = false
                 if let error {
                     completion(false, error.localizedDescription)
                 } else {
@@ -308,41 +379,32 @@ final class AdminBranchesViewModel: ObservableObject {
 
     func setDefaultBranch(_ branch: PPBranchModel, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
         let targetID = branch.branchID
-        guard !targetID.isEmpty else { return }
+        guard !targetID.isEmpty, !isCommandBusy else { return }
         guard canManage else {
             completion(false, Language.get("PPAlert_Error_Permission_Message", alter: "Missing or insufficient permissions."))
             return
         }
         guard branch.isActive else {
-            completion(false, Language.get("Branches_Cannot_Set_Inactive_Default", alter: "Activate this branch before setting it as the primary default branch."))
+            completion(false, Language.get("Branches_Cannot_Set_Inactive_Default", alter: "فعّل الفرع أولاً قبل تعيينه كفرع رئيسي افتراضي."))
             return
         }
-        let batch = Firestore.firestore().batch()
 
-        for b in branches {
-            let bID = b.branchID
-            guard !bID.isEmpty else { continue }
-            let ref = Firestore.firestore().collection(kPPBranchesCol).document(bID)
-            if bID == targetID {
-                batch.updateData([
-                    "isDefault": true,
-                    "updatedAt": FieldValue.serverTimestamp()
-                ], forDocument: ref)
-            } else if b.isDefault {
-                batch.updateData([
-                    "isDefault": false,
-                    "updatedAt": FieldValue.serverTimestamp()
-                ], forDocument: ref)
-            }
-        }
-
-        batch.commit { error in
-            DispatchQueue.main.async {
+        isCommandBusy = true
+        let callable = Functions.functions(region: "us-central1").httpsCallable("adminBranchCommand")
+        callable.call([
+            "action": "set_default",
+            "branchId": targetID,
+            "expectedRevision": branch.revision
+        ]) { [weak self] _, error in
+            Task { @MainActor [weak self] in
+                self?.isCommandBusy = false
                 if let error {
                     completion(false, error.localizedDescription)
                 } else {
                     PPBranchContextManager.shared().applySystemDefaultBranchChange(targetID) { _ in
-                        completion(true, Language.get("Branches_Updated", alter: nil))
+                        Task { @MainActor in
+                            completion(true, Language.get("Branches_Updated", alter: nil))
+                        }
                     }
                 }
             }
@@ -351,82 +413,70 @@ final class AdminBranchesViewModel: ObservableObject {
 
     func setConsumerStockBranch(_ branch: PPBranchModel, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
         let targetID = branch.branchID
-        guard !targetID.isEmpty else { return }
+        guard !targetID.isEmpty, !isCommandBusy else { return }
         guard canManage else {
             completion(false, Language.get("PPAlert_Error_Permission_Message", alter: "Missing or insufficient permissions."))
             return
         }
-
-        let batch = Firestore.firestore().batch()
-
-        for b in branches {
-            let bID = b.branchID
-            guard !bID.isEmpty else { continue }
-            let ref = Firestore.firestore().collection(kPPBranchesCol).document(bID)
-            if bID == targetID {
-                batch.updateData([
-                    "isConsumerAppStock": true,
-                    "updatedAt": FieldValue.serverTimestamp()
-                ], forDocument: ref)
-            } else if b.isConsumerAppStock {
-                batch.updateData([
-                    "isConsumerAppStock": false,
-                    "updatedAt": FieldValue.serverTimestamp()
-                ], forDocument: ref)
-            }
+        guard branch.isActive else {
+            completion(false, Language.get("Branches_Cannot_Set_Inactive_Default", alter: "فعّل الفرع أولاً قبل تعيينه."))
+            return
         }
 
-        // Project/update single point config in AppConfigCol/ConsumerStockConfig
-        let configRef = Firestore.firestore().collection("AppConfigCol").document("ConsumerStockConfig")
-        let uid = Auth.auth().currentUser?.uid ?? ""
-        batch.setData([
+        isCommandBusy = true
+        let callable = Functions.functions(region: "us-central1").httpsCallable("adminBranchCommand")
+        callable.call([
+            "action": "set_consumer_stock",
             "branchId": targetID,
-            "activeConsumerBranchId": targetID,
-            "branchCode": branch.code,
-            "nameAr": branch.nameAr,
-            "nameEn": branch.nameEn,
-            "updatedAt": FieldValue.serverTimestamp(),
-            "updatedBy": uid
-        ], forDocument: configRef, merge: true)
+            "expectedRevision": branch.revision
+        ]) { [weak self] result, error in
+            Task { @MainActor [weak self] in
+                self?.isCommandBusy = false
+                if let error {
+                    completion(false, error.localizedDescription)
+                    return
+                }
+                let dict = result?.data as? [String: Any] ?? [:]
+                if let sync = dict["consumerStockSync"] as? [String: Any], (sync["ok"] as? Bool) == false {
+                    let errMsg = (sync["error"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    completion(false, errMsg?.isEmpty == false ? errMsg : Language.get("Branches_SyncFailed_Title", alter: "تم حفظ الفرع ولكن تعذرت مزامنة مخزون العملاء"))
+                    return
+                }
+                completion(true, Language.get("Branches_UserAppStock_Success", alter: "تم اعتماد مخزون هذا الفرع لتطبيق المستخدمين بنجاح."))
+            }
+        }
+    }
 
-        batch.commit { [weak self] error in
-            DispatchQueue.main.async {
+    func retryConsumerStockSync(branchID: String, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
+        guard !branchID.isEmpty, !isCommandBusy else { return }
+        isCommandBusy = true
+        Functions.functions(region: "us-central1").httpsCallable("syncConsumerBranchStock").call(["branchId": branchID]) { [weak self] _, error in
+            Task { @MainActor [weak self] in
+                self?.isCommandBusy = false
                 if let error {
                     completion(false, error.localizedDescription)
                 } else {
-                    guard let self else { return }
-                    self.synchronizeConsumerBranchStock(branch: branch) { syncOK, syncErr in
-                        if syncOK {
-                            completion(true, Language.get("Branches_UserAppStock_Success", alter: "تم اعتماد مخزون هذا الفرع ومزامنة منتجات تطبيق العملاء بنجاح."))
-                        } else {
-                            completion(false, syncErr ?? Language.get("Error_Generic", alter: "تعذّر إتمام مزامنة مخزون تطبيق المستخدمين."))
-                        }
-                    }
+                    completion(true, Language.get("Branches_UserAppStock_Success", alter: "تم اعتماد مخزون هذا الفرع لتطبيق المستخدمين بنجاح."))
                 }
             }
         }
     }
 
-    private func synchronizeConsumerBranchStock(branch: PPBranchModel, completion: @escaping @Sendable (Bool, String?) -> Void) {
-        let functions = Functions.functions(region: "us-central1")
-        functions.httpsCallable("syncConsumerBranchStock").call(["branchId": branch.branchID]) { _, error in
-            if let error {
-                completion(false, error.localizedDescription)
-            } else {
-                completion(true, nil)
-            }
-        }
-    }
-
+    /// Archives a branch via FIRECORE `adminBranchCommand` (`action: "archive"`, `isDeleted: true`).
+    /// Signature retained for compatibility with `PPBranchEditorView` / `AdminBranchEditorSheet`.
     func deleteBranch(_ branch: PPBranchModel, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
         let branchID = branch.branchID
-        guard !branchID.isEmpty else { return }
+        guard !branchID.isEmpty, !isCommandBusy else { return }
         guard canManage else {
             completion(false, Language.get("PPAlert_Error_Permission_Message", alter: "Missing or insufficient permissions."))
             return
         }
         if branch.isDefault {
-            completion(false, Language.get("Branches_Cannot_Delete_Default", alter: "Cannot delete default branch"))
+            completion(false, Language.get("Branches_Cannot_Archive_Default", alter: "لا يمكن أرشفة الفرع الرئيسي الافتراضي قبل تعيين فرع رئيسي آخر."))
+            return
+        }
+        if isConsumerStockBranch(branch) {
+            completion(false, Language.get("Branches_Cannot_Archive_ConsumerStock", alter: "لا يمكن أرشفة فرع مخزون تطبيق العملاء قبل تعيين فرع آخر."))
             return
         }
         let count = agentCount(for: branchID)
@@ -436,13 +486,20 @@ final class AdminBranchesViewModel: ObservableObject {
             return
         }
 
-        Firestore.firestore().collection(kPPBranchesCol).document(branchID).delete { error in
-            DispatchQueue.main.async {
+        isCommandBusy = true
+        let callable = Functions.functions(region: "us-central1").httpsCallable("adminBranchCommand")
+        callable.call([
+            "action": "archive",
+            "branchId": branchID,
+            "expectedRevision": branch.revision
+        ]) { [weak self] _, error in
+            Task { @MainActor [weak self] in
+                self?.isCommandBusy = false
                 if let error {
                     completion(false, error.localizedDescription)
                 } else {
                     PPBranchContextManager.shared().reloadAvailableBranches(completion: nil)
-                    completion(true, Language.get("Deleted", alter: nil))
+                    completion(true, Language.get("Branches_Archived", alter: "تمت أرشفة الفرع بنجاح."))
                 }
             }
         }
@@ -461,7 +518,6 @@ struct AdminBranchesView: View {
     @State private var isPresentingNewBranch = false
     @State private var toastMessage: String? = nil
     @State private var isErrorToast = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(onDismiss: (() -> Void)? = nil) {
         self.onDismiss = onDismiss
@@ -523,7 +579,7 @@ struct AdminBranchesView: View {
                 },
                 onDelete: { b in
                     editingBranch = nil
-                    confirmDeleteBranch(b)
+                    confirmArchiveBranch(b)
                 }
             )
         }
@@ -550,19 +606,19 @@ struct AdminBranchesView: View {
         }
     }
 
-    private func confirmDeleteBranch(_ branch: PPBranchModel) {
+    private func confirmArchiveBranch(_ branch: PPBranchModel) {
         PPAlertHelper.showConfirmation(
             in: nil,
-            title: Language.get("Delete", alter: "حذف الفرع"),
-            subtitle: String(format: Language.get("ConfirmDelete_Branch_Format", alter: "هل أنت متأكد من رغبتك في حذف الفرع \"%@\" نهائياً؟ لن تتمكن من استرجاع هذا الفرع بعد الحذف."), branch.localizedName()),
-            confirmButton: Language.get("Delete", alter: "تأكيد الحذف"),
+            title: Language.get("Branches_Archive_Title", alter: "أرشفة الفرع"),
+            subtitle: String(format: Language.get("Branches_Archive_Confirm_Format", alter: "هل تريد أرشفة الفرع \"%@\"؟ سيتم تعطيله وإخفاؤه من العمليات مع حفظ كامل السجلات التاريخية."), branch.localizedName()),
+            confirmButton: Language.get("Branches_Archive_Action", alter: "أرشفة الفرع"),
             cancelButton: Language.get("Cancel", alter: "إلغاء"),
-            icon: UIImage(systemName: "trash.fill"),
+            icon: UIImage(systemName: "archivebox.fill"),
             confirmBlock: { _, didConfirm in
                 guard didConfirm else { return }
                 viewModel.deleteBranch(branch) { success, msg in
                     if success {
-                        showToast(Language.get("Deleted", alter: "تم الحذف"), isError: false)
+                        showToast(msg ?? Language.get("Branches_Archived", alter: "تمت أرشفة الفرع بنجاح."), isError: false)
                     } else if let msg {
                         showToast(msg, isError: true)
                     }
@@ -574,8 +630,7 @@ struct AdminBranchesView: View {
 
     private func showToast(_ message: String, isError: Bool) {
         guard !message.isEmpty else { return }
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(isError ? .error : .success)
+        UINotificationFeedbackGenerator().notificationOccurred(isError ? .error : .success)
         toastMessage = message
         isErrorToast = isError
         Task {
@@ -619,6 +674,8 @@ private struct BranchesiPhoneLayout: View {
     let onShowToast: (String, Bool) -> Void
 
     @State private var isRefreshing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(spacing: 0) {
@@ -626,13 +683,25 @@ private struct BranchesiPhoneLayout: View {
                 Color.clear.frame(height: PPStatusBarHelper.statusBarHeight)
                 navigationHeader
             }
-            .background(
-                AdminSurface.background
-                    .ignoresSafeArea(edges: .top)
-            )
+            .background(AdminSurface.background.ignoresSafeArea(edges: .top))
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 16) {
+                    if let err = viewModel.errorMessage {
+                        BranchActionableErrorBanner(message: err)
+                    }
+                    if viewModel.consumerStockSyncState == .failed,
+                       let syncBranch = viewModel.consumerStockBranch {
+                        BranchSyncRecoveryBanner(
+                            message: viewModel.consumerStockSyncError ?? Language.get("Error_Generic", alter: "تعذرت المزامنة"),
+                            isRetrying: viewModel.isCommandBusy
+                        ) {
+                            viewModel.retryConsumerStockSync(branchID: syncBranch.branchID) { ok, msg in
+                                onShowToast(msg ?? "", !ok)
+                            }
+                        }
+                    }
+
                     executiveTelemetryDeck
                     commandRibbonSection
                     branchRosterContent
@@ -647,31 +716,29 @@ private struct BranchesiPhoneLayout: View {
         }
     }
 
-    // MARK: Navigation Header
-
     private var navigationHeader: some View {
         HStack(spacing: 14) {
             Button(action: onDismiss) {
-                HStack(spacing: 6) {
-                    Image(systemName: Language.isRTL() ? "arrow.right" : "arrow.left")
-                        .font(BranchType.headline)
-                }
-                .foregroundColor(AdminSurface.primaryText)
-                .frame(width: 44, height: 44)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.7), lineWidth: 0.8)
-                )
-                .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 2)
+                Image(systemName: Language.isRTL() ? "arrow.right" : "arrow.left")
+                    .font(BranchType.headline)
+                    .foregroundColor(AdminSurface.primaryText)
+                    .frame(width: 44, height: 44)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.7), lineWidth: 0.8)
+                    )
+                    .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 2)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Language.get("Back", alter: "رجوع"))
+            .accessibilityIdentifier("branches.backButton")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(Language.get("Branches_Title", alter: "الفروع"))
                     .font(BranchType.heroTitle)
                     .foregroundColor(AdminSurface.primaryText)
+                    .accessibilityAddTraits(.isHeader)
 
                 HStack(spacing: 6) {
                     Circle()
@@ -685,9 +752,10 @@ private struct BranchesiPhoneLayout: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Button(action: {
-                let impact = UIImpactFeedbackGenerator(style: .light)
-                impact.impactOccurred()
-                withAnimation(.easeInOut(duration: 0.5)) { isRefreshing = true }
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                if !reduceMotion {
+                    withAnimation(.easeInOut(duration: 0.5)) { isRefreshing = true }
+                }
                 viewModel.startListening()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     isRefreshing = false
@@ -696,7 +764,7 @@ private struct BranchesiPhoneLayout: View {
                 Image(systemName: "arrow.clockwise")
                     .font(BranchType.headline)
                     .foregroundColor(AdminSurface.primaryText)
-                    .rotationEffect(.degrees(isRefreshing ? 360 : 0))
+                    .rotationEffect(.degrees(isRefreshing && !reduceMotion ? 360 : 0))
                     .frame(width: 44, height: 44)
                     .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(
@@ -707,56 +775,44 @@ private struct BranchesiPhoneLayout: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Language.get("Refresh", alter: "تحديث"))
+            .accessibilityIdentifier("branches.refreshButton")
         }
         .padding(.horizontal, AdminSpacing.screenMargin)
         .padding(.top, 8)
         .padding(.bottom, 12)
     }
 
-    // MARK: Executive Telemetry Deck
-
     private var executiveTelemetryDeck: some View {
         VStack(spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 10) {
                     Text(Language.get("Branches_Subtitle", alter: "إدارة فروع المتجر وأنواع المخزون والمواقع."))
                         .font(BranchType.subheadline)
                         .foregroundColor(AdminSurface.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                if viewModel.canManage {
-                    Button(action: {
-                        let impact = UIImpactFeedbackGenerator(style: .medium)
-                        impact.impactOccurred()
-                        onNewBranch()
-                    }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "plus")
-                                .font(BranchType.captionBold)
-                            Text(Language.get("Branches_New", alter: "فرع جديد"))
-                                .font(BranchType.buttonTitle)
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(
-                            LinearGradient(
-                                colors: [AdminSurface.primary, AdminSurface.primary.opacity(0.88)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            in: Capsule()
-                        )
-                        .shadow(color: AdminSurface.primary.opacity(0.35), radius: 8, y: 3)
+                    if viewModel.canManage {
+                        newBranchButton
                     }
-                    .buttonStyle(.plain)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(Language.get("Branches_Subtitle", alter: "إدارة فروع المتجر وأنواع المخزون والمواقع."))
+                        .font(BranchType.subheadline)
+                        .foregroundColor(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if viewModel.canManage {
+                        newBranchButton
+                    }
                 }
             }
 
-            // 4 Live Telemetry Tiles
-            HStack(spacing: 10) {
+            let columns: [GridItem] = dynamicTypeSize.isAccessibilitySize
+                ? [GridItem(.flexible()), GridItem(.flexible())]
+                : [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
+
+            LazyVGrid(columns: columns, spacing: 8) {
                 telemetryCapsule(
                     title: Language.get("Branches_Telemetry_Total", alter: "إجمالي الفروع"),
                     value: "\(viewModel.totalCount)",
@@ -772,10 +828,10 @@ private struct BranchesiPhoneLayout: View {
                 )
 
                 telemetryCapsule(
-                    title: Language.get("Branches_Telemetry_Default", alter: "الفرع الرئيسي"),
-                    value: viewModel.defaultBranch?.code ?? "-",
-                    icon: "building.columns.fill",
-                    color: Color(uiColor: .ppWarning)
+                    title: Language.get("Branches_Filter_NeedsAttention", alter: "يحتاج استكمال"),
+                    value: "\(viewModel.needsAttentionCount)",
+                    icon: "exclamationmark.triangle.fill",
+                    color: viewModel.needsAttentionCount > 0 ? Color(uiColor: .ppWarning) : Color(uiColor: .ppSuccess)
                 )
 
                 telemetryCapsule(
@@ -784,6 +840,28 @@ private struct BranchesiPhoneLayout: View {
                     icon: "person.2.fill",
                     color: Color(uiColor: .ppAccent)
                 )
+            }
+
+            // Authoritative Consumer Stock Strip
+            if let consumerBranch = viewModel.consumerStockBranch {
+                HStack(spacing: 8) {
+                    Image(systemName: "iphone.badge.play")
+                        .font(BranchType.captionBold)
+                        .foregroundColor(AdminSurface.primary)
+                    Text(Language.get("Branches_ConsumerAuthority_Label", alter: "فرع مخزون تطبيق العملاء المعتمد"))
+                        .font(BranchType.caption)
+                        .foregroundColor(AdminSurface.secondaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(consumerBranch.localizedName())
+                        .font(BranchType.captionBold)
+                        .foregroundColor(AdminSurface.primaryText)
+                        .lineLimit(1)
+                    ConsumerStockSyncPill(state: viewModel.consumerStockSyncState)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(AdminSurface.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
         .padding(16)
@@ -796,6 +874,34 @@ private struct BranchesiPhoneLayout: View {
                 )
                 .shadow(color: Color.black.opacity(0.04), radius: 10, y: 3)
         )
+    }
+
+    private var newBranchButton: some View {
+        Button(action: {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            onNewBranch()
+        }) {
+            HStack(spacing: 6) {
+                Image(systemName: "plus")
+                    .font(BranchType.captionBold)
+                Text(Language.get("Branches_New", alter: "فرع جديد"))
+                    .font(BranchType.buttonTitle)
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background(
+                LinearGradient(
+                    colors: [AdminSurface.primary, AdminSurface.primary.opacity(0.88)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: Capsule()
+            )
+            .shadow(color: AdminSurface.primary.opacity(0.32), radius: 8, y: 3)
+        }
+        .buttonStyle(BranchPressStyle())
+        .accessibilityIdentifier("branches.newButton")
     }
 
     private func telemetryCapsule(title: String, value: String, icon: String, color: Color) -> some View {
@@ -814,19 +920,19 @@ private struct BranchesiPhoneLayout: View {
                 .font(BranchType.telemetryValue)
                 .foregroundColor(AdminSurface.primaryText)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .padding(.horizontal, 6)
         .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
     }
-
-    // MARK: Command Ribbon (Search & Filters)
 
     private var commandRibbonSection: some View {
         VStack(spacing: 12) {
-            // Search Field
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(AdminSurface.secondaryText)
@@ -838,6 +944,7 @@ private struct BranchesiPhoneLayout: View {
                     .onChange(of: viewModel.searchText) { _ in
                         viewModel.applyFilter()
                     }
+                    .accessibilityIdentifier("branches.searchField")
 
                 if !viewModel.searchText.isEmpty {
                     Button {
@@ -847,20 +954,20 @@ private struct BranchesiPhoneLayout: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundColor(AdminSurface.secondaryText)
                             .font(BranchType.body)
+                            .frame(width: 32, height: 32)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Language.get("Clear", alter: "مسح"))
                 }
             }
             .padding(.horizontal, 14)
-            .frame(height: 48)
+            .frame(minHeight: 48)
             .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
             )
 
-            // Horizontal Filter Ribbon
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(BranchFilterCategory.allCases) { category in
@@ -868,9 +975,8 @@ private struct BranchesiPhoneLayout: View {
                         let count = viewModel.countForFilter(category)
 
                         Button(action: {
-                            let impact = UIImpactFeedbackGenerator(style: .light)
-                            impact.impactOccurred()
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82)) {
                                 viewModel.selectedFilter = category
                                 viewModel.applyFilter()
                             }
@@ -878,10 +984,8 @@ private struct BranchesiPhoneLayout: View {
                             HStack(spacing: 6) {
                                 Image(systemName: category.icon())
                                     .font(BranchType.captionBold)
-
                                 Text(category.title())
                                     .font(isSelected ? BranchType.chipTextBold : BranchType.chipText)
-
                                 Text("\(count)")
                                     .font(BranchType.microBold)
                                     .padding(.horizontal, 6)
@@ -893,7 +997,7 @@ private struct BranchesiPhoneLayout: View {
                             }
                             .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .frame(minHeight: 38)
                             .background(
                                 isSelected ? AdminSurface.primary : AdminSurface.surface,
                                 in: Capsule()
@@ -907,14 +1011,14 @@ private struct BranchesiPhoneLayout: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                        .accessibilityIdentifier("branches.filter.\(category.rawValue)")
                     }
                 }
                 .padding(.vertical, 2)
             }
         }
     }
-
-    // MARK: Branch Roster Content
 
     @ViewBuilder
     private var branchRosterContent: some View {
@@ -937,7 +1041,7 @@ private struct BranchesiPhoneLayout: View {
             AdminEmptyStateView(
                 symbol: "magnifyingglass",
                 title: Language.get("Branches_NoResults_Title", alter: "لا توجد نتائج"),
-                subtitle: Language.get("Branches_NoResults_Subtitle", alter: "جرّب كلمة بحث أو تصنيفاً مختلفاً.")
+                subtitle: Language.get("Branches_NoResults_Subtitle", alter: "جرّب كلمة بحث مختلفة.")
             )
             .padding(.top, 30)
         } else {
@@ -954,15 +1058,9 @@ private struct BranchesiPhoneLayout: View {
                                 onEditBranch(branch)
                             }
                         },
-                        onToggleActive: {
-                            confirmToggleActive(branch)
-                        },
-                        onSetDefault: {
-                            confirmSetDefault(branch)
-                        },
-                        onSetConsumerStock: {
-                            confirmSetConsumerStock(branch)
-                        }
+                        onToggleActive: { confirmToggleActive(branch) },
+                        onSetDefault: { confirmSetDefault(branch) },
+                        onSetConsumerStock: { confirmSetConsumerStock(branch) }
                     )
                 }
             }
@@ -990,7 +1088,7 @@ private struct BranchesiPhoneLayout: View {
     private func confirmSetDefault(_ branch: PPBranchModel) {
         PPAlertHelper.showConfirmation(
             in: nil,
-            title: Language.get("Branches_Default_Label", alter: "الفرع الافتراضي"),
+            title: Language.get("Branches_Default_Label", alter: "تعيين كفرع افتراضي"),
             subtitle: String(format: Language.get("Branches_Default_Confirm_Format", alter: "هل تريد تعيين الفرع \"%@\" كفرع رئيسي افتراضي؟"), branch.localizedName()),
             confirmButton: Language.get("Confirm", alter: "تأكيد"),
             cancelButton: Language.get("Cancel", alter: "إلغاء"),
@@ -1009,7 +1107,7 @@ private struct BranchesiPhoneLayout: View {
         if branch.isActive {
             PPAlertHelper.showConfirmation(
                 in: nil,
-                title: Language.get("Branches_Deactivate", alter: "تعطيل الفرع"),
+                title: Language.get("Branches_Deactivate", alter: "تعطيل"),
                 subtitle: String(format: Language.get("Branches_Deactivate_Confirm_Format", alter: "هل تريد تعطيل الفرع \"%@\"؟ لن يظهر هذا الفرع في عمليات البيع حتى يتم تنشيطه مجدداً."), branch.localizedName()),
                 confirmButton: Language.get("Branches_Deactivate", alter: "تعطيل"),
                 cancelButton: Language.get("Cancel", alter: "إلغاء"),
@@ -1041,13 +1139,13 @@ private struct BranchesiPadStudioLayout: View {
     let onShowToast: (String, Bool) -> Void
 
     @State private var isRefreshing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: PPStatusBarHelper.statusBarHeight)
 
             HStack(spacing: 0) {
-                // Left Wing: Sovereign Branch Roster & Filter Deck
                 VStack(spacing: 0) {
                     leftWingHeader
                     leftWingCommandBar
@@ -1060,10 +1158,9 @@ private struct BranchesiPadStudioLayout: View {
                     Rectangle()
                         .fill(Color(uiColor: .ppSurfaceBorder).opacity(0.8))
                         .frame(width: 1),
-                    alignment: Language.isRTL() ? .leading : .trailing
+                    alignment: .trailing
                 )
 
-                // Right Wing: Branch Tactical Intelligence & Live Inspector
                 VStack(spacing: 0) {
                     if let selected = viewModel.selectedBranch() {
                         BranchStudioInspectorView(
@@ -1071,10 +1168,17 @@ private struct BranchesiPadStudioLayout: View {
                             agentCount: viewModel.agentCount(for: selected.branchID),
                             canManage: viewModel.canManage,
                             isConsumerStock: viewModel.isConsumerStockBranch(selected),
+                            consumerStockSyncState: viewModel.consumerStockSyncState,
+                            isCommandBusy: viewModel.isCommandBusy,
                             onEdit: { onEditBranch(selected) },
                             onToggleActive: { confirmToggleActive(selected) },
                             onSetDefault: { confirmSetDefault(selected) },
                             onSetConsumerStock: { confirmSetConsumerStock(selected) },
+                            onRetrySync: {
+                                viewModel.retryConsumerStockSync(branchID: selected.branchID) { ok, msg in
+                                    onShowToast(msg ?? "", !ok)
+                                }
+                            },
                             onShowToast: onShowToast
                         )
                     } else {
@@ -1087,30 +1191,30 @@ private struct BranchesiPadStudioLayout: View {
         }
     }
 
-    // MARK: Left Wing Header
-
     private var leftWingHeader: some View {
         HStack(spacing: 12) {
             Button(action: onDismiss) {
                 Image(systemName: Language.isRTL() ? "arrow.right" : "arrow.left")
                     .font(BranchType.headline)
                     .foregroundColor(AdminSurface.primaryText)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
                     .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)
             .hoverEffect(.highlight)
+            .accessibilityLabel(Language.get("Back", alter: "رجوع"))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(Language.get("Branches_Title", alter: "الفروع"))
                     .font(BranchType.heroTitle)
                     .foregroundColor(AdminSurface.primaryText)
+                    .accessibilityAddTraits(.isHeader)
 
                 HStack(spacing: 6) {
                     Circle()
                         .fill(Color(uiColor: .ppSuccess))
                         .frame(width: 7, height: 7)
-                    Text("\(viewModel.activeCount) \(Language.get("Branches_Filter_Active", alter: "نشط")) · \(viewModel.totalCount) \(Language.get("Branches_Telemetry_Total", alter: "إجمالي"))")
+                    Text(String(format: Language.get("Branches_Count_Format", alter: "%ld إجمالي · %ld نشط"), viewModel.totalCount, viewModel.activeCount))
                         .font(BranchType.captionBold)
                         .foregroundColor(AdminSurface.secondaryText)
                 }
@@ -1118,9 +1222,10 @@ private struct BranchesiPadStudioLayout: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Button(action: {
-                let impact = UIImpactFeedbackGenerator(style: .light)
-                impact.impactOccurred()
-                withAnimation(.easeInOut(duration: 0.5)) { isRefreshing = true }
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                if !reduceMotion {
+                    withAnimation(.easeInOut(duration: 0.5)) { isRefreshing = true }
+                }
                 viewModel.startListening()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     isRefreshing = false
@@ -1129,19 +1234,18 @@ private struct BranchesiPadStudioLayout: View {
                 Image(systemName: "arrow.clockwise")
                     .font(BranchType.headline)
                     .foregroundColor(AdminSurface.primaryText)
-                    .rotationEffect(.degrees(isRefreshing ? 360 : 0))
-                    .frame(width: 40, height: 40)
+                    .rotationEffect(.degrees(isRefreshing && !reduceMotion ? 360 : 0))
+                    .frame(width: 44, height: 44)
                     .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)
             .hoverEffect(.highlight)
+            .accessibilityLabel(Language.get("Refresh", alter: "تحديث"))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .background(AdminSurface.surface)
     }
-
-    // MARK: Left Wing Search & Filter Bar
 
     private var leftWingCommandBar: some View {
         VStack(spacing: 10) {
@@ -1170,21 +1274,19 @@ private struct BranchesiPadStudioLayout: View {
                 }
             }
             .padding(.horizontal, 12)
-            .frame(height: 44)
+            .frame(minHeight: 44)
             .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
             )
 
-            // Category Filter Pills
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(BranchFilterCategory.allCases) { cat in
                         let isSel = viewModel.selectedFilter == cat
                         Button {
-                            let impact = UIImpactFeedbackGenerator(style: .light)
-                            impact.impactOccurred()
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             viewModel.selectedFilter = cat
                             viewModel.applyFilter()
                         } label: {
@@ -1196,11 +1298,12 @@ private struct BranchesiPadStudioLayout: View {
                             }
                             .foregroundColor(isSel ? .white : AdminSurface.primaryText)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            .frame(minHeight: 34)
                             .background(isSel ? AdminSurface.primary : AdminSurface.control, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .hoverEffect(.highlight)
+                        .accessibilityAddTraits(isSel ? [.isSelected] : [])
                     }
                 }
             }
@@ -1209,9 +1312,6 @@ private struct BranchesiPadStudioLayout: View {
         .padding(.bottom, 12)
     }
 
-    // MARK: Left Wing Roster List
-
-    @ViewBuilder
     private var leftWingRosterList: some View {
         ScrollView(.vertical, showsIndicators: true) {
             LazyVStack(spacing: 8) {
@@ -1236,8 +1336,7 @@ private struct BranchesiPadStudioLayout: View {
                             isSelected: isSelected,
                             isConsumerStock: viewModel.isConsumerStockBranch(branch),
                             onTap: {
-                                let impact = UIImpactFeedbackGenerator(style: .light)
-                                impact.impactOccurred()
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 viewModel.selectedBranchID = branch.branchID
                             },
                             onToggleActive: { confirmToggleActive(branch) },
@@ -1253,38 +1352,34 @@ private struct BranchesiPadStudioLayout: View {
         .frame(maxHeight: .infinity)
     }
 
-    // MARK: Left Wing Footer CTA
-
     private var leftWingFooterCTA: some View {
         VStack(spacing: 0) {
             Divider()
             if viewModel.canManage {
                 Button(action: {
-                    let impact = UIImpactFeedbackGenerator(style: .medium)
-                    impact.impactOccurred()
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     onNewBranch()
                 }) {
                     HStack(spacing: 8) {
                         Image(systemName: "plus.circle.fill")
                             .font(BranchType.headline)
-                        Text(Language.get("Branches_New", alter: "إضافة فرع جديد"))
+                        Text(Language.get("Branches_New", alter: "فرع جديد"))
                             .font(BranchType.buttonTitle)
                     }
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
+                    .frame(minHeight: 50)
                     .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .shadow(color: AdminSurface.primary.opacity(0.35), radius: 8, y: 3)
+                    .shadow(color: AdminSurface.primary.opacity(0.32), radius: 8, y: 3)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BranchPressStyle())
                 .hoverEffect(.lift)
                 .padding(16)
+                .accessibilityIdentifier("branches.newButton")
             }
         }
         .background(AdminSurface.surface)
     }
-
-    // MARK: Right Wing Empty Placeholder
 
     private var studioEmptyInspector: some View {
         VStack(spacing: 20) {
@@ -1292,7 +1387,6 @@ private struct BranchesiPadStudioLayout: View {
                 Circle()
                     .fill(AdminSurface.primary.opacity(0.08))
                     .frame(width: 100, height: 100)
-
                 Image(systemName: "building.2.crop.circle")
                     .font(BranchType.telemetryLarge)
                     .foregroundColor(AdminSurface.primary)
@@ -1302,7 +1396,6 @@ private struct BranchesiPadStudioLayout: View {
                 Text(Language.get("Branches_Studio_SelectBranch", alter: "اختر فرعاً للمعاينة"))
                     .font(BranchType.heroTitle)
                     .foregroundColor(AdminSurface.primaryText)
-
                 Text(Language.get("Branches_Studio_SelectBranch_Desc", alter: "اختر أي فرع من القائمة الجانبية لعرض العمليات والمخزون وجهات الاتصال."))
                     .font(BranchType.body)
                     .foregroundColor(AdminSurface.secondaryText)
@@ -1335,7 +1428,7 @@ private struct BranchesiPadStudioLayout: View {
     private func confirmSetDefault(_ branch: PPBranchModel) {
         PPAlertHelper.showConfirmation(
             in: nil,
-            title: Language.get("Branches_Default_Label", alter: "الفرع الافتراضي"),
+            title: Language.get("Branches_Default_Label", alter: "تعيين كفرع افتراضي"),
             subtitle: String(format: Language.get("Branches_Default_Confirm_Format", alter: "هل تريد تعيين الفرع \"%@\" كفرع رئيسي افتراضي؟"), branch.localizedName()),
             confirmButton: Language.get("Confirm", alter: "تأكيد"),
             cancelButton: Language.get("Cancel", alter: "إلغاء"),
@@ -1354,7 +1447,7 @@ private struct BranchesiPadStudioLayout: View {
         if branch.isActive {
             PPAlertHelper.showConfirmation(
                 in: nil,
-                title: Language.get("Branches_Deactivate", alter: "تعطيل الفرع"),
+                title: Language.get("Branches_Deactivate", alter: "تعطيل"),
                 subtitle: String(format: Language.get("Branches_Deactivate_Confirm_Format", alter: "هل تريد تعطيل الفرع \"%@\"؟ لن يظهر هذا الفرع في عمليات البيع حتى يتم تنشيطه مجدداً."), branch.localizedName()),
                 confirmButton: Language.get("Branches_Deactivate", alter: "تعطيل"),
                 cancelButton: Language.get("Cancel", alter: "إلغاء"),
@@ -1375,6 +1468,39 @@ private struct BranchesiPadStudioLayout: View {
     }
 }
 
+// MARK: - Consumer Stock Sync Status Pill
+
+private struct ConsumerStockSyncPill: View {
+    let state: ConsumerStockSyncState
+
+    var body: some View {
+        let (title, color): (String, Color) = {
+            switch state {
+            case .active:
+                return (Language.get("Branches_SyncStatus_Active", alter: "المخزون متزامن"), AdminSurface.emerald)
+            case .syncing:
+                return (Language.get("Branches_SyncStatus_Syncing", alter: "جارٍ المزامنة…"), AdminSurface.primary)
+            case .failed:
+                return (Language.get("Branches_SyncStatus_Failed", alter: "المزامنة متعثرة"), Color(uiColor: .ppError))
+            case .unknown:
+                return (Language.get("Branches_SyncStatus_Active", alter: "المخزون متزامن"), AdminSurface.secondaryText)
+            }
+        }()
+
+        HStack(spacing: 4) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+            Text(title)
+                .font(BranchType.microBold)
+                .foregroundColor(color)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(color.opacity(0.12), in: Capsule())
+    }
+}
+
 // MARK: - Sovereign Branch Card (Shared across iPhone and iPad)
 
 @MainActor
@@ -1389,12 +1515,16 @@ private struct SovereignBranchCard: View {
     let onSetDefault: () -> Void
     let onSetConsumerStock: () -> Void
 
+    private var readinessPct: Int {
+        Int((branch.metadataReadinessScore() * 100.0).rounded())
+    }
+
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 14) {
                 leadingIconBox
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 5) {
                     titleRow
                     metadataRow
                     telemetryRow
@@ -1404,6 +1534,7 @@ private struct SovereignBranchCard: View {
                 Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
                     .font(BranchType.captionBold)
                     .foregroundColor(AdminSurface.secondaryText.opacity(0.5))
+                    .accessibilityHidden(true)
             }
             .padding(14)
             .background(
@@ -1419,23 +1550,29 @@ private struct SovereignBranchCard: View {
             )
             .shadow(color: Color.black.opacity(isSelected ? 0.06 : 0.02), radius: 8, y: 2)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BranchPressStyle())
         .hoverEffect(.highlight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(branch.localizedName())
+        .accessibilityValue("\(branch.code), \(readinessPct)%")
+        .accessibilityIdentifier("branches.card.\(branch.branchID)")
         .contextMenu {
             if canManage {
                 Button(action: onTap) {
                     Label(Language.get("Edit", alter: "تعديل"), systemImage: "pencil")
                 }
 
-                if !isConsumerStock {
+                if !isConsumerStock && branch.isActive {
                     Button(action: onSetConsumerStock) {
-                        Label(Language.get("Branches_SetUserAppStock", alter: "اعتماد لمخزون تطبيق العملاء"), systemImage: "iphone.badge.play")
+                        Label(Language.get("Branches_SetUserAppStock", alter: "اعتماد كمخزون تطبيق العملاء"), systemImage: "iphone.badge.play")
                     }
                 }
 
                 if !branch.isDefault {
-                    Button(action: onSetDefault) {
-                        Label(Language.get("Branches_Default_Label", alter: "تعيين كفرع رئيسي"), systemImage: "star.fill")
+                    if branch.isActive {
+                        Button(action: onSetDefault) {
+                            Label(Language.get("Branches_Default_Label", alter: "تعيين كفرع افتراضي"), systemImage: "star.fill")
+                        }
                     }
 
                     Button(action: onToggleActive) {
@@ -1468,7 +1605,6 @@ private struct SovereignBranchCard: View {
                 .font(BranchType.title3)
                 .foregroundColor(branch.isActive ? .white : AdminSurface.secondaryText)
 
-            // Operational Status Indicator
             VStack {
                 Spacer()
                 HStack {
@@ -1531,20 +1667,13 @@ private struct SovereignBranchCard: View {
         .foregroundColor(.white)
         .padding(.horizontal, 8)
         .padding(.vertical, 2)
-        .background(
-            LinearGradient(
-                colors: [Color(uiColor: .ppWarning), Color(uiColor: .ppWarning).opacity(0.85)],
-                startPoint: .leading,
-                endPoint: .trailing
-            ),
-            in: Capsule()
-        )
+        .background(Color(uiColor: .ppWarning), in: Capsule())
     }
 
     private var metadataRow: some View {
         HStack(spacing: 8) {
             if !branch.code.isEmpty {
-                Text(branch.code)
+                Text(PPBranchFormatters.bidiIsolated(branch.code))
                     .font(BranchType.captionBold)
                     .foregroundColor(AdminSurface.primary)
                     .padding(.horizontal, 6)
@@ -1566,7 +1695,8 @@ private struct SovereignBranchCard: View {
     }
 
     private var telemetryRow: some View {
-        HStack(spacing: 8) {
+        let readinessTint: Color = readinessPct >= 99 ? AdminSurface.emerald : (readinessPct >= 60 ? AdminSurface.primary : AdminSurface.amber)
+        return HStack(spacing: 8) {
             HStack(spacing: 4) {
                 Image(systemName: branch.stockMode == .branch ? "shippingbox.fill" : "person.2.fill")
                     .font(BranchType.micro)
@@ -1586,6 +1716,20 @@ private struct SovereignBranchCard: View {
                     .font(BranchType.captionMedium)
             }
             .foregroundColor(agentCount > 0 ? Color(uiColor: .ppSuccess) : AdminSurface.secondaryText)
+
+            Spacer(minLength: 4)
+
+            // Pickup Coordinate & Metadata Readiness Chip
+            HStack(spacing: 4) {
+                Image(systemName: branch.hasCoordinates ? "location.fill" : "location.slash.fill")
+                    .font(.system(size: 9, weight: .bold))
+                Text("\(readinessPct)%")
+                    .font(BranchType.microBold)
+            }
+            .foregroundColor(readinessTint)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(readinessTint.opacity(0.11), in: Capsule())
         }
     }
 }
@@ -1598,11 +1742,18 @@ private struct BranchStudioInspectorView: View {
     let agentCount: Int
     let canManage: Bool
     let isConsumerStock: Bool
+    let consumerStockSyncState: ConsumerStockSyncState
+    let isCommandBusy: Bool
     let onEdit: () -> Void
     let onToggleActive: () -> Void
     let onSetDefault: () -> Void
     let onSetConsumerStock: () -> Void
+    let onRetrySync: () -> Void
     let onShowToast: (String, Bool) -> Void
+
+    private var readinessPct: Int {
+        Int((branch.metadataReadinessScore() * 100.0).rounded())
+    }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: true) {
@@ -1610,6 +1761,7 @@ private struct BranchStudioInspectorView: View {
                 heroStudioBanner
                 telemetryGrid
                 consumerStockCard
+                capabilitiesComplianceCard
                 stockArchitectureCard
                 workforceCard
                 locationContactCard
@@ -1619,7 +1771,6 @@ private struct BranchStudioInspectorView: View {
         }
     }
 
-    // Hero Studio Banner
     private var heroStudioBanner: some View {
         HStack(spacing: 18) {
             ZStack {
@@ -1666,19 +1817,12 @@ private struct BranchStudioInspectorView: View {
                         .foregroundColor(.white)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 3)
-                        .background(
-                            LinearGradient(
-                                colors: [AdminSurface.primary, Color(uiColor: .ppAccent)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            ),
-                            in: Capsule()
-                        )
+                        .background(AdminSurface.primary, in: Capsule())
                     }
                 }
 
                 HStack(spacing: 10) {
-                    Text(branch.code)
+                    Text(PPBranchFormatters.bidiIsolated(branch.code))
                         .font(BranchType.captionBold)
                         .foregroundColor(AdminSurface.primary)
                         .padding(.horizontal, 8)
@@ -1693,28 +1837,32 @@ private struct BranchStudioInspectorView: View {
                             .font(BranchType.captionBold)
                             .foregroundColor(branch.isActive ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppError))
                     }
+
+                    BranchReadinessRingBadge(ratio: branch.metadataReadinessScore(), label: "\(readinessPct)%")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            // Direct Action Buttons
             if canManage {
                 HStack(spacing: 10) {
                     if !branch.isDefault {
-                        Button(action: onSetDefault) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "star.fill")
-                                    .font(BranchType.captionBold)
-                                Text(Language.get("Branches_Studio_MakeDefault", alter: "تعيين كفرع رئيسي"))
-                                    .font(BranchType.buttonTitle)
+                        if branch.isActive {
+                            Button(action: onSetDefault) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "star.fill")
+                                        .font(BranchType.captionBold)
+                                    Text(Language.get("Branches_Studio_MakeDefault", alter: "تعيين كفرع رئيسي"))
+                                        .font(BranchType.buttonTitle)
+                                }
+                                .foregroundColor(Color(uiColor: .ppWarning))
+                                .padding(.horizontal, 14)
+                                .frame(height: 44)
+                                .background(Color(uiColor: .ppWarning).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
-                            .foregroundColor(Color(uiColor: .ppWarning))
-                            .padding(.horizontal, 14)
-                            .frame(height: 44)
-                            .background(Color(uiColor: .ppWarning).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .buttonStyle(BranchPressStyle())
+                            .disabled(isCommandBusy)
+                            .hoverEffect(.highlight)
                         }
-                        .buttonStyle(.plain)
-                        .hoverEffect(.highlight)
 
                         Button(action: onToggleActive) {
                             HStack(spacing: 6) {
@@ -1728,7 +1876,8 @@ private struct BranchStudioInspectorView: View {
                             .frame(height: 44)
                             .background((branch.isActive ? Color(uiColor: .ppError) : Color(uiColor: .ppSuccess)).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(BranchPressStyle())
+                        .disabled(isCommandBusy)
                         .hoverEffect(.highlight)
                     }
 
@@ -1745,7 +1894,7 @@ private struct BranchStudioInspectorView: View {
                         .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .shadow(color: AdminSurface.primary.opacity(0.3), radius: 6, y: 2)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BranchPressStyle())
                     .hoverEffect(.lift)
                 }
             }
@@ -1762,31 +1911,34 @@ private struct BranchStudioInspectorView: View {
         )
     }
 
-    // Telemetry Grid
     private var telemetryGrid: some View {
         HStack(spacing: 14) {
             studioMetricCard(
-                title: Language.get("Branches_Stock_Mode", alter: "نمط المخزون"),
+                title: Language.get("Branches_Stock_Mode", alter: "نوع المخزون"),
                 value: branch.localizedStockModeName(),
-                subtitle: branch.stockMode == .branch ? Language.get("Branches_Stock_Shared_Help", alter: "مخزون مركزي موحد") : Language.get("Branches_Stock_Separate_Help", alter: "مخزون مخصص لكل وكيل"),
+                subtitle: branch.stockMode == .branch
+                    ? Language.get("Branches_Stock_Shared_Help", alter: "جميع الفروع تشارك نفس المخزون.")
+                    : Language.get("Branches_Stock_Separate_Help", alter: "كل فرع يدير مخزونه الخاص."),
                 icon: branch.stockMode == .branch ? "shippingbox.fill" : "person.2.fill",
                 color: AdminSurface.primary
             )
 
             studioMetricCard(
-                title: Language.get("Branches_Agents", alter: "القوة الميدانية"),
+                title: Language.get("Branches_Agents", alter: "الوكلاء"),
                 value: "\(agentCount)",
-                subtitle: agentCount > 0 ? Language.get("Branches_Telemetry_Agents_Unit", alter: "وكيل نشط مسجل") : Language.get("Branches_No_Agents_Assigned", alter: "لا يوجد وكلاء معينون"),
+                subtitle: agentCount > 0
+                    ? Language.get("Branches_Telemetry_Agents_Unit", alter: "وكيل نشط مسجل")
+                    : Language.get("Branches_No_Agents_Assigned", alter: "لا يوجد وكلاء معينون"),
                 icon: "person.badge.shield.checkmark.fill",
                 color: Color(uiColor: .ppSuccess)
             )
 
             studioMetricCard(
-                title: Language.get("Branches_Address", alter: "الموقع الميداني"),
-                value: branch.address.isEmpty ? "-" : branch.address,
-                subtitle: "دولة قطر",
-                icon: "mappin.and.ellipse",
-                color: Color(uiColor: .ppAccent)
+                title: Language.get("Branches_Address", alter: "العنوان"),
+                value: branch.address.isEmpty ? "—" : branch.address,
+                subtitle: branch.formattedBluePlateAddress() ?? Language.get("Branches_Region_Qatar", alter: "دولة قطر"),
+                icon: branch.hasCoordinates ? "mappin.and.ellipse" : "location.slash.fill",
+                color: branch.hasCoordinates ? Color(uiColor: .ppAccent) : AdminSurface.amber
             )
         }
     }
@@ -1802,12 +1954,10 @@ private struct BranchStudioInspectorView: View {
                     .font(BranchType.headline)
                     .foregroundColor(color)
             }
-
             Text(value)
                 .font(BranchType.title2)
                 .foregroundColor(AdminSurface.primaryText)
                 .lineLimit(1)
-
             Text(subtitle)
                 .font(BranchType.caption)
                 .foregroundColor(AdminSurface.secondaryText)
@@ -1825,7 +1975,6 @@ private struct BranchStudioInspectorView: View {
         )
     }
 
-    // MARK: Consumer Stock Card
     private var consumerStockCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -1833,7 +1982,6 @@ private struct BranchStudioInspectorView: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(isConsumerStock ? AdminSurface.primary.opacity(0.12) : AdminSurface.control)
                         .frame(width: 42, height: 42)
-
                     Image(systemName: isConsumerStock ? "iphone.badge.play" : "iphone")
                         .font(BranchType.headline)
                         .foregroundColor(isConsumerStock ? AdminSurface.primary : AdminSurface.secondaryText)
@@ -1846,46 +1994,51 @@ private struct BranchStudioInspectorView: View {
                             .foregroundColor(AdminSurface.primaryText)
 
                         if isConsumerStock {
-                            HStack(spacing: 4) {
-                                Image(systemName: "checkmark.seal.fill")
-                                    .font(BranchType.microBold)
-                                Text(Language.get("Branches_Studio_ActiveUserAppStock", alter: "الفرع المعتمد حالياً"))
-                                    .font(BranchType.captionBold)
-                            }
-                            .foregroundColor(Color(uiColor: .ppSuccess))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
+                            ConsumerStockSyncPill(state: consumerStockSyncState)
                         }
                     }
 
-                    Text(Language.get("Branches_Studio_UserAppStockSubtitle", alter: "يحدد أي مخزون فرع يتم عرضه والبيع منه لعملاء تطبيق الآيفون"))
+                    Text(Language.get("Branches_Studio_UserAppStockSubtitle", alter: "الفرع الذي يُعرض مخزونه للمستخدمين في متجر التطبيق ويتم خصم المبيعات منه"))
                         .font(BranchType.caption)
                         .foregroundColor(AdminSurface.secondaryText)
                 }
 
                 Spacer()
 
-                if canManage && !isConsumerStock {
+                if canManage && isConsumerStock && consumerStockSyncState == .failed {
+                    Button(action: onRetrySync) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                            Text(Language.get("Branches_SyncRetry_Action", alter: "إعادة مزامنة المخزون"))
+                        }
+                        .font(BranchType.captionBold)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .frame(height: 38)
+                        .background(AdminSurface.amber, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(BranchPressStyle())
+                    .disabled(isCommandBusy)
+                } else if canManage && !isConsumerStock && branch.isActive {
                     Button(action: onSetConsumerStock) {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.triangle.2.circlepath")
                                 .font(BranchType.captionBold)
-                            Text(Language.get("Branches_Studio_SetUserAppStock", alter: "اعتماد لهذا التطبيق"))
+                            Text(Language.get("Branches_Studio_SetUserAppStock", alter: "اعتماد مخزون هذا الفرع لتطبيق المستخدمين"))
                                 .font(BranchType.buttonTitle)
                         }
                         .foregroundColor(.white)
                         .padding(.horizontal, 14)
                         .frame(height: 38)
                         .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .shadow(color: AdminSurface.primary.opacity(0.25), radius: 4, y: 2)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BranchPressStyle())
+                    .disabled(isCommandBusy)
                     .hoverEffect(.lift)
                 }
             }
 
-            Text(Language.get("Branches_UserAppStock_Help", alter: "هذا الخيار يحدد الفرع الذي يقرأ منه تطبيق المستخدمين المنتجات والكميات المتاحة للشراء أونلاين."))
+            Text(Language.get("Branches_UserAppStock_Help", alter: "اعتماد مخزون هذا الفرع كمخزون متاح للمستخدمين في تطبيق Pure Pets للعملاء."))
                 .font(BranchType.body)
                 .foregroundColor(AdminSurface.secondaryText)
         }
@@ -1897,16 +2050,94 @@ private struct BranchStudioInspectorView: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .strokeBorder(
-                            isConsumerStock
-                                ? AdminSurface.primary.opacity(0.4)
-                                : Color(uiColor: .ppSurfaceBorder).opacity(0.8),
+                            isConsumerStock ? AdminSurface.primary.opacity(0.4) : Color(uiColor: .ppSurfaceBorder).opacity(0.8),
                             lineWidth: isConsumerStock ? 1.4 : 0.8
                         )
                 )
         )
     }
 
-    // Stock Architecture Card
+    private var capabilitiesComplianceCard: some View {
+        let activeCaps = BranchCapabilityDescriptor.allCases.filter { branch.hasCapability($0.rawValue) }
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Image(systemName: "checkmark.shield.fill")
+                    .font(BranchType.headline)
+                    .foregroundColor(AdminSurface.primary)
+                Text(Language.get("Branches_Capabilities_Title", alter: "القدرات والخدمات التشغيلية"))
+                    .font(BranchType.title3)
+                    .foregroundColor(AdminSurface.primaryText)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(activeCaps) { cap in
+                        HStack(spacing: 5) {
+                            Image(systemName: cap.symbol)
+                                .font(BranchType.captionBold)
+                            Text(cap.title)
+                                .font(BranchType.captionBold)
+                        }
+                        .foregroundColor(AdminSurface.primary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(AdminSurface.primary.opacity(0.10), in: Capsule())
+                    }
+                }
+            }
+
+            Divider()
+
+            HStack(spacing: 20) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Language.get("Branches_Manager_Title", alter: "مدير الفرع المسؤول"))
+                        .font(BranchType.caption)
+                        .foregroundColor(AdminSurface.secondaryText)
+                    Text(branch.managerName?.isEmpty == false ? branch.managerName! : (branch.managerId?.isEmpty == false ? PPBranchFormatters.bidiIsolated(branch.managerId!) : Language.get("Branches_Manager_None", alter: "لم يُعيَّن مدير بعد")))
+                        .font(BranchType.bodyBold)
+                        .foregroundColor(AdminSurface.primaryText)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Language.get("Branches_CRNumber", alter: "السجل التجاري (CR)"))
+                        .font(BranchType.caption)
+                        .foregroundColor(AdminSurface.secondaryText)
+                    Text(branch.crNumber?.isEmpty == false ? PPBranchFormatters.bidiIsolated(branch.crNumber!) : "—")
+                        .font(BranchType.bodyBold)
+                        .foregroundColor(AdminSurface.primaryText)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Language.get("Branches_TaxNumber", alter: "الرقم الضريبي (TIN)"))
+                        .font(BranchType.caption)
+                        .foregroundColor(AdminSurface.secondaryText)
+                    Text(branch.taxNumber?.isEmpty == false ? PPBranchFormatters.bidiIsolated(branch.taxNumber!) : "—")
+                        .font(BranchType.bodyBold)
+                        .foregroundColor(AdminSurface.primaryText)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Language.get("Branches_OperatingHours", alter: "ساعات العمل التشغيلية"))
+                        .font(BranchType.caption)
+                        .foregroundColor(AdminSurface.secondaryText)
+                    Text(branch.operatingHours?.isEmpty == false ? PPBranchFormatters.bidiIsolated(branch.operatingHours!) : "—")
+                        .font(BranchType.bodyBold)
+                        .foregroundColor(AdminSurface.primaryText)
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(AdminSurface.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
+                )
+        )
+    }
+
     private var stockArchitectureCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -1919,8 +2150,8 @@ private struct BranchStudioInspectorView: View {
             }
 
             Text(branch.stockMode == .branch
-                 ? Language.get("Branches_Stock_Shared_Help", alter: "جميع الفروع والوكلاء في هذا الفرع يتشاركون نفس مستودع المخزون المركزي.")
-                 : Language.get("Branches_Stock_Separate_Help", alter: "كل وكيل مبيعات في هذا الفرع يدير عهدته ومخزونه الخاص بشكل مستقل."))
+                 ? Language.get("Branches_Stock_Shared_Help", alter: "جميع الفروع تشارك نفس المخزون.")
+                 : Language.get("Branches_Stock_Separate_Help", alter: "كل فرع يدير مخزونه الخاص."))
                 .font(BranchType.body)
                 .foregroundColor(AdminSurface.secondaryText)
         }
@@ -1936,7 +2167,6 @@ private struct BranchStudioInspectorView: View {
         )
     }
 
-    // Workforce Card
     private var workforceCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -1947,7 +2177,7 @@ private struct BranchStudioInspectorView: View {
                     .font(BranchType.title3)
                     .foregroundColor(AdminSurface.primaryText)
                 Spacer()
-                Text("\(agentCount) \(Language.get("Branches_Agents", alter: "وكيل"))")
+                Text("\(agentCount) \(Language.get("Branches_Agents", alter: "الوكلاء"))")
                     .font(BranchType.captionBold)
                     .foregroundColor(Color(uiColor: .ppSuccess))
                     .padding(.horizontal, 10)
@@ -1956,8 +2186,8 @@ private struct BranchStudioInspectorView: View {
             }
 
             Text(agentCount > 0
-                 ? "يوجد \(agentCount) وكلاء مسجلون حالياً ضمن هذا النطاق التشغيلي لتنفيذ الطلبات وحركة المخزون."
-                 : "لم يتم ربط أي وكلاء مبيعات بهذا الفرع حتى الآن. يمكنك تعيين الوكلاء من قسم إدارة الوكلاء.")
+                 ? String(format: Language.get("Branches_Workforce_Active_Format", alter: "يوجد %ld وكيل نشط مسجل ضمن هذا النطاق التشغيلي لتنفيذ الطلبات وحركة المخزون."), agentCount)
+                 : Language.get("Branches_Workforce_Empty", alter: "لم يتم ربط أي وكلاء مبيعات بهذا الفرع حتى الآن. يمكنك تعيين الوكلاء من قسم إدارة الوكلاء."))
                 .font(BranchType.body)
                 .foregroundColor(AdminSurface.secondaryText)
         }
@@ -1973,7 +2203,6 @@ private struct BranchStudioInspectorView: View {
         )
     }
 
-    // Location & Contact Card
     private var locationContactCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -1986,14 +2215,18 @@ private struct BranchStudioInspectorView: View {
             }
 
             HStack(spacing: 12) {
-                // Address Box
                 VStack(alignment: .leading, spacing: 4) {
                     Text(Language.get("Branches_Address", alter: "العنوان"))
                         .font(BranchType.captionMedium)
                         .foregroundColor(AdminSurface.secondaryText)
-                    Text(branch.address.isEmpty ? "-" : branch.address)
+                    Text(branch.address.isEmpty ? "—" : branch.address)
                         .font(BranchType.bodyBold)
                         .foregroundColor(AdminSurface.primaryText)
+                    if let bluePlate = branch.formattedBluePlateAddress() {
+                        Text(bluePlate)
+                            .font(BranchType.caption)
+                            .foregroundColor(AdminSurface.secondaryText)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -2010,27 +2243,31 @@ private struct BranchStudioInspectorView: View {
                         }
                         .foregroundColor(AdminSurface.primary)
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                        .frame(minHeight: 36)
                         .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BranchPressStyle())
                     .hoverEffect(.highlight)
                 }
 
                 Divider().frame(height: 36)
 
-                // Phone Box
                 VStack(alignment: .leading, spacing: 4) {
                     Text(Language.get("Branches_Phone", alter: "الهاتف"))
                         .font(BranchType.captionMedium)
                         .foregroundColor(AdminSurface.secondaryText)
-                    Text(branch.phone.isEmpty ? "-" : branch.phone)
+                    Text(branch.phone.isEmpty ? "—" : PPBranchFormatters.bidiIsolated(branch.phone))
                         .font(BranchType.bodyBold)
                         .foregroundColor(AdminSurface.primaryText)
+                    if let email = branch.email, !email.isEmpty {
+                        Text(PPBranchFormatters.bidiIsolated(email))
+                            .font(BranchType.caption)
+                            .foregroundColor(AdminSurface.secondaryText)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                if !branch.phone.isEmpty, let url = URL(string: "tel://\(branch.phone.replacingOccurrences(of: " ", with: ""))") {
+                if let dial = PPBranchFormatters.dialablePhone(branch.phone), let url = URL(string: "tel://\(dial)") {
                     Button(action: {
                         UIApplication.shared.open(url)
                     }) {
@@ -2042,10 +2279,10 @@ private struct BranchStudioInspectorView: View {
                         }
                         .foregroundColor(Color(uiColor: .ppSuccess))
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                        .frame(minHeight: 36)
                         .background(Color(uiColor: .ppSuccess).opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BranchPressStyle())
                     .hoverEffect(.highlight)
                 }
             }
@@ -2062,7 +2299,6 @@ private struct BranchStudioInspectorView: View {
         )
     }
 
-    // Governance & Metadata Card
     private var governanceCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -2072,37 +2308,56 @@ private struct BranchStudioInspectorView: View {
                 Text(Language.get("Branches_Studio_Governance", alter: "الحوكمة والسجلات"))
                     .font(BranchType.title3)
                     .foregroundColor(AdminSurface.primaryText)
+                Spacer()
+                Text(String(
+                    format: Language.get("Branches_Revision_Format", alter: "الإصدار #%ld · المخطط V%ld"),
+                    branch.revision,
+                    max(2, branch.schemaVersion)
+                ))
+                .font(BranchType.captionBold)
+                .foregroundColor(AdminSurface.primary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(AdminSurface.primary.opacity(0.10), in: Capsule())
             }
 
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("معرّف الفرع (ID)")
+                    Text(Language.get("Branches_DocID", alter: "معرّف الوثيقة"))
                         .font(BranchType.caption)
                         .foregroundColor(AdminSurface.secondaryText)
-                    Text(branch.branchID)
+                    Text(PPBranchFormatters.bidiIsolated(branch.branchID))
                         .font(BranchType.captionBold)
                         .foregroundColor(AdminSurface.primaryText)
                 }
 
-                if let created = branch.createdAt {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("تاريخ الإنشاء")
-                            .font(BranchType.caption)
-                            .foregroundColor(AdminSurface.secondaryText)
-                        Text(formatDate(created))
-                            .font(BranchType.captionBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Language.get("Branches_CreatedAt", alter: "تاريخ الإنشاء"))
+                        .font(BranchType.caption)
+                        .foregroundColor(AdminSurface.secondaryText)
+                    Text(PPBranchFormatters.mediumDateTime(branch.createdAt))
+                        .font(BranchType.captionBold)
+                        .foregroundColor(AdminSurface.primaryText)
                 }
 
-                if let updated = branch.updatedAt {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Language.get("Branches_UpdatedAt", alter: "آخر تحديث"))
+                        .font(BranchType.caption)
+                        .foregroundColor(AdminSurface.secondaryText)
+                    Text(PPBranchFormatters.mediumDateTime(branch.updatedAt))
+                        .font(BranchType.captionBold)
+                        .foregroundColor(AdminSurface.primaryText)
+                }
+
+                if !branch.updatedBy.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("آخر تحديث")
+                        Text(Language.get("Branches_UpdatedBy", alter: "آخر تعديل بواسطة"))
                             .font(BranchType.caption)
                             .foregroundColor(AdminSurface.secondaryText)
-                        Text(formatDate(updated))
+                        Text(PPBranchFormatters.bidiIsolated(branch.updatedBy))
                             .font(BranchType.captionBold)
                             .foregroundColor(AdminSurface.primaryText)
+                            .lineLimit(1)
                     }
                 }
             }
@@ -2117,13 +2372,6 @@ private struct BranchStudioInspectorView: View {
                         .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
                 )
         )
-    }
-
-    private func formatDate(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
     }
 }
 
@@ -2144,11 +2392,9 @@ private struct BranchCardSkeletonView: View {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(Color.gray.opacity(0.15))
                     .frame(width: 140, height: 16)
-
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(Color.gray.opacity(0.12))
                     .frame(width: 90, height: 12)
-
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(Color.gray.opacity(0.10))
                     .frame(width: 180, height: 12)

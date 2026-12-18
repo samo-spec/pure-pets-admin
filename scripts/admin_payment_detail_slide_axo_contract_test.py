@@ -89,6 +89,20 @@ class AdminPaymentDetailSlideAXOContractTests(unittest.TestCase):
         self.assertNotIn("repeatForever", SLIDE_BUTTON)
         self.assertNotIn("TimelineView", SLIDE_BUTTON)
 
+    def test_ipad_and_landscape_compact_width_bounds_and_rotation_invalidation(self):
+        for token in (
+            "@Environment(\\.horizontalSizeClass)",
+            "@Environment(\\.verticalSizeClass)",
+            "UIDevice.current.userInterfaceIdiom == .pad",
+            "isCompactLandscape",
+            "maxControlWidth",
+            ".frame(maxWidth: maxControlWidth)",
+            ".frame(maxWidth: .infinity, alignment: .center)",
+            ".onChange(of: horizontalSizeClass)",
+            ".onChange(of: verticalSizeClass)",
+        ):
+            self.assertIn(token, SLIDE_BUTTON)
+
     def test_wcag_aa_contrast_across_idle_and_drag_curtain_states(self):
         # Canonical Admin tokens from PPDesignTokens.m
         l_surface = (1.0, 1.0, 1.0)

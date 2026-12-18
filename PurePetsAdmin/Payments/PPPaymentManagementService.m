@@ -149,6 +149,13 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
 - (void)pp_fetchAuditEntriesForOrderID:(NSString *)orderID
                                   staff:(PPStaffDoc *)staff
                              completion:(void (^)(NSArray<PPPaymentAdminAuditEntry *> *entries, NSError * _Nullable error))completion;
+- (void)pp_resolveUsersForRecords:(NSArray<PPPaymentAdminRecord *> *)records
+                       completion:(dispatch_block_t)completion;
+- (void)pp_resolveUsersForRecords:(NSArray<PPPaymentAdminRecord *> *)records
+                     forceRefresh:(BOOL)forceRefresh
+                       completion:(dispatch_block_t)completion;
+- (NSString *)pp_deliveryPhoneForRecord:(PPPaymentAdminRecord *)record;
+- (NSString *)pp_validHTTPURLStringFromDictionary:(NSDictionary *)dictionary keys:(NSArray<NSString *> *)keys;
 
 @end
 
@@ -448,7 +455,7 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
         dispatch_group_t group = dispatch_group_create();
 
         dispatch_group_enter(group);
-        [self pp_resolveUsersForRecords:@[record] completion:^{
+        [self pp_resolveUsersForRecords:@[record] forceRefresh:YES completion:^{
             dispatch_group_leave(group);
         }];
 
@@ -1125,17 +1132,29 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
 - (void)pp_resolveUsersForRecords:(NSArray<PPPaymentAdminRecord *> *)records
                        completion:(dispatch_block_t)completion
 {
+    [self pp_resolveUsersForRecords:records forceRefresh:NO completion:completion];
+}
+
+- (void)pp_resolveUsersForRecords:(NSArray<PPPaymentAdminRecord *> *)records
+                     forceRefresh:(BOOL)forceRefresh
+                       completion:(dispatch_block_t)completion
+{
     NSMutableArray<PPPaymentAdminRecord *> *pendingRecords = [NSMutableArray array];
     for (PPPaymentAdminRecord *record in records ?: @[]) {
         NSString *userID = [self pp_trimmedString:record.userId];
-        if (userID.length == 0) continue;
-        NSDictionary *cachedUser = nil;
-        @synchronized (self.userSummaryCache) {
-            cachedUser = self.userSummaryCache[userID];
-        }
-        if (cachedUser) {
-            [self pp_applyUserSummary:cachedUser toRecord:record];
+        if (userID.length == 0) {
+            [self pp_applyUserSummary:@{} toRecord:record];
             continue;
+        }
+        if (!forceRefresh) {
+            NSDictionary *cachedUser = nil;
+            @synchronized (self.userSummaryCache) {
+                cachedUser = self.userSummaryCache[userID];
+            }
+            if (cachedUser) {
+                [self pp_applyUserSummary:cachedUser toRecord:record];
+                continue;
+            }
         }
         [pendingRecords addObject:record];
     }
@@ -1152,13 +1171,45 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
         dispatch_group_enter(group);
         [[[self.db collectionWithPath:@"UsersCol"] documentWithPath:userID]
          getDocumentWithCompletion:^(FIRDocumentSnapshot * _Nullable snapshot, NSError * _Nullable error) {
+            NSMutableDictionary *summary = [NSMutableDictionary dictionary];
+            BOOL hasCanonicalPhotoKey = NO;
             if (!error && snapshot.exists) {
-                NSDictionary *summary = [self pp_userSummaryFromSnapshot:snapshot];
-                @synchronized (self.userSummaryCache) {
-                    self.userSummaryCache[userID] = summary ?: @{};
-                }
-                [self pp_applyUserSummary:summary toRecord:record];
+                [summary addEntriesFromDictionary:[self pp_userSummaryFromSnapshot:snapshot hasCanonicalPhotoKey:&hasCanonicalPhotoKey]];
             }
+            NSString *resolvedName = [self pp_firstNonEmptyStringFromDictionary:summary keys:@[@"displayName"]];
+            NSString *resolvedPhoto = [self pp_firstNonEmptyStringFromDictionary:summary keys:@[@"photoURL"]];
+            BOOL needsPublicFallback = (resolvedName.length == 0) || (!hasCanonicalPhotoKey && resolvedPhoto.length == 0);
+            if (needsPublicFallback) {
+                [[[self.db collectionWithPath:@"PublicUserProfiles"] documentWithPath:userID]
+                 getDocumentWithCompletion:^(FIRDocumentSnapshot * _Nullable publicSnap, NSError * _Nullable publicError) {
+                    if (!publicError && publicSnap.exists) {
+                        BOOL ignoredCanonical = NO;
+                        NSDictionary *publicSummary = [self pp_userSummaryFromSnapshot:publicSnap hasCanonicalPhotoKey:&ignoredCanonical];
+                        if (resolvedName.length == 0) {
+                            NSString *pubName = [self pp_firstNonEmptyStringFromDictionary:publicSummary keys:@[@"displayName"]];
+                            if (pubName.length > 0) summary[@"displayName"] = pubName;
+                        }
+                        if (!hasCanonicalPhotoKey && resolvedPhoto.length == 0) {
+                            NSString *pubPhoto = [self pp_firstNonEmptyStringFromDictionary:publicSummary keys:@[@"photoURL"]];
+                            if (pubPhoto.length > 0) summary[@"photoURL"] = pubPhoto;
+                        }
+                    }
+                    if (summary.count > 0) {
+                        @synchronized (self.userSummaryCache) {
+                            self.userSummaryCache[userID] = summary.copy;
+                        }
+                    }
+                    [self pp_applyUserSummary:summary toRecord:record];
+                    dispatch_group_leave(group);
+                }];
+                return;
+            }
+            if (summary.count > 0) {
+                @synchronized (self.userSummaryCache) {
+                    self.userSummaryCache[userID] = summary.copy;
+                }
+            }
+            [self pp_applyUserSummary:summary toRecord:record];
             dispatch_group_leave(group);
         }];
     }
@@ -1169,13 +1220,58 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
 }
 
 - (NSDictionary *)pp_userSummaryFromSnapshot:(FIRDocumentSnapshot *)snapshot
+                        hasCanonicalPhotoKey:(BOOL *)hasCanonicalPhotoKeyOut
 {
     NSDictionary *data = snapshot.data ?: @{};
-    NSString *displayName = [self pp_firstNonEmptyStringFromDictionary:data keys:@[@"displayName", @"UserName", @"FirstName", @"name"]];
+    NSString *displayName = [self pp_firstNonEmptyStringFromDictionary:data keys:@[@"displayName", @"UserName", @"name", @"fullName"]];
+    if (displayName.length == 0) {
+        NSString *firstName = [self pp_firstNonEmptyStringFromDictionary:data keys:@[@"FirstName", @"firstName"]];
+        NSString *lastName = [self pp_firstNonEmptyStringFromDictionary:data keys:@[@"LastName", @"lastName"]];
+        if (firstName.length > 0 && lastName.length > 0) {
+            displayName = [NSString stringWithFormat:@"%@ %@", firstName, lastName];
+        } else {
+            displayName = firstName.length > 0 ? firstName : lastName;
+        }
+    }
     NSString *email = [self pp_firstNonEmptyStringFromDictionary:data keys:@[@"email", @"UserEmail"]];
+    NSString *phone = [self pp_firstNonEmptyStringFromDictionary:data keys:@[@"MobileNo", @"phoneNumber", @"phone", @"UserPhone"]];
+    if (phone.length > 0 && ![phone hasPrefix:@"+"] && ![phone hasPrefix:@"00"]) {
+        NSString *dialCode = [self pp_firstNonEmptyStringFromDictionary:data keys:@[@"CountryDialCode", @"countryDialCode"]];
+        if ([dialCode hasPrefix:@"+"]) {
+            NSString *dialDigits = [dialCode substringFromIndex:1];
+            if (dialDigits.length > 0 && ![phone hasPrefix:dialDigits]) {
+                phone = [NSString stringWithFormat:@"%@%@", dialCode, phone];
+            }
+        }
+    }
+    NSArray<NSString *> *canonicalPhotoKeys = @[@"UserImageUrl", @"photoURL", @"photoUrl"];
+    BOOL hasCanonicalPhotoKey = NO;
+    for (NSString *key in canonicalPhotoKeys) {
+        if (data[key] != nil && data[key] != NSNull.null) {
+            hasCanonicalPhotoKey = YES;
+            break;
+        }
+    }
+    NSString *photoURL = [self pp_validHTTPURLStringFromDictionary:data keys:canonicalPhotoKeys];
+    if (photoURL.length == 0 && !hasCanonicalPhotoKey) {
+        photoURL = [self pp_validHTTPURLStringFromDictionary:data
+                                                        keys:@[@"avatarURL", @"avatarUrl", @"profilePhotoURL", @"profileImageURL", @"profileImageUrl", @"imageURL", @"UserImageName"]];
+    }
+    if (hasCanonicalPhotoKeyOut) {
+        *hasCanonicalPhotoKeyOut = hasCanonicalPhotoKey;
+    }
+    BOOL verified = NO;
+    id verifiedVal = data[@"verified"] ?: data[@"isVerified"];
+    if ([verifiedVal respondsToSelector:@selector(boolValue)]) {
+        verified = [verifiedVal boolValue];
+    }
     return @{
         @"displayName": displayName ?: @"",
         @"email": email ?: @"",
+        @"phone": phone ?: @"",
+        @"photoURL": photoURL ?: @"",
+        @"photoExplicitlyCleared": @(hasCanonicalPhotoKey && photoURL.length == 0),
+        @"verified": @(verified),
     };
 }
 
@@ -1183,6 +1279,9 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
 {
     NSString *displayName = [self pp_firstNonEmptyStringFromDictionary:summary keys:@[@"displayName"]];
     NSString *email = [self pp_firstNonEmptyStringFromDictionary:summary keys:@[@"email"]];
+    NSString *phone = [self pp_firstNonEmptyStringFromDictionary:summary keys:@[@"phone"]];
+    NSString *photoURL = [self pp_validHTTPURLStringFromDictionary:summary keys:@[@"photoURL"]];
+    BOOL photoCleared = [summary[@"photoExplicitlyCleared"] boolValue];
     if (displayName.length > 0) {
         record.userDisplayName = displayName;
     } else if (record.userDisplayName.length == 0) {
@@ -1190,6 +1289,19 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
     }
     if (email.length > 0) {
         record.userEmail = email;
+    }
+    if (phone.length > 0) {
+        record.userPhone = phone;
+    } else if (record.userPhone.length == 0) {
+        record.userPhone = [self pp_deliveryPhoneForRecord:record];
+    }
+    if (photoURL.length > 0) {
+        record.userPhotoURL = photoURL;
+    } else if (photoCleared) {
+        record.userPhotoURL = @"";
+    }
+    if (summary[@"verified"] != nil) {
+        record.userVerified = [summary[@"verified"] boolValue];
     }
 }
 
@@ -1238,6 +1350,32 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
     NSString *name = [self pp_firstNonEmptyStringFromDictionary:snapshot keys:@[@"fullName", @"displayName", @"locatioName", @"name"]];
     if (name.length > 0) return name;
     return record.userId ?: kLang(@"PaymentMgmt_Record_UnknownUser");
+}
+
+- (NSString *)pp_deliveryPhoneForRecord:(PPPaymentAdminRecord *)record
+{
+    NSDictionary *snapshot = record.shippingAddressSnapshot ?: @{};
+    return [self pp_firstNonEmptyStringFromDictionary:snapshot keys:@[@"phoneNumber", @"phone", @"MobileNo"]];
+}
+
+- (NSString *)pp_validHTTPURLStringFromDictionary:(NSDictionary *)dictionary keys:(NSArray<NSString *> *)keys
+{
+    NSDictionary *source = [dictionary isKindOfClass:NSDictionary.class] ? dictionary : @{};
+    for (NSString *key in keys ?: @[]) {
+        NSString *candidate = [self pp_trimmedString:source[key]];
+        if (candidate.length == 0) continue;
+        NSURL *url = [NSURL URLWithString:candidate];
+        if (!url) {
+            NSCharacterSet *allowed = [NSCharacterSet URLQueryAllowedCharacterSet];
+            NSString *encoded = [candidate stringByAddingPercentEncodingWithAllowedCharacters:allowed];
+            url = encoded.length > 0 ? [NSURL URLWithString:encoded] : nil;
+        }
+        NSString *scheme = url.scheme.lowercaseString;
+        if (url.host.length > 0 && ([scheme isEqualToString:@"https"] || [scheme isEqualToString:@"http"])) {
+            return url.absoluteString;
+        }
+    }
+    return @"";
 }
 
 - (NSString *)pp_firstNonEmptyStringFromDictionary:(NSDictionary *)dictionary keys:(NSArray<NSString *> *)keys

@@ -70,7 +70,7 @@ final class PaymentListViewModel: ObservableObject {
     private var requestGeneration: UInt64 = 0
     private var nextCursor: DocumentSnapshot? = nil
     private let pageSize: Int = 20
-    private var hasMorePages = true
+    @Published private(set) var hasMorePages = false
     private var searchDebounceWorkItem: DispatchWorkItem?
     private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
 
@@ -667,6 +667,8 @@ struct AdminPaymentListView: View {
             )
             .padding(.top, 24)
             .padding(.horizontal, AdminSpacing.screenMargin)
+        } else if viewModel.hasMorePages {
+            loadMoreButton
         } else {
             AdminEmptyStateView(
                 symbol: "doc.text.magnifyingglass",
@@ -717,9 +719,20 @@ struct AdminPaymentListView: View {
                 ProgressView()
                     .tint(AdminSurface.primary)
                     .padding(.vertical, 14)
+            } else if viewModel.hasMorePages {
+                loadMoreButton
             }
         }
         .padding(.horizontal, AdminSpacing.screenMargin)
+    }
+
+    // The bounded query can exhaust its scan budget on partner-only pages.
+    private var loadMoreButton: some View {
+        Button(Language.get("Community_Admin_LoadMore", alter: "تحميل المزيد")) {
+            viewModel.loadMoreIfNeeded()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
     }
 
     private func orderRowButton(record: PPPaymentAdminRecord, index: Int) -> some View {
@@ -1041,7 +1054,7 @@ private struct PaymentOrderCard: View {
     }
 
     private var primaryItems: String {
-        guard let items = record.items as? [[String: Any]], !items.isEmpty else { return "" }
+        guard let items = record.officialOrderItems as? [[String: Any]], !items.isEmpty else { return "" }
         let names = items.prefix(3).compactMap { ($0["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         let sep = Language.isRTL() ? "، " : ", "
         return names.joined(separator: sep)

@@ -4,10 +4,12 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <math.h>
 #import <string.h>
+#import "../PurePetsAdmin/NotificationsSection/PPNewOrderAlertRepeat.h"
 
 static NSString *const PPOrderSoundGroup = @"group.Ali-Ahmed.PurePetsAdmin.notifications";
 static NSString *const PPSoundPath = @"/v0/b/pure-pets-49199.firebasestorage.app/o/app-audios%2Fnew_order_sound.wav";
 static NSString *const PPFallbackSound = @"admin-notification.caf";
+static NSString *const PPFallbackLoopedSound = @"admin_order_loop_fallback_v1.caf";
 static const unsigned long long PPMaximumSoundBytes = 8ULL * 1024 * 1024;
 
 static BOOL PPMatches(NSString *value, NSString *pattern) {
@@ -56,54 +58,131 @@ static BOOL PPIsPlayableWAV(NSURL *url) {
 @property (nonatomic, strong) UNMutableNotificationContent *content;
 @property (nonatomic, strong) NSURLSession *session;
 @property (nonatomic, strong) NSURLSessionDownloadTask *task;
+@property (nonatomic, strong) NSURL *fallbackBundleURL;
+@property (nonatomic, copy) NSString *repeatEpoch;
+@property (nonatomic, copy) dispatch_block_t pendingRepeatDelivery;
 @end
 
 @implementation NotificationService
 
-- (void)finishWithSound:(NSString *)name {
+- (void)finishWithSoundFileName:(NSString *)singleSoundName
+                      sourceURL:(NSURL *)sourceURL
+                 loopedFileName:(NSString *)loopedCacheName {
     void (^handler)(UNNotificationContent *) = nil;
-    UNNotificationContent *result = nil;
+    UNMutableNotificationContent *mutableContent = nil;
+    NSString *epoch = nil;
     @synchronized (self) {
         if (!self.handler) return;
-        if (name) self.content.sound = [UNNotificationSound soundNamed:name];
         handler = self.handler;
-        result = [self.content copy];
+        mutableContent = self.content;
+        epoch = self.repeatEpoch;
         self.handler = nil;
         [self.task cancel];
         [self.session invalidateAndCancel];
         self.task = nil;
         self.session = nil;
     }
-    handler(result);
+
+    if (singleSoundName.length) {
+        mutableContent.sound = [UNNotificationSound soundNamed:singleSoundName];
+    }
+
+    NSObject *gate = [NSObject new];
+    __block BOOL delivered = NO;
+    __block UNNotificationContent *bestContent = [mutableContent copy];
+    dispatch_block_t deliver = ^{
+        UNNotificationContent *contentToDeliver = nil;
+        @synchronized (gate) {
+            if (delivered) return;
+            delivered = YES;
+            contentToDeliver = bestContent;
+        }
+        handler(contentToDeliver);
+    };
+    @synchronized (self) { self.pendingRepeatDelivery = deliver; }
+
+    BOOL shouldRepeat = (epoch.length > 0 && ![PPNewOrderAlertRepeat isAppInForeground]);
+    if (!shouldRepeat) {
+        deliver();
+        return;
+    }
+
+    // Deliver the original push even if local reminder scheduling is slow or unavailable.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), deliver);
+
+    NSTimeInterval playedDuration = 0;
+    NSString *loopedName = (sourceURL && loopedCacheName.length)
+        ? [PPNewOrderAlertRepeat ensureLoopedSoundNamed:loopedCacheName fromSourceURL:sourceURL outDuration:&playedDuration]
+        : nil;
+    NSString *effectiveSoundName = loopedName.length ? loopedName : singleSoundName;
+    if (playedDuration <= 0 && sourceURL) {
+        playedDuration = [PPNewOrderAlertRepeat audioDurationForURL:sourceURL];
+    }
+    if (effectiveSoundName.length) {
+        mutableContent.sound = [UNNotificationSound soundNamed:effectiveSoundName];
+    }
+    if (loopedName.length) {
+        NSMutableDictionary *updatedInfo = [mutableContent.userInfo mutableCopy] ?: [NSMutableDictionary dictionary];
+        updatedInfo[@"pp_looped_sound"] = @YES;
+        mutableContent.userInfo = updatedInfo;
+    }
+
+    UNNotificationContent *finalContent = [mutableContent copy];
+    @synchronized (gate) {
+        if (!delivered) {
+            bestContent = finalContent;
+        }
+    }
+
+    [PPNewOrderAlertRepeat scheduleForContent:finalContent
+                                    soundName:effectiveSoundName
+                                soundDuration:playedDuration
+                                        epoch:epoch
+                                   completion:deliver];
+
+    if (loopedName.length && ![loopedName isEqualToString:PPFallbackLoopedSound]) {
+        [PPNewOrderAlertRepeat pruneStaleLoopedSoundsKeepingFileName:loopedName];
+    }
 }
 
 - (void)didReceiveNotificationRequest:(UNNotificationRequest *)request withContentHandler:(void (^)(UNNotificationContent *))contentHandler {
     self.handler = contentHandler;
     self.content = [request.content mutableCopy];
+    self.fallbackBundleURL = [[NSBundle mainBundle] URLForResource:@"admin-notification" withExtension:@"caf"];
     NSDictionary *info = self.content.userInfo;
     if (![info[@"targetApp"] isEqual:@"admin_ios"] || ![info[@"schemaVersion"] isEqual:@"2"]) {
-        [self finishWithSound:nil];
+        [self finishWithSoundFileName:nil sourceURL:nil loopedFileName:nil];
         return;
     }
     if (![info[@"eventType"] isEqual:@"staff.order.created"] || ![info[@"scope"] isEqual:@"staff.orders"]) {
         // Enforce new-order-only even while older backend revisions are still rolling out.
         if (self.content.sound) self.content.sound = UNNotificationSound.defaultSound;
-        [self finishWithSound:nil];
+        [self finishWithSoundFileName:nil sourceURL:nil loopedFileName:nil];
         return;
     }
+
+    self.repeatEpoch = [PPNewOrderAlertRepeat eligibleEpochForPayload:info];
     self.content.sound = [UNNotificationSound soundNamed:PPFallbackSound];
     NSString *generation = info[@"adminOrderSoundGeneration"];
     NSURL *downloadURL = PPValidatedDownloadURL(info[@"adminOrderSoundURL"], generation);
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:PPOrderSoundGroup];
-    if (!downloadURL || !group) { [self finishWithSound:nil]; return; }
+    if (!downloadURL || !group) {
+        [self finishWithSoundFileName:PPFallbackSound sourceURL:self.fallbackBundleURL loopedFileName:PPFallbackLoopedSound];
+        return;
+    }
     NSURL *directory = [group URLByAppendingPathComponent:@"Library/Sounds" isDirectory:YES];
     NSFileManager *fm = NSFileManager.defaultManager;
     if (![fm createDirectoryAtURL:directory withIntermediateDirectories:YES attributes:@{NSFileProtectionKey: NSFileProtectionCompleteUntilFirstUserAuthentication} error:NULL]) {
-        [self finishWithSound:nil]; return;
+        [self finishWithSoundFileName:PPFallbackSound sourceURL:self.fallbackBundleURL loopedFileName:PPFallbackLoopedSound];
+        return;
     }
     NSString *fileName = [NSString stringWithFormat:@"new_order_sound_%@.wav", generation];
+    NSString *loopedFileName = [NSString stringWithFormat:@"new_order_loop_%@_v1.caf", generation];
     NSURL *file = [directory URLByAppendingPathComponent:fileName];
-    if (PPIsPlayableWAV(file)) { [self finishWithSound:fileName]; return; }
+    if (PPIsPlayableWAV(file)) {
+        [self finishWithSoundFileName:fileName sourceURL:file loopedFileName:loopedFileName];
+        return;
+    }
 
     NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
     config.URLCache = nil;
@@ -119,18 +198,23 @@ static BOOL PPIsPlayableWAV(NSURL *url) {
         if (!strongSelf) return;
         if (error || ![response isKindOfClass:NSHTTPURLResponse.class] || ((NSHTTPURLResponse *)response).statusCode != 200 ||
             ![PPValidatedDownloadURL(response.URL.absoluteString, generation) isEqual:downloadURL] || !PPIsPlayableWAV(location)) {
-            [strongSelf finishWithSound:nil]; return;
+            [strongSelf finishWithSoundFileName:PPFallbackSound sourceURL:strongSelf.fallbackBundleURL loopedFileName:PPFallbackLoopedSound];
+            return;
         }
         // The filename includes the immutable Storage generation; concurrent deliveries cannot overwrite another version.
         if (!PPIsPlayableWAV(file)) {
             if ([fm fileExistsAtPath:file.path]) [fm removeItemAtURL:file error:NULL];
             if (![fm moveItemAtURL:location toURL:file error:NULL] && !PPIsPlayableWAV(file)) {
-                [strongSelf finishWithSound:nil]; return;
+                [strongSelf finishWithSoundFileName:PPFallbackSound sourceURL:strongSelf.fallbackBundleURL loopedFileName:PPFallbackLoopedSound];
+                return;
             }
         }
         [fm setAttributes:@{NSFileProtectionKey: NSFileProtectionCompleteUntilFirstUserAuthentication} ofItemAtPath:file.path error:NULL];
-        if (!PPIsPlayableWAV(file)) { [strongSelf finishWithSound:nil]; return; }
-        [strongSelf finishWithSound:fileName];
+        if (!PPIsPlayableWAV(file)) {
+            [strongSelf finishWithSoundFileName:PPFallbackSound sourceURL:strongSelf.fallbackBundleURL loopedFileName:PPFallbackLoopedSound];
+            return;
+        }
+        [strongSelf finishWithSoundFileName:fileName sourceURL:file loopedFileName:loopedFileName];
         // Retain recent generations for concurrent/delayed notifications, and discard old cache files.
         for (NSURL *cached in [fm contentsOfDirectoryAtURL:directory includingPropertiesForKeys:@[NSURLContentModificationDateKey] options:0 error:NULL]) {
             if ([cached isEqual:file] || !PPMatches(cached.lastPathComponent, @"^new_order_sound_[0-9]{1,20}\\.wav$")) continue;
@@ -141,7 +225,9 @@ static BOOL PPIsPlayableWAV(NSURL *url) {
     }];
     [self.task resume];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(9 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        [weakSelf finishWithSound:nil];
+        typeof(self) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf finishWithSoundFileName:PPFallbackSound sourceURL:strongSelf.fallbackBundleURL loopedFileName:PPFallbackLoopedSound];
     });
 }
 
@@ -150,5 +236,27 @@ static BOOL PPIsPlayableWAV(NSURL *url) {
     completionHandler(nil);
 }
 
-- (void)serviceExtensionTimeWillExpire { [self finishWithSound:nil]; }
+- (void)serviceExtensionTimeWillExpire {
+    void (^handler)(UNNotificationContent *) = nil;
+    UNNotificationContent *fallbackResult = nil;
+    dispatch_block_t pending = nil;
+    @synchronized (self) {
+        if (self.handler) {
+            handler = self.handler;
+            self.handler = nil;
+            [self.task cancel];
+            [self.session invalidateAndCancel];
+            self.task = nil;
+            self.session = nil;
+            fallbackResult = [self.content copy];
+        } else {
+            pending = self.pendingRepeatDelivery;
+        }
+    }
+    if (handler && fallbackResult) {
+        handler(fallbackResult);
+        return;
+    }
+    if (pending) pending();
+}
 @end
