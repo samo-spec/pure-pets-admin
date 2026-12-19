@@ -1,7 +1,10 @@
 import SwiftUI
 import FirebaseFirestore
 import UIKit
+import MapKit
+import CoreLocation
 
+extension PPDeliveryManifestItem: @unchecked Sendable {}
 extension PPDeliveryRequestRecord: @unchecked Sendable {}
 extension PPDeliveryDriverRecord: @unchecked Sendable {}
 extension PPDeliveryCompanyMemberRecord: @unchecked Sendable {}
@@ -93,7 +96,7 @@ private func deliveryEnumText(_ value: String) -> String {
 private func deliveryStatusBadge(_ status: String) -> AdminStatusBadge.Status {
     switch status.lowercased() {
     case "completed", "delivered": return .success
-    case "cancelled", "rejected", "failed", "expired": return .error
+    case "cancelled", "rejected", "failed", "expired", "returned": return .error
     case "assigned_to_driver", "assigned", "accepted_by_company", "accepted": return .info
     case "picked_up", "in_transit", "offered", "pending": return .warning
     default: return .neutral
@@ -102,10 +105,10 @@ private func deliveryStatusBadge(_ status: String) -> AdminStatusBadge.Status {
 
 private func deliveryStatusColor(_ status: String) -> Color {
     switch status.lowercased() {
-    case "completed", "delivered": return .green
-    case "accepted_by_company", "accepted", "assigned_to_driver", "assigned": return .blue
-    case "picked_up", "in_transit", "offered", "pending": return .orange
-    case "cancelled", "rejected", "failed", "expired": return .red
+    case "completed", "delivered": return AdminSurface.emerald
+    case "accepted_by_company", "accepted", "assigned_to_driver", "assigned": return Color(uiColor: .ppInfo)
+    case "picked_up", "in_transit", "offered", "pending": return AdminSurface.amber
+    case "cancelled", "rejected", "failed", "expired", "returned": return AdminSurface.crimson
     default: return AdminSurface.primary
     }
 }
@@ -124,20 +127,106 @@ private func deliveryStatusText(_ status: String) -> String {
     case "rejected": return deliveryText("Delivery_Status_Rejected")
     case "failed": return deliveryText("Delivery_Status_Failed")
     case "expired": return deliveryText("Delivery_Status_Expired")
+    case "returned": return deliveryText("Delivery_Dossier_Status_Returned")
     default: return deliveryText("Delivery_Status_Unknown")
     }
 }
 
+private func deliveryAddressTitle(_ raw: Any?) -> String? {
+    let address = deliveryDictionary(raw)
+    if let branchName = address["branchName"] as? [String: Any] {
+        let primary = Language.isRTL() ? (branchName["ar"] as? String) : (branchName["en"] as? String)
+        let secondary = Language.isRTL() ? (branchName["en"] as? String) : (branchName["ar"] as? String)
+        if let text = primary?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { return text }
+        if let text = secondary?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { return text }
+    }
+    if let plainBranch = (address["branchName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !plainBranch.isEmpty {
+        return plainBranch
+    }
+    if let label = (address["locationName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
+        return label
+    }
+    return nil
+}
+
+private func deliveryAddressBluePlate(_ raw: Any?) -> String? {
+    let address = deliveryDictionary(raw)
+    func clean(_ key: String) -> String {
+        if let str = address[key] as? String { return str.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let num = address[key] as? NSNumber { return num.stringValue }
+        return ""
+    }
+    let zone = clean("zoneNumber")
+    let street = clean("streetNumber").isEmpty ? clean("streetName") : clean("streetNumber")
+    let building = clean("buildingNumber")
+    guard !zone.isEmpty || !street.isEmpty || !building.isEmpty else { return nil }
+    return deliveryFormat("Delivery_Dossier_BluePlate_Format",
+                          zone.isEmpty ? "—" : zone,
+                          street.isEmpty ? "—" : street,
+                          building.isEmpty ? "—" : building)
+}
+
+private func deliveryAddressCoordinate(_ raw: Any?) -> CLLocationCoordinate2D? {
+    let address = deliveryDictionary(raw)
+    func numeric(_ keys: [String]) -> Double? {
+        for key in keys {
+            if let num = address[key] as? NSNumber { return num.doubleValue }
+            if let str = address[key] as? String, let val = Double(str.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                return val
+            }
+        }
+        return nil
+    }
+    guard let lat = numeric(["latitude", "lat"]),
+          let lng = numeric(["longitude", "lng", "lon"]),
+          lat.isFinite, lng.isFinite,
+          abs(lat) <= 90, abs(lng) <= 180,
+          !(abs(lat) < 0.0001 && abs(lng) < 0.0001) else {
+        return nil
+    }
+    return CLLocationCoordinate2D(latitude: lat, longitude: lng)
+}
+
 private func deliveryAddressText(_ raw: Any?) -> String {
     let address = deliveryDictionary(raw)
-    let candidateKeys = ["formattedAddress", "fullAddress", "address", "line1", "street", "area", "city"]
+    // Prefer canonical pre-formatted address strings first to avoid duplicating street/area/city.
+    for primaryKey in ["formattedAddress", "fullAddress", "address"] {
+        if let value = (address[primaryKey] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !value.isEmpty {
+            return value
+        }
+    }
+    let componentKeys = ["addressLine1", "line1", "streetName", "street", "area", "city", "country"]
     var values: [String] = []
-    for key in candidateKeys {
+    for key in componentKeys {
         guard let value = address[key] as? String else { continue }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty && !values.contains(trimmed) { values.append(trimmed) }
     }
-    return values.isEmpty ? deliveryText("Delivery_Not_Available") : values.joined(separator: " · ")
+    if !values.isEmpty {
+        return values.joined(separator: " · ")
+    }
+    if let bluePlate = deliveryAddressBluePlate(raw) {
+        return bluePlate
+    }
+    if let title = deliveryAddressTitle(raw) {
+        return title
+    }
+    return deliveryText("Delivery_Not_Available")
+}
+
+private func deliveryMoneyText(_ amount: NSNumber?, currency: String = "QAR") -> String {
+    guard let amount else { return deliveryText("Delivery_Not_Available") }
+    let resolvedCurrency = currency.trimmingCharacters(in: .whitespacesAndNewlines)
+    let code = resolvedCurrency.isEmpty ? "QAR" : resolvedCurrency.uppercased()
+    let formatter = NumberFormatter()
+    formatter.numberStyle = .decimal
+    formatter.minimumFractionDigits = 2
+    formatter.maximumFractionDigits = 2
+    formatter.locale = Locale(identifier: Language.currentLanguageCode())
+    let value = formatter.string(from: amount) ?? amount.stringValue
+    let currencyText = code == "QAR" ? Language.get("QAR", alter: "ر.ق") : code
+    return "\(value) \(currencyText)"
 }
 
 private func deliveryCurrencyText(_ amount: NSNumber?, currency: String = "QAR") -> String {
@@ -145,14 +234,7 @@ private func deliveryCurrencyText(_ amount: NSNumber?, currency: String = "QAR")
     if amount.doubleValue == 0.0 {
         return deliveryText("PaymentMgmt_Settings_FreeDelivery_Badge")
     }
-    let formatter = NumberFormatter()
-    formatter.numberStyle = .decimal
-    formatter.minimumFractionDigits = 2
-    formatter.maximumFractionDigits = 2
-    formatter.locale = Locale(identifier: Language.currentLanguageCode())
-    let value = formatter.string(from: amount) ?? amount.stringValue
-    let currencyText = currency.uppercased() == "QAR" ? Language.get("QAR", alter: "ر.ق") : currency
-    return "\(value) \(currencyText)"
+    return deliveryMoneyText(amount, currency: currency)
 }
 
 private func deliveryCurrencyCode(for record: PPDeliveryRequestRecord) -> String {
@@ -434,7 +516,7 @@ private final class DeliveryCommandCenterViewModel: ObservableObject {
             case .inProgress: return status == "picked_up" || status == "in_transit"
             case .delivered: return status == "delivered"
             case .completed: return status == "completed"
-            case .closed: return ["cancelled", "rejected", "failed", "expired"].contains(status)
+            case .closed: return ["cancelled", "rejected", "failed", "expired", "returned"].contains(status)
             default: return true
             }
         }
@@ -499,6 +581,10 @@ private final class DeliveryCommandCenterViewModel: ObservableObject {
                     if self.incident?.domainCode == "DELIVERY_PERMISSION_DENIED" {
                         self.snapshot = nil
                         self.companyMembers = []
+                        self.dossier = nil
+                        self.selectedRequestID = nil
+                        self.dossierIncident = nil
+                        self.commandIncident = nil
                         self.closeDossier()
                     }
                     return
@@ -761,6 +847,7 @@ private final class DeliveryCommandCenterViewModel: ObservableObject {
     func execute(_ action: PPDeliveryAllowedAction,
                  driverUID: String? = nil,
                  handoverConfirmed: Bool = false,
+                 reason: String? = nil,
                  expectedRequestID: String? = nil) {
         guard let requestID = selectedRequestID, let dossier, canExecuteDossierCommands,
               expectedRequestID == nil || expectedRequestID == requestID,
@@ -779,6 +866,7 @@ private final class DeliveryCommandCenterViewModel: ObservableObject {
                 lastDriverChange = (change, commandID)
             }
         }
+        let cleanedReason = reason?.trimmingCharacters(in: .whitespacesAndNewlines)
         isExecuting = true
         commandIncident = nil
         PPDeliveryService.shared().execute(action: action,
@@ -786,7 +874,7 @@ private final class DeliveryCommandCenterViewModel: ObservableObject {
                                            commandID: commandID,
                                            driverUID: driverUID,
                                            handoverConfirmed: handoverConfirmed,
-                                           reason: nil) { [weak self] _, error in
+                                           reason: (cleanedReason?.isEmpty == false) ? cleanedReason : nil) { [weak self] _, error in
             Task { @MainActor in
                 guard let self else { return }
                 self.isExecuting = false
@@ -1882,7 +1970,7 @@ private struct DeliveryIncidentPanel: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label(deliveryText(incident.stateKey), systemImage: "exclamationmark.triangle.fill")
                     .font(AdminType.headline)
-                    .foregroundColor(.red)
+                    .foregroundColor(AdminSurface.crimson)
                     .accessibilityAddTraits(.isHeader)
                 incidentRow("Delivery_Error_Label_State", incident.stateKey)
                 incidentRow("Delivery_Error_Label_Cause", incident.causeKey)
@@ -1915,6 +2003,7 @@ private struct PendingDeliveryCommand: Identifiable {
     let action: PPDeliveryAllowedAction
     let driverUID: String?
     let handoverConfirmed: Bool
+    let reason: String?
 }
 
 private struct PendingDeliveryAssignment: Identifiable {
@@ -1924,13 +2013,185 @@ private struct PendingDeliveryAssignment: Identifiable {
     let action: PPDeliveryAllowedAction
 }
 
+private enum DeliveryDossierPage: String, CaseIterable, Identifiable {
+    case route, commands, record
+    var id: String { rawValue }
+    var titleKey: String {
+        switch self {
+        case .route: return "Delivery_Dossier_Tab_Route"
+        case .commands: return "Delivery_Dossier_Tab_Commands"
+        case .record: return "Delivery_Dossier_Tab_Record"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .route: return "map"
+        case .commands: return "bolt.circle"
+        case .record: return "doc.text.magnifyingglass"
+        }
+    }
+}
+
+private enum DeliveryRouteStopFocus: String, CaseIterable, Identifiable {
+    case pickup, dropoff
+    var id: String { rawValue }
+    var titleKey: String {
+        self == .pickup ? "DeliveryCompany_Pickup" : "DeliveryCompany_Dropoff"
+    }
+}
+
 private enum DeliveryDetailSection: Hashable {
-    case collection, proof, activity, progress, references
+    case collection, proof, activity, progress, references, manifest
 }
 
 private struct DeliveryDetailEvent: Identifiable {
     let id: String
     let data: [String: Any]
+}
+
+private struct DeliveryDossierMapRepresentable: UIViewRepresentable {
+    let pickupCoord: CLLocationCoordinate2D?
+    let dropoffCoord: CLLocationCoordinate2D?
+    let pickupTitle: String
+    let dropoffTitle: String
+    let focusedStop: DeliveryRouteStopFocus
+
+    func makeUIView(context: Context) -> MKMapView {
+        let map = MKMapView(frame: .zero)
+        map.showsCompass = true
+        map.showsScale = true
+        map.pointOfInterestFilter = .excludingAll
+        return map
+    }
+
+    func updateUIView(_ mapView: MKMapView, context: Context) {
+        mapView.removeAnnotations(mapView.annotations)
+        var annotations: [MKPointAnnotation] = []
+        if let pickupCoord {
+            let pin = MKPointAnnotation()
+            pin.coordinate = pickupCoord
+            pin.title = pickupTitle
+            annotations.append(pin)
+        }
+        if let dropoffCoord {
+            let pin = MKPointAnnotation()
+            pin.coordinate = dropoffCoord
+            pin.title = dropoffTitle
+            annotations.append(pin)
+        }
+        mapView.addAnnotations(annotations)
+        let target = focusedStop == .pickup ? (pickupCoord ?? dropoffCoord) : (dropoffCoord ?? pickupCoord)
+        if let p = pickupCoord, let d = dropoffCoord {
+            let minLat = min(p.latitude, d.latitude)
+            let maxLat = max(p.latitude, d.latitude)
+            let minLng = min(p.longitude, d.longitude)
+            let maxLng = max(p.longitude, d.longitude)
+            let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2.0, longitude: (minLng + maxLng) / 2.0)
+            let span = MKCoordinateSpan(latitudeDelta: max(0.02, (maxLat - minLat) * 1.55),
+                                        longitudeDelta: max(0.02, (maxLng - minLng) * 1.55))
+            mapView.setRegion(MKCoordinateRegion(center: center, span: span), animated: false)
+        } else if let target {
+            let region = MKCoordinateRegion(center: target,
+                                            span: MKCoordinateSpan(latitudeDelta: 0.015, longitudeDelta: 0.015))
+            mapView.setRegion(region, animated: false)
+        }
+    }
+}
+
+private struct DeliveryDossierMapPreviewSheet: View {
+    let record: PPDeliveryRequestRecord
+    @State var focusedStop: DeliveryRouteStopFocus
+    @Environment(\.dismiss) private var dismiss
+    @State private var copiedCoords = false
+
+    private var pickupCoord: CLLocationCoordinate2D? { deliveryAddressCoordinate(record.pickupAddress) }
+    private var dropoffCoord: CLLocationCoordinate2D? { deliveryAddressCoordinate(record.dropoffAddress) }
+    private var activeCoord: CLLocationCoordinate2D? {
+        focusedStop == .pickup ? pickupCoord : dropoffCoord
+    }
+    private var activeAddress: String {
+        deliveryAddressText(focusedStop == .pickup ? record.pickupAddress : record.dropoffAddress)
+    }
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                Picker("", selection: $focusedStop) {
+                    Text(deliveryText("DeliveryCompany_Pickup")).tag(DeliveryRouteStopFocus.pickup)
+                    Text(deliveryText("DeliveryCompany_Dropoff")).tag(DeliveryRouteStopFocus.dropoff)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+
+                DeliveryDossierMapRepresentable(
+                    pickupCoord: pickupCoord,
+                    dropoffCoord: dropoffCoord,
+                    pickupTitle: deliveryAddressTitle(record.pickupAddress) ?? deliveryText("DeliveryCompany_Pickup"),
+                    dropoffTitle: deliveryAddressTitle(record.dropoffAddress) ?? deliveryText("DeliveryCompany_Dropoff"),
+                    focusedStop: focusedStop
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(activeAddress)
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let coord = activeCoord {
+                        let coordText = String(format: "%.6f, %.6f", coord.latitude, coord.longitude)
+                        HStack(spacing: 10) {
+                            Text("\u{2066}\(coordText)\u{2069}")
+                                .font(.system(.footnote, design: .monospaced))
+                                .foregroundStyle(AdminSurface.secondaryText)
+                            Spacer()
+                            Button {
+                                UIPasteboard.general.string = coordText
+                                copiedCoords = true
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { copiedCoords = false }
+                            } label: {
+                                Label(deliveryText(copiedCoords ? "Delivery_Dossier_CoordsCopied" : "Delivery_Dossier_CopyCoords"),
+                                      systemImage: copiedCoords ? "checkmark.circle.fill" : "doc.on.doc")
+                                    .font(AdminType.captionBold)
+                                    .foregroundStyle(copiedCoords ? AdminSurface.emerald : AdminSurface.primary)
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        Button {
+                            let mapItem = MKMapItem(placemark: MKPlacemark(coordinate: coord))
+                            mapItem.name = focusedStop == .pickup
+                                ? (deliveryAddressTitle(record.pickupAddress) ?? deliveryText("DeliveryCompany_Pickup"))
+                                : (deliveryAddressTitle(record.dropoffAddress) ?? deliveryText("DeliveryCompany_Dropoff"))
+                            mapItem.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
+                        } label: {
+                            Label(deliveryText("Delivery_Dossier_OpenMaps"), systemImage: "map.fill")
+                                .font(AdminType.subheadlineBold)
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                    } else {
+                        Text(deliveryText("Delivery_Dossier_NoCoords"))
+                            .font(AdminType.footnote)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                }
+                .padding(16)
+                .background(AdminSurface.surface)
+            }
+            .background(AdminSurface.background.ignoresSafeArea())
+            .navigationTitle(deliveryText("Delivery_Dossier_MapPreview"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(deliveryText("Close")) { dismiss() }
+                }
+            }
+        }
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .environment(\.locale, Locale(identifier: Language.currentLanguageCode()))
+    }
 }
 
 @MainActor
@@ -1940,15 +2201,32 @@ private struct DeliveryDossierSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selectedPage: DeliveryDossierPage = .route
+    @State private var focusedStop: DeliveryRouteStopFocus = .pickup
     @State private var pendingAssignment: PendingDeliveryAssignment?
     @State private var handoverConfirmed = false
-    @State private var expandedSections: Set<DeliveryDetailSection> = []
+    @State private var operatorReason = ""
+    @State private var copiedReference = false
+    @State private var copiedStopCoords = false
+    @State private var showMapPreview = false
+    @State private var expandedSections: Set<DeliveryDetailSection> = [.collection, .proof, .activity]
 
     var body: some View {
         VStack(spacing: 0) {
             sheetHeader
+            if viewModel.isLoadingDossier && viewModel.dossier != nil {
+                ProgressView()
+                    .progressViewStyle(.linear)
+                    .tint(AdminSurface.primary)
+            }
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let incident = viewModel.commandIncident {
+                        DeliveryIncidentPanel(incident: incident, retry: {
+                            viewModel.loadDossier()
+                        })
+                        .disabled(viewModel.isLoadingDossier || viewModel.isExecuting)
+                    }
                     if usesInlineFooter && viewModel.isExecuting { actionFooter }
                     if viewModel.isLoadingDossier && viewModel.dossier == nil {
                         AdminLoadingOverlay(message: deliveryText("Delivery_Loading_Dossier"))
@@ -1965,17 +2243,11 @@ private struct DeliveryDossierSheet: View {
                             retry: { viewModel.loadDossier() }
                         )
                     }
-                    if let incident = viewModel.commandIncident {
-                        DeliveryIncidentPanel(incident: incident, retry: {
-                            viewModel.loadDossier()
-                        })
-                        .disabled(viewModel.isLoadingDossier || viewModel.isExecuting)
-                    }
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 24)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
                 .padding(.bottom, 28)
-                .frame(maxWidth: 760)
+                .frame(maxWidth: 780)
                 .frame(maxWidth: .infinity)
             }
         }
@@ -1993,6 +2265,7 @@ private struct DeliveryDossierSheet: View {
         .accessibilityAction(.escape) { close() }
         .onChange(of: viewModel.dossier?.record.revision) { _, _ in
             handoverConfirmed = false
+            operatorReason = ""
         }
         .onChange(of: viewModel.dossier.map { ObjectIdentifier($0) }) { _, _ in
             guard let pending = pendingAssignment else { return }
@@ -2003,6 +2276,11 @@ private struct DeliveryDossierSheet: View {
         }
         .onChange(of: viewModel.dossierIncident?.id) { _, issue in
             if issue != nil { pendingAssignment = nil }
+        }
+        .sheet(isPresented: $showMapPreview) {
+            if let record = viewModel.dossier?.record {
+                DeliveryDossierMapPreviewSheet(record: record, focusedStop: focusedStop)
+            }
         }
         .sheet(item: $pendingAssignment) { pending in
             DeliveryDriverPickerSheet(
@@ -2040,6 +2318,12 @@ private struct DeliveryDossierSheet: View {
         viewModel.dossier?.record.allowedActions.first { $0.action == "REASSIGN" && $0.authority == "FULFILLMENT_V1" }
     }
 
+    private var actionableCompanyCommands: [PPDeliveryAllowedAction] {
+        guard let record = viewModel.dossier?.record, record.authority != "FULFILLMENT_V1" else { return [] }
+        let evidenceNames: Set<String> = ["DELIVER", "FINALIZE_POD"]
+        return record.allowedActions.filter { !evidenceNames.contains($0.action) }
+    }
+
     private func openDriverPicker(_ action: PPDeliveryAllowedAction) {
         guard viewModel.canExecuteDossierCommands, let record = viewModel.dossier?.record else { return }
         pendingAssignment = PendingDeliveryAssignment(requestID: record.requestID,
@@ -2057,76 +2341,134 @@ private struct DeliveryDossierSheet: View {
         return record.authority == "FULFILLMENT_V1" && ["offered", "pending"].contains(record.status.lowercased())
     }
 
+    private func hasPrimaryFooterCTA(_ record: PPDeliveryRequestRecord) -> Bool {
+        if record.authority == "FULFILLMENT_V1" {
+            return replacementAction != nil || (needsDeliveryAcceptance && deliveryAcceptanceAction != nil)
+        }
+        return !actionableCompanyCommands.isEmpty && selectedPage != .commands
+    }
+
     private var deliveryFooterTitle: String {
         if replacementAction != nil { return deliveryText("DeliveryDetail_ChangeDriver") }
         if needsDeliveryAcceptance { return deliveryText("DeliveryDetail_AcceptDelivery") }
-        return deliveryText(canReviewDeliveryDrivers ? "DeliveryDetail_DriversAction" : "DeliveryDetail_RefreshAction")
+        return deliveryText("Delivery_Dossier_OpenCommands")
     }
 
     private var footerSymbol: String {
         if replacementAction != nil { return "arrow.triangle.2.circlepath" }
         if needsDeliveryAcceptance { return "checkmark.circle" }
-        return canReviewDeliveryDrivers ? "person.2" : "arrow.clockwise"
+        return "bolt.circle.fill"
     }
 
     private var footerHint: String {
         if replacementAction != nil { return deliveryText("DeliveryDetail_ChangeDriverHint") }
         if needsDeliveryAcceptance { return deliveryText("DeliveryDetail_AcceptHint") }
-        return deliveryText(canReviewDeliveryDrivers ? "DeliveryDetail_DriversHint" : "DeliveryDetail_RefreshHint")
+        return deliveryText("DeliveryDetail_ActionNotice")
     }
 
     private func continueDelivery() {
         guard viewModel.canExecuteDossierCommands else { return }
         if let action = replacementAction {
             openDriverPicker(action)
-        } else if needsDeliveryAcceptance {
-            guard let action = deliveryAcceptanceAction else { return }
+        } else if needsDeliveryAcceptance, let action = deliveryAcceptanceAction {
             openDriverPicker(action)
-        } else if canReviewDeliveryDrivers {
-            openDriverDirectory()
-        } else {
-            viewModel.loadDossier()
+        } else if !actionableCompanyCommands.isEmpty {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                selectedPage = .commands
+            }
         }
     }
 
+    // MARK: - Pinned Mission Header (Android Pro DeliveryDossierWorkspace Parity)
+
     private var sheetHeader: some View {
-        HStack(spacing: 12) {
-            Text(deliveryText("DeliveryCompany_Detail_NavTitle"))
-                .font(AdminType.headline)
-                .foregroundStyle(AdminSurface.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
-            Button { viewModel.loadDossier() } label: {
-                ZStack {
-                    if viewModel.isLoadingDossier {
-                        ProgressView().tint(AdminSurface.primary)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 16, weight: .semibold))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(deliveryText("DeliveryCompany_Detail_NavTitle"))
+                        .font(AdminType.headline)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    if let record = viewModel.dossier?.record {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(deliveryStatusColor(record.status))
+                                .frame(width: 8, height: 8)
+                                .accessibilityHidden(true)
+                            Text(deliveryStatusText(record.status))
+                                .font(AdminType.captionBold)
+                                .foregroundStyle(deliveryStatusColor(record.status))
+                        }
                     }
                 }
-                .foregroundStyle(AdminSurface.secondaryText)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-            }
-            .buttonStyle(DeliveryCompanyCardButtonStyle())
-            .disabled(viewModel.isLoadingDossier || viewModel.isExecuting)
-            .accessibilityLabel(deliveryText("CommandCenter_Refresh"))
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(AdminSurface.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button { viewModel.loadDossier() } label: {
+                    ZStack {
+                        if viewModel.isLoadingDossier {
+                            ProgressView().tint(AdminSurface.primary)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 16, weight: .semibold))
+                        }
+                    }
+                    .foregroundStyle(AdminSurface.secondaryText)
                     .frame(width: 44, height: 44)
                     .background(AdminSurface.surface, in: Circle())
+                }
+                .buttonStyle(DeliveryCompanyCardButtonStyle())
+                .disabled(viewModel.isLoadingDossier || viewModel.isExecuting)
+                .accessibilityLabel(deliveryText("CommandCenter_Refresh"))
+
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .frame(width: 44, height: 44)
+                        .background(AdminSurface.surface, in: Circle())
+                }
+                .buttonStyle(DeliveryCompanyCardButtonStyle())
+                .disabled(viewModel.isExecuting)
+                .accessibilityLabel(deliveryText("Close"))
             }
-            .buttonStyle(DeliveryCompanyCardButtonStyle())
-            .disabled(viewModel.isExecuting)
-            .accessibilityLabel(deliveryText("Close"))
+
+            // One-tap Copy Reference Pill (matches Android Pro DeliveryDossierWorkspace)
+            if let record = viewModel.dossier?.record {
+                let reference = deliveryReference(record)
+                Button {
+                    UIPasteboard.general.string = reference
+                    copiedReference = true
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { copiedReference = false }
+                } label: {
+                    HStack(spacing: 10) {
+                        Text("\u{2066}\(reference)\u{2069}")
+                            .font(.system(.subheadline, design: .monospaced, weight: .semibold))
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .lineLimit(1)
+                        Spacer()
+                        Label(
+                            deliveryText(copiedReference ? "Delivery_Dossier_CopiedRef" : "Delivery_Dossier_CopyRef"),
+                            systemImage: copiedReference ? "checkmark.circle.fill" : "doc.on.doc"
+                        )
+                        .font(AdminType.captionBold)
+                        .foregroundStyle(copiedReference ? AdminSurface.emerald : AdminSurface.primary)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(AdminSurface.hairline.opacity(0.65), lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 20)
         .padding(.top, 12)
-        .padding(.bottom, 8)
+        .padding(.bottom, 10)
+        .background(AdminSurface.background)
+        .overlay(alignment: .bottom) { Rectangle().fill(AdminSurface.hairline.opacity(0.6)).frame(height: 0.5) }
     }
 
     @ViewBuilder
@@ -2144,14 +2486,9 @@ private struct DeliveryDossierSheet: View {
             .background(AdminSurface.surface)
             .accessibilityElement(children: .combine)
         } else if let record = viewModel.dossier?.record,
-                  record.authority == "FULFILLMENT_V1", viewModel.dossierIncident == nil {
+                  viewModel.dossierIncident == nil,
+                  hasPrimaryFooterCTA(record) {
             VStack(alignment: .leading, spacing: 10) {
-                if needsDeliveryAcceptance && deliveryAcceptanceAction == nil {
-                    Text(deliveryText("DeliveryDetail_AcceptUnavailable"))
-                        .font(AdminType.footnote)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 Button(action: continueDelivery) {
                     HStack(spacing: 12) {
                         Image(systemName: footerSymbol)
@@ -2161,24 +2498,22 @@ private struct DeliveryDossierSheet: View {
                             .font(AdminType.headline)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        if replacementAction != nil || needsDeliveryAcceptance || canReviewDeliveryDrivers {
-                            Image(systemName: "arrow.forward")
-                                .font(.system(.body, weight: .semibold))
-                                .accessibilityHidden(true)
-                        }
+                        Image(systemName: "arrow.forward")
+                            .font(.system(.body, weight: .semibold))
+                            .accessibilityHidden(true)
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 14)
-                    .frame(minHeight: 54)
+                    .frame(minHeight: 52)
                     .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .buttonStyle(DeliveryCompanyCardButtonStyle())
-                .disabled(!viewModel.canExecuteDossierCommands || (needsDeliveryAcceptance && deliveryAcceptanceAction == nil))
-                .opacity(!viewModel.canExecuteDossierCommands || (needsDeliveryAcceptance && deliveryAcceptanceAction == nil) ? 0.55 : 1)
+                .disabled(!viewModel.canExecuteDossierCommands)
+                .opacity(viewModel.canExecuteDossierCommands ? 1 : 0.55)
                 .accessibilityHint(footerHint)
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity)
@@ -2212,66 +2547,76 @@ private struct DeliveryDossierSheet: View {
                 guard didConfirm else { return }
                 viewModel.execute(pending.action,
                                   driverUID: pending.driverUID,
-                                  handoverConfirmed: pending.handoverConfirmed)
+                                  handoverConfirmed: pending.handoverConfirmed,
+                                  reason: pending.reason)
             },
             cancelBlock: nil
         )
     }
 
-    // MARK: - Route document
+    // MARK: - Unified Mission Hero & 3-Tab Segmented Workspace
 
     private func dossierContent(_ dossier: PPDeliveryDossierSnapshot) -> some View {
         let record = dossier.record
-        return VStack(alignment: .leading, spacing: 24) {
-            detailHero(record)
-            if record.authority == "FULFILLMENT_V1" {
-                if usesInlineFooter && !viewModel.isExecuting { actionFooter }
-            } else {
-                commandDock(record)
+        return VStack(alignment: .leading, spacing: 18) {
+            unifiedMissionHero(dossier)
+            if usesInlineFooter && !viewModel.isExecuting && hasPrimaryFooterCTA(record) {
+                actionFooter
             }
-            routeDocument(record)
-            VStack(spacing: 0) {
-                codSection(record)
-                podSection(record)
-                eventSection(dossier.events.map { $0 as Any })
-                progressSection(record)
-                referencesSection(record)
+            dossierTabBar(record)
+            switch selectedPage {
+            case .route:
+                routeTabContent(dossier)
+            case .commands:
+                commandsTabContent(dossier)
+            case .record:
+                recordTabContent(dossier)
             }
         }
     }
 
-    private func detailHero(_ record: PPDeliveryRequestRecord) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Circle()
-                    .fill(deliveryStatusColor(record.status))
-                    .frame(width: 9, height: 9)
-                    .accessibilityHidden(true)
-                Text(deliveryStatusText(record.status))
-                    .font(AdminType.largeTitle)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(deliveryText("DeliveryWorkspace_OrderReference"))
-                    .font(AdminType.captionBold)
-                    .foregroundStyle(AdminSurface.secondaryText)
-                Text(deliveryReference(record))
-                    .font(.system(.title2, design: .monospaced, weight: .semibold))
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(deliveryText("DeliveryCompany_Official_Name"))
-                    .font(AdminType.subheadlineBold)
-                    .foregroundStyle(AdminSurface.primary)
-                if viewModel.isLoadingDossier {
-                    Text(deliveryText("DeliveryDetail_Refreshing"))
-                        .font(AdminType.caption1)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                } else {
+    private func resolvedCarrierName(_ dossier: PPDeliveryDossierSnapshot) -> String {
+        if !dossier.record.carrierName.isEmpty { return dossier.record.carrierName }
+        let carrierDict = deliveryDictionary(dossier.carrier)
+        if let name = (carrierDict["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            return name
+        }
+        return deliveryText("DeliveryCompany_Official_Name")
+    }
+
+    private func deliveryPhaseIndex(_ status: String) -> Int {
+        switch status.lowercased() {
+        case "pending", "offered", "accepted_by_company", "accepted", "assigned_to_driver", "assigned":
+            return 0
+        case "picked_up", "in_transit":
+            return 1
+        case "delivered":
+            return 2
+        case "completed":
+            return 3
+        default:
+            return -1
+        }
+    }
+
+    private func unifiedMissionHero(_ dossier: PPDeliveryDossierSnapshot) -> some View {
+        let record = dossier.record
+        let phaseIndex = deliveryPhaseIndex(record.status)
+        let cod = deliveryDictionary(record.cod)
+        let codCurrency = (cod["currency"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedCodCurrency = codCurrency.isEmpty ? deliveryCurrencyCode(for: record) : codCurrency
+        let codExpected = cod["expectedAmount"] as? NSNumber
+        let codStatusUpper = record.codStatus.uppercased()
+        let codSettled = ["RECONCILED", "SETTLED", "COLLECTED"].contains(codStatusUpper)
+        let codRequired = (codExpected?.doubleValue ?? 0.0) > 0.0 || codStatusUpper == "PENDING" || codStatusUpper == "EXPECTED"
+
+        return VStack(alignment: .leading, spacing: 16) {
+            // Band 1: Carrier + Freshness + Status
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(resolvedCarrierName(dossier))
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(AdminSurface.primary)
                     Text(record.updatedAt == nil
                          ? deliveryText("DeliveryWorkspace_UnknownFreshness")
                          : deliveryFormat("DeliveryWorkspace_Updated", deliveryDateText(record.updatedAt)))
@@ -2279,49 +2624,399 @@ private struct DeliveryDossierSheet: View {
                         .foregroundStyle(AdminSurface.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                AdminStatusBadge(
+                    text: deliveryStatusText(record.status),
+                    status: deliveryStatusBadge(record.status)
+                )
             }
+
+            sectionRule
+
+            // Band 2: 4-Phase Delivery Progress Stepper (matches Android Pro DriverHeroProgressBand)
+            if phaseIndex >= 0 {
+                let steps: [(String, String)] = [
+                    ("Delivery_Dossier_Step_Pickup", "shippingbox.fill"),
+                    ("Delivery_Dossier_Step_Transit", "truck.box.fill"),
+                    ("Delivery_Dossier_Step_Deliver", "checkmark.seal.fill"),
+                    ("Delivery_Dossier_Step_Close", "flag.checkered")
+                ]
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(deliveryFormat("Delivery_Dossier_StepCounter_Format", min(phaseIndex + 1, 4)))
+                            .font(AdminType.captionBold)
+                            .foregroundStyle(AdminSurface.primary)
+                        Spacer()
+                        Text(deliveryStatusText(record.status))
+                            .font(AdminType.caption1)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                    let stepLayout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(alignment: .top, spacing: 6))
+                    stepLayout {
+                        ForEach(Array(steps.enumerated()), id: \.offset) { idx, step in
+                            let completed = idx < phaseIndex || (phaseIndex == 3 && idx == 3)
+                            let active = idx == phaseIndex && !completed
+                            HStack(spacing: 6) {
+                                ZStack {
+                                    Circle()
+                                        .fill(completed ? AdminSurface.emerald : (active ? AdminSurface.primary : AdminSurface.control))
+                                        .frame(width: 24, height: 24)
+                                    Image(systemName: completed ? "checkmark" : step.1)
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle((completed || active) ? .white : AdminSurface.secondaryText)
+                                }
+                                Text(deliveryText(step.0))
+                                    .font(active ? AdminType.captionBold : AdminType.caption1)
+                                    .foregroundStyle((completed || active) ? AdminSurface.primaryText : AdminSurface.secondaryText)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.octagon.fill")
+                        .foregroundStyle(AdminSurface.crimson)
+                    Text(deliveryStatusText(record.status))
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(AdminSurface.crimson)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AdminSurface.crimson.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+
+            sectionRule
+
+            // Band 3: Financial & Cash Collection Strip (matches Android Pro DriverCollectionBand)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: codRequired ? "banknote.fill" : "checkmark.shield.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(codSettled ? AdminSurface.emerald : (codRequired ? AdminSurface.amber : AdminSurface.secondaryText))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(codSettled
+                             ? deliveryText("Delivery_Dossier_CashSettled")
+                             : (codRequired ? deliveryText("Delivery_Dossier_CashDue") : deliveryText("Delivery_Dossier_NoCashRequired")))
+                            .font(AdminType.captionBold)
+                            .foregroundStyle(codSettled ? AdminSurface.emerald : (codRequired ? AdminSurface.amber : AdminSurface.secondaryText))
+                        if let codExpected, codExpected.doubleValue > 0 {
+                            Text(deliveryMoneyText(codExpected, currency: resolvedCodCurrency))
+                                .font(AdminType.title3)
+                                .foregroundStyle(AdminSurface.primaryText)
+                        }
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(deliveryText("DeliveryWorkspace_Fee"))
+                            .font(AdminType.caption1)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                        Text(record.deliveryFee == nil
+                             ? deliveryText("DeliveryWorkspace_Unspecified")
+                             : deliveryCurrencyText(record.deliveryFee, currency: deliveryCurrencyCode(for: record)))
+                            .font(AdminType.subheadlineBold)
+                            .foregroundStyle(AdminSurface.primaryText)
+                    }
+                }
+                if !record.paymentMethod.isEmpty {
+                    HStack(spacing: 6) {
+                        Text(deliveryText("Delivery_Dossier_PaymentMethod"))
+                            .font(AdminType.caption1)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                        Text("·").foregroundStyle(AdminSurface.secondaryText)
+                        Text(deliveryEnumText(record.paymentMethod))
+                            .font(AdminType.captionBold)
+                            .foregroundStyle(AdminSurface.primaryText)
+                    }
+                }
+            }
+            .padding(14)
+            .background(
+                (codRequired && !codSettled ? AdminSurface.amber.opacity(0.09) : AdminSurface.control.opacity(0.7)),
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
         }
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .strokeBorder(AdminSurface.hairline.opacity(0.7), lineWidth: 0.5))
     }
 
-    private func routeDocument(_ record: PPDeliveryRequestRecord) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
+    private func dossierTabBar(_ record: PPDeliveryRequestRecord) -> some View {
+        let commandCount = record.authority == "FULFILLMENT_V1"
+            ? record.allowedActions.count
+            : actionableCompanyCommands.count
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            ForEach(DeliveryDossierPage.allCases) { page in
+                let isSelected = selectedPage == page
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                        selectedPage = page
+                    }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: page.symbol)
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(deliveryText(page.titleKey))
+                            .font(AdminType.subheadlineBold)
+                            .lineLimit(1)
+                        if page == .commands && commandCount > 0 {
+                            Text("\(commandCount)")
+                                .font(.system(size: 11, weight: .bold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background((isSelected ? Color.white.opacity(0.24) : AdminSurface.primary.opacity(0.14)),
+                                            in: Capsule())
+                        }
+                    }
+                    .foregroundStyle(isSelected ? .white : AdminSurface.primaryText)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(isSelected ? AdminSurface.primary : AdminSurface.surface,
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(isSelected ? Color.clear : AdminSurface.hairline.opacity(0.7), lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: - Tab 1: Route, Itinerary, Map Workbench, Driver & Manifest
+
+    private func routeTabContent(_ dossier: PPDeliveryDossierSnapshot) -> some View {
+        let record = dossier.record
+        return VStack(alignment: .leading, spacing: 16) {
+            routeDocument(dossier)
+            routeToolsCard(record)
+            if record.manifestAvailable {
+                manifestCard(record)
+            }
+        }
+    }
+
+    private func routeDocument(_ dossier: PPDeliveryDossierSnapshot) -> some View {
+        let record = dossier.record
+        let assignedDriver = dossier.drivers.first { $0.uid == record.assignedDriverUID && !record.assignedDriverUID.isEmpty }
+        return VStack(alignment: .leading, spacing: 18) {
             Label(deliveryText("DeliveryDetail_Journey"), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                 .font(AdminType.headline)
                 .foregroundStyle(AdminSurface.primaryText)
                 .accessibilityAddTraits(.isHeader)
+
             VStack(alignment: .leading, spacing: 0) {
-                routeStop("DeliveryCompany_Pickup", address: record.pickupAddress, isDestination: false)
-                routeStop("DeliveryCompany_Dropoff", address: record.dropoffAddress, isDestination: true)
+                routeStop("01", title: "DeliveryCompany_Pickup", address: record.pickupAddress, isDestination: false)
+                routeStop("02", title: "DeliveryCompany_Dropoff", address: record.dropoffAddress, isDestination: true)
             }
+
             sectionRule
-            adaptiveRow {
-                driverSummary(record)
+
+            // Assigned Driver & Customer Row (with live telemetry + direct Call Driver)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 10) {
+                    driverSummary(record, driverRecord: assignedDriver)
+                    if let phone = assignedDriver?.phone.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !phone.isEmpty,
+                       let telURL = URL(string: "tel://\(phone.replacingOccurrences(of: " ", with: ""))") {
+                        Link(destination: telURL) {
+                            Label(deliveryText("Delivery_Dossier_CallDriver"), systemImage: "phone.fill")
+                                .font(AdminType.captionBold)
+                                .foregroundStyle(AdminSurface.primary)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .background(AdminSurface.primarySoft, in: Capsule())
+                        }
+                    }
+                }
                 personSummary("Delivery_Dossier_Customer", value: record.customerName.isEmpty
                               ? deliveryText("DeliveryDetail_CustomerMissing") : record.customerName, symbol: "person")
             }
-            sectionRule
-            dossierFact("DeliveryWorkspace_Fee", record.deliveryFee == nil
-                        ? deliveryText("DeliveryWorkspace_Unspecified")
-                        : deliveryCurrencyText(record.deliveryFee, currency: deliveryCurrencyCode(for: record)))
         }
-        .padding(20)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.7), lineWidth: 0.5))
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .strokeBorder(AdminSurface.hairline.opacity(0.7), lineWidth: 0.5))
     }
 
-    private func routeStop(_ title: String, address: Any?, isDestination: Bool) -> some View {
+    private func routeToolsCard(_ record: PPDeliveryRequestRecord) -> some View {
+        let activeAddressRaw = focusedStop == .pickup ? record.pickupAddress : record.dropoffAddress
+        let activeCoord = deliveryAddressCoordinate(activeAddressRaw)
+        let anyCoord = deliveryAddressCoordinate(record.pickupAddress) != nil || deliveryAddressCoordinate(record.dropoffAddress) != nil
+        return VStack(alignment: .leading, spacing: 12) {
+            Label(deliveryText("Delivery_Dossier_RouteTools_Title"), systemImage: "map.fill")
+                .font(AdminType.headline)
+                .foregroundStyle(AdminSurface.primaryText)
+
+            Picker("", selection: $focusedStop) {
+                Text(deliveryText("DeliveryCompany_Pickup")).tag(DeliveryRouteStopFocus.pickup)
+                Text(deliveryText("DeliveryCompany_Dropoff")).tag(DeliveryRouteStopFocus.dropoff)
+            }
+            .pickerStyle(.segmented)
+
+            if let coord = activeCoord {
+                let coordText = String(format: "%.6f, %.6f", coord.latitude, coord.longitude)
+                Text("\u{2066}\(coordText)\u{2069}")
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(AdminSurface.secondaryText)
+            } else {
+                Text(deliveryText("Delivery_Dossier_NoCoords"))
+                    .font(AdminType.caption1)
+                    .foregroundStyle(AdminSurface.secondaryText)
+            }
+
+            LazyVGrid(columns: dynamicTypeSize.isAccessibilitySize
+                      ? [GridItem(.flexible())]
+                      : [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                Button {
+                    showMapPreview = true
+                } label: {
+                    Label(deliveryText("Delivery_Dossier_MapPreview"), systemImage: "map")
+                        .font(AdminType.captionBold)
+                        .foregroundStyle(anyCoord ? AdminSurface.primary : AdminSurface.secondaryText)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(anyCoord ? AdminSurface.primarySoft : AdminSurface.control,
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .disabled(!anyCoord)
+
+                Button {
+                    guard let coord = activeCoord else { return }
+                    let item = MKMapItem(placemark: MKPlacemark(coordinate: coord))
+                    item.name = deliveryAddressTitle(activeAddressRaw) ?? deliveryText(focusedStop.titleKey)
+                    item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
+                } label: {
+                    Label(deliveryText("Delivery_Dossier_OpenMaps"), systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                        .font(AdminType.captionBold)
+                        .foregroundStyle(activeCoord != nil ? .white : AdminSurface.secondaryText)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(activeCoord != nil ? AdminSurface.primary : AdminSurface.control,
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .disabled(activeCoord == nil)
+
+                Button {
+                    guard let coord = activeCoord else { return }
+                    UIPasteboard.general.string = String(format: "%.6f, %.6f", coord.latitude, coord.longitude)
+                    copiedStopCoords = true
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { copiedStopCoords = false }
+                } label: {
+                    Label(deliveryText(copiedStopCoords ? "Delivery_Dossier_CoordsCopied" : "Delivery_Dossier_CopyCoords"),
+                          systemImage: copiedStopCoords ? "checkmark.circle.fill" : "location.viewfinder")
+                        .font(AdminType.captionBold)
+                        .foregroundStyle(copiedStopCoords ? AdminSurface.emerald : (activeCoord != nil ? AdminSurface.primaryText : AdminSurface.secondaryText))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .disabled(activeCoord == nil)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .strokeBorder(AdminSurface.hairline.opacity(0.7), lineWidth: 0.5))
+    }
+
+    private func manifestCard(_ record: PPDeliveryRequestRecord) -> some View {
+        let items = record.manifestItems
+        let countSummary = deliveryFormat("Delivery_Dossier_Manifest_Count_Format", record.manifestTotalLineCount)
+        return VStack(alignment: .leading, spacing: 0) {
+            DisclosureGroup(isExpanded: expansion(for: .manifest)) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(items, id: \.lineID) { item in
+                        let itemTitle = Language.isRTL()
+                            ? (item.nameAr.isEmpty ? item.nameEn : item.nameAr)
+                            : (item.nameEn.isEmpty ? item.nameAr : item.nameEn)
+                        HStack(alignment: .top, spacing: 10) {
+                            Text("×\(item.quantity)")
+                                .font(.system(.caption, design: .monospaced, weight: .bold))
+                                .foregroundStyle(AdminSurface.primary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(AdminSurface.primarySoft, in: Capsule())
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(itemTitle.isEmpty ? item.itemID : itemTitle)
+                                    .font(AdminType.subheadlineBold)
+                                    .foregroundStyle(AdminSurface.primaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if !item.variant.isEmpty {
+                                    Text(item.variant)
+                                        .font(AdminType.caption1)
+                                        .foregroundStyle(AdminSurface.secondaryText)
+                                }
+                                if !item.options.isEmpty {
+                                    let optLine = item.options.compactMap { pair -> String? in
+                                        guard let k = pair["name"], let v = pair["value"] else { return nil }
+                                        return "\(k): \(v)"
+                                    }.joined(separator: " · ")
+                                    if !optLine.isEmpty {
+                                        Text(optLine)
+                                            .font(AdminType.caption1)
+                                            .foregroundStyle(AdminSurface.secondaryText)
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(10)
+                        .background(AdminSurface.control.opacity(0.65), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    if record.manifestTruncated {
+                        Text(deliveryFormat("Delivery_Dossier_Manifest_Truncated_Format", items.count, record.manifestTotalLineCount))
+                            .font(AdminType.caption1)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                }
+                .padding(.top, 12)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "shippingbox.fill")
+                        .font(.system(.body, weight: .semibold))
+                        .foregroundStyle(AdminSurface.primary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(deliveryText("Delivery_Dossier_Manifest_Title"))
+                            .font(AdminType.headline)
+                            .foregroundStyle(AdminSurface.primaryText)
+                        Text(countSummary)
+                            .font(AdminType.caption1)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                    Spacer()
+                }
+                .frame(minHeight: 44)
+            }
+            .tint(AdminSurface.secondaryText)
+        }
+        .padding(18)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .strokeBorder(AdminSurface.hairline.opacity(0.7), lineWidth: 0.5))
+    }
+
+    private func routeStop(_ badge: String, title: String, address: Any?, isDestination: Bool) -> some View {
+        let branchTitle = deliveryAddressTitle(address)
         let value = deliveryAddressText(address)
+        let bluePlate = deliveryAddressBluePlate(address)
         let missing = value == deliveryText("Delivery_Not_Available")
         return HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 6) {
-                Image(systemName: isDestination ? "mappin.circle.fill" : "circle.inset.filled")
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(isDestination ? AdminSurface.primary : AdminSurface.secondaryText)
-                    .frame(width: 24, height: 24)
+                Text(badge)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(isDestination ? .white : AdminSurface.primary)
+                    .frame(width: 26, height: 26)
+                    .background(isDestination ? AdminSurface.primary : AdminSurface.primarySoft, in: Circle())
                 if !isDestination {
-                    Rectangle().fill(AdminSurface.hairline).frame(width: 1)
+                    Rectangle().fill(AdminSurface.hairline).frame(width: 1.5)
                 }
             }
             .accessibilityHidden(true)
@@ -2329,22 +3024,45 @@ private struct DeliveryDossierSheet: View {
                 Text(deliveryText(title))
                     .font(AdminType.captionBold)
                     .foregroundStyle(AdminSurface.secondaryText)
+                if let branchTitle, branchTitle != value {
+                    Text(branchTitle)
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                }
                 Text(missing ? deliveryText("DeliveryWorkspace_AddressMissing") : value)
-                    .font(missing ? AdminType.body : AdminType.bodyBold)
+                    .font(missing ? AdminType.body : AdminType.subheadline)
                     .foregroundStyle(missing ? AdminSurface.secondaryText : AdminSurface.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+                if let bluePlate, !value.contains(bluePlate) {
+                    Text(bluePlate)
+                        .font(AdminType.caption1)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, isDestination ? 0 : 24)
+            .padding(.bottom, isDestination ? 0 : 20)
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
-    private func driverSummary(_ record: PPDeliveryRequestRecord) -> some View {
-        let summary = personSummary("DeliveryWorkspace_Driver", value: driverName(record), symbol: "person.crop.circle")
+    private func driverSummary(_ record: PPDeliveryRequestRecord, driverRecord: PPDeliveryDriverRecord?) -> some View {
+        let subtitle: String? = {
+            guard let driverRecord else { return nil }
+            let stateText = deliveryEnumText(driverRecord.workState.isEmpty ? driverRecord.presence : driverRecord.workState)
+            return deliveryFormat("Delivery_Dossier_DriverLive_Format", stateText, driverRecord.activeDeliveryCount)
+        }()
+        let summary = VStack(alignment: .leading, spacing: 3) {
+            personSummary("DeliveryWorkspace_Driver", value: driverName(record), symbol: "person.crop.circle")
+            if let subtitle {
+                Text(subtitle)
+                    .font(AdminType.caption1)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .padding(.leading, 34)
+            }
+        }
         if replacementAction != nil && canReviewDeliveryDrivers {
             Button(action: openDriverDirectory) {
                 HStack(spacing: 4) {
@@ -2387,7 +3105,122 @@ private struct DeliveryDossierSheet: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: - Supporting details, progressively disclosed
+    // MARK: - Tab 2: Operator Commands & Prerequisites
+
+    private func commandsTabContent(_ dossier: PPDeliveryDossierSnapshot) -> some View {
+        let record = dossier.record
+        let eligibleCount = dossier.drivers.filter(\.eligible).count
+        let unavailableCount = max(0, dossier.drivers.count - eligibleCount)
+        let assignmentNames: Set<String> = ["ACCEPT_AND_ASSIGN", "ASSIGN", "REASSIGN"]
+        let reasonRequiredNames: Set<String> = ["REJECT", "CANCEL", "FAIL"]
+        let actions: [PPDeliveryAllowedAction] = record.authority == "FULFILLMENT_V1"
+            ? record.allowedActions
+            : actionableCompanyCommands
+        let hasReasonAction = actions.contains { reasonRequiredNames.contains($0.action) }
+        let trimmedReason = operatorReason.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return VStack(alignment: .leading, spacing: 16) {
+            if !dossier.drivers.isEmpty && actions.contains(where: { assignmentNames.contains($0.action) }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "person.2.fill")
+                        .foregroundStyle(eligibleCount > 0 ? AdminSurface.emerald : AdminSurface.amber)
+                    Text(deliveryFormat("Delivery_Dossier_EligibleFunnel_Format", eligibleCount, unavailableCount))
+                        .font(AdminType.captionBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(AdminSurface.hairline.opacity(0.6), lineWidth: 0.5))
+            }
+
+            if actions.isEmpty {
+                AdminEmptyStateView(
+                    symbol: "checkmark.seal",
+                    title: deliveryText("Delivery_Dossier_NoCommands_Title"),
+                    subtitle: deliveryText("Delivery_Dossier_NoCommands_Subtitle")
+                )
+            } else {
+                if hasReasonAction || actions.contains(where: { $0.action == "RECONCILE_COD" }) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if hasReasonAction {
+                            Text(deliveryText("Delivery_Dossier_OperatorNote_Title"))
+                                .font(AdminType.subheadlineBold)
+                                .foregroundStyle(AdminSurface.primaryText)
+                            TextField(deliveryText("Delivery_Dossier_OperatorNote_Placeholder"), text: $operatorReason, axis: .vertical)
+                                .lineLimit(2...4)
+                                .font(AdminType.body)
+                                .padding(12)
+                                .background(AdminSurface.fieldBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(AdminSurface.hairline.opacity(0.75), lineWidth: 0.75))
+                            Text(deliveryText("Delivery_Dossier_OperatorNote_Required"))
+                                .font(AdminType.caption1)
+                                .foregroundStyle(AdminSurface.secondaryText)
+                        }
+                        if actions.contains(where: { $0.action == "RECONCILE_COD" }) {
+                            Toggle(deliveryText("Delivery_COD_Handover_Confirmed"), isOn: $handoverConfirmed)
+                                .font(AdminType.body)
+                                .tint(AdminSurface.primary)
+                        }
+                    }
+                    .padding(18)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(AdminSurface.hairline.opacity(0.7), lineWidth: 0.5))
+                }
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(deliveryText("DeliveryDetail_NextActions"))
+                        .font(AdminType.headline)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(deliveryText("DeliveryDetail_ActionNotice"))
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    ForEach(actions, id: \.action) { action in
+                        let requiresHandover = action.action == "RECONCILE_COD"
+                        let requiresReason = reasonRequiredNames.contains(action.action)
+                        let enabled = (!requiresHandover || handoverConfirmed) && (!requiresReason || !trimmedReason.isEmpty)
+                        deliveryActionButton(action, enabled: enabled) {
+                            if assignmentNames.contains(action.action) {
+                                openDriverPicker(action)
+                            } else {
+                                let pending = PendingDeliveryCommand(
+                                    action: action,
+                                    driverUID: nil,
+                                    handoverConfirmed: requiresHandover ? handoverConfirmed : false,
+                                    reason: trimmedReason.isEmpty ? nil : trimmedReason
+                                )
+                                presentCommandAlert(for: pending)
+                            }
+                        }
+                    }
+                }
+                .padding(18)
+                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(AdminSurface.hairline.opacity(0.7), lineWidth: 0.5))
+                .disabled(viewModel.isExecuting || viewModel.isLoadingDossier || viewModel.dossierIncident != nil)
+            }
+        }
+    }
+
+    // MARK: - Tab 3: Record (COD Vault, POD Audit Trail, Timeline, Technical References)
+
+    private func recordTabContent(_ dossier: PPDeliveryDossierSnapshot) -> some View {
+        let record = dossier.record
+        return VStack(alignment: .leading, spacing: 14) {
+            codSection(record)
+            podSection(record)
+            eventSection(dossier.events.map { $0 as Any })
+            referencesSection(record)
+            progressSection(record)
+        }
+    }
 
     private var sectionRule: some View {
         Rectangle().fill(AdminSurface.hairline).frame(height: 0.5).accessibilityHidden(true)
@@ -2395,8 +3228,8 @@ private struct DeliveryDossierSheet: View {
 
     private func adaptiveRow<Content: View>(@ViewBuilder content: @escaping () -> Content) -> some View {
         let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 20))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
         return layout { content() }
     }
 
@@ -2410,19 +3243,17 @@ private struct DeliveryDossierSheet: View {
     }
 
     private func detailDisclosure<Content: View>(_ section: DeliveryDetailSection,
-                                                title: String, symbol: String, summary: String,
-                                                @ViewBuilder content: @escaping () -> Content) -> some View {
+                                                 title: String, symbol: String, summary: String,
+                                                 @ViewBuilder content: @escaping () -> Content) -> some View {
         VStack(spacing: 0) {
-            sectionRule
             DisclosureGroup(isExpanded: expansion(for: section)) {
                 VStack(alignment: .leading, spacing: 8) { content() }
                     .padding(.top, 12)
-                    .padding(.bottom, 20)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } label: {
                 HStack(alignment: .center, spacing: 12) {
                     Image(systemName: symbol)
-                        .font(.system(.body, weight: .medium))
+                        .font(.system(.body, weight: .semibold))
                         .foregroundStyle(AdminSurface.primary)
                         .frame(width: 24)
                         .accessibilityHidden(true)
@@ -2437,12 +3268,15 @@ private struct DeliveryDossierSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.vertical, 14)
-                .frame(minHeight: 56)
+                .frame(minHeight: 48)
                 .contentShape(Rectangle())
             }
             .tint(AdminSurface.secondaryText)
         }
+        .padding(16)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .strokeBorder(AdminSurface.hairline.opacity(0.7), lineWidth: 0.5))
     }
 
     private func dossierFact(_ labelKey: String, _ rawValue: String, technical: Bool = false) -> some View {
@@ -2459,33 +3293,79 @@ private struct DeliveryDossierSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
         }
-        .padding(.vertical, 5)
+        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
 
     private func codSection(_ record: PPDeliveryRequestRecord) -> some View {
         let cod = deliveryDictionary(record.cod)
-        let currency = cod["currency"] as? String ?? "QAR"
+        let rawCurrency = (cod["currency"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let currency = rawCurrency.isEmpty ? deliveryCurrencyCode(for: record) : rawCurrency
+        let variance = cod["variance"] as? NSNumber
+        let reconciledBy = (cod["reconciledBy"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return detailDisclosure(.collection, title: "DeliveryDetail_Collection", symbol: "banknote",
                                 summary: deliveryEnumText(record.codStatus)) {
             dossierFact("Delivery_COD_Status", deliveryEnumText(record.codStatus))
-            dossierFact("Delivery_COD_Expected", deliveryCurrencyText(cod["expectedAmount"] as? NSNumber, currency: currency))
-            dossierFact("Delivery_COD_Collected", deliveryCurrencyText(cod["collectedAmount"] as? NSNumber, currency: currency))
+            dossierFact("Delivery_COD_Expected", deliveryMoneyText(cod["expectedAmount"] as? NSNumber, currency: currency))
+            dossierFact("Delivery_COD_Collected", deliveryMoneyText(cod["collectedAmount"] as? NSNumber, currency: currency))
+            if let variance, abs(variance.doubleValue) > 0.001 {
+                dossierFact("Delivery_Dossier_COD_Variance", deliveryMoneyText(variance, currency: currency))
+            }
+            if cod["collectedAt"] != nil {
+                dossierFact("Delivery_Dossier_COD_CollectedAt", deliveryDateText(cod["collectedAt"]))
+            }
             dossierFact("Delivery_COD_Handover", deliveryDateText(cod["handoverAt"]))
             dossierFact("Delivery_COD_Reconciled", deliveryDateText(cod["reconciledAt"]))
+            if !reconciledBy.isEmpty {
+                dossierFact("Delivery_Dossier_COD_ReconciledBy", reconciledBy, technical: true)
+            }
         }
     }
 
     private func podSection(_ record: PPDeliveryRequestRecord) -> some View {
         let pod = deliveryDictionary(record.proofOfDelivery)
+        let photoURLs = (pod["photoUrls"] as? [Any])?.compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } ?? []
+        let signatureURL = (pod["signatureUrl"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let otpVerified = (pod["otpVerified"] as? Bool)
         return detailDisclosure(.proof, title: "Delivery_Dossier_POD", symbol: "checkmark.shield",
                                 summary: deliveryEnumText(record.podStatus)) {
             dossierFact("Delivery_POD_Status", deliveryEnumText(record.podStatus))
             dossierFact("Delivery_POD_Completeness", deliveryEnumText(pod["evidenceCompleteness"] as? String ?? ""))
             dossierFact("Delivery_POD_Receiver", pod["receiverName"] as? String ?? "")
             dossierFact("Delivery_POD_Delivered_At", deliveryDateText(pod["deliveredAt"]))
-            let photos = pod["photoUrls"] as? [Any]
-            dossierFact("Delivery_POD_Photos", photos.map { deliveryNumber($0.count) } ?? deliveryText("Delivery_Not_Available"))
+            if let otpVerified {
+                dossierFact("Delivery_Dossier_POD_OTP",
+                            deliveryText(otpVerified ? "Delivery_Dossier_POD_OTPVerified" : "Delivery_Dossier_POD_OTPUnverified"))
+            }
+            dossierFact("Delivery_POD_Photos", deliveryNumber(photoURLs.count))
+            if !photoURLs.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(deliveryText("Delivery_Dossier_POD_PhotosTitle"))
+                        .font(AdminType.captionBold)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(photoURLs, id: \.self) { urlString in
+                                AdminRemoteImage(urlString: urlString, targetSize: CGSize(width: 96, height: 96))
+                                    .frame(width: 96, height: 96)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+            if !signatureURL.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(deliveryText("Delivery_Dossier_POD_Signature"))
+                        .font(AdminType.captionBold)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                    AdminRemoteImage(urlString: signatureURL, targetSize: CGSize(width: 220, height: 96))
+                        .frame(maxWidth: 220, minHeight: 72, maxHeight: 96)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .padding(.top, 4)
+            }
         }
     }
 
@@ -2507,6 +3387,12 @@ private struct DeliveryDossierSheet: View {
                          summary: deliveryText("DeliveryDetail_ReferencesCaption")) {
             dossierFact("DeliveryDetail_RequestID", record.requestID, technical: true)
             dossierFact("Delivery_Dossier_Order", record.orderID, technical: true)
+            if !record.fulfillmentID.isEmpty {
+                dossierFact("Delivery_Dossier_FulfillmentID", record.fulfillmentID, technical: true)
+            }
+            if !record.branchID.isEmpty {
+                dossierFact("Delivery_Dossier_BranchID", record.branchID, technical: true)
+            }
             dossierFact("Delivery_Dossier_Driver_UID", record.assignedDriverUID, technical: true)
             dossierFact("DeliveryDetail_Created", deliveryDateText(record.createdAt))
             dossierFact("DeliveryDetail_Updated", deliveryDateText(record.updatedAt))
@@ -2526,7 +3412,7 @@ private struct DeliveryDossierSheet: View {
                     .foregroundStyle(AdminSurface.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                LazyVStack(alignment: .leading, spacing: 20) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     ForEach(events) { event in
                         eventRow(event.data)
                     }
@@ -2536,11 +3422,13 @@ private struct DeliveryDossierSheet: View {
     }
 
     private func eventRow(_ event: [String: Any]) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Circle().fill(AdminSurface.primary.opacity(0.65)).frame(width: 6, height: 6)
-                .padding(.top, 8)
+        let note = ((event["note"] as? String) ?? (event["reason"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let actorRole = (event["actorRole"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return HStack(alignment: .top, spacing: 12) {
+            Circle().fill(AdminSurface.primary.opacity(0.65)).frame(width: 7, height: 7)
+                .padding(.top, 7)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(deliveryEnumText(event["eventType"] as? String ?? "DELIVERY_EVENT"))
                     .font(AdminType.subheadlineBold)
                     .foregroundStyle(AdminSurface.primaryText)
@@ -2554,60 +3442,27 @@ private struct DeliveryDossierSheet: View {
                         .font(AdminType.footnote)
                         .foregroundStyle(AdminSurface.secondaryText)
                 }
-                Text(deliveryDateText(event["createdAt"]))
-                    .font(AdminType.caption1)
-                    .foregroundStyle(AdminSurface.secondaryText)
+                if !note.isEmpty {
+                    Text(note)
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminSurface.primaryText)
+                }
+                HStack(spacing: 6) {
+                    Text(deliveryDateText(event["createdAt"]))
+                        .font(AdminType.caption1)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                    if !actorRole.isEmpty {
+                        Text("·").foregroundStyle(AdminSurface.secondaryText)
+                        Text(deliveryEnumText(actorRole))
+                            .font(AdminType.captionBold)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
-    }
-
-    // MARK: - Existing server-provided commands
-
-    private func commandDock(_ record: PPDeliveryRequestRecord) -> some View {
-        let assignmentNames: Set<String> = ["ACCEPT_AND_ASSIGN", "ASSIGN", "REASSIGN"]
-        let evidenceNames: Set<String> = ["DELIVER", "FINALIZE_POD"]
-        let actions = record.allowedActions.filter { !evidenceNames.contains($0.action) }
-        return Group {
-            if !actions.isEmpty {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(deliveryText("DeliveryDetail_NextActions"))
-                        .font(AdminType.headline)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(deliveryText("DeliveryDetail_ActionNotice"))
-                        .font(AdminType.footnote)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let reconcile = actions.first(where: { $0.action == "RECONCILE_COD" }) {
-                        Toggle(deliveryText("Delivery_COD_Handover_Confirmed"), isOn: $handoverConfirmed)
-                            .font(AdminType.body)
-                            .tint(AdminSurface.primary)
-                        deliveryActionButton(reconcile, enabled: handoverConfirmed) {
-                            let pending = PendingDeliveryCommand(action: reconcile, driverUID: nil, handoverConfirmed: true)
-                            presentCommandAlert(for: pending)
-                        }
-                    }
-                    LazyVGrid(columns: dynamicTypeSize.isAccessibilitySize
-                              ? [GridItem(.flexible())]
-                              : [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                        ForEach(actions.filter { $0.action != "RECONCILE_COD" }, id: \.action) { action in
-                            deliveryActionButton(action, enabled: true) {
-                                if assignmentNames.contains(action.action) {
-                                    openDriverPicker(action)
-                                } else {
-                                    let pending = PendingDeliveryCommand(action: action, driverUID: nil, handoverConfirmed: false)
-                                    presentCommandAlert(for: pending)
-                                }
-                            }
-                        }
-                    }
-                }
-                .disabled(viewModel.isExecuting || viewModel.isLoadingDossier || viewModel.dossierIncident != nil)
-            }
-        }
     }
 
     private func deliveryActionButton(_ action: PPDeliveryAllowedAction,
@@ -2622,7 +3477,7 @@ private struct DeliveryDossierSheet: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 13)
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .frame(maxWidth: .infinity, minHeight: 50)
                 .background(destructive ? AdminSurface.danger.opacity(0.08) : AdminSurface.primary,
                             in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
@@ -2658,10 +3513,10 @@ private struct SheetDismissButton: View {
                     )
                     .shadow(color: Color.black.opacity(0.06), radius: 6, y: 2)
                 Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundColor(AdminSurface.primaryText)
             }
-            .frame(width: 34, height: 34)
+            .frame(width: 44, height: 44)
             .contentShape(Circle())
         }
         .buttonStyle(SheetDismissButtonStyle())

@@ -14,6 +14,17 @@ FOUNDATION_EXPORT NSString * const PPDeliveryServiceErrorDomain;
 - (instancetype)initWithDictionary:(NSDictionary *)dictionary;
 @end
 
+@interface PPDeliveryManifestItem : NSObject
+@property (nonatomic, copy) NSString *lineID;
+@property (nonatomic, copy) NSString *itemID;
+@property (nonatomic, copy) NSString *nameAr;
+@property (nonatomic, copy) NSString *nameEn;
+@property (nonatomic, assign) NSInteger quantity;
+@property (nonatomic, copy) NSString *variant;
+@property (nonatomic, copy) NSArray<NSDictionary<NSString *, NSString *> *> *options;
+- (instancetype)initWithDictionary:(NSDictionary *)dictionary;
+@end
+
 @interface PPDeliveryRequestRecord : NSObject
 @property (nonatomic, copy) NSString *requestID;
 @property (nonatomic, copy) NSString *orderID;
@@ -39,7 +50,17 @@ FOUNDATION_EXPORT NSString * const PPDeliveryServiceErrorDomain;
 @property (nonatomic, copy) NSDictionary *pickupAddress;
 @property (nonatomic, copy) NSDictionary *dropoffAddress;
 @property (nonatomic, copy) NSDictionary *proofOfDelivery;
+@property (nonatomic, copy) NSDictionary *podRequirements;
 @property (nonatomic, copy) NSDictionary *cod;
+@property (nonatomic, copy) NSString *paymentMethod;
+@property (nonatomic, copy) NSString *fulfillmentID;
+@property (nonatomic, copy) NSString *fulfillmentStatus;
+@property (nonatomic, copy) NSString *branchID;
+@property (nonatomic, copy) NSString *regionID;
+@property (nonatomic, assign) BOOL manifestAvailable;
+@property (nonatomic, assign) NSInteger manifestTotalLineCount;
+@property (nonatomic, assign) BOOL manifestTruncated;
+@property (nonatomic, copy) NSArray<PPDeliveryManifestItem *> *manifestItems;
 @property (nonatomic, copy) NSArray<PPDeliveryAllowedAction *> *allowedActions;
 @property (nonatomic, copy, nullable) NSDate *createdAt;
 @property (nonatomic, copy, nullable) NSDate *updatedAt;

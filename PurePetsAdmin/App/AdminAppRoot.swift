@@ -565,6 +565,13 @@ final class AdminAppRootHostingController: UIViewController {
         }
     }
 
+    @objc func routeToDeliveryAccessRequestUID(_ requestUID: String) {
+        router.enqueueDeliveryAccessRequest(requestUID)
+        if case let .authenticated(session) = sessionStore.state {
+            router.consumePendingRoute(session: session)
+        }
+    }
+
     func refreshForLanguageChange() {
         let isRTL = Language.isRTL()
         let attr: UISemanticContentAttribute = isRTL ? .forceRightToLeft : .forceLeftToRight

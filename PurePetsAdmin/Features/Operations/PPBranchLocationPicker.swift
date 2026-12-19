@@ -794,6 +794,8 @@ public struct PPBranchLocationPicker: View {
                 }
                 .buttonStyle(BranchPressStyle())
                 .accessibilityIdentifier("branchLocationPicker.confirm")
+            }
+            .padding(.horizontal, AdminSpacing.screenMargin)
             .padding(.top, 14)
             .padding(.bottom, 32)
             .background(

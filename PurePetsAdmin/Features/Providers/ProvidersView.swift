@@ -127,7 +127,9 @@ public struct AdminProvidersView: View {
     @State private var deliveryAccessPresentation: AdminDeliveryReviewerPresentation? = nil
     @State private var deliveryReviewerUID: String? = nil
     @State private var deliveryReviewerAuthListener: AuthStateDidChangeListenerHandle? = nil
+    @State private var pendingDeliveryAccessDeepLinkConsumed = false
     private let initialApplicationID: String?
+    private let initialDeliveryAccessRequestUID: String?
 
     // The staff cache is populated asynchronously and is not observable by this
     // view. Resolve it into local state so the owner entry appears after the
@@ -143,15 +145,22 @@ public struct AdminProvidersView: View {
                     return
                 }
                 self.deliveryReviewerUID = uid
+                if !self.pendingDeliveryAccessDeepLinkConsumed,
+                   let reqUID = self.initialDeliveryAccessRequestUID, !reqUID.isEmpty {
+                    self.pendingDeliveryAccessDeepLinkConsumed = true
+                    self.deliveryAccessPresentation = AdminDeliveryReviewerPresentation(id: uid)
+                }
             }
         }
     }
 
     public init(initialTab: ProviderTab = .subscriptions,
                 initialApplicationID: String? = nil,
+                initialDeliveryAccessRequestUID: String? = nil,
                 onDismiss: (() -> Void)? = nil) {
         _selectedTab = State(initialValue: initialTab)
         self.initialApplicationID = initialApplicationID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.initialDeliveryAccessRequestUID = initialDeliveryAccessRequestUID?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.onDismiss = onDismiss
     }
 

@@ -11,6 +11,7 @@ enum AdminRoute: Hashable, Identifiable {
     case driverTask(String)
     case providerApplications
     case providerApplication(String)
+    case deliveryAccessRequest(String)
     case providerPlans
     case providerFeatures
     case providerAccounting
@@ -60,6 +61,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .delivery: return "delivery"
         case .providerApplications: return "providerApplications"
         case .providerApplication: return "providerApplication"
+        case .deliveryAccessRequest: return "deliveryAccessRequest"
         case .providerPlans: return "providerPlans"
         case .providerFeatures: return "providerFeatures"
         case .providerAccounting: return "providerAccounting"
@@ -102,6 +104,7 @@ enum AdminRoute: Hashable, Identifiable {
         if case let .paymentOrder(orderID) = self { return orderID }
         if case let .driverTask(task) = self { return task }
         if case let .providerApplication(applicationID) = self { return applicationID }
+        if case let .deliveryAccessRequest(requestUID) = self { return requestUID }
         return nil
     }
 
@@ -112,7 +115,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .fulfillment: return "Fulfillment_Title"
         case .driverWorkspace, .driverTask: return "Driver_Title"
         case .delivery: return "Delivery_Title"
-        case .providerApplications, .providerApplication: return "Providers_Applications_Title"
+        case .providerApplications, .providerApplication, .deliveryAccessRequest: return "Providers_Applications_Title"
         case .providerPlans: return "Providers_Plans_Title"
         case .providerFeatures: return "Providers_Features_Title"
         case .providerAccounting: return "Providers_Accounting_Title"
@@ -161,7 +164,7 @@ enum AdminRoute: Hashable, Identifiable {
             return "CommandCenter_Work_Title"
         case .driverWorkspace, .driverTask:
             return "Driver_Title"
-        case .delivery, .providerApplications, .providerApplication, .providerPlans, .providerFeatures, .providerAccounting,
+        case .delivery, .providerApplications, .providerApplication, .deliveryAccessRequest, .providerPlans, .providerFeatures, .providerAccounting,
              .branches, .agents, .homeControl, .services, .veterinarians, .moderation, .community, .adoptionManager, .hotel, .pury:
             return "CommandCenter_Operations_Title"
         case .customerManagement, .users:
@@ -183,7 +186,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .fulfillment: return "shippingbox"
         case .driverWorkspace, .driverTask: return "location.north.line"
         case .delivery: return "truck.box"
-        case .providerApplications, .providerApplication: return "person.badge.plus"
+        case .providerApplications, .providerApplication, .deliveryAccessRequest: return "person.badge.plus"
         case .providerPlans: return "list.clipboard"
         case .providerFeatures: return "gearshape.2"
         case .providerAccounting: return "chart.pie"
@@ -232,6 +235,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .driverWorkspace, .driverTask: return ["delivery.tasks.manage"]
         case .delivery: return ["delivery.view", "delivery.dispatch", "delivery.override", "delivery.cod.reconcile", "payments.manage"]
         case .providerApplications, .providerApplication, .providerPlans, .providerFeatures: return ["providers.view", "providers.manage"]
+        case .deliveryAccessRequest: return ["iam.staff.create", "delivery.driver.manage"]
         case .providerAccounting: return ["payments.view", "payments.manage"]
         case .pointOfSale: return ["pos.view", "pos.sell"]
         case .pointOfSaleHistory: return ["pos.view", "pos.sell", "pos.history"]
@@ -321,11 +325,13 @@ final class AdminRouter: ObservableObject {
     private var pendingPaymentOrderID: String?
     private var pendingDriverTask: String?
     private var pendingProviderApplicationID: String?
+    private var pendingDeliveryAccessRequestUID: String?
 
     func resetProtectedRoutes(preservingPendingDriverTask: Bool = false) {
         presentedRoute = nil
         pendingPaymentOrderID = nil
         pendingProviderApplicationID = nil
+        pendingDeliveryAccessRequestUID = nil
         if !preservingPendingDriverTask { pendingDriverTask = nil }
         permissionDenied = false
     }
@@ -360,6 +366,12 @@ final class AdminRouter: ObservableObject {
         pendingProviderApplicationID = clean
     }
 
+    func enqueueDeliveryAccessRequest(_ requestUID: String) {
+        let clean = requestUID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.count <= 128, !clean.contains("/") else { return }
+        pendingDeliveryAccessRequestUID = clean
+    }
+
     func consumePendingRoute(session: AdminSession) {
         if let task = pendingDriverTask {
             pendingDriverTask = nil
@@ -369,6 +381,11 @@ final class AdminRouter: ObservableObject {
         if let applicationID = pendingProviderApplicationID {
             pendingProviderApplicationID = nil
             present(.providerApplication(applicationID), session: session)
+            return
+        }
+        if let requestUID = pendingDeliveryAccessRequestUID {
+            pendingDeliveryAccessRequestUID = nil
+            present(.deliveryAccessRequest(requestUID), session: session)
             return
         }
         guard let pendingPaymentOrderID else { return }

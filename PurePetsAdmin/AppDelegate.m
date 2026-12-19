@@ -223,6 +223,28 @@ static NSString *PPAdminPaymentOrderIDFromRemoteNotification(NSDictionary *userI
     return PPAdminPartnerApplicationIDFromPayload(safePayload);
 }
 
++ (NSString *)pp_deliveryAccessRequestUIDFromNotificationPayload:(NSDictionary *)payload
+{
+    NSDictionary *safePayload = [payload isKindOfClass:NSDictionary.class] ? payload : @{};
+    if (PPAdminPayloadTargetsOtherApp(safePayload)) return @"";
+    NSDictionary *meta = [safePayload[@"meta"] isKindOfClass:NSDictionary.class] ? safePayload[@"meta"] : @{};
+    NSString *schema = PPAdminRouteTrimmedString(safePayload[@"schemaVersion"] ?: meta[@"schemaVersion"]);
+    if (schema.length > 0 && !PPAdminPayloadHasSupportedSchema(safePayload)) return @"";
+    NSString *route = PPAdminRouteTrimmedString(safePayload[@"route"] ?: meta[@"route"]).lowercaseString;
+    NSString *eventType = PPAdminRouteTrimmedString(safePayload[@"eventType"] ?: meta[@"eventType"] ?: safePayload[@"notificationType"] ?: meta[@"notificationType"]).lowercaseString;
+    NSString *contextType = PPAdminRouteTrimmedString(safePayload[@"contextType"] ?: meta[@"contextType"]).lowercaseString;
+    BOOL isAccessReview = [route isEqualToString:@"admin_access_review"] ||
+                          [eventType isEqualToString:@"staff.access.submitted"] ||
+                          [contextType isEqualToString:@"pro_access_request"];
+    if (!isAccessReview) return @"";
+    NSString *requestUID = PPAdminRouteTrimmedString(safePayload[@"requestUid"] ?: meta[@"requestUid"] ?: safePayload[@"contextId"] ?: meta[@"contextId"]);
+    if (requestUID.length == 0 || requestUID.length > 128 || [requestUID containsString:@"/"] ||
+        [requestUID isEqualToString:@"."] || [requestUID isEqualToString:@".."]) {
+        return @"";
+    }
+    return requestUID;
+}
+
 extern BOOL PP_TouchDotsEnabled;
 
 - (void)pp_storeFCMToken:(NSString *)token {
@@ -862,7 +884,9 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
                         BOOL hasSupport = [staffSession hasPermission:kStaffPermSupportView] ||
                             [staffSession hasPermission:kStaffPermSupportManage];
                         BOOL hasModeration = [staffSession hasPermission:kStaffPermModerationView] ||
-                            [staffSession hasPermission:kStaffPermModerationManage];
+                            [staffSession hasPermission:kStaffPermModerationManage] ||
+                            [staffSession hasPermission:@"providers.view"] ||
+                            [staffSession hasPermission:@"providers.manage"];
                         if (hasPayments) {
                             [notificationScopes addObjectsFromArray:@[@"staff.orders", @"staff.payments", @"staff.delivery"]];
                         }
@@ -872,7 +896,14 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
                         if (hasSupport) [notificationScopes addObject:@"staff.support"];
                         if (hasModeration) [notificationScopes addObject:@"staff.moderation"];
                         if ([staffSession hasPermission:kStaffPermNotificationsSend]) [notificationScopes addObject:@"staff.manual"];
-                        if ([staffSession.roleIdentifier isEqualToString:@"super_admin"] && [staffSession hasPermission:@"iam.staff.create"]) [notificationScopes addObject:@"staff.access"];
+                        BOOL isSuperAdminReviewer = [staffSession.roleIdentifier isEqualToString:@"super_admin"] &&
+                            [staffSession hasPermission:@"iam.staff.create"];
+                        BOOL isOfficialOwnerReviewer = [uid isEqualToString:@"PUIDPOFFICILAL20262214"] &&
+                            [staffSession.roleIdentifier isEqualToString:@"owner"] &&
+                            [staffSession hasGlobalScope] &&
+                            [staffSession hasPermission:@"providers.manage"] &&
+                            [staffSession hasPermission:@"delivery.driver.manage"];
+                        if (isSuperAdminReviewer || isOfficialOwnerReviewer) [notificationScopes addObject:@"staff.access"];
                         if (notificationScopes.count == 0) {
                             NSLog(@"PPLAB NotificationsV2 admin registration skipped | reason=scope_permissions_no_v2_scope appId=%@", PPAdminNotificationV2AppID);
                             [strongSelf pp_finishAdminNotificationV2RegistrationCycle];
@@ -1087,6 +1118,14 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToProviderApplicationNotification
                                                             object:nil
                                                           userInfo:@{@"applicationId": partnerApplicationID}];
+        if (completionHandler) completionHandler();
+        return;
+    }
+    NSString *accessRequestUID = [AppDelegate pp_deliveryAccessRequestUIDFromNotificationPayload:payload];
+    if (accessRequestUID.length > 0) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDeliveryAccessRequestNotification
+                                                            object:nil
+                                                          userInfo:@{@"requestUid": accessRequestUID}];
         if (completionHandler) completionHandler();
         return;
     }

@@ -90,6 +90,47 @@ static NSError *PPDeliveryInvalidResponseError(void) {
 @end
 
 
+@implementation PPDeliveryManifestItem
+
+- (instancetype)initWithDictionary:(NSDictionary *)dictionary {
+    if ((self = [super init])) {
+        NSDictionary *source = PPDeliveryDictionary(dictionary);
+        _lineID = PPDeliveryString(source[@"lineId"]);
+        if (_lineID.length == 0) _lineID = PPDeliveryString(source[@"lineID"]);
+        _itemID = PPDeliveryString(source[@"itemId"]);
+        if (_itemID.length == 0) _itemID = PPDeliveryString(source[@"itemID"]);
+        NSDictionary *nameDict = PPDeliveryDictionary(source[@"name"]);
+        _nameAr = PPDeliveryString(nameDict[@"ar"]);
+        if (_nameAr.length == 0) _nameAr = PPDeliveryString(source[@"nameAr"]);
+        _nameEn = PPDeliveryString(nameDict[@"en"]);
+        if (_nameEn.length == 0) _nameEn = PPDeliveryString(source[@"nameEn"]);
+        if (_nameAr.length == 0 && _nameEn.length == 0) {
+            NSString *plain = PPDeliveryString(source[@"name"]);
+            _nameAr = plain;
+            _nameEn = plain;
+        }
+        _quantity = MAX(1, [source[@"quantity"] respondsToSelector:@selector(integerValue)]
+                        ? [source[@"quantity"] integerValue]
+                        : 1);
+        _variant = PPDeliveryString(source[@"variant"]);
+        if (_variant.length == 0) _variant = PPDeliveryString(source[@"variantLabel"]);
+        NSMutableArray<NSDictionary<NSString *, NSString *> *> *parsedOptions = [NSMutableArray array];
+        for (id rawOption in PPDeliveryArray(source[@"options"])) {
+            if (![rawOption isKindOfClass:NSDictionary.class]) continue;
+            NSString *optName = PPDeliveryString(rawOption[@"name"]);
+            NSString *optValue = PPDeliveryString(rawOption[@"value"]);
+            if (optName.length > 0 && optValue.length > 0) {
+                [parsedOptions addObject:@{@"name": optName, @"value": optValue}];
+            }
+        }
+        _options = parsedOptions.copy;
+    }
+    return self;
+}
+
+@end
+
+
 @implementation PPDeliveryRequestRecord
 
 - (instancetype)initWithDictionary:(NSDictionary *)dictionary documentID:(NSString *)documentID {
@@ -152,7 +193,42 @@ static NSError *PPDeliveryInvalidResponseError(void) {
         _pickupAddress = [PPDeliveryDictionary(source[@"pickupAddress"]) copy];
         _dropoffAddress = [PPDeliveryDictionary(source[@"dropoffAddress"]) copy];
         _proofOfDelivery = [PPDeliveryDictionary(source[@"pod"] ?: source[@"proofOfDelivery"]) copy];
+        _podRequirements = [PPDeliveryDictionary(source[@"podRequirements"]) copy];
         _cod = [PPDeliveryDictionary(source[@"cod"]) copy];
+        _paymentMethod = PPDeliveryString(source[@"paymentMethod"]);
+        _fulfillmentID = PPDeliveryString(source[@"fulfillmentId"]);
+        if (_fulfillmentID.length == 0) _fulfillmentID = PPDeliveryString(source[@"fulfillmentID"]);
+        _fulfillmentStatus = PPDeliveryString(source[@"fulfillmentStatus"]);
+        _branchID = PPDeliveryString(source[@"branchId"]);
+        if (_branchID.length == 0) _branchID = PPDeliveryString(source[@"branchID"]);
+        _regionID = PPDeliveryString(source[@"regionId"]);
+        if (_regionID.length == 0) _regionID = PPDeliveryString(source[@"regionID"]);
+
+        NSDictionary *manifest = PPDeliveryDictionary(source[@"manifest"]);
+        _manifestAvailable = [manifest[@"version"] isEqual:@1] &&
+                             [manifest[@"available"] isEqual:@YES] &&
+                             [manifest[@"items"] isKindOfClass:NSArray.class];
+        NSMutableArray<PPDeliveryManifestItem *> *manifestItems = [NSMutableArray array];
+        NSArray *rawManifestItems = _manifestAvailable ? PPDeliveryArray(manifest[@"items"]) : @[];
+        NSUInteger maxItems = MIN(rawManifestItems.count, (NSUInteger)200);
+        for (NSUInteger i = 0; i < maxItems; i++) {
+            id raw = rawManifestItems[i];
+            if (![raw isKindOfClass:NSDictionary.class]) continue;
+            PPDeliveryManifestItem *item = [[PPDeliveryManifestItem alloc] initWithDictionary:raw];
+            if (item.lineID.length == 0) {
+                item.lineID = [NSString stringWithFormat:@"%lu:%@", (unsigned long)i, item.itemID ?: @""];
+            }
+            [manifestItems addObject:item];
+        }
+        _manifestItems = manifestItems.copy;
+        NSInteger declaredLines = [manifest[@"totalLineCount"] respondsToSelector:@selector(integerValue)]
+            ? MAX(0, [manifest[@"totalLineCount"] integerValue])
+            : 0;
+        _manifestTotalLineCount = MAX((NSInteger)_manifestItems.count, declaredLines);
+        _manifestTruncated = _manifestAvailable &&
+            ([manifest[@"truncated"] isEqual:@YES] ||
+             rawManifestItems.count > 200 ||
+             _manifestTotalLineCount > (NSInteger)_manifestItems.count);
 
         NSMutableArray<PPDeliveryAllowedAction *> *actions = [NSMutableArray array];
         for (id rawAction in PPDeliveryArray(source[@"allowedActions"])) {

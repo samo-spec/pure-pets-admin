@@ -419,18 +419,31 @@
 
 - (void)buildActionCardIfNeeded {
     NSDictionary *meta = [self.model.meta isKindOfClass:NSDictionary.class] ? self.model.meta : @{};
+    NSString *partnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:meta];
+    NSString *accessRequestUID = [AppDelegate pp_deliveryAccessRequestUIDFromNotificationPayload:meta];
     NSString *orderID = meta[@"orderId"] ?: meta[@"orderID"];
     
-    if (orderID.length == 0) return;
+    if (partnerApplicationID.length == 0 && accessRequestUID.length == 0 && orderID.length == 0) return;
     
     UIView *card = [self makeSectionCard];
     
     UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
     btn.translatesAutoresizingMaskIntoConstraints = NO;
     btn.backgroundColor = [UIColor ppPrimary];
-    NSString *btnTitle = [Language isRTL]
-        ? [NSString stringWithFormat:@"🛍️ الانتقال إلى تفاصيل الطلب #%@ ➔", orderID]
-        : [NSString stringWithFormat:@"🛍️ View Full Order Details #%@ ➔", orderID];
+    NSString *btnTitle;
+    if (partnerApplicationID.length > 0) {
+        btnTitle = [Language isRTL]
+            ? @"مراجعة طلب الشريك"
+            : @"Review Partner Application";
+    } else if (accessRequestUID.length > 0) {
+        btnTitle = [Language isRTL]
+            ? @"مراجعة طلب صلاحية التوصيل"
+            : @"Review Delivery Access Request";
+    } else {
+        btnTitle = [Language isRTL]
+            ? [NSString stringWithFormat:@"🛍️ الانتقال إلى تفاصيل الطلب #%@ ➔", orderID]
+            : [NSString stringWithFormat:@"🛍️ View Full Order Details #%@ ➔", orderID];
+    }
     [btn setTitle:btnTitle forState:UIControlStateNormal];
     [btn setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     btn.titleLabel.font = [Styling fontBold:16.0];
@@ -458,6 +471,14 @@
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToProviderApplicationNotification
                                                             object:nil
                                                           userInfo:@{@"applicationId": partnerApplicationID}];
+        [self.navigationController popToRootViewControllerAnimated:YES];
+        return;
+    }
+    NSString *accessRequestUID = [AppDelegate pp_deliveryAccessRequestUIDFromNotificationPayload:meta];
+    if (accessRequestUID.length > 0) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDeliveryAccessRequestNotification
+                                                            object:nil
+                                                          userInfo:@{@"requestUid": accessRequestUID}];
         [self.navigationController popToRootViewControllerAnimated:YES];
         return;
     }
