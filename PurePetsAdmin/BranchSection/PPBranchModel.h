@@ -45,6 +45,10 @@ extern NSString * const PPBranchCapabilityVet;
 // ── Identity ──────────────────────────────────────────────────────────────
 @property (nonatomic, copy) NSString *branchID;   ///< Firestore document ID
 @property (nonatomic, copy) NSString *code;       ///< Canonical code e.g. PP-BRCH-A1B2C3D4
+@property (nonatomic, copy) NSString *ownerType;  ///< "platform" or "partner"
+@property (nonatomic, copy) NSString *providerId; ///< Owner UID ("PUIDPOFFICILAL20262214" for official platform)
+@property (nonatomic, copy) NSString *branchScope; ///< "platform_official" or "marketplace_provider"
+@property (nonatomic, assign, readonly) BOOL isPartnerOwned;
 
 // ── Localized Name ────────────────────────────────────────────────────────
 @property (nonatomic, copy) NSString *nameAr;

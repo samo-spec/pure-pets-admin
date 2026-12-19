@@ -110,7 +110,7 @@ static NSString *const kPickerCell = @"PickerCell";
         NSMutableArray *items = [NSMutableArray array];
         for (FIRDocumentSnapshot *doc in snapshot.documents) {
             PPBranchModel *branch = [PPBranchModel fromDictionary:doc.data withID:doc.documentID];
-            if (branch.isActive) [items addObject:branch];
+            if (branch.isActive && !branch.isDeleted && !branch.isPartnerOwned) [items addObject:branch];
         }
         self.branches = items.copy;
         if (self.selectedBranchId) {

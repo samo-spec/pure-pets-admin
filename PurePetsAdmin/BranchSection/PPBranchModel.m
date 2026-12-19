@@ -188,6 +188,11 @@ static NSDictionary<NSString *, NSNumber *> *PPBranchDefaultCapabilities(void) {
             kFldUpdatedBy,
             kFldArchivedAt,
             kFldArchivedBy,
+            @"ownerType",
+            @"providerId",
+            @"ownerId",
+            @"ownerID",
+            @"branchScope",
         ]];
     });
     return set;
@@ -225,6 +230,20 @@ static NSDictionary<NSString *, NSNumber *> *PPBranchDefaultCapabilities(void) {
 
     m.branchID = PPSafeString(branchID);
     m.code     = PPSafeString(d[kFldCode]);
+
+    NSString *rawOwnerType = PPSafeString(d[@"ownerType"]).lowercaseString;
+    NSString *rawBranchScope = PPSafeString(d[@"branchScope"]);
+    NSString *rawProviderId = PPSafeString(d[@"providerId"]);
+    if (rawProviderId.length == 0) rawProviderId = PPSafeString(d[@"ownerId"]);
+    if (rawProviderId.length == 0) rawProviderId = PPSafeString(d[@"ownerID"]);
+    BOOL partner = [rawOwnerType isEqualToString:@"partner"] ||
+                   [rawBranchScope isEqualToString:@"marketplace_provider"] ||
+                   (rawProviderId.length > 0 &&
+                    ![rawProviderId isEqualToString:@"platform"] &&
+                    ![rawProviderId isEqualToString:@"PUIDPOFFICILAL20262214"]);
+    m.ownerType = partner ? @"partner" : @"platform";
+    m.providerId = rawProviderId.length > 0 ? rawProviderId : (partner ? @"" : @"PUIDPOFFICILAL20262214");
+    m.branchScope = partner ? @"marketplace_provider" : @"platform_official";
 
     // Name — support both flat (nameAr / nameEn) and nested ({ ar, en }) shapes.
     NSDictionary *nameDict = ([d[@"name"] isKindOfClass:NSDictionary.class])
@@ -479,6 +498,18 @@ static NSDictionary<NSString *, NSNumber *> *PPBranchDefaultCapabilities(void) {
     return parts.count > 0 ? [parts componentsJoinedByString:@" · "] : nil;
 }
 
+- (BOOL)isPartnerOwned {
+    NSString *ownerType = [self.ownerType lowercaseString];
+    if ([ownerType isEqualToString:@"partner"]) return YES;
+    if ([self.branchScope isEqualToString:@"marketplace_provider"]) return YES;
+    if (self.providerId.length > 0 &&
+        ![self.providerId isEqualToString:@"platform"] &&
+        ![self.providerId isEqualToString:@"PUIDPOFFICILAL20262214"]) {
+        return YES;
+    }
+    return NO;
+}
+
 - (NSString *)stockModeRawValue {
     switch (self.stockMode) {
         case PPBranchStockModeBranch:   return kStockModeBranch;
@@ -512,6 +543,9 @@ static NSDictionary<NSString *, NSNumber *> *PPBranchDefaultCapabilities(void) {
     PPBranchModel *copy      = [[PPBranchModel allocWithZone:zone] init];
     copy.branchID            = self.branchID;
     copy.code                = self.code;
+    copy.ownerType           = self.ownerType;
+    copy.providerId          = self.providerId;
+    copy.branchScope         = self.branchScope;
     copy.nameAr              = self.nameAr;
     copy.nameEn              = self.nameEn;
     copy.address             = self.address;

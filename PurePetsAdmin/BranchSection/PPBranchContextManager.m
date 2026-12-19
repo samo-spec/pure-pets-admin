@@ -141,7 +141,7 @@ static NSString * const kPPKnownSystemDefaultBranchStoragePrefix = @"PPAdminLast
     NSMutableArray<PPBranchModel *> *loaded = [NSMutableArray array];
     for (FIRDocumentSnapshot *doc in snapshot.documents) {
         PPBranchModel *branch = [PPBranchModel fromDictionary:doc.data withID:doc.documentID];
-        if (branch.isDeleted) continue;
+        if (branch.isDeleted || branch.isPartnerOwned) continue;
         [all addObject:branch];
         if (branch.isActive) {
             if (self.isGlobalAccess || [self.currentStaff hasAccessToBranch:branch.branchID]) {

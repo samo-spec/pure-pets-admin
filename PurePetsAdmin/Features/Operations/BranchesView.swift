@@ -206,7 +206,7 @@ final class AdminBranchesViewModel: ObservableObject {
                 self.errorMessage = nil
                 self.branches = documents.compactMap { doc in
                     let model = PPBranchModel.fromDictionary(doc.data(), withID: doc.documentID)
-                    return model.isDeleted ? nil : model
+                    return (model.isDeleted || model.isPartnerOwned) ? nil : model
                 }
                 self.applyFilter()
 

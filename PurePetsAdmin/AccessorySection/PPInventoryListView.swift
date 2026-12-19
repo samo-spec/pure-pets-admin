@@ -720,7 +720,14 @@ enum PPLivePetInventoryService {
         let snapshot = try await Firestore.firestore().collection("branches").getDocuments()
         let branches = snapshot.documents.compactMap { document -> PPInventoryBranchOption? in
             let data = document.data()
-            if data["isActive"] as? Bool == false { return nil }
+            if data["isActive"] as? Bool == false || data["isDeleted"] as? Bool == true { return nil }
+            let ownerType = (data["ownerType"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+            let branchScope = (data["branchScope"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let providerId = ((data["providerId"] as? String) ?? (data["ownerId"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if ownerType == "partner" || branchScope == "marketplace_provider" ||
+               (!providerId.isEmpty && providerId != "platform" && providerId != "PUIDPOFFICILAL20262214") {
+                return nil
+            }
 
             var nameAr = string(data["nameAr"])
             var nameEn = string(data["nameEn"])

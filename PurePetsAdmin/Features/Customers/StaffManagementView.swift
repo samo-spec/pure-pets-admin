@@ -2106,7 +2106,9 @@ struct AdminStaffMemberEditorView: View {
                     var list: [PPBranchModel] = []
                     for doc in docs {
                         let branch = PPBranchModel.fromDictionary(doc.data(), withID: doc.documentID)
-                        list.append(branch)
+                        if !branch.isDeleted && !branch.isPartnerOwned {
+                            list.append(branch)
+                        }
                     }
                     self.availableBranches = list
                     if self.defaultBranchID.isEmpty, let first = self.selectedBranchIDs.first {

@@ -1377,7 +1377,14 @@ final class POSCustomerPickerViewModel: ObservableObject {
                 let snapshot = try await Firestore.firestore().collection("branches").getDocuments()
                 let list = snapshot.documents.compactMap { doc -> PPInventoryBranchOption? in
                     let data = doc.data()
-                    if data["isActive"] as? Bool == false { return nil }
+                    if data["isActive"] as? Bool == false || data["isDeleted"] as? Bool == true { return nil }
+                    let ownerType = (data["ownerType"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+                    let branchScope = (data["branchScope"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    let providerId = ((data["providerId"] as? String) ?? (data["ownerId"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if ownerType == "partner" || branchScope == "marketplace_provider" ||
+                       (!providerId.isEmpty && providerId != "platform" && providerId != "PUIDPOFFICILAL20262214") {
+                        return nil
+                    }
                     var nameAr = (data["nameAr"] as? String) ?? ""
                     var nameEn = (data["nameEn"] as? String) ?? ""
                     if let nameMap = data["name"] as? [String: Any] {
