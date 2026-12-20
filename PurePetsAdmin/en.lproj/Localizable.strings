@@ -14533,3 +14533,31 @@
 "OrderFlow_Branch" = "Pickup branch required";
 "OrderFlow_BranchHint" = "Assign a branch before requesting delivery.";
 "OrderFlow_Group" = "%d units per group";
+
+/* Support Phase 2 — Media Viewer/Upload & Structured Order Card */
+"SupportChats_Attach" = "Attach";
+"SupportChats_AttachPhotoLibrary" = "Choose Photo from Library";
+"SupportChats_AttachCamera" = "Take Photo with Camera";
+"SupportChats_AttachOrderCard" = "Send Order Card in Chat";
+"SupportChats_SendOrderCardShort" = "Send Card";
+"SupportChats_UploadingMedia" = "Uploading photo…";
+"SupportChats_UploadMediaError" = "Could not upload the photo. Please try again.";
+"SupportChats_ImagePreviewTitle" = "Send Photo to Customer";
+"SupportChats_ImageCaptionPlaceholder" = "Add an optional caption…";
+"SupportChats_MediaViewerClose" = "Close";
+"SupportChats_MediaViewerShare" = "Share";
+"SupportChats_OpenFile" = "Open file";
+"SupportChats_AudioPlay" = "Play voice message";
+"SupportChats_AudioPause" = "Pause voice message";
+"SupportChats_OrderCardBadge" = "Linked Order";
+"SupportChats_OrderCardItemsFormat" = "%d items";
+"SupportChats_OrderCardSingleItem" = "1 item";
+"SupportChats_OrderCardOpen" = "Open Order";
+"SupportChats_OrderCardSendError" = "Could not send the order card.";
+
+/* Support Phase 3 — Partner Support Channel & Filters */
+"SupportChats_PartnerBadge" = "Pro Partner";
+"SupportChats_Filter_All" = "All";
+"SupportChats_Filter_Unread" = "Unread";
+"SupportChats_Filter_Partners" = "Partners";
+"SupportChats_Filter_Customers" = "Customers";

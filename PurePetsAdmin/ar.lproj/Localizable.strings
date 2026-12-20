@@ -14562,3 +14562,31 @@
 "OrderFlow_Branch" = "يلزم تحديد فرع الاستلام";
 "OrderFlow_BranchHint" = "حدّد فرع الاستلام قبل طلب التوصيل.";
 "OrderFlow_Group" = "عدد الوحدات في المجموعة %d";
+
+/* Support Phase 2 — Media Viewer/Upload & Structured Order Card */
+"SupportChats_Attach" = "إرفاق";
+"SupportChats_AttachPhotoLibrary" = "اختيار صورة من المعرض";
+"SupportChats_AttachCamera" = "التقاط صورة بالكاميرا";
+"SupportChats_AttachOrderCard" = "إرسال بطاقة الطلب في المحادثة";
+"SupportChats_SendOrderCardShort" = "إرسال البطاقة";
+"SupportChats_UploadingMedia" = "جارٍ رفع الصورة…";
+"SupportChats_UploadMediaError" = "تعذر رفع الصورة. حاول مرة أخرى.";
+"SupportChats_ImagePreviewTitle" = "إرسال صورة للعميل";
+"SupportChats_ImageCaptionPlaceholder" = "إضافة تعليق اختياري…";
+"SupportChats_MediaViewerClose" = "إغلاق";
+"SupportChats_MediaViewerShare" = "مشاركة";
+"SupportChats_OpenFile" = "فتح الملف";
+"SupportChats_AudioPlay" = "تشغيل الرسالة الصوتية";
+"SupportChats_AudioPause" = "إيقاف مؤقت";
+"SupportChats_OrderCardBadge" = "طلب مرتبط";
+"SupportChats_OrderCardItemsFormat" = "%d أصناف";
+"SupportChats_OrderCardSingleItem" = "صنف واحد";
+"SupportChats_OrderCardOpen" = "فتح الطلب";
+"SupportChats_OrderCardSendError" = "تعذر إرسال بطاقة الطلب.";
+
+/* Support Phase 3 — Partner Support Channel & Filters */
+"SupportChats_PartnerBadge" = "شريك برو";
+"SupportChats_Filter_All" = "الكل";
+"SupportChats_Filter_Unread" = "غير مقروءة";
+"SupportChats_Filter_Partners" = "الشركاء";
+"SupportChats_Filter_Customers" = "العملاء";

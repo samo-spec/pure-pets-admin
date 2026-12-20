@@ -22,6 +22,8 @@
 
 import SwiftUI
 import UIKit
+import AVFoundation
+import AVKit
 import FirebaseAuth
 import FirebaseFirestore
 import FirebaseFunctions
@@ -32,7 +34,7 @@ import FirebaseStorage
 private enum SupportContract {
     static let chatsCollection = "Chats"
     static let messagesCollection = "Messages"
-    static let conversationTypes = ["user_support", "support"]
+    static let conversationTypes = ["user_support", "support", "provider_support"]
     static let listLimit = 100
     static let messageLimit = 200
 
@@ -254,6 +256,72 @@ struct SupportChatContextDescriptor: Equatable, Sendable {
     let rawEntityId: String
 }
 
+// MARK: - Structured Order Card Model
+
+struct SupportOrderCard: Equatable, Hashable, Sendable {
+    let orderId: String
+    let orderNumber: String
+    let status: String
+    let deliveryStatus: String
+    let paymentStatus: String
+    let totalAmount: Double
+    let currency: String
+    let itemCount: Int
+    let firstItemTitle: String
+    let firstItemImageUrl: String
+    let attachedBy: String
+
+    init?(data: Any?) {
+        guard let map = data as? [String: Any] else { return nil }
+        let oid = supportTrimmed(map["orderId"])
+        guard !oid.isEmpty else { return nil }
+        orderId = oid
+        let ordNum = supportTrimmed(map["orderNumber"])
+        orderNumber = ordNum.isEmpty ? oid : ordNum
+        status = supportTrimmed(map["status"])
+        deliveryStatus = supportTrimmed(map["deliveryStatus"])
+        paymentStatus = supportTrimmed(map["paymentStatus"])
+        totalAmount = (map["totalAmount"] as? NSNumber)?.doubleValue ?? 0.0
+        let rawCurr = supportTrimmed(map["currency"])
+        currency = rawCurr.isEmpty ? "QAR" : rawCurr
+        itemCount = max(0, (map["itemCount"] as? NSNumber)?.intValue ?? 0)
+        firstItemTitle = supportTrimmed(map["firstItemTitle"])
+        firstItemImageUrl = supportTrimmed(map["firstItemImageUrl"])
+        attachedBy = supportTrimmed(map["attachedBy"])
+    }
+
+    var formattedTotal: String {
+        let localizedCurr = (currency.uppercased() == "QAR" && Language.isRTL()) ? "ر.ق" : currency
+        return String(format: "%.2f %@", totalAmount, localizedCurr)
+    }
+
+    var formattedItemCount: String {
+        if itemCount <= 1 {
+            return supportText("SupportChats_OrderCardSingleItem", "صنف واحد")
+        }
+        return String(format: supportText("SupportChats_OrderCardItemsFormat", "%d أصناف"), itemCount)
+    }
+
+    var statusDisplay: (title: String, color: Color) {
+        switch status.lowercased() {
+        case "pending", "awaiting_payment":
+            return (supportText("OrderStatus_Pending", "بانتظار الدفع"), Color(red: 0.88, green: 0.62, blue: 0.22))
+        case "processing", "preparing", "preparing_for_shipment":
+            return (supportText("OrderStatus_Processing", "قيد التجهيز"), Color(red: 0.25, green: 0.65, blue: 0.85))
+        case "ready", "ready_for_pickup", "ready_for_delivery":
+            return (supportText("OrderStatus_Ready", "جاهز للتسليم"), Color(red: 0.30, green: 0.75, blue: 0.65))
+        case "in_transit", "shipped", "out_for_delivery":
+            return (supportText("OrderStatus_InTransit", "في الطريق إلى العميل"), Color(uiColor: .ppPrimary))
+        case "completed", "delivered":
+            return (supportText("OrderStatus_Delivered", "تم التوصيل بنجاح"), Color(uiColor: .ppSuccess))
+        case "cancelled", "rejected":
+            return (supportText("OrderStatus_Cancelled", "ملغي"), Color(uiColor: .ppError))
+        default:
+            return (status.isEmpty ? supportText("OrderStatus_Active", "طلب نشط") : status, Color(uiColor: .ppPrimary))
+        }
+    }
+}
+
 // MARK: - Thread Model
 
 /// Sendable projection of a `Chats` document. Every field the legacy screen read
@@ -269,6 +337,7 @@ struct SupportThread: Identifiable, Equatable, Sendable {
     let lifecycleVersion: Int
     let sourcePlatform: String
     let supportTopic: SupportInquiryTopic?
+    let activeOrderCard: SupportOrderCard?
     let customerID: String
     let contextType: String
     let contextID: String
@@ -277,12 +346,21 @@ struct SupportThread: Identifiable, Equatable, Sendable {
     let sourceEntityID: String
     let initialCustomerPhotoURL: String
     let assignedTo: String
+    let isPartnerSupport: Bool
+    let providerID: String
+    let partnerBusinessName: String
 
     init(data: [String: Any], documentID: String, currentUID: String) {
         id = documentID
         lastMessage = SupportThread.preview(data: data)
         status = SupportStatus(raw: data["supportStatus"])
-        displayName = SupportThread.customerDisplayName(data: data, currentUID: currentUID)
+        let convType = supportTrimmed(data["conversationType"]).lowercased()
+        let partnerFlag = convType == "provider_support" || documentID.hasPrefix("provider_support_")
+        isPartnerSupport = partnerFlag
+        let businessName = supportTrimmed(data["partnerBusinessName"])
+        partnerBusinessName = businessName
+        let resolvedName = SupportThread.customerDisplayName(data: data, currentUID: currentUID)
+        displayName = businessName.isEmpty ? resolvedName : businessName
         isUnread = SupportThread.isUnread(data: data, currentUID: currentUID)
         date = supportDate(data["lastMessageAt"]) ?? supportDate(data["timestamp"])
         let projectedID = supportTrimmed(data["lastMessageId"])
@@ -290,15 +368,19 @@ struct SupportThread: Identifiable, Equatable, Sendable {
         lifecycleVersion = (data["supportLifecycleVersion"] as? NSNumber)?.intValue ?? 0
         sourcePlatform = supportTrimmed(data["sourcePlatform"])
         supportTopic = SupportInquiryTopic(rawValue: supportTrimmed(data["supportTopic"]))
+        activeOrderCard = SupportOrderCard(data: data["activeOrderCard"])
         let rawAssignee = supportTrimmed(data["assignedTo"])
         assignedTo = rawAssignee == SupportContract.officialSupportUserID ? "" : rawAssignee
 
         let cid = SupportThread.resolveCustomerID(data: data, currentUID: currentUID)
         customerID = cid
+        let rawProv = supportTrimmed(data["providerId"])
+        providerID = rawProv.isEmpty ? (partnerFlag ? cid : "") : rawProv
         let rawCType = supportTrimmed(data["contextType"]).isEmpty ? supportTrimmed(data["conversationType"]) : supportTrimmed(data["contextType"])
         contextType = rawCType
         contextID = supportTrimmed(data["contextId"]).isEmpty ? supportTrimmed(data["contextID"]) : supportTrimmed(data["contextId"])
-        let rawOrd = supportTrimmed(data["orderId"]).isEmpty ? supportTrimmed(data["orderNumber"]) : supportTrimmed(data["orderId"])
+        let rawOrd = activeOrderCard?.orderId
+            ?? (supportTrimmed(data["orderId"]).isEmpty ? supportTrimmed(data["orderNumber"]) : supportTrimmed(data["orderId"]))
         orderID = rawOrd.isEmpty ? supportTrimmed(data["orderID"]) : rawOrd
         sourceScreen = supportTrimmed(data["sourceScreen"])
         sourceEntityID = supportTrimmed(data["sourceEntityId"]).isEmpty ? supportTrimmed(data["sourceEntityID"]) : supportTrimmed(data["sourceEntityId"])
@@ -314,7 +396,8 @@ struct SupportThread: Identifiable, Equatable, Sendable {
 
     /// Include the localized topic and category without changing the server query.
     var searchBlob: String {
-        [displayName, lastMessage, status.title, sourcePlatform, id,
+        [displayName, partnerBusinessName, lastMessage, status.title, sourcePlatform, id,
+         isPartnerSupport ? supportText("SupportChats_PartnerBadge", "شريك برو") : "",
          supportTopic?.category ?? "", supportTopic?.title ?? ""]
             .filter { !$0.isEmpty }
             .joined(separator: " ")
@@ -404,12 +487,23 @@ struct SupportThread: Identifiable, Equatable, Sendable {
 
 struct SupportMessage: Identifiable, Equatable, Sendable {
     let id: String
+    let messageType: Int
     let text: String
+    let captionText: String
     let isOfficial: Bool
+    let isDeleted: Bool
     let date: Date?
     let isSticker: Bool
     var fileURL: String?
+    let thumbnailURL: String?
     let stickerStoragePath: String?
+    let mimeType: String?
+    let mediaDuration: TimeInterval
+    let mediaWidth: Double
+    let mediaHeight: Double
+    let fileSize: Int
+    let waveform: [Double]
+    let orderCard: SupportOrderCard?
 
     static var unsentText: String {
         supportText("SupportChats_MessageUnsent", "تم سحب الرسالة")
@@ -418,18 +512,60 @@ struct SupportMessage: Identifiable, Equatable, Sendable {
     init(data: [String: Any], documentID: String) {
         id = documentID
         let rawType = (data["type"] as? NSNumber)?.intValue ?? 0
+        messageType = rawType
         let kind = supportTrimmed(data["kind"]).lowercased()
         let path = supportTrimmed(data["stickerStoragePath"])
-        let fURL = supportTrimmed(data["fileURL"])
+        let fURL = supportTrimmed(data["fileURL"]).isEmpty ? supportTrimmed(data["file_url"]) : supportTrimmed(data["fileURL"])
+        let tURL = supportTrimmed(data["thumbnailURL"]).isEmpty ? supportTrimmed(data["thumbnail_url"]) : supportTrimmed(data["thumbnailURL"])
+        let mime = supportTrimmed(data["mimeType"]).isEmpty ? supportTrimmed(data["mime_type"]) : supportTrimmed(data["mimeType"])
 
         let withdrawn = (data["isDeleted"] as? Bool) == true || (data["is_deleted"] as? Bool) == true
+        isDeleted = withdrawn
         isSticker = !withdrawn && (rawType == 10 || kind == "sticker" ||
             path.hasPrefix("stickers/") || path.hasPrefix("sticker/"))
         fileURL = withdrawn || fURL.isEmpty ? nil : fURL
+        thumbnailURL = withdrawn || tURL.isEmpty ? nil : tURL
         stickerStoragePath = withdrawn || path.isEmpty ? nil : path
+        mimeType = withdrawn || mime.isEmpty ? nil : mime
+        mediaDuration = (data["mediaDuration"] as? NSNumber)?.doubleValue
+            ?? (data["media_duration"] as? NSNumber)?.doubleValue
+            ?? 0
+        mediaWidth = (data["mediaWidth"] as? NSNumber)?.doubleValue
+            ?? (data["media_width"] as? NSNumber)?.doubleValue
+            ?? 0
+        mediaHeight = (data["mediaHeight"] as? NSNumber)?.doubleValue
+            ?? (data["media_height"] as? NSNumber)?.doubleValue
+            ?? 0
+        fileSize = (data["fileSize"] as? NSNumber)?.intValue
+            ?? (data["file_size"] as? NSNumber)?.intValue
+            ?? 0
+        if !withdrawn, let rawWave = data["waveform"] as? [Any] {
+            waveform = rawWave.compactMap { ($0 as? NSNumber)?.doubleValue }
+        } else {
+            waveform = []
+        }
+        orderCard = withdrawn ? nil : SupportOrderCard(data: data["orderCard"])
+        let rawPrimaryText = supportTrimmed(data["text"]).isEmpty ? supportTrimmed(data["message"]) : supportTrimmed(data["text"])
+        captionText = withdrawn ? "" : rawPrimaryText
         text = withdrawn ? Self.unsentText : SupportMessage.displayText(data: data)
         isOfficial = SupportThread.isOfficialSender(data: data)
         date = supportDate(data["timestamp"]) ?? supportDate(data["createdAt"])
+    }
+
+    var isImage: Bool { !isDeleted && messageType == 1 && (fileURL?.isEmpty == false) }
+    var isAudio: Bool { !isDeleted && messageType == 2 && (fileURL?.isEmpty == false) }
+    var isVideo: Bool { !isDeleted && messageType == 3 && (fileURL?.isEmpty == false) }
+    var isFile: Bool { !isDeleted && messageType == 4 && (fileURL?.isEmpty == false) }
+    var hasOrderCard: Bool { !isDeleted && orderCard != nil }
+
+    var formattedDuration: String {
+        let totalSeconds = max(0, Int(mediaDuration.rounded()))
+        return String(format: "%d:%02d", totalSeconds / 60, totalSeconds % 60)
+    }
+
+    var formattedFileSize: String {
+        guard fileSize > 0 else { return "" }
+        return ByteCountFormatter.string(fromByteCount: Int64(fileSize), countStyle: .file)
     }
 
     var relativeDate: String { supportRelativeDate(date) }
@@ -473,7 +609,7 @@ private struct SupportCommandResult: Sendable {
     let isStale: Bool
 }
 
-private struct SupportCommandFailure: Sendable {
+private struct SupportCommandFailure: Error, Sendable {
     let message: String
     let isAssignedToOther: Bool
     let assignedTo: String
@@ -532,11 +668,25 @@ private enum SupportCommand {
 
 // MARK: - List View Model
 
+enum SupportInboxChannelFilter: String, CaseIterable, Identifiable, Sendable {
+    case all, unread, partners, customers
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: return supportText("SupportChats_Filter_All", "الكل")
+        case .unread: return supportText("SupportChats_Filter_Unread", "غير مقروءة")
+        case .partners: return supportText("SupportChats_Filter_Partners", "الشركاء")
+        case .customers: return supportText("SupportChats_Filter_Customers", "العملاء")
+        }
+    }
+}
+
 @MainActor
 final class AdminSupportChatsViewModel: ObservableObject {
     @Published private(set) var threads: [SupportThread] = []
     @Published private(set) var filteredThreads: [SupportThread] = []
     @Published var searchText: String = ""
+    @Published var channelFilter: SupportInboxChannelFilter = .all
 
     @Published private(set) var isLoading = true
     @Published private(set) var hasError = false
@@ -548,6 +698,7 @@ final class AdminSupportChatsViewModel: ObservableObject {
     /// changes the numbers — matching the legacy behaviour.
     @Published private(set) var unreadCount = 0
     @Published private(set) var openCount = 0
+    @Published private(set) var partnerCount = 0
 
     private nonisolated(unsafe) var listener: (any ListenerRegistration)?
 
@@ -649,10 +800,17 @@ final class AdminSupportChatsViewModel: ObservableObject {
 
     func applyFilter() {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let scoped: [SupportThread]
+        switch channelFilter {
+        case .all: scoped = threads
+        case .unread: scoped = threads.filter(\.isUnread)
+        case .partners: scoped = threads.filter(\.isPartnerSupport)
+        case .customers: scoped = threads.filter { !$0.isPartnerSupport }
+        }
         if query.isEmpty {
-            filteredThreads = threads
+            filteredThreads = scoped
         } else {
-            filteredThreads = threads.filter {
+            filteredThreads = scoped.filter {
                 $0.searchBlob.localizedCaseInsensitiveContains(query)
             }
         }
@@ -662,10 +820,11 @@ final class AdminSupportChatsViewModel: ObservableObject {
     private func recomputeMetrics() {
         unreadCount = threads.filter(\.isUnread).count
         openCount = threads.filter { $0.status.isOpen }.count
+        partnerCount = threads.filter(\.isPartnerSupport).count
     }
 
     var isSearching: Bool {
-        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || channelFilter != .all
     }
 }
 
@@ -709,6 +868,7 @@ struct AdminChatsView: View {
         .onAppear { viewModel.start() }
         .onDisappear { viewModel.stop() }
         .onChange(of: viewModel.searchText) { _ in viewModel.applyFilter() }
+        .onChange(of: viewModel.channelFilter) { _ in viewModel.applyFilter() }
         .onChange(of: viewModel.threads) { _ in openInitialThreadIfNeeded() }
         .onChange(of: viewModel.isLoading) { _ in openInitialThreadIfNeeded() }
         .background(threadPushLink)
@@ -835,6 +995,43 @@ struct AdminChatsView: View {
                 text: $viewModel.searchText,
                 placeholder: supportText("SupportChats_SearchPlaceholder", "ابحث في محادثات الدعم…")
             )
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: AdminSpacing.xs) {
+                    ForEach(SupportInboxChannelFilter.allCases) { filter in
+                        let selected = viewModel.channelFilter == filter
+                        let count: Int = {
+                            switch filter {
+                            case .all: return viewModel.threads.count
+                            case .unread: return viewModel.unreadCount
+                            case .partners: return viewModel.partnerCount
+                            case .customers: return max(0, viewModel.threads.count - viewModel.partnerCount)
+                            }
+                        }()
+                        Button {
+                            viewModel.channelFilter = filter
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(filter.title)
+                                    .font(AdminType.caption2Bold)
+                                Text("(\(count))")
+                                    .font(AdminType.caption2)
+                            }
+                            .foregroundColor(selected ? .white : AdminSurface.primaryText)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 32)
+                            .background(
+                                selected ? AdminSurface.primary : AdminSurface.control,
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule().stroke(selected ? Color.clear : AdminSurface.hairline)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
         }
         .padding(AdminSpacing.cardPadding)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
@@ -1010,12 +1207,14 @@ private struct SupportThreadRow: View {
                 .frame(width: 3)
                 .frame(maxHeight: .infinity)
 
-            Image(systemName: thread.isUnread ? "exclamationmark.bubble.fill" : "person.crop.circle.fill")
+            Image(systemName: thread.isPartnerSupport
+                  ? "storefront.fill"
+                  : (thread.isUnread ? "exclamationmark.bubble.fill" : "person.crop.circle.fill"))
                 .font(.system(size: 18, weight: .medium))
-                .foregroundColor(thread.status.tint)
+                .foregroundColor(thread.isPartnerSupport ? Color(uiColor: .ppInfo) : thread.status.tint)
                 .frame(width: 40, height: 40)
                 .background(
-                    thread.status.tint.opacity(0.11),
+                    (thread.isPartnerSupport ? Color(uiColor: .ppInfo) : thread.status.tint).opacity(0.11),
                     in: RoundedRectangle(cornerRadius: AdminRadius.small)
                 )
 
@@ -1048,8 +1247,23 @@ private struct SupportThreadRow: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
 
-                statusPill
-                    .padding(.top, 2)
+                HStack(spacing: AdminSpacing.xs) {
+                    statusPill
+                    if thread.isPartnerSupport {
+                        HStack(spacing: 4) {
+                            Image(systemName: "storefront.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text(supportText("SupportChats_PartnerBadge", "شريك برو"))
+                                .font(AdminType.caption2Bold)
+                        }
+                        .foregroundColor(Color(uiColor: .ppInfo))
+                        .padding(.horizontal, AdminSpacing.sm)
+                        .frame(minHeight: 22)
+                        .background(Color(uiColor: .ppInfo).opacity(0.12), in: Capsule())
+                        .overlay(Capsule().stroke(Color(uiColor: .ppInfo).opacity(0.35)))
+                    }
+                }
+                .padding(.top, 2)
             }
         }
         .padding(AdminSpacing.md)
@@ -1110,6 +1324,8 @@ final class AdminSupportThreadViewModel: ObservableObject {
 
     @Published var draft: String = ""
     @Published private(set) var isSending = false
+    @Published private(set) var isUploadingMedia = false
+    @Published private(set) var mediaUploadProgress: Double = 0
     @Published private(set) var isUpdatingStatus = false
     @Published private(set) var isAssigning = false
     @Published var alertMessage: String?
@@ -1120,6 +1336,7 @@ final class AdminSupportThreadViewModel: ObservableObject {
     let customerID: String
     let sourcePlatform: String
     private var currentTopic: SupportInquiryTopic?
+    private var activeOrderCard: SupportOrderCard?
     private var contextRevision = 0
     let initialContextType: String
     let initialContextID: String
@@ -1167,6 +1384,7 @@ final class AdminSupportThreadViewModel: ObservableObject {
         customerID = thread.customerID
         sourcePlatform = thread.sourcePlatform
         currentTopic = thread.supportTopic
+        activeOrderCard = thread.activeOrderCard
         initialContextType = thread.contextType
         initialContextID = thread.contextID
         initialOrderID = thread.orderID
@@ -1197,6 +1415,7 @@ final class AdminSupportThreadViewModel: ObservableObject {
             && allowsReply
             && !isAssignedToOther
             && !isSending
+            && !isUploadingMedia
             && !isUpdatingStatus
             && !isAssigning
             && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1207,11 +1426,14 @@ final class AdminSupportThreadViewModel: ObservableObject {
             && allowsReply
             && !isAssignedToOther
             && !isSending
+            && !isUploadingMedia
             && !isUpdatingStatus
             && !isAssigning
             && !threadID.isEmpty
             && !currentUID.isEmpty
     }
+
+    var canSendMedia: Bool { canSendSticker }
 
     /// Legacy placeholder precedence, preserved in order.
     var composerPlaceholder: String {
@@ -1220,6 +1442,7 @@ final class AdminSupportThreadViewModel: ObservableObject {
         if !allowsReply { return supportText("SupportChats_ReopenToReply", "اضبط الحالة على نشطة قبل الرد.") }
         if isAssigning { return supportText("SupportChats_Assigning", "جارٍ استلام المحادثة…") }
         if isUpdatingStatus { return supportText("SupportChats_StatusUpdating", "جارٍ تحديث حالة المحادثة…") }
+        if isUploadingMedia { return supportText("SupportChats_UploadingMedia", "جارٍ رفع الصورة…") }
         if isSending { return supportText("SupportChats_Sending", "جارٍ إرسال الرد…") }
         return supportText("SupportChats_MessagePlaceholder", "الرد على العميل")
     }
@@ -1287,6 +1510,7 @@ final class AdminSupportThreadViewModel: ObservableObject {
                     self.markRead()
                     // A missing field on a later customer message clears the prior topic.
                     self.currentTopic = projected.supportTopic
+                    self.activeOrderCard = projected.activeOrderCard
                     self.resolveInitialChatContext(threadData: data)
                 }
             }
@@ -1442,17 +1666,47 @@ final class AdminSupportThreadViewModel: ObservableObject {
             if !tType.isEmpty { cType = tType }
             let tID = supportTrimmed(threadData["contextId"]).isEmpty ? supportTrimmed(threadData["contextID"]) : supportTrimmed(threadData["contextId"])
             if !tID.isEmpty { cID = tID }
-            let tOrd = supportTrimmed(threadData["orderId"]).isEmpty ? supportTrimmed(threadData["orderNumber"]) : supportTrimmed(threadData["orderId"])
+            let cardOrd = SupportOrderCard(data: threadData["activeOrderCard"])?.orderId ?? ""
+            let tOrd = !cardOrd.isEmpty
+                ? cardOrd
+                : (supportTrimmed(threadData["orderId"]).isEmpty ? supportTrimmed(threadData["orderNumber"]) : supportTrimmed(threadData["orderId"]))
             if !tOrd.isEmpty { ordID = tOrd }
             let tScreen = supportTrimmed(threadData["sourceScreen"])
             if !tScreen.isEmpty { screen = tScreen }
             let tPlatform = supportTrimmed(threadData["sourcePlatform"])
             if !tPlatform.isEmpty { platform = tPlatform }
         }
+        if ordID.isEmpty, let card = activeOrderCard {
+            ordID = card.orderId
+        }
 
         // CASE 1: Explicit Order Context
         if !ordID.isEmpty || cType == "order" || cType == "orders" {
             let targetID = !ordID.isEmpty ? ordID : cID
+            if let card = activeOrderCard, card.orderId == targetID {
+                let statusInfo = card.statusDisplay
+                var meta: [SupportContextMetaItem] = [
+                    SupportContextMetaItem(label: supportText("SupportContext_OrderNum", "رقم الطلب"), value: "#\(card.orderNumber)"),
+                    SupportContextMetaItem(label: supportText("SupportContext_Total", "الإجمالي"), value: card.formattedTotal),
+                    SupportContextMetaItem(label: supportText("SupportContext_Status", "حالة الطلب"), value: statusInfo.title),
+                    SupportContextMetaItem(label: supportText("SupportContext_ItemsCount", "عدد الأصناف"), value: card.formattedItemCount)
+                ]
+                if !card.deliveryStatus.isEmpty {
+                    meta.append(SupportContextMetaItem(label: supportText("SupportContext_Delivery", "حالة الشحن"), value: card.deliveryStatus))
+                }
+                chatContext = SupportChatContextDescriptor(
+                    category: .order,
+                    title: "\(supportText("SupportContext_OrderActive", "طلب شراء")) #\(card.orderNumber)",
+                    referenceId: card.orderId,
+                    primaryMetric: card.formattedTotal,
+                    statusText: statusInfo.title,
+                    statusColor: statusInfo.color,
+                    originScreen: screen.isEmpty ? supportText("SupportContext_Storefront", "متجر بيور بتس") : screen,
+                    platform: "\(platform) App",
+                    metadataItems: meta,
+                    rawEntityId: card.orderId
+                )
+            }
             resolveOrderContext(orderID: targetID, screen: screen, platform: platform)
             return
         }
@@ -1937,6 +2191,207 @@ final class AdminSupportThreadViewModel: ObservableObject {
         }
     }
 
+    func sendImageReply(_ image: UIImage, caption: String = "") {
+        guard canSendMedia else { return }
+        guard let authUID = Auth.auth().currentUser?.uid, !authUID.isEmpty else {
+            alertMessage = supportText("SupportChats_UploadMediaError", "تعذر رفع الصورة. حاول مرة أخرى.")
+            return
+        }
+
+        let cleanCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        let messageID = UUID().uuidString
+        let targetThreadID = threadID
+        let expectedVer = lifecycleVersion
+
+        isUploadingMedia = true
+        mediaUploadProgress = 0.05
+
+        let prepared = Self.prepareUploadJPEG(from: image)
+        guard let jpegData = prepared.data, !jpegData.isEmpty else {
+            isUploadingMedia = false
+            mediaUploadProgress = 0
+            alertMessage = supportText("SupportChats_UploadMediaError", "تعذر رفع الصورة. حاول مرة أخرى.")
+            return
+        }
+
+        let storagePath = "Chats/\(targetThreadID)/media/images/\(messageID).jpg"
+        let storageRef = Storage.storage()
+            .reference()
+            .child(storagePath)
+        let metadata = StorageMetadata()
+        metadata.contentType = "image/jpeg"
+        metadata.customMetadata = [
+            "uploaded_by": authUID,
+            "thread_id": targetThreadID,
+            "message_id": messageID,
+            "media_type": "image"
+        ]
+
+        let uploadTask = storageRef.putData(jpegData, metadata: metadata) { [weak self] _, uploadError in
+            if let uploadError {
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.isUploadingMedia = false
+                    self.mediaUploadProgress = 0
+                    self.alertMessage = uploadError.localizedDescription.isEmpty
+                        ? supportText("SupportChats_UploadMediaError", "تعذر رفع الصورة. حاول مرة أخرى.")
+                        : uploadError.localizedDescription
+                }
+                return
+            }
+
+            storageRef.downloadURL { [weak self] url, urlError in
+                guard let downloadURL = url, urlError == nil else {
+                    storageRef.delete { _ in }
+                    Task { @MainActor in
+                        guard let self else { return }
+                        self.isUploadingMedia = false
+                        self.mediaUploadProgress = 0
+                        self.alertMessage = urlError?.localizedDescription
+                            ?? supportText("SupportChats_UploadMediaError", "تعذر رفع الصورة. حاول مرة أخرى.")
+                    }
+                    return
+                }
+
+                let payload: [String: Any] = [
+                    "action": "send_staff_reply",
+                    "threadId": targetThreadID,
+                    "messageId": messageID,
+                    "expectedVersion": expectedVer,
+                    "sourceApp": SupportContract.sourceApp,
+                    "sourcePlatform": SupportContract.sourcePlatform,
+                    "message": [
+                        "text": cleanCaption,
+                        "type": 1,
+                        "fileURL": downloadURL.absoluteString,
+                        "mediaThreadId": targetThreadID,
+                        "mimeType": "image/jpeg",
+                        "fileSize": jpegData.count,
+                        "mediaWidth": Int(prepared.pixelWidth),
+                        "mediaHeight": Int(prepared.pixelHeight)
+                    ]
+                ]
+
+                SupportCommand.invokeDetailed(payload: payload) { [weak self] outcome in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        self.isUploadingMedia = false
+                        self.mediaUploadProgress = 0
+                        switch outcome {
+                        case .failure(let failure):
+                            // Only remove the uploaded object if the server confirms the message was not committed.
+                            Firestore.firestore()
+                                .collection(SupportContract.chatsCollection)
+                                .document(targetThreadID)
+                                .collection(SupportContract.messagesCollection)
+                                .document(messageID)
+                                .getDocument(source: .server) { snapshot, readError in
+                                    if readError == nil, snapshot?.exists == false {
+                                        Storage.storage().reference().child(storagePath).delete { _ in }
+                                    }
+                                }
+                            if failure.isAssignedToOther {
+                                if !failure.assignedTo.isEmpty {
+                                    self.assignedTo = failure.assignedTo
+                                    self.resolveAssignedAgentName(failure.assignedTo)
+                                }
+                                self.alertMessage = supportText(
+                                    "SupportChats_AssignedCollision_Alert",
+                                    "هذه المحادثة مُسنَدة حالياً لموظف آخر. اضغط \"استلام المحادثة\" في الأعلى لتولي الرد."
+                                )
+                            } else {
+                                self.alertMessage = failure.message.isEmpty
+                                    ? supportText("SupportChats_UploadMediaError", "تعذر رفع الصورة. حاول مرة أخرى.")
+                                    : failure.message
+                            }
+                        case .success(let response):
+                            self.status = SupportStatus(raw: response.supportStatus ?? "active")
+                            if let version = response.lifecycleVersion { self.lifecycleVersion = version }
+                        }
+                    }
+                }
+            }
+        }
+
+        uploadTask.observe(.progress) { [weak self] snapshot in
+            guard let progress = snapshot.progress, progress.totalUnitCount > 0 else { return }
+            let fraction = min(1.0, max(0.05, Double(progress.completedUnitCount) / Double(progress.totalUnitCount)))
+            Task { @MainActor in
+                self?.mediaUploadProgress = fraction
+            }
+        }
+    }
+
+    private static func prepareUploadJPEG(from image: UIImage) -> (data: Data?, pixelWidth: CGFloat, pixelHeight: CGFloat) {
+        let maxDimension: CGFloat = 1600
+        let rawWidth = image.size.width * image.scale
+        let rawHeight = image.size.height * image.scale
+        let longest = max(rawWidth, rawHeight)
+        let targetImage: UIImage
+        if longest > maxDimension, longest > 0 {
+            let ratio = maxDimension / longest
+            let targetSize = CGSize(width: floor(rawWidth * ratio), height: floor(rawHeight * ratio))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+            targetImage = renderer.image { _ in
+                image.draw(in: CGRect(origin: .zero, size: targetSize))
+            }
+        } else {
+            targetImage = image
+        }
+        let width = targetImage.size.width * targetImage.scale
+        let height = targetImage.size.height * targetImage.scale
+        return (targetImage.jpegData(compressionQuality: 0.82), width, height)
+    }
+
+    func sendOrderCardReply(orderID: String, note: String = "") {
+        let safeOrderID = orderID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSendMedia, !safeOrderID.isEmpty else { return }
+
+        let messageID = UUID().uuidString
+        isSending = true
+
+        SupportCommand.invokeDetailed(payload: [
+            "action": "send_staff_reply",
+            "threadId": threadID,
+            "messageId": messageID,
+            "expectedVersion": lifecycleVersion,
+            "sourceApp": SupportContract.sourceApp,
+            "sourcePlatform": SupportContract.sourcePlatform,
+            "message": [
+                "text": note.trimmingCharacters(in: .whitespacesAndNewlines),
+                "type": 0,
+                "attachedOrderId": safeOrderID
+            ]
+        ]) { [weak self] outcome in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isSending = false
+                switch outcome {
+                case .failure(let failure):
+                    if failure.isAssignedToOther {
+                        if !failure.assignedTo.isEmpty {
+                            self.assignedTo = failure.assignedTo
+                            self.resolveAssignedAgentName(failure.assignedTo)
+                        }
+                        self.alertMessage = supportText(
+                            "SupportChats_AssignedCollision_Alert",
+                            "هذه المحادثة مُسنَدة حالياً لموظف آخر. اضغط \"استلام المحادثة\" في الأعلى لتولي الرد."
+                        )
+                    } else {
+                        self.alertMessage = failure.message.isEmpty
+                            ? supportText("SupportChats_OrderCardSendError", "تعذر إرسال بطاقة الطلب.")
+                            : failure.message
+                    }
+                case .success(let response):
+                    self.status = SupportStatus(raw: response.supportStatus ?? "active")
+                    if let version = response.lifecycleVersion { self.lifecycleVersion = version }
+                }
+            }
+        }
+    }
+
     func transition(to next: SupportStatus) {
         guard canManage, !isUpdatingStatus, !isSending, next != status,
               status.canTransition(to: next),
@@ -2386,11 +2841,31 @@ private struct SupportChatContextFlightDeck: View {
 
                             Spacer()
 
-                            // Open Full Order Dossier (1-tap jump when order context is attached)
+                            // Open Full Order Dossier + 1-tap Send Order Card when order context is attached
                             if context.category == .order, !context.rawEntityId.isEmpty {
+                                if viewModel.canSendMedia {
+                                    Button {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        viewModel.sendOrderCardReply(orderID: context.rawEntityId)
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "rectangle.stack.badge.plus")
+                                                .font(.system(size: 11, weight: .bold))
+                                            Text(supportText("SupportChats_SendOrderCardShort", "إرسال البطاقة"))
+                                                .font(AdminType.caption2Bold)
+                                        }
+                                        .foregroundColor(AdminSurface.primary)
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 32)
+                                        .background(AdminSurface.primary.opacity(0.12), in: Capsule())
+                                        .overlay(Capsule().stroke(AdminSurface.primary.opacity(0.3)))
+                                    }
+                                    .disabled(!viewModel.canSendMedia)
+                                }
+
                                 Button {
                                     NotificationCenter.default.post(
-                                        name: NSNotification.Name(PPAdminRouteToPaymentOrderNotification),
+                                        name: .PPAdminRouteToPaymentOrder,
                                         object: nil,
                                         userInfo: [PPAdminRouteToPaymentOrderIDUserInfoKey: context.rawEntityId]
                                     )
@@ -2398,7 +2873,7 @@ private struct SupportChatContextFlightDeck: View {
                                     HStack(spacing: 4) {
                                         Image(systemName: "bag.fill")
                                             .font(.system(size: 11, weight: .bold))
-                                        Text(Language.isRTL() ? "فتح الطلب" : "Open Order")
+                                        Text(supportText("SupportChats_OrderCardOpen", "فتح الطلب"))
                                             .font(AdminType.caption2Bold)
                                     }
                                     .foregroundColor(.white)
@@ -3001,7 +3476,7 @@ private struct SupportContextDetailSheet: View {
                     dismiss()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                         NotificationCenter.default.post(
-                            name: NSNotification.Name(PPAdminRouteToPaymentOrderNotification),
+                            name: .PPAdminRouteToPaymentOrder,
                             object: nil,
                             userInfo: [PPAdminRouteToPaymentOrderIDUserInfoKey: targetOrderID]
                         )
@@ -3184,6 +3659,344 @@ private struct ScaleTouchButtonStyle: ButtonStyle {
     }
 }
 
+// MARK: - Media Preview, Audio Playback & Staff Image Upload Helpers
+
+private enum SupportMediaPreviewKind: Equatable {
+    case image(URL)
+    case video(URL)
+}
+
+private struct SupportMediaPreviewItem: Identifiable, Equatable {
+    let id: String
+    let kind: SupportMediaPreviewKind
+    let caption: String
+    let senderLabel: String
+
+    var shareURL: URL {
+        switch kind {
+        case .image(let url): return url
+        case .video(let url): return url
+        }
+    }
+}
+
+private struct SupportPickerSourceItem: Identifiable {
+    let id = UUID()
+    let sourceType: UIImagePickerController.SourceType
+}
+
+private struct SupportPendingImageItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+@MainActor
+private final class SupportAudioPlaybackController: ObservableObject {
+    @Published private(set) var activeMessageID: String?
+    @Published private(set) var isPlaying: Bool = false
+    @Published private(set) var currentTime: TimeInterval = 0
+    @Published private(set) var duration: TimeInterval = 0
+
+    private nonisolated(unsafe) var player: AVPlayer?
+    private nonisolated(unsafe) var timeObserver: Any?
+    private nonisolated(unsafe) var endObserver: NSObjectProtocol?
+
+    deinit {
+        if let observer = timeObserver, let player {
+            player.removeTimeObserver(observer)
+        }
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+        }
+        player?.pause()
+    }
+
+    func toggle(messageID: String, urlString: String, fallbackDuration: TimeInterval) {
+        guard let url = AdminRemoteImageCache.sanitizeURL(from: urlString) else { return }
+
+        if activeMessageID == messageID, let player {
+            if isPlaying {
+                player.pause()
+                isPlaying = false
+            } else {
+                if duration > 0 && currentTime >= duration - 0.15 {
+                    player.seek(to: .zero)
+                    currentTime = 0
+                }
+                configureAudioSession()
+                player.play()
+                isPlaying = true
+            }
+            return
+        }
+
+        stop()
+        configureAudioSession()
+
+        let item = AVPlayerItem(url: url)
+        let newPlayer = AVPlayer(playerItem: item)
+        player = newPlayer
+        activeMessageID = messageID
+        duration = max(fallbackDuration, 0)
+        currentTime = 0
+        isPlaying = true
+
+        let interval = CMTime(seconds: 0.15, preferredTimescale: 600)
+        timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            Task { @MainActor [weak self] in
+                guard let self, self.activeMessageID == messageID else { return }
+                let sec = time.seconds
+                if sec.isFinite && sec >= 0 {
+                    self.currentTime = sec
+                }
+                if let itemDuration = self.player?.currentItem?.duration.seconds,
+                   itemDuration.isFinite && itemDuration > 0 {
+                    self.duration = itemDuration
+                }
+            }
+        }
+
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.activeMessageID == messageID else { return }
+                self.isPlaying = false
+                self.currentTime = 0
+                self.player?.seek(to: .zero)
+            }
+        }
+
+        newPlayer.play()
+    }
+
+    func stop() {
+        if let observer = timeObserver, let player {
+            player.removeTimeObserver(observer)
+            timeObserver = nil
+        }
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+        player?.pause()
+        player = nil
+        activeMessageID = nil
+        isPlaying = false
+        currentTime = 0
+        duration = 0
+    }
+
+    private func configureAudioSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default)
+        try? session.setActive(true)
+    }
+}
+
+@available(iOS 16.0, *)
+private struct SupportMediaPreviewSheet: View {
+    let item: SupportMediaPreviewItem
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scale: CGFloat = 1.0
+    @State private var committedScale: CGFloat = 1.0
+    @State private var videoPlayer: AVPlayer?
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+
+                switch item.kind {
+                case .image(let url):
+                    AdminRemoteImage(url: url, contentMode: .fit) {
+                        ProgressView().tint(.white)
+                    }
+                    .scaleEffect(scale)
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { value in
+                                scale = min(max(committedScale * value, 1.0), 4.0)
+                            }
+                            .onEnded { _ in
+                                committedScale = scale
+                            }
+                    )
+                    .onTapGesture(count: 2) {
+                        let next: CGFloat = committedScale > 1.2 ? 1.0 : 2.5
+                        if reduceMotion {
+                            scale = next
+                            committedScale = next
+                        } else {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                scale = next
+                                committedScale = next
+                            }
+                        }
+                    }
+
+                case .video(let url):
+                    if let videoPlayer {
+                        VideoPlayer(player: videoPlayer)
+                            .ignoresSafeArea(edges: .bottom)
+                    } else {
+                        ProgressView().tint(.white)
+                            .onAppear {
+                                let player = AVPlayer(url: url)
+                                videoPlayer = player
+                                player.play()
+                            }
+                    }
+                }
+
+                if !item.caption.isEmpty {
+                    VStack {
+                        Spacer()
+                        Text(item.caption)
+                            .font(AdminType.callout)
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .frame(maxWidth: .infinity)
+                            .background(.ultraThinMaterial.opacity(0.9))
+                    }
+                }
+            }
+            .navigationTitle(item.senderLabel)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(supportText("SupportChats_MediaViewerClose", "إغلاق")) {
+                        dismiss()
+                    }
+                    .foregroundColor(.white)
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    ShareLink(item: item.shareURL) {
+                        Image(systemName: "square.and.arrow.up")
+                            .foregroundColor(.white)
+                    }
+                    .accessibilityLabel(supportText("SupportChats_MediaViewerShare", "مشاركة"))
+                }
+            }
+            .onDisappear {
+                videoPlayer?.pause()
+                videoPlayer = nil
+            }
+        }
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+    }
+}
+
+private struct SupportImagePickerSheet: UIViewControllerRepresentable {
+    let sourceType: UIImagePickerController.SourceType
+    let onImagePicked: (UIImage) -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onImagePicked: onImagePicked, onCancel: onCancel)
+    }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = UIImagePickerController.isSourceTypeAvailable(sourceType) ? sourceType : .photoLibrary
+        picker.mediaTypes = ["public.image"]
+        picker.allowsEditing = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onImagePicked: (UIImage) -> Void
+        let onCancel: () -> Void
+
+        init(onImagePicked: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
+            self.onImagePicked = onImagePicked
+            self.onCancel = onCancel
+        }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            let image = (info[.editedImage] as? UIImage) ?? (info[.originalImage] as? UIImage)
+            if let image {
+                onImagePicked(image)
+            } else {
+                onCancel()
+            }
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            onCancel()
+        }
+    }
+}
+
+@available(iOS 16.0, *)
+private struct SupportImageConfirmationSheet: View {
+    let image: UIImage
+    @State private var caption: String = ""
+    let onSend: (String) -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: AdminSpacing.md) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 360)
+                    .clipShape(RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
+                            .stroke(AdminSurface.hairline)
+                    )
+                    .padding(.horizontal, AdminSpacing.screenMargin)
+
+                TextField(
+                    supportText("SupportChats_ImageCaptionPlaceholder", "إضافة تعليق اختياري…"),
+                    text: $caption,
+                    axis: .vertical
+                )
+                .lineLimit(1...4)
+                .font(AdminType.callout)
+                .padding(.horizontal, AdminSpacing.md)
+                .padding(.vertical, 10)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: AdminRadius.large))
+                .overlay(RoundedRectangle(cornerRadius: AdminRadius.large).stroke(AdminSurface.hairline))
+                .padding(.horizontal, AdminSpacing.screenMargin)
+
+                Spacer()
+            }
+            .padding(.top, AdminSpacing.md)
+            .background(AdminSurface.background.ignoresSafeArea())
+            .navigationTitle(supportText("SupportChats_ImagePreviewTitle", "إرسال صورة للعميل"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(supportText("Cancel", "إلغاء"), action: onCancel)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(supportText("SupportChats_Send", "إرسال")) {
+                        onSend(caption)
+                    }
+                    .font(AdminType.calloutBold)
+                }
+            }
+        }
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+    }
+}
+
 // MARK: - Thread View
 
 @available(iOS 16.0, *)
@@ -3191,8 +4004,12 @@ struct SupportThreadView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var viewModel: AdminSupportThreadViewModel
+    @StateObject private var audioPlayer = SupportAudioPlaybackController()
     @FocusState private var composerFocused: Bool
     @State private var isShowingStickerPicker = false
+    @State private var mediaPreviewItem: SupportMediaPreviewItem?
+    @State private var pickerSourceItem: SupportPickerSourceItem?
+    @State private var pendingImageItem: SupportPendingImageItem?
 
     init(thread: SupportThread, currentUID: String, canManage: Bool) {
         _viewModel = StateObject(wrappedValue: AdminSupportThreadViewModel(
@@ -3244,8 +4061,41 @@ struct SupportThreadView: View {
                 viewModel.sendSticker(sticker)
             }
         }
+        .sheet(item: $pickerSourceItem) { sourceItem in
+            SupportImagePickerSheet(
+                sourceType: sourceItem.sourceType,
+                onImagePicked: { image in
+                    pickerSourceItem = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        pendingImageItem = SupportPendingImageItem(image: image)
+                    }
+                },
+                onCancel: {
+                    pickerSourceItem = nil
+                }
+            )
+            .ignoresSafeArea()
+        }
+        .sheet(item: $pendingImageItem) { item in
+            SupportImageConfirmationSheet(
+                image: item.image,
+                onSend: { caption in
+                    pendingImageItem = nil
+                    viewModel.sendImageReply(item.image, caption: caption)
+                },
+                onCancel: {
+                    pendingImageItem = nil
+                }
+            )
+        }
+        .fullScreenCover(item: $mediaPreviewItem) { item in
+            SupportMediaPreviewSheet(item: item)
+        }
         .onAppear { viewModel.start() }
-        .onDisappear { viewModel.stop() }
+        .onDisappear {
+            audioPlayer.stop()
+            viewModel.stop()
+        }
         .alert(
             supportText("Error_Title", "خطأ"),
             isPresented: Binding(
@@ -3308,8 +4158,22 @@ struct SupportThreadView: View {
                 ScrollView {
                     LazyVStack(spacing: AdminSpacing.sm) {
                         ForEach(viewModel.messages) { message in
-                            SupportMessageBubble(message: message)
-                                .id(message.id)
+                            SupportMessageBubble(
+                                message: message,
+                                audioPlayer: audioPlayer,
+                                onOpenMedia: { item in
+                                    audioPlayer.stop()
+                                    mediaPreviewItem = item
+                                },
+                                onOpenOrder: { orderID in
+                                    NotificationCenter.default.post(
+                                        name: .PPAdminRouteToPaymentOrder,
+                                        object: nil,
+                                        userInfo: [PPAdminRouteToPaymentOrderIDUserInfoKey: orderID]
+                                    )
+                                }
+                            )
+                            .id(message.id)
                         }
                         Color.clear.frame(height: 1).id(supportTimelineAnchor)
                     }
@@ -3341,7 +4205,66 @@ struct SupportThreadView: View {
 
     private var composer: some View {
         VStack(spacing: AdminSpacing.xs) {
-            HStack(spacing: AdminSpacing.sm) {
+            if viewModel.isUploadingMedia {
+                HStack(spacing: AdminSpacing.sm) {
+                    ProgressView(value: viewModel.mediaUploadProgress, total: 1.0)
+                        .tint(AdminSurface.primary)
+                    Text("\(Int((viewModel.mediaUploadProgress * 100).rounded()))%")
+                        .font(AdminType.caption2Bold.monospacedDigit())
+                        .foregroundColor(AdminSurface.secondaryText)
+                }
+                .padding(.horizontal, 4)
+            }
+
+            HStack(spacing: AdminSpacing.xs) {
+                Menu {
+                    Button {
+                        composerFocused = false
+                        pickerSourceItem = SupportPickerSourceItem(sourceType: .photoLibrary)
+                    } label: {
+                        Label(
+                            supportText("SupportChats_AttachPhotoLibrary", "اختيار صورة من المعرض"),
+                            systemImage: "photo.on.rectangle"
+                        )
+                    }
+
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button {
+                            composerFocused = false
+                            pickerSourceItem = SupportPickerSourceItem(sourceType: .camera)
+                        } label: {
+                            Label(
+                                supportText("SupportChats_AttachCamera", "التقاط صورة بالكاميرا"),
+                                systemImage: "camera"
+                            )
+                        }
+                    }
+
+                    if let context = viewModel.chatContext,
+                       context.category == .order,
+                       !context.rawEntityId.isEmpty {
+                        Button {
+                            composerFocused = false
+                            viewModel.sendOrderCardReply(orderID: context.rawEntityId)
+                        } label: {
+                            Label(
+                                supportText("SupportChats_AttachOrderCard", "إرسال بطاقة الطلب في المحادثة"),
+                                systemImage: "bag.fill"
+                            )
+                        }
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundColor(viewModel.canSendMedia ? AdminSurface.primary : AdminSurface.secondaryText.opacity(0.6))
+                        .frame(width: AdminTouchTarget.minimum, height: AdminTouchTarget.minimum)
+                        .background(AdminSurface.control, in: Circle())
+                        .overlay(Circle().stroke(AdminSurface.hairline))
+                }
+                .disabled(!viewModel.canSendMedia)
+                .opacity(viewModel.canSendMedia ? 1 : 0.42)
+                .accessibilityLabel(supportText("SupportChats_Attach", "إرفاق"))
+
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     isShowingStickerPicker = true
@@ -3365,19 +4288,19 @@ struct SupportThreadView: View {
                 .foregroundColor(AdminSurface.primaryText)
                 .focused($composerFocused)
                 .submitLabel(.send)
-                .disabled(!viewModel.canManage || !viewModel.allowsReply || viewModel.isSending || viewModel.isUpdatingStatus)
+                .disabled(!viewModel.canManage || !viewModel.allowsReply || viewModel.isAssignedToOther || viewModel.isSending || viewModel.isUploadingMedia || viewModel.isUpdatingStatus)
                 .padding(.horizontal, AdminSpacing.md)
                 .frame(minHeight: AdminTouchTarget.minimum)
                 .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: AdminRadius.large))
                 .overlay(RoundedRectangle(cornerRadius: AdminRadius.large).stroke(AdminSurface.hairline))
-                .opacity(viewModel.isSending ? 0.68 : 1)
+                .opacity((viewModel.isSending || viewModel.isUploadingMedia) ? 0.68 : 1)
                 .onSubmit { viewModel.send() }
 
                 Button {
                     composerFocused = false
                     viewModel.send()
                 } label: {
-                    Image(systemName: viewModel.isSending ? "ellipsis" : "paperplane.fill")
+                    Image(systemName: (viewModel.isSending || viewModel.isUploadingMedia) ? "ellipsis" : "paperplane.fill")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundColor(.white)
                         .frame(width: AdminTouchTarget.minimum, height: AdminTouchTarget.minimum)
@@ -3406,28 +4329,461 @@ struct SupportThreadView: View {
 
 private struct SupportMessageBubble: View {
     let message: SupportMessage
+    @ObservedObject var audioPlayer: SupportAudioPlaybackController
+    let onOpenMedia: (SupportMediaPreviewItem) -> Void
+    let onOpenOrder: (String) -> Void
+
+    private var senderLabel: String {
+        message.isOfficial
+            ? supportText("SupportChats_MessageOfficial", "دعم بيور بتس الرسمي")
+            : supportText("SupportChats_MessageCustomer", "العميل")
+    }
 
     var body: some View {
         HStack {
-            if message.isOfficial { Spacer(minLength: 40) }
+            if message.isOfficial { Spacer(minLength: 36) }
 
-            if message.isSticker {
-                stickerBubble
-            } else {
-                textBubble
+            Group {
+                if message.isSticker {
+                    stickerBubble
+                } else if let orderCard = message.orderCard, !message.isDeleted {
+                    orderCardBubble(orderCard)
+                } else if message.isImage {
+                    imageBubble
+                } else if message.isVideo {
+                    videoBubble
+                } else if message.isAudio {
+                    audioBubble
+                } else if message.isFile {
+                    fileBubble
+                } else {
+                    textBubble
+                }
             }
 
-            if !message.isOfficial { Spacer(minLength: 40) }
+            if !message.isOfficial { Spacer(minLength: 36) }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(message.isOfficial ? supportText("SupportChats_MessageOfficial", "دعم بيور بتس الرسمي") : supportText("SupportChats_MessageCustomer", "العميل")). \(message.isSticker ? supportText("SupportChats_MessageSticker", "ملصق") : message.text). \(message.relativeDate)")
+    }
+
+    private func orderCardBubble(_ card: SupportOrderCard) -> some View {
+        let statusInfo = card.statusDisplay
+        let defaultOrderCaption = "Order #\(card.orderNumber)"
+        let extraCaption = message.captionText == defaultOrderCaption ? "" : message.captionText
+
+        return VStack(alignment: message.isOfficial ? .trailing : .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    if !card.firstItemImageUrl.isEmpty {
+                        AdminRemoteImage(
+                            urlString: card.firstItemImageUrl,
+                            contentMode: .fill,
+                            targetSize: CGSize(width: 52, height: 52)
+                        ) {
+                            orderIconTile
+                        }
+                        .frame(width: 52, height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    } else {
+                        orderIconTile
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text("#\(card.orderNumber)")
+                                .font(AdminType.calloutBold)
+                                .foregroundColor(AdminSurface.primaryText)
+                                .lineLimit(1)
+
+                            Text(supportText("SupportChats_OrderCardBadge", "طلب مرتبط"))
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(AdminSurface.primary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(AdminSurface.primary.opacity(0.12), in: Capsule())
+                        }
+
+                        if !card.firstItemTitle.isEmpty {
+                            Text(card.firstItemTitle)
+                                .font(AdminType.caption1)
+                                .foregroundColor(AdminSurface.secondaryText)
+                                .lineLimit(1)
+                        }
+
+                        HStack(spacing: 6) {
+                            Text(card.formattedTotal)
+                                .font(AdminType.caption1Bold.monospacedDigit())
+                                .foregroundColor(AdminSurface.primaryText)
+                            Text("·")
+                                .foregroundColor(AdminSurface.secondaryText)
+                            Text(card.formattedItemCount)
+                                .font(AdminType.caption2)
+                                .foregroundColor(AdminSurface.secondaryText)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                HStack(spacing: 8) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(statusInfo.color)
+                            .frame(width: 6, height: 6)
+                        Text(statusInfo.title)
+                            .font(AdminType.caption2Bold)
+                            .foregroundColor(statusInfo.color)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(statusInfo.color.opacity(0.12), in: Capsule())
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        onOpenOrder(card.orderId)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(supportText("SupportChats_OrderCardOpen", "فتح الطلب"))
+                                .font(AdminType.caption2Bold)
+                            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 30)
+                        .background(AdminSurface.primary, in: Capsule())
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: 300, alignment: .leading)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(AdminSurface.primary.opacity(0.28), lineWidth: 1)
+            )
+
+            if !extraCaption.isEmpty {
+                Text(extraCaption)
+                    .font(AdminType.callout)
+                    .foregroundColor(AdminSurface.primaryText)
+                    .multilineTextAlignment(message.isOfficial ? .trailing : .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+
+            metadataRow
+                .padding(.horizontal, 4)
+        }
+        .padding(8)
+        .background(
+            message.isOfficial
+                ? AdminSurface.primary.opacity(0.10)
+                : AdminSurface.control,
+            in: RoundedRectangle(cornerRadius: AdminRadius.large)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: AdminRadius.large)
+                .stroke(message.isOfficial ? AdminSurface.primary.opacity(0.22) : AdminSurface.hairline)
+        )
+    }
+
+    private var orderIconTile: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(AdminSurface.primary.opacity(0.12))
+                .frame(width: 52, height: 52)
+            Image(systemName: "bag.fill")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(AdminSurface.primary)
+        }
+    }
+
+    private var imageBubble: some View {
+        VStack(alignment: message.isOfficial ? .trailing : .leading, spacing: 6) {
+            if let urlString = message.fileURL,
+               let resolvedURL = AdminRemoteImageCache.sanitizeURL(from: urlString) {
+                Button {
+                    onOpenMedia(SupportMediaPreviewItem(
+                        id: message.id,
+                        kind: .image(resolvedURL),
+                        caption: message.captionText,
+                        senderLabel: senderLabel
+                    ))
+                } label: {
+                    AdminRemoteImage(
+                        urlString: urlString,
+                        contentMode: .fill,
+                        targetSize: CGSize(width: 248, height: 220)
+                    ) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(AdminSurface.control)
+                            ProgressView().tint(AdminSurface.primary)
+                        }
+                    }
+                    .frame(width: 236, height: 200)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(6)
+                            .background(Color.black.opacity(0.48), in: Circle())
+                            .padding(8)
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+
+            if !message.captionText.isEmpty {
+                Text(message.captionText)
+                    .font(AdminType.callout)
+                    .foregroundColor(AdminSurface.primaryText)
+                    .multilineTextAlignment(message.isOfficial ? .trailing : .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+
+            metadataRow
+                .padding(.horizontal, 4)
+        }
+        .padding(8)
+        .background(
+            message.isOfficial
+                ? AdminSurface.primary.opacity(0.14)
+                : AdminSurface.surface,
+            in: RoundedRectangle(cornerRadius: AdminRadius.large)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: AdminRadius.large)
+                .stroke(message.isOfficial ? AdminSurface.primary.opacity(0.22) : AdminSurface.hairline)
+        )
+    }
+
+    private var videoBubble: some View {
+        VStack(alignment: message.isOfficial ? .trailing : .leading, spacing: 6) {
+            if let urlString = message.fileURL,
+               let resolvedURL = AdminRemoteImageCache.sanitizeURL(from: urlString) {
+                Button {
+                    onOpenMedia(SupportMediaPreviewItem(
+                        id: message.id,
+                        kind: .video(resolvedURL),
+                        caption: message.captionText,
+                        senderLabel: senderLabel
+                    ))
+                } label: {
+                    ZStack {
+                        if let thumb = message.thumbnailURL, !thumb.isEmpty {
+                            AdminRemoteImage(
+                                urlString: thumb,
+                                contentMode: .fill,
+                                targetSize: CGSize(width: 248, height: 180)
+                            ) {
+                                Color.black.opacity(0.8)
+                            }
+                        } else {
+                            Color.black.opacity(0.82)
+                        }
+
+                        Color.black.opacity(0.25)
+
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 52, height: 52)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.45), lineWidth: 1))
+                    }
+                    .frame(width: 236, height: 170)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(alignment: .bottomLeading) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "video.fill")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(message.mediaDuration > 0
+                                 ? message.formattedDuration
+                                 : supportText("SupportChats_MessageVideo", "رسالة فيديو"))
+                                .font(AdminType.caption2Bold.monospacedDigit())
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.black.opacity(0.58), in: Capsule())
+                        .padding(8)
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+
+            if !message.captionText.isEmpty {
+                Text(message.captionText)
+                    .font(AdminType.callout)
+                    .foregroundColor(AdminSurface.primaryText)
+                    .multilineTextAlignment(message.isOfficial ? .trailing : .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+
+            metadataRow
+                .padding(.horizontal, 4)
+        }
+        .padding(8)
+        .background(
+            message.isOfficial
+                ? AdminSurface.primary.opacity(0.14)
+                : AdminSurface.surface,
+            in: RoundedRectangle(cornerRadius: AdminRadius.large)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: AdminRadius.large)
+                .stroke(message.isOfficial ? AdminSurface.primary.opacity(0.22) : AdminSurface.hairline)
+        )
+    }
+
+    private var audioBubble: some View {
+        let isCurrent = audioPlayer.activeMessageID == message.id
+        let isPlaying = isCurrent && audioPlayer.isPlaying
+        let totalDur = isCurrent && audioPlayer.duration > 0 ? audioPlayer.duration : message.mediaDuration
+        let elapsed = isCurrent ? audioPlayer.currentTime : 0
+        let progress = totalDur > 0 ? min(1, max(0, elapsed / totalDur)) : 0
+        let bars: [Double] = message.waveform.isEmpty
+            ? [0.35, 0.72, 0.50, 0.88, 0.42, 0.95, 0.60, 0.78, 0.45, 0.85, 0.52, 0.68, 0.40, 0.75, 0.55, 0.35]
+            : Array(message.waveform.prefix(20))
+
+        return VStack(alignment: message.isOfficial ? .trailing : .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Button {
+                    if let urlString = message.fileURL {
+                        audioPlayer.toggle(
+                            messageID: message.id,
+                            urlString: urlString,
+                            fallbackDuration: message.mediaDuration
+                        )
+                    }
+                } label: {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 40, height: 40)
+                        .background(AdminSurface.primary, in: Circle())
+                }
+                .accessibilityLabel(
+                    isPlaying
+                        ? supportText("SupportChats_AudioPause", "إيقاف مؤقت")
+                        : supportText("SupportChats_AudioPlay", "تشغيل الرسالة الصوتية")
+                )
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .center, spacing: 3) {
+                        ForEach(Array(bars.enumerated()), id: \.offset) { index, amp in
+                            let ratio = Double(index + 1) / Double(max(bars.count, 1))
+                            let filled = isCurrent && ratio <= progress
+                            Capsule()
+                                .fill(filled ? AdminSurface.primary : AdminSurface.secondaryText.opacity(0.35))
+                                .frame(width: 3, height: max(6, CGFloat(amp) * 22))
+                        }
+                    }
+                    .frame(height: 24)
+
+                    HStack {
+                        Text(formatSeconds(isCurrent ? elapsed : totalDur))
+                            .font(AdminType.caption2.monospacedDigit())
+                            .foregroundColor(AdminSurface.secondaryText)
+                        Spacer(minLength: 8)
+                        Text(supportText("SupportChats_MessageAudio", "رسالة صوتية"))
+                            .font(AdminType.caption2)
+                            .foregroundColor(AdminSurface.secondaryText)
+                    }
+                }
+                .frame(minWidth: 140)
+            }
+
+            metadataRow
+        }
+        .padding(.horizontal, AdminSpacing.md)
+        .padding(.vertical, AdminSpacing.sm)
+        .background(
+            message.isOfficial
+                ? AdminSurface.primary.opacity(0.14)
+                : AdminSurface.surface,
+            in: RoundedRectangle(cornerRadius: AdminRadius.large)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: AdminRadius.large)
+                .stroke(message.isOfficial ? AdminSurface.primary.opacity(0.22) : AdminSurface.hairline)
+        )
+    }
+
+    private var fileBubble: some View {
+        VStack(alignment: message.isOfficial ? .trailing : .leading, spacing: 6) {
+            Button {
+                if let urlString = message.fileURL,
+                   let url = AdminRemoteImageCache.sanitizeURL(from: urlString) {
+                    UIApplication.shared.open(url)
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "doc.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(AdminSurface.primary)
+                        .frame(width: 40, height: 40)
+                        .background(AdminSurface.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(message.captionText.isEmpty ? supportText("SupportChats_MessageFile", "رسالة ملف") : message.captionText)
+                            .font(AdminType.calloutBold)
+                            .foregroundColor(AdminSurface.primaryText)
+                            .lineLimit(2)
+                        HStack(spacing: 6) {
+                            if let mime = message.mimeType, !mime.isEmpty {
+                                Text(mime)
+                                    .font(AdminType.caption2)
+                                    .foregroundColor(AdminSurface.secondaryText)
+                                    .lineLimit(1)
+                            }
+                            if !message.formattedFileSize.isEmpty {
+                                Text(message.formattedFileSize)
+                                    .font(AdminType.caption2.monospacedDigit())
+                                    .foregroundColor(AdminSurface.secondaryText)
+                            }
+                        }
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Image(systemName: "arrow.up.right.square")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(AdminSurface.primary)
+                }
+                .frame(minWidth: 200, maxWidth: 260)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .accessibilityLabel(supportText("SupportChats_OpenFile", "فتح الملف"))
+
+            metadataRow
+        }
+        .padding(.horizontal, AdminSpacing.md)
+        .padding(.vertical, AdminSpacing.sm)
+        .background(
+            message.isOfficial
+                ? AdminSurface.primary.opacity(0.14)
+                : AdminSurface.surface,
+            in: RoundedRectangle(cornerRadius: AdminRadius.large)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: AdminRadius.large)
+                .stroke(message.isOfficial ? AdminSurface.primary.opacity(0.22) : AdminSurface.hairline)
+        )
     }
 
     private var textBubble: some View {
         VStack(alignment: message.isOfficial ? .trailing : .leading, spacing: 3) {
             Text(message.text)
                 .font(AdminType.callout)
-                .foregroundColor(AdminSurface.primaryText)
+                .foregroundColor(message.isDeleted ? AdminSurface.secondaryText : AdminSurface.primaryText)
+                .italic(message.isDeleted)
                 .multilineTextAlignment(message.isOfficial ? .trailing : .leading)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -3489,9 +4845,7 @@ private struct SupportMessageBubble: View {
 
     private var metadataRow: some View {
         HStack(spacing: 4) {
-            Text(message.isOfficial
-                 ? supportText("SupportChats_MessageOfficial", "دعم بيور بتس الرسمي")
-                 : supportText("SupportChats_MessageCustomer", "العميل"))
+            Text(senderLabel)
                 .font(AdminType.caption2Bold)
                 .foregroundColor(AdminSurface.secondaryText.opacity(0.9))
             if !message.relativeDate.isEmpty {
@@ -3503,5 +4857,10 @@ private struct SupportMessageBubble: View {
                     .foregroundColor(AdminSurface.secondaryText.opacity(0.9))
             }
         }
+    }
+
+    private func formatSeconds(_ value: TimeInterval) -> String {
+        let total = max(0, Int(value.rounded()))
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }

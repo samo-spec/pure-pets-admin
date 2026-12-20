@@ -111,17 +111,9 @@ struct AdminPaymentDetailView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            // Ambient Atmospheric Background
-            LinearGradient(
-                colors: [
-                    AdminSurface.background,
-                    AdminSurface.primarySoft.opacity(0.14),
-                    AdminSurface.background,
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+            // Match the flat Orders Management canvas across appearance modes.
+            AdminSurface.background
+                .ignoresSafeArea()
 
             VStack(spacing: 0) {
                 dossierHeader
@@ -329,6 +321,7 @@ struct AdminPaymentDetailView: View {
             title: Language.get("OrderDetails_Title", alter: "Order Details"),
             subtitle: Language.get("OrderDetails_Subtitle", alter: "Order and payment record"),
             statusDotColor: nil,
+            showsTopFade: false,
             onBack: closeScreen
         ) {
             Button {
@@ -357,6 +350,7 @@ struct AdminPaymentDetailView: View {
             .disabled(viewModel.isBusy)
             .accessibilityLabel(Language.get("PaymentDetail_Refresh", alter: "تحديث"))
         }
+        .background(AdminSurface.surface)
     }
 
     private func closeScreen() {
@@ -1650,18 +1644,10 @@ struct AdminPaymentDetailView: View {
             .padding(.bottom, AdminSpacing.sm)
             .frame(maxWidth: .infinity)
             .background {
-                LinearGradient(
-                    stops: [
-                        .init(color: AdminSurface.background.opacity(0), location: 0.0),
-                        .init(color: AdminSurface.background.opacity(0.92), location: 0.38),
-                        .init(color: AdminSurface.background, location: 1.0),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea(edges: .bottom)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                AdminSurface.background
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
             .accessibilityIdentifier("orderDetails.statusActionDock")
         }
@@ -3233,7 +3219,7 @@ final class PaymentDetailViewModel: ObservableObject {
         action: PPPaymentAdminRequestResolution,
         note: String,
         amount: NSNumber?,
-        completion: @escaping (Bool, String?) -> Void
+        completion: @escaping @MainActor @Sendable (Bool, String?) -> Void
     ) {
         guard let record, !isPerformingAction else {
             completion(false, nil)
