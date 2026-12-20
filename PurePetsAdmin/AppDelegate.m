@@ -245,6 +245,42 @@ static NSString *PPAdminPaymentOrderIDFromRemoteNotification(NSDictionary *userI
     return requestUID;
 }
 
++ (NSString *)pp_supportThreadIDFromNotificationPayload:(NSDictionary *)payload
+{
+    NSDictionary *safePayload = [payload isKindOfClass:NSDictionary.class] ? payload : @{};
+    if (PPAdminPayloadTargetsOtherApp(safePayload)) return @"";
+    NSDictionary *meta = [safePayload[@"meta"] isKindOfClass:NSDictionary.class] ? safePayload[@"meta"] : @{};
+    NSString *schema = PPAdminRouteTrimmedString(safePayload[@"schemaVersion"] ?: meta[@"schemaVersion"]);
+    if (schema.length > 0 && !PPAdminPayloadHasSupportedSchema(safePayload)) return @"";
+    NSString *route = PPAdminRouteTrimmedString(safePayload[@"route"] ?: meta[@"route"]).lowercaseString;
+    NSString *contextType = PPAdminRouteTrimmedString(safePayload[@"contextType"] ?: meta[@"contextType"]).lowercaseString;
+    NSString *eventType = PPAdminRouteTrimmedString(safePayload[@"eventType"] ?: meta[@"eventType"] ?: safePayload[@"type"] ?: meta[@"type"]).lowercaseString;
+    NSString *scope = PPAdminRouteTrimmedString(safePayload[@"scope"] ?: meta[@"scope"]).lowercaseString;
+    BOOL isOrderSupportRequest = [contextType isEqualToString:@"order_support_request"] ||
+                                 [eventType isEqualToString:@"staff.support.order_request_created"] ||
+                                 [route isEqualToString:@"payments_order"];
+    if (isOrderSupportRequest) return @"";
+    BOOL isSupportChat = [route isEqualToString:@"support"] ||
+                         [route isEqualToString:@"support_chat"] ||
+                         [route isEqualToString:@"chat"] ||
+                         [contextType isEqualToString:@"support"] ||
+                         [scope isEqualToString:@"staff.support"] ||
+                         [eventType isEqualToString:@"staff.support.thread_created"] ||
+                         [eventType isEqualToString:@"staff.support.message_created"] ||
+                         [eventType isEqualToString:@"staff.chat.message"];
+    if (!isSupportChat) return @"";
+    NSString *threadID = PPAdminRouteTrimmedString(
+        safePayload[@"threadId"] ?: meta[@"threadId"] ?:
+        safePayload[@"conversationId"] ?: meta[@"conversationId"] ?:
+        safePayload[@"contextId"] ?: meta[@"contextId"]
+    );
+    if (threadID.length == 0 || threadID.length > 200 || [threadID containsString:@"/"] ||
+        [threadID isEqualToString:@"."] || [threadID isEqualToString:@".."]) {
+        return @"";
+    }
+    return threadID;
+}
+
 extern BOOL PP_TouchDotsEnabled;
 
 - (void)pp_storeFCMToken:(NSString *)token {
@@ -1126,6 +1162,14 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDeliveryAccessRequestNotification
                                                             object:nil
                                                           userInfo:@{@"requestUid": accessRequestUID}];
+        if (completionHandler) completionHandler();
+        return;
+    }
+    NSString *supportThreadID = [AppDelegate pp_supportThreadIDFromNotificationPayload:payload];
+    if (supportThreadID.length > 0) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToSupportThreadNotification
+                                                            object:nil
+                                                          userInfo:@{@"threadId": supportThreadID}];
         if (completionHandler) completionHandler();
         return;
     }

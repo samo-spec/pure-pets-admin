@@ -1444,6 +1444,22 @@
 "PaymentDetail_Field_Name" = "Name";
 "PaymentDetail_LabelValue_Accessibility_Format" = "%1$@: %2$@";
 "PaymentDetail_Quantity_Format" = "Quantity: %@";
+/* Order list */
+"AdminOrders_Search" = "Order, customer or payment";
+"AdminOrders_ShowPhotos" = "Show product photos";
+"AdminOrders_ShowCompact" = "Show compact list";
+"AdminOrders_More" = "More";
+"AdminOrders_UpdatedDate" = "Last updated";
+"AdminOrders_UpdatedFirst" = "Last updated first";
+"AdminOrders_ClearFilters" = "Clear filters";
+"AdminOrders_LoadedOne" = "1 order loaded";
+"AdminOrders_LoadedTwo" = "2 orders loaded";
+"AdminOrders_LoadedFew" = "%ld orders loaded";
+"AdminOrders_Loaded" = "%ld orders loaded";
+"AdminOrders_Loading" = "Loading orders";
+"AdminOrders_LoadFailed" = "Unable to load orders";
+"AdminOrders_Empty" = "Orders will appear here as they arrive.";
+
 "PaymentMgmt_Dashboard_Title" = "Orders Management";
 "PaymentMgmt_Dashboard_Subtitle" = "Review orders, refunds, returns, and payment history";
 "PaymentMgmt_Dashboard_Settings_Title" = "Payment Basics";
@@ -2337,7 +2353,10 @@
 "HomeControl_Section_SuggestionAccessories_Label" = "Essentials for your pet";
 "HomeControl_Section_SuggestionAccessories_Description" = "Accessory recommendations shown beside the suggestions feed.";
 "HomeControl_Section_Suggestions_Label" = "Relevant for your pet";
-"HomeControl_Section_Suggestions_Description" = "Personalized item suggestions.";
+"HomeControl_Section_Suggestions_Description" = "Picks for your pet. May include a separate preview of up to eight services.";
+"HomeControl_Suggestions_AfterServices" = "Suggestions only preview services that weren’t shown in the directory.";
+"HomeControl_Suggestions_First" = "Suggestions can show up to eight services first. The directory previews the rest.";
+"HomeControl_Suggestions_ServicesHidden" = "The directory is hidden. Suggestions can still show matching services.";
 "HomeControl_Section_Carousel_Label" = "Promo Carousel";
 "HomeControl_Section_Carousel_Description" = "Auto-scrolling promotional banners.";
 "HomeControl_Section_LastFood_Label" = "Food and nutrition";
@@ -2346,8 +2365,8 @@
 "HomeControl_Section_Medicines_Description" = "Pet medicines and health treatments rail.";
 "HomeControl_Section_AdsNearBy_Label" = "Near your area";
 "HomeControl_Section_AdsNearBy_Description" = "Pet ads near the user's location.";
-"HomeControl_Section_NearbyServices_Label" = "Care and services";
-"HomeControl_Section_NearbyServices_Description" = "Geo-aware service providers.";
+"HomeControl_Section_NearbyServices_Label" = "Services";
+"HomeControl_Section_NearbyServices_Description" = "Service directory. Hiding it keeps service previews in suggestions enabled.";
 "HomeControl_Section_Adopt_Label" = "Meet your next companion";
 "HomeControl_Section_Adopt_Description" = "Adoption call-to-action card.";
 "HomeControl_Section_BuyAgain_Label" = "Buy again";

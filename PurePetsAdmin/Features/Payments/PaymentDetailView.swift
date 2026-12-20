@@ -1,6 +1,84 @@
 import SwiftUI
 @preconcurrency import FirebaseFirestore
 
+// Snapshot presentation shared by the order list and detail screen.
+@MainActor
+enum AdminOrderItemSnapshot {
+    static func name(_ item: [String: Any]) -> String? {
+        let keys = Language.isRTL()
+            ? ["nameAr", "name", "nameEn", "title", "productName"]
+            : ["nameEn", "name", "title", "productName"]
+        for key in keys {
+            if let value = item[key] as? String {
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        }
+        return nil
+    }
+
+    /// Checkout snapshots use imageURL. Legacy snapshots may still carry the
+    /// original catalog image arrays; read them without fetching catalog records.
+    static func imageURL(_ item: [String: Any]) -> String? {
+        let directKeys = [
+            "imageURL", "imageUrl", "image_url",
+            "productImageURL", "productImageUrl",
+            "thumbnailURL", "thumbnailUrl", "photoURL", "photoUrl"
+        ]
+
+        for key in directKeys {
+            if let url = normalizedOrderImageURL(item[key]) { return url }
+        }
+
+        let collectionKeys = ["imageURLsArray", "imageURLs", "imagesURLs", "imageItems", "images"]
+        let nestedKeys = ["url", "imageURL", "imageUrl", "src", "downloadURL"]
+
+        for key in collectionKeys {
+            guard let values = item[key] as? [Any] else { continue }
+            for value in values {
+                if let url = normalizedOrderImageURL(value) { return url }
+                guard let image = value as? [String: Any] else { continue }
+                for nestedKey in nestedKeys {
+                    if let url = normalizedOrderImageURL(image[nestedKey]) { return url }
+                }
+            }
+        }
+
+        return nil
+    }
+
+    static func normalizedOrderImageURL(_ candidate: Any?) -> String? {
+        let raw: String
+        if let value = candidate as? String {
+            raw = value
+        } else if let value = candidate as? URL {
+            raw = value.absoluteString
+        } else {
+            return nil
+        }
+
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        if let direct = URL(string: trimmed),
+           let scheme = direct.scheme?.lowercased(),
+           ["http", "https"].contains(scheme),
+           direct.host != nil {
+            return trimmed
+        }
+
+        let allowed = CharacterSet.urlQueryAllowed.union(.urlPathAllowed)
+        guard let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: allowed),
+              let url = URL(string: encoded),
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              url.host != nil else {
+            return nil
+        }
+        return encoded
+    }
+}
+
 // MARK: - Admin Payment Detail View (NextGen V6 Reimagined)
 
 /// Flagship native dossier for order management, payment settlement, customer profile,
@@ -22,6 +100,7 @@ struct AdminPaymentDetailView: View {
     @State private var isShowingAllOrderItems = false
     @State private var presentingDriverPicker = false
     @State private var itemReview: OfficialReviewDraft?
+    @State private var selectedSupportRequest: OrderSupportRequestSheetItem?
 
     init(orderID: String, session: AdminSession? = nil, onDismiss: (() -> Void)? = nil) {
         self.orderID = orderID
@@ -96,6 +175,18 @@ struct AdminPaymentDetailView: View {
                 adminActionNote = ""
             }
             .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        }
+        .sheet(item: $selectedSupportRequest) { item in
+            if let record = viewModel.record {
+                OrderSupportRequestResolutionSheet(
+                    record: record,
+                    request: item.request,
+                    viewModel: viewModel
+                ) {
+                    selectedSupportRequest = nil
+                }
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+            }
         }
         .sheet(isPresented: $presentingDriverPicker) {
             if let dossier = viewModel.officialDeliveryDossier,
@@ -333,6 +424,10 @@ struct AdminPaymentDetailView: View {
                     )
                 }
 
+                if !record.requests.isEmpty {
+                    orderSupportRequestsSection(record)
+                }
+
                 actionsSection(record)
                 overviewSection(record)
                 customerSection(record)
@@ -344,6 +439,185 @@ struct AdminPaymentDetailView: View {
         }
         .refreshable { viewModel.loadData() }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    // MARK: - 0. Order Support Requests (Orders/{orderId}/requests)
+
+    private func orderSupportRequestsSection(_ record: PPPaymentAdminRecord) -> some View {
+        let requests = record.requests
+        let openCount = requests.filter { $0.isOpen() }.count
+        let canManagePayments = PPPaymentManagementService.shared().currentAdminCanManagePayments()
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "lifepreserver.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(openCount > 0 ? AdminSurface.amber : AdminSurface.primary)
+                Text(Language.isRTL() ? "طلبات دعم الطلب" : "Order Support Requests")
+                    .font(AdminType.headline)
+                    .foregroundStyle(AdminSurface.primaryText)
+                Spacer(minLength: 4)
+                if openCount > 0 {
+                    Text(Language.isRTL() ? "\(openCount) مفتوح" : "\(openCount) Open")
+                        .font(AdminType.caption2Bold)
+                        .foregroundStyle(AdminSurface.amber)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(AdminSurface.amber.opacity(0.14), in: Capsule())
+                } else {
+                    Text("\(requests.count)")
+                        .font(AdminType.caption2Bold)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(AdminSurface.control, in: Capsule())
+                }
+            }
+
+            ForEach(Array(requests.enumerated()), id: \.offset) { _, req in
+                let availableActions = availableSupportResolutionActions(for: req, record: record)
+                let typeTitle = PPPaymentAdminDisplayTitleForRequestType(req.type)
+                let statusTitle = PPPaymentAdminDisplayTitleForRequestStatus(req.status)
+                let statusTint: Color = req.isOpen() ? AdminSurface.amber : AdminSurface.emerald
+                let headline = !req.subject.isEmpty ? req.subject : (!req.reasonTitle.isEmpty ? req.reasonTitle : typeTitle)
+                let adminReviewNote = (req.adminReview?["note"] as? String)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let adminReviewerName = (req.adminReview?["adminName"] as? String)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let attachmentURLs: [String] = req.attachments.compactMap { entry in
+                    for key in ["attachmentURL", "url", "downloadURL", "imageURL"] {
+                        if let raw = entry[key] as? String,
+                           !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                        }
+                    }
+                    return nil
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(typeTitle)
+                                .font(AdminType.caption2Bold)
+                                .foregroundStyle(AdminSurface.primary)
+                            Text(headline)
+                                .font(AdminType.subheadlineBold)
+                                .foregroundStyle(AdminSurface.primaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 6)
+                        Text(statusTitle)
+                            .font(AdminType.caption2Bold)
+                            .foregroundStyle(statusTint)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(statusTint.opacity(0.14), in: Capsule())
+                    }
+
+                    if !req.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(req.notes)
+                            .font(AdminType.caption)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if !attachmentURLs.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(attachmentURLs, id: \.self) { url in
+                                    AdminRemoteImage(
+                                        urlString: url,
+                                        contentMode: .fill,
+                                        targetSize: CGSize(width: 68, height: 68)
+                                    ) {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(AdminSurface.control)
+                                    }
+                                    .frame(width: 68, height: 68)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                }
+                            }
+                        }
+                    }
+
+                    if !adminReviewNote.isEmpty {
+                        HStack(alignment: .top, spacing: 6) {
+                            Image(systemName: "checkmark.bubble.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AdminSurface.emerald)
+                                .padding(.top, 2)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(adminReviewerName.isEmpty
+                                     ? (Language.isRTL() ? "رد الإدارة" : "Admin Response")
+                                     : adminReviewerName)
+                                    .font(AdminType.caption2Bold)
+                                    .foregroundStyle(AdminSurface.primaryText)
+                                Text(adminReviewNote)
+                                    .font(AdminType.caption)
+                                    .foregroundStyle(AdminSurface.secondaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(AdminSurface.emerald.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+
+                    if canManagePayments && !availableActions.isEmpty {
+                        Button {
+                            triggerHaptic()
+                            selectedSupportRequest = OrderSupportRequestSheetItem(
+                                id: req.requestId.isEmpty ? UUID().uuidString : req.requestId,
+                                request: req
+                            )
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "checkmark.shield.fill")
+                                    .font(.system(size: 13, weight: .bold))
+                                Text(Language.isRTL() ? "مراجعة والرد على الطلب" : "Review & Resolve Request")
+                                    .font(AdminType.subheadlineBold)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 42)
+                            .foregroundStyle(.white)
+                            .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .disabled(viewModel.isBusy)
+                    }
+                }
+                .padding(12)
+                .background(AdminSurface.control.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(
+                            req.isOpen() ? AdminSurface.amber.opacity(0.45) : AdminSurface.hairline.opacity(0.7),
+                            lineWidth: 1
+                        )
+                )
+            }
+        }
+        .padding(14)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
+                .strokeBorder(AdminSurface.hairline.opacity(0.75), lineWidth: 0.8)
+        )
+    }
+
+    private func availableSupportResolutionActions(
+        for request: PPPaymentAdminSupportRequest,
+        record: PPPaymentAdminRecord
+    ) -> [PPPaymentAdminRequestResolution] {
+        let canRefund = PPPaymentManagementService.shared().currentAdminCanRefundPayments()
+        let all: [PPPaymentAdminRequestResolution] = [
+            .approve, .reject, .complete, .refund, .partialRefund, .close
+        ]
+        return all.filter { action in
+            if (action == .refund || action == .partialRefund) && !canRefund {
+                return false
+            }
+            return PPPaymentAdminRecord.canResolveRequest(request, with: action, order: record)
+        }
     }
 
     // MARK: - 1. Executive Decision Apex (Crown Briefing Chamber)
@@ -443,7 +717,7 @@ struct AdminPaymentDetailView: View {
                             lineTotalText: lineTotal.map { formatCurrency($0, currency: itemCurrency) },
                             variantSummary: orderItemVariantSummary(item),
                             sku: orderItemSKU(item),
-                            imageURL: orderItemImageURL(item),
+                            imageURL: AdminOrderItemSnapshot.imageURL(item),
                             index: index + 1
                         )
                         .transition(.opacity.combined(with: .move(edge: .top)))
@@ -534,16 +808,7 @@ struct AdminPaymentDetailView: View {
     }
 
     private func orderItemDisplayName(_ item: [String: Any]) -> String {
-        let keys = Language.isRTL()
-            ? ["nameAr", "name", "nameEn", "title", "productName"]
-            : ["nameEn", "name", "title", "productName"]
-        for key in keys {
-            if let value = item[key] as? String {
-                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty { return trimmed }
-            }
-        }
-        return valueOrUnavailable(item["id"] as? String ?? item["itemID"] as? String)
+        AdminOrderItemSnapshot.name(item) ?? valueOrUnavailable(item["id"] as? String ?? item["itemID"] as? String)
     }
 
     private func orderItemDouble(_ value: Any?) -> Double? {
@@ -645,67 +910,6 @@ struct AdminPaymentDetailView: View {
             if !trimmed.isEmpty { return trimmed }
         }
         return nil
-    }
-
-    /// Checkout snapshots use imageURL. Legacy snapshots may still carry the
-    /// original catalog image arrays; read them without fetching catalog records.
-    private func orderItemImageURL(_ item: [String: Any]) -> String? {
-        let directKeys = [
-            "imageURL", "imageUrl", "image_url",
-            "productImageURL", "productImageUrl",
-            "thumbnailURL", "thumbnailUrl", "photoURL", "photoUrl"
-        ]
-
-        for key in directKeys {
-            if let url = normalizedOrderImageURL(item[key]) { return url }
-        }
-
-        let collectionKeys = ["imageURLsArray", "imageURLs", "imagesURLs", "imageItems", "images"]
-        let nestedKeys = ["url", "imageURL", "imageUrl", "src", "downloadURL"]
-
-        for key in collectionKeys {
-            guard let values = item[key] as? [Any] else { continue }
-            for value in values {
-                if let url = normalizedOrderImageURL(value) { return url }
-                guard let image = value as? [String: Any] else { continue }
-                for nestedKey in nestedKeys {
-                    if let url = normalizedOrderImageURL(image[nestedKey]) { return url }
-                }
-            }
-        }
-
-        return nil
-    }
-
-    private func normalizedOrderImageURL(_ candidate: Any?) -> String? {
-        let raw: String
-        if let value = candidate as? String {
-            raw = value
-        } else if let value = candidate as? URL {
-            raw = value.absoluteString
-        } else {
-            return nil
-        }
-
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-
-        if let direct = URL(string: trimmed),
-           let scheme = direct.scheme?.lowercased(),
-           ["http", "https"].contains(scheme),
-           direct.host != nil {
-            return trimmed
-        }
-
-        let allowed = CharacterSet.urlQueryAllowed.union(.urlPathAllowed)
-        guard let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: allowed),
-              let url = URL(string: encoded),
-              let scheme = url.scheme?.lowercased(),
-              ["http", "https"].contains(scheme),
-              url.host != nil else {
-            return nil
-        }
-        return encoded
     }
 
     private func orderReferenceControl(_ reference: String) -> some View {
@@ -1005,7 +1209,7 @@ struct AdminPaymentDetailView: View {
     }
 
     private func resolvedCustomerPhotoURL(_ record: PPPaymentAdminRecord) -> String? {
-        normalizedOrderImageURL(record.userPhotoURL as String?)
+        AdminOrderItemSnapshot.normalizedOrderImageURL(record.userPhotoURL as String?)
     }
 
     private func resolvedCustomerAddress(_ record: PPPaymentAdminRecord) -> String? {
@@ -3024,6 +3228,47 @@ final class PaymentDetailViewModel: ObservableObject {
         isLoading || isPerformingAction || officialActionInFlight || officialFulfillmentLoading
     }
 
+    func resolveSupportRequest(
+        _ request: PPPaymentAdminSupportRequest,
+        action: PPPaymentAdminRequestResolution,
+        note: String,
+        amount: NSNumber?,
+        completion: @escaping (Bool, String?) -> Void
+    ) {
+        guard let record, !isPerformingAction else {
+            completion(false, nil)
+            return
+        }
+        isPerformingAction = true
+        errorMessage = nil
+        lastSuccessMessage = nil
+        PPPaymentManagementService.shared().resolve(
+            request,
+            forOrder: record,
+            action: action,
+            note: note,
+            amount: amount
+        ) { [weak self] updatedRecord, error in
+            let errorText = error?.localizedDescription
+            Task { @MainActor in
+                guard let self else { return }
+                self.isPerformingAction = false
+                if let errorText {
+                    self.errorMessage = errorText
+                    completion(false, errorText)
+                    return
+                }
+                if let updatedRecord {
+                    self.record = updatedRecord
+                }
+                self.lastSuccessMessage = Language.isRTL()
+                    ? "تم تحديث طلب الدعم وإشعار العميل."
+                    : "Support request updated and customer notified."
+                completion(true, nil)
+            }
+        }
+    }
+
     private func showOfficialFulfillmentFeedback(
         titleKey: String,
         titleFallback: String,
@@ -3904,5 +4149,176 @@ private struct OfficialReviewSheet: View {
             }
         }
         .padding().background(AdminSurface.surface)
+    }
+}
+
+private struct OrderSupportRequestSheetItem: Identifiable {
+    let id: String
+    let request: PPPaymentAdminSupportRequest
+}
+
+private struct OrderSupportRequestResolutionSheet: View {
+    let record: PPPaymentAdminRecord
+    let request: PPPaymentAdminSupportRequest
+    @ObservedObject var viewModel: PaymentDetailViewModel
+    let onResolved: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedAction: PPPaymentAdminRequestResolution?
+    @State private var noteText: String = ""
+    @State private var partialAmountText: String = ""
+    @State private var inlineError: String?
+
+    private var availableActions: [PPPaymentAdminRequestResolution] {
+        let canRefund = PPPaymentManagementService.shared().currentAdminCanRefundPayments()
+        let ordered: [PPPaymentAdminRequestResolution] = [
+            .approve, .complete, .refund, .partialRefund, .reject, .close
+        ]
+        return ordered.filter { action in
+            if (action == .refund || action == .partialRefund) && !canRefund {
+                return false
+            }
+            return PPPaymentAdminRecord.canResolveRequest(request, with: action, order: record)
+        }
+    }
+
+    private var trimmedNote: String {
+        noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var parsedPartialAmount: Double? {
+        let cleaned = partialAmountText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+        return Double(cleaned)
+    }
+
+    private var canSubmit: Bool {
+        guard let action = selectedAction, trimmedNote.count >= 3, !viewModel.isPerformingAction else {
+            return false
+        }
+        if action == .partialRefund {
+            guard let amt = parsedPartialAmount, amt > 0, amt < record.totalAmount else {
+                return false
+            }
+        }
+        return true
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(header: Text(Language.isRTL() ? "تفاصيل طلب العميل" : "Customer Request")) {
+                    LabeledContent(
+                        Language.isRTL() ? "النوع" : "Type",
+                        value: PPPaymentAdminDisplayTitleForRequestType(request.type)
+                    )
+                    LabeledContent(
+                        Language.isRTL() ? "الحالة الحالية" : "Current Status",
+                        value: PPPaymentAdminDisplayTitleForRequestStatus(request.status)
+                    )
+                    if !request.reasonTitle.isEmpty {
+                        LabeledContent(
+                            Language.isRTL() ? "السبب" : "Reason",
+                            value: request.reasonTitle
+                        )
+                    }
+                    if !request.notes.isEmpty {
+                        Text(request.notes)
+                            .font(AdminType.body)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                }
+
+                Section(header: Text(Language.isRTL() ? "الإجراء الإداري" : "Resolution Action")) {
+                    ForEach(availableActions, id: \.rawValue) { action in
+                        Button {
+                            selectedAction = action
+                            inlineError = nil
+                        } label: {
+                            HStack {
+                                Text(PPPaymentAdminDisplayTitleForResolutionAction(action))
+                                    .foregroundStyle(action == .reject ? AdminSurface.crimson : AdminSurface.primaryText)
+                                Spacer()
+                                if selectedAction == action {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(AdminSurface.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if selectedAction == .partialRefund {
+                    Section(header: Text(Language.isRTL() ? "مبلغ الاسترداد الجزئي" : "Partial Refund Amount")) {
+                        TextField(
+                            String(format: "0.01 - %.2f %@", max(0.01, record.totalAmount - 0.01), record.currency.isEmpty ? "QAR" : record.currency),
+                            text: $partialAmountText
+                        )
+                        .keyboardType(.decimalPad)
+                    }
+                }
+
+                Section(
+                    header: Text(Language.isRTL() ? "رد الإدارة (مطلوب)" : "Admin Response Note (Required)"),
+                    footer: Text(Language.isRTL() ? "يُحفظ هذا الرد في سجل الطلب ويصل إشعار للعميل (3 أحرف على الأقل)." : "Saved to the request audit trail and triggers a customer notification (min 3 characters).")
+                ) {
+                    TextEditor(text: $noteText)
+                        .frame(minHeight: 90)
+                }
+
+                if let inlineError {
+                    Section {
+                        Text(inlineError)
+                            .font(AdminType.caption)
+                            .foregroundStyle(AdminSurface.crimson)
+                    }
+                }
+            }
+            .navigationTitle(Language.isRTL() ? "مراجعة طلب الدعم" : "Resolve Support Request")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Language.get("Cancel", alter: "Cancel")) { dismiss() }
+                        .disabled(viewModel.isPerformingAction)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        submit()
+                    } label: {
+                        if viewModel.isPerformingAction {
+                            ProgressView()
+                        } else {
+                            Text(Language.isRTL() ? "تأكيد" : "Submit")
+                                .fontWeight(.bold)
+                        }
+                    }
+                    .disabled(!canSubmit)
+                }
+            }
+            .onAppear {
+                if selectedAction == nil {
+                    selectedAction = availableActions.first
+                }
+            }
+        }
+    }
+
+    private func submit() {
+        guard let action = selectedAction else { return }
+        let amountNumber: NSNumber? = (action == .partialRefund) ? parsedPartialAmount.map(NSNumber.init(value:)) : nil
+        inlineError = nil
+        viewModel.resolveSupportRequest(
+            request,
+            action: action,
+            note: trimmedNote,
+            amount: amountNumber
+        ) { success, errorMsg in
+            if success {
+                onResolved()
+            } else {
+                inlineError = errorMsg ?? (Language.isRTL() ? "تعذر تنفيذ الإجراء." : "Could not resolve request.")
+            }
+        }
     }
 }

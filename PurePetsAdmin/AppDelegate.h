@@ -17,5 +17,6 @@
 + (BOOL)pp_isNotificationPayloadRoutable:(NSDictionary *)payload;
 + (NSString *)pp_partnerApplicationIDFromNotificationPayload:(NSDictionary *)payload;
 + (NSString *)pp_deliveryAccessRequestUIDFromNotificationPayload:(NSDictionary *)payload;
++ (NSString *)pp_supportThreadIDFromNotificationPayload:(NSDictionary *)payload;
 
 @end

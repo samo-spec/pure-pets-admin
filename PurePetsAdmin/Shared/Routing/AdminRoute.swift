@@ -23,6 +23,7 @@ enum AdminRoute: Hashable, Identifiable {
     case staff
     case account
     case chats
+    case supportThread(String)
     case notifications
     case notificationComposer
     case notificationSettings
@@ -73,6 +74,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .staff: return "staff"
         case .account: return "account"
         case .chats: return "chats"
+        case .supportThread: return "supportThread"
         case .notifications: return "notifications"
         case .notificationComposer: return "notificationComposer"
         case .notificationSettings: return "notificationSettings"
@@ -105,6 +107,7 @@ enum AdminRoute: Hashable, Identifiable {
         if case let .driverTask(task) = self { return task }
         if case let .providerApplication(applicationID) = self { return applicationID }
         if case let .deliveryAccessRequest(requestUID) = self { return requestUID }
+        if case let .supportThread(threadID) = self { return threadID }
         return nil
     }
 
@@ -126,7 +129,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .users: return "UsersSection"
         case .staff: return "Staff_Management"
         case .account: return "EditMyAccount_Title"
-        case .chats: return "Chats"
+        case .chats, .supportThread: return "Chats"
         case .notifications: return "Notifications"
         case .notificationComposer: return "SendPushNotification"
         case .notificationSettings: return "Notification Settings"
@@ -171,7 +174,7 @@ enum AdminRoute: Hashable, Identifiable {
             return "CommandCenter_People_Title"
         case .staff:
             return "CommandCenter_TeamAccess_Title"
-        case .chats:
+        case .chats, .supportThread:
             return "CommandCenter_Conversations_Title"
         case .account, .notifications, .notificationComposer, .notificationSettings, .settings,
              .accounting, .audit, .categories, .banners, .listings:
@@ -197,7 +200,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .users: return "person.2"
         case .staff: return "person.3.sequence"
         case .account: return "person.crop.circle"
-        case .chats: return "bubble.left.and.bubble.right"
+        case .chats, .supportThread: return "bubble.left.and.bubble.right"
         case .notifications: return "bell"
         case .notificationComposer: return "paperplane"
         case .notificationSettings: return "bell.circle"
@@ -244,7 +247,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .users: return ["users.view", "users.manage", "users.block", "users.features.view", "users.features.manage", "users.subscriptions.view", "users.subscriptions.manage", "users.restrictions.view", "users.restrictions.manage"]
         case .staff: return ["staff.view", "staff.manage"]
         case .account, .settings: return []
-        case .chats: return ["support.view", "support.manage"]
+        case .chats, .supportThread: return ["support.view", "support.manage"]
         case .notifications: return ["notifications.view", "support.view", "support.manage", "moderation.view", "moderation.manage"]
         case .notificationComposer: return ["notifications.send"]
         case .notificationSettings: return ["notifications.view", "notifications.send", "support.manage", "moderation.manage", "users.block"]
@@ -326,12 +329,14 @@ final class AdminRouter: ObservableObject {
     private var pendingDriverTask: String?
     private var pendingProviderApplicationID: String?
     private var pendingDeliveryAccessRequestUID: String?
+    private var pendingSupportThreadID: String?
 
     func resetProtectedRoutes(preservingPendingDriverTask: Bool = false) {
         presentedRoute = nil
         pendingPaymentOrderID = nil
         pendingProviderApplicationID = nil
         pendingDeliveryAccessRequestUID = nil
+        pendingSupportThreadID = nil
         if !preservingPendingDriverTask { pendingDriverTask = nil }
         permissionDenied = false
     }
@@ -372,6 +377,12 @@ final class AdminRouter: ObservableObject {
         pendingDeliveryAccessRequestUID = clean
     }
 
+    func enqueueSupportThread(_ threadID: String) {
+        let clean = threadID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.count <= 200, !clean.contains("/") else { return }
+        pendingSupportThreadID = clean
+    }
+
     func consumePendingRoute(session: AdminSession) {
         if let task = pendingDriverTask {
             pendingDriverTask = nil
@@ -386,6 +397,11 @@ final class AdminRouter: ObservableObject {
         if let requestUID = pendingDeliveryAccessRequestUID {
             pendingDeliveryAccessRequestUID = nil
             present(.deliveryAccessRequest(requestUID), session: session)
+            return
+        }
+        if let threadID = pendingSupportThreadID {
+            pendingSupportThreadID = nil
+            present(.supportThread(threadID), session: session)
             return
         }
         guard let pendingPaymentOrderID else { return }

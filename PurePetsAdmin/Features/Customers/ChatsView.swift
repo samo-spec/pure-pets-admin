@@ -276,6 +276,7 @@ struct SupportThread: Identifiable, Equatable, Sendable {
     let sourceScreen: String
     let sourceEntityID: String
     let initialCustomerPhotoURL: String
+    let assignedTo: String
 
     init(data: [String: Any], documentID: String, currentUID: String) {
         id = documentID
@@ -289,6 +290,8 @@ struct SupportThread: Identifiable, Equatable, Sendable {
         lifecycleVersion = (data["supportLifecycleVersion"] as? NSNumber)?.intValue ?? 0
         sourcePlatform = supportTrimmed(data["sourcePlatform"])
         supportTopic = SupportInquiryTopic(rawValue: supportTrimmed(data["supportTopic"]))
+        let rawAssignee = supportTrimmed(data["assignedTo"])
+        assignedTo = rawAssignee == SupportContract.officialSupportUserID ? "" : rawAssignee
 
         let cid = SupportThread.resolveCustomerID(data: data, currentUID: currentUID)
         customerID = cid
@@ -466,32 +469,63 @@ struct SupportMessage: Identifiable, Equatable, Sendable {
 private struct SupportCommandResult: Sendable {
     let supportStatus: String?
     let lifecycleVersion: Int?
+    let assignedTo: String?
     let isStale: Bool
+}
+
+private struct SupportCommandFailure: Sendable {
+    let message: String
+    let isAssignedToOther: Bool
+    let assignedTo: String
 }
 
 private enum SupportCommand {
     /// Single mutation entry point. Mirrors the legacy callable exactly.
-    /// A nil result means the command failed; the caller decides the copy.
-    static func invoke(
+    static func invokeDetailed(
         payload: sending [String: Any],
-        completion: @escaping @Sendable (SupportCommandResult?) -> Void
+        completion: @escaping @Sendable (Result<SupportCommandResult, SupportCommandFailure>) -> Void
     ) {
         let callable = Functions
             .functions(region: SupportContract.callableRegion)
             .httpsCallable(SupportContract.callableName)
         callable.timeoutInterval = SupportContract.callableTimeout
         callable.call(payload) { result, error in
-            if error != nil {
-                completion(nil)
+            if let error {
+                let nsError = error as NSError
+                let details = nsError.userInfo[FunctionsErrorDetailsKey] as? [String: Any] ?? [:]
+                let detailCode = supportTrimmed(details["code"])
+                let assigned = supportTrimmed(details["assignedTo"])
+                let lowerMsg = error.localizedDescription.lowercased()
+                let isCollision = detailCode == "SUPPORT_ASSIGNED_TO_OTHER"
+                    || lowerMsg.contains("assigned to another staff member")
+                completion(.failure(SupportCommandFailure(
+                    message: error.localizedDescription,
+                    isAssignedToOther: isCollision,
+                    assignedTo: assigned
+                )))
                 return
             }
             let data = result?.data as? [String: Any] ?? [:]
             let status = supportTrimmed(data["supportStatus"])
-            completion(SupportCommandResult(
+            let assigned = supportTrimmed(data["assignedTo"])
+            completion(.success(SupportCommandResult(
                 supportStatus: status.isEmpty ? nil : status,
                 lifecycleVersion: (data["supportLifecycleVersion"] as? NSNumber)?.intValue,
+                assignedTo: assigned.isEmpty ? nil : assigned,
                 isStale: (data["stale"] as? Bool) == true
-            ))
+            )))
+        }
+    }
+
+    static func invoke(
+        payload: sending [String: Any],
+        completion: @escaping @Sendable (SupportCommandResult?) -> Void
+    ) {
+        invokeDetailed(payload: payload) { outcome in
+            switch outcome {
+            case .success(let value): completion(value)
+            case .failure: completion(nil)
+            }
         }
     }
 }
@@ -639,14 +673,18 @@ final class AdminSupportChatsViewModel: ObservableObject {
 
 @available(iOS 16.0, *)
 struct AdminChatsView: View {
+    let initialThreadID: String?
     var onDismiss: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.sizeCategory) private var sizeCategory
     @StateObject private var viewModel = AdminSupportChatsViewModel()
     @State private var selectedThread: SupportThread?
+    @State private var didConsumeInitialThread = false
 
-    init(onDismiss: (() -> Void)? = nil) {
+    init(initialThreadID: String? = nil, onDismiss: (() -> Void)? = nil) {
+        let clean = initialThreadID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.initialThreadID = (clean?.isEmpty == false) ? clean : nil
         self.onDismiss = onDismiss
     }
 
@@ -671,7 +709,36 @@ struct AdminChatsView: View {
         .onAppear { viewModel.start() }
         .onDisappear { viewModel.stop() }
         .onChange(of: viewModel.searchText) { _ in viewModel.applyFilter() }
+        .onChange(of: viewModel.threads) { _ in openInitialThreadIfNeeded() }
+        .onChange(of: viewModel.isLoading) { _ in openInitialThreadIfNeeded() }
         .background(threadPushLink)
+    }
+
+    private func openInitialThreadIfNeeded() {
+        guard !didConsumeInitialThread,
+              let targetID = initialThreadID,
+              !targetID.isEmpty,
+              !viewModel.accessDenied,
+              !viewModel.currentUID.isEmpty else { return }
+
+        if let matched = viewModel.threads.first(where: { $0.id == targetID }) {
+            didConsumeInitialThread = true
+            selectedThread = matched
+            return
+        }
+        guard !viewModel.isLoading else { return }
+        didConsumeInitialThread = true
+        let uid = viewModel.currentUID
+        Firestore.firestore()
+            .collection(SupportContract.chatsCollection)
+            .document(targetID)
+            .getDocument { snapshot, _ in
+                guard let snapshot, snapshot.exists, let data = snapshot.data() else { return }
+                let loaded = SupportThread(data: data, documentID: snapshot.documentID, currentUID: uid)
+                Task { @MainActor in
+                    selectedThread = loaded
+                }
+            }
     }
 
     private var threadPushLink: some View {
@@ -1038,10 +1105,13 @@ final class AdminSupportThreadViewModel: ObservableObject {
     @Published private(set) var status: SupportStatus
     @Published private(set) var lifecycleVersion: Int
     @Published private(set) var title: String
+    @Published private(set) var assignedTo: String
+    @Published private(set) var assignedAgentName: String = ""
 
     @Published var draft: String = ""
     @Published private(set) var isSending = false
     @Published private(set) var isUpdatingStatus = false
+    @Published private(set) var isAssigning = false
     @Published var alertMessage: String?
 
     let threadID: String
@@ -1093,6 +1163,7 @@ final class AdminSupportThreadViewModel: ObservableObject {
         status = thread.status
         lifecycleVersion = thread.lifecycleVersion
         title = thread.displayName
+        assignedTo = thread.assignedTo
         customerID = thread.customerID
         sourcePlatform = thread.sourcePlatform
         currentTopic = thread.supportTopic
@@ -1113,19 +1184,31 @@ final class AdminSupportThreadViewModel: ObservableObject {
 
     var allowsReply: Bool { status.allowsReply }
 
+    var isAssignedToMe: Bool {
+        !assignedTo.isEmpty && assignedTo == currentUID
+    }
+
+    var isAssignedToOther: Bool {
+        !assignedTo.isEmpty && assignedTo != currentUID && assignedTo != SupportContract.officialSupportUserID
+    }
+
     var canSend: Bool {
         canManage
             && allowsReply
+            && !isAssignedToOther
             && !isSending
             && !isUpdatingStatus
+            && !isAssigning
             && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var canSendSticker: Bool {
         canManage
             && allowsReply
+            && !isAssignedToOther
             && !isSending
             && !isUpdatingStatus
+            && !isAssigning
             && !threadID.isEmpty
             && !currentUID.isEmpty
     }
@@ -1133,7 +1216,9 @@ final class AdminSupportThreadViewModel: ObservableObject {
     /// Legacy placeholder precedence, preserved in order.
     var composerPlaceholder: String {
         if !canManage { return supportText("SupportChats_ManageDenied", "الرد يتطلب صلاحية support.manage.") }
+        if isAssignedToOther { return supportText("SupportChats_AssignedToOther_Placeholder", "المحادثة مُسنَدة لموظف آخر — استلمها أولاً للرد.") }
         if !allowsReply { return supportText("SupportChats_ReopenToReply", "اضبط الحالة على نشطة قبل الرد.") }
+        if isAssigning { return supportText("SupportChats_Assigning", "جارٍ استلام المحادثة…") }
         if isUpdatingStatus { return supportText("SupportChats_StatusUpdating", "جارٍ تحديث حالة المحادثة…") }
         if isSending { return supportText("SupportChats_Sending", "جارٍ إرسال الرد…") }
         return supportText("SupportChats_MessagePlaceholder", "الرد على العميل")
@@ -1151,6 +1236,9 @@ final class AdminSupportThreadViewModel: ObservableObject {
         enrichCustomerProfile()
         PPAdminStickerStore.shared.warmStickerCache()
         resolveInitialChatContext()
+        if !assignedTo.isEmpty {
+            resolveAssignedAgentName(assignedTo)
+        }
     }
 
     func stop() {
@@ -1185,6 +1273,12 @@ final class AdminSupportThreadViewModel: ObservableObject {
                     guard let self, self.listenerGeneration == generation else { return }
                     self.status = projected.status
                     self.lifecycleVersion = projected.lifecycleVersion
+                    if self.assignedTo != projected.assignedTo {
+                        self.assignedTo = projected.assignedTo
+                        self.resolveAssignedAgentName(projected.assignedTo)
+                    } else if !projected.assignedTo.isEmpty && self.assignedAgentName.isEmpty {
+                        self.resolveAssignedAgentName(projected.assignedTo)
+                    }
                     if !projected.displayName.isEmpty && (self.customerName.isEmpty || self.customerName == self.threadID.prefix(8) || self.customerName == self.customerID.prefix(8)) {
                         self.customerName = projected.displayName
                         self.title = projected.displayName
@@ -1375,8 +1469,9 @@ final class AdminSupportThreadViewModel: ObservableObject {
             return
         }
 
-        // CASE 4: App Screen Origin
-        if !screen.isEmpty {
+        // CASE 4: Specific Non-Generic App Screen Origin
+        let genericScreens: Set<String> = ["support_chat", "support", "chat", "account_menu", "general"]
+        if !screen.isEmpty && !genericScreens.contains(screen.lowercased()) {
             self.chatContext = SupportChatContextDescriptor(
                 category: .appScreen,
                 title: String(format: supportText("SupportContext_FromScreen_Format", "استفسار من: %@"), screen),
@@ -1689,7 +1784,7 @@ final class AdminSupportThreadViewModel: ObservableObject {
         isSending = true
         draft = ""
 
-        SupportCommand.invoke(payload: [
+        SupportCommand.invokeDetailed(payload: [
             "action": "send_staff_reply",
             "threadId": threadID,
             "messageId": pendingMessageID,
@@ -1697,20 +1792,87 @@ final class AdminSupportThreadViewModel: ObservableObject {
             "sourceApp": SupportContract.sourceApp,
             "sourcePlatform": SupportContract.sourcePlatform,
             "message": ["text": text, "type": 0]
-        ]) { [weak self] result in
+        ]) { [weak self] outcome in
             Task { @MainActor in
                 guard let self else { return }
                 self.isSending = false
-                guard let response = result else {
+                switch outcome {
+                case .failure(let failure):
                     // Restore the text and keep the command ID for an idempotent retry.
                     self.draft = text
-                    self.alertMessage = supportText("SupportChats_ReplyError", "تعذر إرسال رد الدعم.")
-                    return
+                    if failure.isAssignedToOther {
+                        if !failure.assignedTo.isEmpty {
+                            self.assignedTo = failure.assignedTo
+                            self.resolveAssignedAgentName(failure.assignedTo)
+                        }
+                        self.alertMessage = supportText(
+                            "SupportChats_AssignedCollision_Alert",
+                            "هذه المحادثة مُسنَدة حالياً لموظف آخر. اضغط \"استلام المحادثة\" في الأعلى لتولي الرد."
+                        )
+                    } else {
+                        self.alertMessage = failure.message.isEmpty
+                            ? supportText("SupportChats_ReplyError", "تعذر إرسال رد الدعم.")
+                            : failure.message
+                    }
+                case .success(let response):
+                    self.pendingMessageID = ""
+                    self.pendingMessageText = ""
+                    self.status = SupportStatus(raw: response.supportStatus ?? "active")
+                    if let version = response.lifecycleVersion { self.lifecycleVersion = version }
                 }
-                self.pendingMessageID = ""
-                self.pendingMessageText = ""
-                self.status = SupportStatus(raw: response.supportStatus ?? "active")
-                if let version = response.lifecycleVersion { self.lifecycleVersion = version }
+            }
+        }
+    }
+
+    func claimOrTakeOver() {
+        guard canManage, allowsReply, !isAssigning, !isUpdatingStatus, !isSending,
+              !threadID.isEmpty, !currentUID.isEmpty else { return }
+        isAssigning = true
+        SupportCommand.invokeDetailed(payload: [
+            "action": "assign",
+            "threadId": threadID,
+            "assigneeUid": currentUID,
+            "expectedVersion": lifecycleVersion
+        ]) { [weak self] outcome in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isAssigning = false
+                switch outcome {
+                case .failure(let failure):
+                    self.alertMessage = failure.message.isEmpty
+                        ? supportText("SupportChats_AssignError", "تعذر استلام المحادثة.")
+                        : failure.message
+                case .success(let response):
+                    self.assignedTo = response.assignedTo ?? self.currentUID
+                    self.resolveAssignedAgentName(self.assignedTo)
+                    if self.status == .waiting { self.status = .active }
+                    if let version = response.lifecycleVersion { self.lifecycleVersion = version }
+                }
+            }
+        }
+    }
+
+    private func resolveAssignedAgentName(_ uid: String) {
+        let clean = uid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean != SupportContract.officialSupportUserID else {
+            assignedAgentName = ""
+            return
+        }
+        if clean == currentUID {
+            assignedAgentName = Language.isRTL() ? "أنت" : "You"
+            return
+        }
+        Firestore.firestore().collection("staff_users").document(clean).getDocument { [weak self] snap, _ in
+            let data = snap?.data() ?? [:]
+            let resolved = [
+                supportTrimmed(data["displayName"]),
+                supportTrimmed(data["name"]),
+                supportTrimmed(data["fullName"]),
+                supportTrimmed(data["email"])
+            ].first(where: { !$0.isEmpty }) ?? String(clean.prefix(8))
+            Task { @MainActor in
+                guard let self, self.assignedTo == clean else { return }
+                self.assignedAgentName = resolved
             }
         }
     }
@@ -1965,6 +2127,109 @@ private struct SupportThreadTopBar: View {
     }
 }
 
+// MARK: - Assignment & Collision Control Strip
+
+private struct SupportAssignmentControlStrip: View {
+    @ObservedObject var viewModel: AdminSupportThreadViewModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if viewModel.isAssignedToOther {
+                Image(systemName: "person.badge.shield.checkmark.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(AdminSurface.amber)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(Language.isRTL()
+                         ? "مُسنَدة إلى \(viewModel.assignedAgentName.isEmpty ? String(viewModel.assignedTo.prefix(8)) : viewModel.assignedAgentName)"
+                         : "Assigned to \(viewModel.assignedAgentName.isEmpty ? String(viewModel.assignedTo.prefix(8)) : viewModel.assignedAgentName)")
+                        .font(AdminType.captionBold)
+                        .foregroundColor(AdminSurface.primaryText)
+                        .lineLimit(1)
+                    Text(Language.isRTL() ? "استلم المحادثة لتتمكن من الرد" : "Take over this thread to reply")
+                        .font(AdminType.caption2)
+                        .foregroundColor(AdminSurface.secondaryText)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Button {
+                    viewModel.claimOrTakeOver()
+                } label: {
+                    HStack(spacing: 5) {
+                        if viewModel.isAssigning {
+                            ProgressView().scaleEffect(0.75).tint(.white)
+                        } else {
+                            Image(systemName: "hand.raised.fill")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        Text(Language.isRTL() ? "استلام المحادثة" : "Take Over")
+                            .font(AdminType.caption2Bold)
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 32)
+                    .background(AdminSurface.amber, in: Capsule())
+                }
+                .disabled(viewModel.isAssigning || viewModel.isUpdatingStatus || viewModel.isSending)
+            } else if viewModel.isAssignedToMe {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(AdminSurface.emerald)
+                Text(Language.isRTL() ? "مُسنَدة لك" : "Assigned to you")
+                    .font(AdminType.captionBold)
+                    .foregroundColor(AdminSurface.primaryText)
+                Spacer(minLength: 6)
+                if viewModel.status == .active {
+                    Button {
+                        viewModel.transition(to: .waiting)
+                    } label: {
+                        Text(Language.isRTL() ? "إعادة للانتظار" : "Release")
+                            .font(AdminType.caption2Bold)
+                            .foregroundColor(AdminSurface.secondaryText)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 28)
+                            .background(AdminSurface.control, in: Capsule())
+                    }
+                    .disabled(viewModel.isUpdatingStatus || viewModel.isSending || viewModel.isAssigning)
+                }
+            } else {
+                Image(systemName: "tray.full.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(AdminSurface.primary)
+                Text(Language.isRTL() ? "غير مُسنَدة لموظف" : "Unassigned conversation")
+                    .font(AdminType.captionBold)
+                    .foregroundColor(AdminSurface.secondaryText)
+                Spacer(minLength: 6)
+                Button {
+                    viewModel.claimOrTakeOver()
+                } label: {
+                    HStack(spacing: 5) {
+                        if viewModel.isAssigning {
+                            ProgressView().scaleEffect(0.75).tint(.white)
+                        } else {
+                            Image(systemName: "person.badge.plus")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        Text(Language.isRTL() ? "استلام" : "Claim")
+                            .font(AdminType.caption2Bold)
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 30)
+                    .background(AdminSurface.primary, in: Capsule())
+                }
+                .disabled(viewModel.isAssigning || viewModel.isUpdatingStatus || viewModel.isSending)
+            }
+        }
+        .padding(.horizontal, AdminSpacing.screenMargin)
+        .padding(.vertical, 8)
+        .background(
+            viewModel.isAssignedToOther
+                ? AdminSurface.amber.opacity(0.12)
+                : AdminSurface.surface.opacity(0.7)
+        )
+    }
+}
+
 // MARK: - Reimagined Chat Context Flight Deck (HUD)
 
 private struct SupportChatContextFlightDeck: View {
@@ -2120,6 +2385,28 @@ private struct SupportChatContextFlightDeck: View {
                             }
 
                             Spacer()
+
+                            // Open Full Order Dossier (1-tap jump when order context is attached)
+                            if context.category == .order, !context.rawEntityId.isEmpty {
+                                Button {
+                                    NotificationCenter.default.post(
+                                        name: NSNotification.Name(PPAdminRouteToPaymentOrderNotification),
+                                        object: nil,
+                                        userInfo: [PPAdminRouteToPaymentOrderIDUserInfoKey: context.rawEntityId]
+                                    )
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "bag.fill")
+                                            .font(.system(size: 11, weight: .bold))
+                                        Text(Language.isRTL() ? "فتح الطلب" : "Open Order")
+                                            .font(AdminType.caption2Bold)
+                                    }
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 32)
+                                    .background(AdminSurface.primary, in: Capsule())
+                                }
+                            }
 
                             // Full Preview Sheet Trigger
                             Button {
@@ -2708,6 +2995,32 @@ private struct SupportContextDetailSheet: View {
 
     private var omnichannelActionsDock: some View {
         VStack(spacing: 10) {
+            if context.category == .order, !context.rawEntityId.isEmpty {
+                Button {
+                    let targetOrderID = context.rawEntityId
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        NotificationCenter.default.post(
+                            name: NSNotification.Name(PPAdminRouteToPaymentOrderNotification),
+                            object: nil,
+                            userInfo: [PPAdminRouteToPaymentOrderIDUserInfoKey: targetOrderID]
+                        )
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "bag.fill")
+                            .font(.system(size: 14, weight: .bold))
+                        Text(Language.isRTL() ? "فتح ملف الطلب الكامل" : "Open Full Order Dossier")
+                            .font(AdminType.subheadlineBold)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: AdminRadius.button, style: .continuous))
+                    .foregroundColor(.white)
+                }
+                .buttonStyle(ScaleTouchButtonStyle())
+            }
+
             let phone = viewModel?.customerPhone ?? ""
             if !phone.isEmpty {
                 HStack(spacing: 10) {
@@ -2896,6 +3209,11 @@ struct SupportThreadView: View {
             VStack(spacing: 0) {
                 // 1. Redesigned Top Bar with Name & Avatar
                 SupportThreadTopBar(viewModel: viewModel, onBack: { dismiss() })
+
+                // 1b. Assignment & Collision Ownership Bar
+                if viewModel.canManage && viewModel.allowsReply {
+                    SupportAssignmentControlStrip(viewModel: viewModel)
+                }
 
                 // 2. Reimagined Chat Context Flight Deck HUD
                 SupportChatContextFlightDeck(viewModel: viewModel)

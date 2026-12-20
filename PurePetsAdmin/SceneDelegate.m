@@ -35,6 +35,7 @@ NSString * const PPAdminRouteToPaymentOrderNotification = @"PPAdminRouteToPaymen
 NSString * const PPAdminRouteToPaymentOrderIDUserInfoKey = @"orderId";
 NSString * const PPAdminRouteToProviderApplicationNotification = @"PPAdminRouteToProviderApplicationNotification";
 NSString * const PPAdminRouteToDeliveryAccessRequestNotification = @"PPAdminRouteToDeliveryAccessRequestNotification";
+NSString * const PPAdminRouteToSupportThreadNotification = @"PPAdminRouteToSupportThreadNotification";
 
 static NSString * const PPAdminPaymentOrderRouteKey = @"payments_order";
 
@@ -176,12 +177,15 @@ static NSString *PPAdminNotificationOrderIDFromUserInfo(NSDictionary *userInfo)
           [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(pp_handleDriverTaskRoute:) name:PPAdminRouteToDriverTaskNotification object:nil];
           [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(pp_handleProviderApplicationRouteNotification:) name:PPAdminRouteToProviderApplicationNotification object:nil];
           [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(pp_handleDeliveryAccessRequestRouteNotification:) name:PPAdminRouteToDeliveryAccessRequestNotification object:nil];
+          [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(pp_handleSupportThreadRouteNotification:) name:PPAdminRouteToSupportThreadNotification object:nil];
           NSString *pendingPartnerApplicationID = [AppDelegate pp_isNotificationPayloadRoutable:coldStartPayload] ? [AppDelegate pp_partnerApplicationIDFromNotificationPayload:coldStartPayload] : @"";
           NSString *pendingAccessRequestUID = [AppDelegate pp_isNotificationPayloadRoutable:coldStartPayload] ? [AppDelegate pp_deliveryAccessRequestUIDFromNotificationPayload:coldStartPayload] : @"";
+          NSString *pendingSupportThreadID = [AppDelegate pp_isNotificationPayloadRoutable:coldStartPayload] ? [AppDelegate pp_supportThreadIDFromNotificationPayload:coldStartPayload] : @"";
           NSDictionary *driverRoute = [AppDelegate pp_isNotificationPayloadRoutable:coldStartPayload] ? PPDriverTaskRoute(coldStartPayload) : @{};
           if (driverRoute.count) [adminRoot routeToDriverTaskID:driverRoute[@"taskId"] authority:driverRoute[@"authority"]];
           else if (pendingPartnerApplicationID.length > 0) [adminRoot routeToProviderApplicationID:pendingPartnerApplicationID];
           else if (pendingAccessRequestUID.length > 0) [adminRoot routeToDeliveryAccessRequestUID:pendingAccessRequestUID];
+          else if (pendingSupportThreadID.length > 0) [adminRoot routeToSupportThreadID:pendingSupportThreadID];
           else if (pendingOrderID.length > 0) [adminRoot routeToPaymentOrderID:pendingOrderID];
            return;
      }
@@ -545,6 +549,15 @@ static NSString *PPAdminNotificationOrderIDFromUserInfo(NSDictionary *userInfo)
      if (requestUID.length == 0 || requestUID.length > 128 || [requestUID containsString:@"/"]) return;
      if ([self.window.rootViewController isKindOfClass:AdminAppRootHostingController.class]) {
           [(AdminAppRootHostingController *)self.window.rootViewController routeToDeliveryAccessRequestUID:requestUID];
+     }
+}
+
+- (void)pp_handleSupportThreadRouteNotification:(NSNotification *)notification
+{
+     NSString *threadID = PPAdminNotificationTrimmedString(notification.userInfo[@"threadId"]);
+     if (threadID.length == 0 || threadID.length > 200 || [threadID containsString:@"/"]) return;
+     if ([self.window.rootViewController isKindOfClass:AdminAppRootHostingController.class]) {
+          [(AdminAppRootHostingController *)self.window.rootViewController routeToSupportThreadID:threadID];
      }
 }
 

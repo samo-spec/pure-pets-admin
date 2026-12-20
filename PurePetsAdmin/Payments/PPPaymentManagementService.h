@@ -80,7 +80,7 @@ typedef void (^PPPaymentAdminSettingsCompletion)(PPPaymentAdminSettings * _Nulla
                 action:(PPPaymentAdminRequestResolution)action
                   note:(nullable NSString *)note
                 amount:(nullable NSNumber *)amount
-            completion:(PPPaymentAdminRecordCompletion)completion;
+            completion:(PPPaymentAdminRecordCompletion)completion NS_SWIFT_NAME(resolve(_:forOrder:action:note:amount:completion:));
 
 @end
 

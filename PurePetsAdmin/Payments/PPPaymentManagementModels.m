@@ -931,11 +931,15 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
     if (!request || !order) return NO;
     NSString *requestStatus = PPPaymentAdminEffectiveString(request.status);
     NSString *requestType = PPPaymentAdminEffectiveString(request.type);
-    BOOL isRefundRequest = [requestType isEqualToString:@"refund"];
+    BOOL isRefundRequest = ([requestType isEqualToString:@"refund"] ||
+                            [requestType isEqualToString:@"return"] ||
+                            [requestType isEqualToString:@"cancel"]);
     BOOL isCompletableType = ([requestType isEqualToString:@"return"] ||
                               [requestType isEqualToString:@"replacement"] ||
                               [requestType isEqualToString:@"complaint"] ||
-                              [requestType isEqualToString:@"support"]);
+                              [requestType isEqualToString:@"support"] ||
+                              [requestType isEqualToString:@"cancel"] ||
+                              [requestType isEqualToString:@"track"]);
     switch (action) {
         case PPPaymentAdminRequestResolutionApprove:
             return [requestStatus isEqualToString:@"pending_review"];

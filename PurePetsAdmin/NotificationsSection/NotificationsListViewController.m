@@ -1123,6 +1123,13 @@ typedef NS_ENUM(NSInteger, PPAdminNotificationLens) {
                                                           userInfo:@{@"requestUid": accessRequestUID}];
         return;
     }
+    NSString *supportThreadID = [AppDelegate pp_supportThreadIDFromNotificationPayload:meta];
+    if (supportThreadID.length > 0) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToSupportThreadNotification
+                                                            object:nil
+                                                          userInfo:@{@"threadId": supportThreadID}];
+        return;
+    }
     NSDictionary *driverRoute = PPDriverTaskRoute(meta);
     if (driverRoute.count) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDriverTaskNotification object:nil userInfo:driverRoute];

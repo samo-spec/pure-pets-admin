@@ -203,7 +203,7 @@ typedef NS_ENUM(NSInteger, PPPaymentAdminRequestResolution) {
                                    paidAt:(nullable NSDate *)paidAt;
 + (BOOL)canResolveRequest:(PPPaymentAdminSupportRequest *)request
                  withAction:(PPPaymentAdminRequestResolution)action
-                     order:(PPPaymentAdminRecord *)order;
+                     order:(PPPaymentAdminRecord *)order NS_SWIFT_NAME(canResolveRequest(_:with:order:));
 + (NSArray<NSString *> *)quickStatusFilterKeys;
 
 - (NSString *)workflowStatusKey;

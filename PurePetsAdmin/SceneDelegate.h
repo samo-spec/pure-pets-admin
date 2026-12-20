@@ -13,6 +13,7 @@ FOUNDATION_EXTERN NSString * const PPAdminRouteToPaymentOrderNotification;
 FOUNDATION_EXTERN NSString * const PPAdminRouteToPaymentOrderIDUserInfoKey;
 FOUNDATION_EXTERN NSString * const PPAdminRouteToProviderApplicationNotification;
 FOUNDATION_EXTERN NSString * const PPAdminRouteToDeliveryAccessRequestNotification;
+FOUNDATION_EXTERN NSString * const PPAdminRouteToSupportThreadNotification;
 FOUNDATION_EXPORT BOOL PPAdminLoginInProgress(void);
 FOUNDATION_EXPORT void PPAdminSetLoginInProgress(BOOL inProgress);
 

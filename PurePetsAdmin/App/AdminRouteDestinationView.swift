@@ -12,6 +12,10 @@ struct AdminRouteDestinationView: View {
             AdminChatsView {
                 router.presentedRoute = nil
             }
+        case .supportThread(let threadID):
+            AdminChatsView(initialThreadID: threadID) {
+                router.presentedRoute = nil
+            }
         case .staff:
             AdminStaffManagementView {
                 router.presentedRoute = nil

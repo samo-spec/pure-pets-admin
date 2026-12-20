@@ -421,9 +421,10 @@
     NSDictionary *meta = [self.model.meta isKindOfClass:NSDictionary.class] ? self.model.meta : @{};
     NSString *partnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:meta];
     NSString *accessRequestUID = [AppDelegate pp_deliveryAccessRequestUIDFromNotificationPayload:meta];
+    NSString *supportThreadID = [AppDelegate pp_supportThreadIDFromNotificationPayload:meta];
     NSString *orderID = meta[@"orderId"] ?: meta[@"orderID"];
     
-    if (partnerApplicationID.length == 0 && accessRequestUID.length == 0 && orderID.length == 0) return;
+    if (partnerApplicationID.length == 0 && accessRequestUID.length == 0 && supportThreadID.length == 0 && orderID.length == 0) return;
     
     UIView *card = [self makeSectionCard];
     
@@ -439,6 +440,10 @@
         btnTitle = [Language isRTL]
             ? @"مراجعة طلب صلاحية التوصيل"
             : @"Review Delivery Access Request";
+    } else if (supportThreadID.length > 0) {
+        btnTitle = [Language isRTL]
+            ? @"فتح محادثة الدعم"
+            : @"Open Support Chat";
     } else {
         btnTitle = [Language isRTL]
             ? [NSString stringWithFormat:@"🛍️ الانتقال إلى تفاصيل الطلب #%@ ➔", orderID]
@@ -479,6 +484,14 @@
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDeliveryAccessRequestNotification
                                                             object:nil
                                                           userInfo:@{@"requestUid": accessRequestUID}];
+        [self.navigationController popToRootViewControllerAnimated:YES];
+        return;
+    }
+    NSString *supportThreadID = [AppDelegate pp_supportThreadIDFromNotificationPayload:meta];
+    if (supportThreadID.length > 0) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToSupportThreadNotification
+                                                            object:nil
+                                                          userInfo:@{@"threadId": supportThreadID}];
         [self.navigationController popToRootViewControllerAnimated:YES];
         return;
     }

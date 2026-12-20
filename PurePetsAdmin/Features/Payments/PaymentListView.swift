@@ -2,9 +2,7 @@
 //  PaymentListView.swift
 //  PurePetsAdmin
 //
-//  AXIOM OMEGA Settlement Command Cockpit — interactive KPI triage tray,
-//  unified search + date toolbar, scroll-synced status rail, high-signal
-//  financial order cards, adaptive iPad 2-column grid, cached formatters.
+//  Admin order management. The two layouts share one filtered, paginated list.
 //
 
 import SwiftUI
@@ -240,7 +238,7 @@ final class PaymentListViewModel: ObservableObject {
     }
 }
 
-// MARK: - Payment List View
+// MARK: - Orders
 
 struct AdminPaymentListView: View {
     let session: AdminSession
@@ -248,14 +246,16 @@ struct AdminPaymentListView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @StateObject private var viewModel = PaymentListViewModel()
     @State private var selectedOrderID: String?
-    @State private var lastObservedSearch: String = ""
+    @State private var compact = false
+    @State private var visibleOrderID: String?
+    @State private var layoutAnchorID: String?
+    @FocusState private var searchFocused: Bool
 
     init(session: AdminSession, onDismiss: (() -> Void)? = nil) {
         self.session = session
@@ -266,60 +266,484 @@ struct AdminPaymentListView: View {
         horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
     }
 
-    private var activeStatusKey: String {
-        viewModel.selectedStatusFilter ?? "all"
+    private var activeStatusKey: String { viewModel.selectedStatusFilter ?? "all" }
+    private var busy: Bool { viewModel.isLoading || viewModel.isRefreshing }
+    private var unavailableMetrics: Bool {
+        viewModel.records.isEmpty && (busy || viewModel.errorMessage != nil)
     }
 
-    private var unavailableMetrics: Bool {
-        viewModel.records.isEmpty && (viewModel.isLoading || viewModel.isRefreshing || viewModel.errorMessage != nil)
+    // On short screens the filters move with the list so the results remain reachable.
+    private var scrollsFilters: Bool {
+        verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize
     }
 
     var body: some View {
-        paymentListContent
-            .ignoresSafeArea()
-    }
-
-    private var paymentListContent: some View {
-        VStack(spacing: 0) {
-            dossierHeaderView
-
-            ScrollView {
-                VStack(spacing: 10) {
-                    triageKPITray
-                        .padding(.horizontal, AdminSpacing.screenMargin)
-                        .padding(.top, 6)
-
-                    searchAndDateToolbar
-                        .padding(.horizontal, AdminSpacing.screenMargin)
-
-                    statusFilterRail
-
-                    contentArea
-                        .padding(.top, 2)
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                navigationBar
+                if !scrollsFilters { filters }
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if scrollsFilters { filters }
+                        if let error = viewModel.errorMessage, !viewModel.records.isEmpty {
+                            AdminErrorBanner(message: error) { viewModel.refresh() }
+                                .padding(.horizontal, 16)
+                                .padding(.top, 8)
+                        }
+                        contentArea
+                    }
+                    .padding(.bottom, PPStatusBarHelper.safeAreaBottomInset + 16)
                 }
-                .padding(.bottom, AdminSpacing.xxl)
+                .scrollPosition(id: $visibleOrderID, anchor: .top)
+                .scrollDismissesKeyboard(.interactively)
+                .refreshable { await viewModel.refreshAsync() }
+                .onChange(of: compact) {
+                    // The same record IDs are scroll targets in both layouts.
+                    defer { layoutAnchorID = nil }
+                    guard let id = layoutAnchorID, id != viewModel.records.first?.orderId else { return }
+                    proxy.scrollTo(id, anchor: .top)
+                }
             }
-            .refreshable { await viewModel.refreshAsync() }
-            .scrollDismissesKeyboard(.interactively)
         }
         .background(AdminSurface.background)
+        .ignoresSafeArea(.container, edges: .vertical)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .background(paymentDetailPushLink)
         .onAppear {
-            lastObservedSearch = viewModel.searchText
-            if viewModel.records.isEmpty && !viewModel.isLoading {
+            if viewModel.records.isEmpty && !busy && !viewModel.hasMorePages {
                 viewModel.load()
             }
         }
-        .onDisappear {
-            viewModel.cancelPendingSearch()
-        }
-        .onReceive(viewModel.$searchText.dropFirst()) { nextValue in
-            guard nextValue != lastObservedSearch else { return }
-            lastObservedSearch = nextValue
-            viewModel.scheduleSearchReload()
-        }
         .accessibilityIdentifier("admin.payments.workspace")
+    }
+
+    private var navigationBar: some View {
+        HStack(spacing: 3) {
+            Button(action: handleBackAction) {
+                Image(systemName: "chevron.backward")
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Language.get("Back", alter: "رجوع"))
+
+            Text(Language.get("Admin_SideNav_Orders_Title", alter: "الطلبات"))
+                .font(dynamicTypeSize.isAccessibilitySize ? AdminType.title3 : AdminType.title)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                UISelectionFeedbackGenerator().selectionChanged()
+                layoutAnchorID = visibleOrderID
+                compact.toggle()
+            } label: {
+                Image(systemName: compact ? "shippingbox" : "list.bullet")
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(compact
+                ? Language.get("AdminOrders_ShowPhotos", alter: "عرض صور المنتجات")
+                : Language.get("AdminOrders_ShowCompact", alter: "عرض القائمة المختصرة"))
+            .accessibilityIdentifier("admin.payments.layout")
+
+            Button {
+                searchFocused = false
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                viewModel.refresh()
+            } label: {
+                ZStack {
+                    if busy {
+                        ProgressView().tint(AdminSurface.primary)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 19, weight: .medium))
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+            }
+            .disabled(busy)
+            .accessibilityLabel(Language.get("Refresh", alter: "تحديث"))
+            .accessibilityIdentifier("admin.payments.refresh")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(AdminSurface.primaryText)
+        .padding(.horizontal, 10)
+        .padding(.top, PPStatusBarHelper.statusBarHeight + 2)
+        .padding(.bottom, 8)
+        .background(AdminSurface.surface)
+    }
+
+    private var filters: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                searchField
+                dateRangeMenu
+            }
+            .padding(.horizontal, 16)
+            statusFilterRail
+        }
+        .background(AdminSurface.surface)
+        .overlay(alignment: .bottom) { Divider().accessibilityHidden(true) }
+    }
+
+    private var searchField: some View {
+        // Only user edits debounce. Clearing all filters already issues one load.
+        let text = Binding<String>(
+            get: { viewModel.searchText },
+            set: { value in
+                guard viewModel.searchText != value else { return }
+                viewModel.searchText = value
+                viewModel.scheduleSearchReload()
+            }
+        )
+        let hint = Language.get("AdminOrders_Search", alter: "رقم الطلب، العميل أو الدفع")
+        return HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(AdminSurface.secondaryText)
+                .accessibilityHidden(true)
+            TextField(hint, text: text)
+                .font(AdminType.calloutBold)
+                .foregroundStyle(AdminSurface.primaryText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($searchFocused)
+                .onSubmit { searchFocused = false }
+                .accessibilityLabel(hint)
+                .accessibilityIdentifier("admin.payments.search")
+            if !viewModel.searchText.isEmpty {
+                Button {
+                    text.wrappedValue = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Language.get("Clear", alter: "مسح"))
+            }
+        }
+        .padding(.leading, 13)
+        .padding(.trailing, viewModel.searchText.isEmpty ? 12 : 0)
+        .frame(minHeight: 44)
+        .background(Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(searchFocused ? AdminSurface.primary : .clear, lineWidth: 1.5)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var dateRangeMenu: some View {
+        let filtered = viewModel.selectedDateRange != .all
+        let title = dateRangeTitle(viewModel.selectedDateRange)
+        return Menu {
+            ForEach(dateRangeOptions, id: \.self) { range in
+                Button {
+                    searchFocused = false
+                    guard range != viewModel.selectedDateRange else { return }
+                    viewModel.cancelPendingSearch()
+                    viewModel.setDateRange(range)
+                } label: {
+                    if range == viewModel.selectedDateRange {
+                        Label(dateRangeTitle(range), systemImage: "checkmark")
+                    } else {
+                        Text(dateRangeTitle(range))
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: filtered && dynamicTypeSize.isAccessibilitySize ? "calendar.badge.checkmark" : "calendar")
+                    .font(.system(size: 18, weight: .medium))
+                if filtered && !dynamicTypeSize.isAccessibilitySize {
+                    Text(title).font(AdminType.subheadlineBold).lineLimit(1)
+                }
+            }
+            .foregroundStyle(filtered ? AdminSurface.primary : AdminSurface.primaryText)
+            .padding(.horizontal, filtered ? 11 : 0)
+            .frame(minWidth: 46, minHeight: 44)
+            .background(filtered ? AdminSurface.primary.opacity(0.11) : Color(uiColor: .secondarySystemFill),
+                        in: RoundedRectangle(cornerRadius: 14))
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel(Language.get("AdminOrders_UpdatedDate", alter: "تاريخ آخر تحديث"))
+        .accessibilityValue(title)
+        .accessibilityIdentifier("admin.payments.dateRange")
+    }
+
+    private var statusFilterRail: some View {
+        ViewThatFits(in: .horizontal) {
+            statusOptions
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) { statusOptions }
+                    .onChange(of: activeStatusKey, initial: true) {
+                        let target = isOtherStatus ? "more" : activeStatusKey
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                            proxy.scrollTo(target, anchor: .center)
+                        }
+                    }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("admin.payments.statusRail")
+    }
+
+    private var isOtherStatus: Bool {
+        !["all", "pending", "processing"].contains(activeStatusKey)
+    }
+
+    private var statusOptions: some View {
+        HStack(spacing: 0) {
+            scope("all", title: Language.get("All", alter: "الكل"))
+            Spacer(minLength: 12)
+            scope("pending", title: viewModel.statusDisplayTitle("pending"), count: viewModel.statsPending)
+            Spacer(minLength: 12)
+            scope("processing", title: viewModel.statusDisplayTitle("processing"), count: viewModel.statsProcessing)
+            Spacer(minLength: 12)
+            Menu {
+                ForEach(viewModel.statusFilterKeys, id: \.self) { key in
+                    Button {
+                        searchFocused = false
+                        guard activeStatusKey != key else { return }
+                        viewModel.cancelPendingSearch()
+                        viewModel.toggleStatusFilter(key)
+                    } label: {
+                        if activeStatusKey == key {
+                            Label(viewModel.statusDisplayTitle(key), systemImage: "checkmark")
+                        } else {
+                            Text(viewModel.statusDisplayTitle(key))
+                        }
+                    }
+                }
+            } label: {
+                scopeLabel(
+                    title: isOtherStatus ? viewModel.statusDisplayTitle(activeStatusKey)
+                        : Language.get("AdminOrders_More", alter: "المزيد"),
+                    selected: isOtherStatus, more: true
+                )
+            }
+            .accessibilityLabel(viewModel.statusDisplayTitle("all"))
+            .accessibilityValue(viewModel.statusDisplayTitle(activeStatusKey))
+            .accessibilityIdentifier("admin.payments.moreStatuses")
+            .id("more")
+        }
+        .padding(.horizontal, 16)
+        .buttonStyle(.plain)
+    }
+
+    private func scope(_ key: String, title: String, count: Int? = nil) -> some View {
+        let selected = activeStatusKey == key
+        // Only loaded results are counted. A different status has an unknown total.
+        let showCount = activeStatusKey == "all" || selected
+        let number = showCount ? count.map { unavailableMetrics ? "—" : String($0) } : nil
+        return Button {
+            searchFocused = false
+            guard key != "all" || !selected else { return }
+            viewModel.cancelPendingSearch()
+            UISelectionFeedbackGenerator().selectionChanged()
+            viewModel.toggleMetricTriage(key)
+        } label: {
+            scopeLabel(title: title, selected: selected, number: number)
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue(number ?? "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("admin.payments.status.\(key)")
+        .id(key)
+    }
+
+    private func scopeLabel(title: String, selected: Bool, number: String? = nil, more: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            Text(title).font(more ? AdminType.calloutBold : AdminType.bodyBold)
+            if let number {
+                Text(verbatim: number)
+                    .font(AdminType.footnoteBold)
+                    .monospacedDigit()
+                    .padding(.horizontal, 5)
+                    .frame(minWidth: 21, minHeight: 21)
+                    .background(selected ? AdminSurface.primary.opacity(0.1) : Color(uiColor: .tertiarySystemFill),
+                                in: RoundedRectangle(cornerRadius: 7))
+            }
+            if more {
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .medium))
+            }
+        }
+        .foregroundStyle(selected ? AdminSurface.primary : AdminSurface.secondaryText)
+        .fixedSize(horizontal: true, vertical: true)
+        .frame(minWidth: 44, minHeight: 47)
+        .contentShape(Rectangle())
+        .overlay(alignment: .bottom) {
+            Capsule().fill(selected ? AdminSurface.primary : Color.clear).frame(height: 3)
+        }
+    }
+
+    private var loadedTitle: String {
+        let total = viewModel.statsTotal
+        if total == 1 { return Language.get("AdminOrders_LoadedOne", alter: "طلب واحد محمّل") }
+        if total == 2 { return Language.get("AdminOrders_LoadedTwo", alter: "طلبان محمّلان") }
+        let format = (3...10).contains(total % 100)
+            ? Language.get("AdminOrders_LoadedFew", alter: "%ld طلبات محمّلة")
+            : Language.get("AdminOrders_Loaded", alter: "%ld طلبًا محمّلًا")
+        return String(format: format, total)
+    }
+
+    private var summary: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Text(loadedTitle)
+                .font(AdminType.footnoteBold)
+                .foregroundStyle(AdminSurface.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if viewModel.hasActiveFilters {
+                Button {
+                    searchFocused = false
+                    viewModel.clearAllFilters()
+                } label: {
+                    Text(Language.get("AdminOrders_ClearFilters", alter: "مسح الفلاتر"))
+                        .font(AdminType.subheadlineBold)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(AdminSurface.primary)
+                .accessibilityIdentifier("admin.payments.clearFilters")
+            } else {
+                Text(Language.get("AdminOrders_UpdatedFirst", alter: "حسب آخر تحديث"))
+                    .font(AdminType.footnote)
+                    .foregroundStyle(AdminSurface.secondaryText)
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(minHeight: 38)
+        .accessibilityIdentifier("admin.payments.triageTray")
+    }
+
+    @ViewBuilder private var contentArea: some View {
+        if !viewModel.records.isEmpty {
+            summary
+            ordersGridOrList
+        } else if busy {
+            VStack(spacing: 10) {
+                ForEach(0..<5, id: \.self) { _ in
+                    HStack(spacing: 12) {
+                        if !compact {
+                            RoundedRectangle(cornerRadius: 14).frame(width: 60, height: 60)
+                        }
+                        VStack(alignment: .leading, spacing: 10) {
+                            Capsule().frame(maxWidth: 165).frame(height: 14)
+                            Capsule().frame(height: 11)
+                            Capsule().frame(maxWidth: 110).frame(height: 11)
+                        }
+                    }
+                    .foregroundStyle(Color(uiColor: .tertiarySystemFill))
+                    .padding(16)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
+                }
+            }
+            .padding(16)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Language.get("AdminOrders_Loading", alter: "جارٍ تحميل الطلبات"))
+        } else if let error = viewModel.errorMessage {
+            AdminEmptyStateView(
+                symbol: "exclamationmark.triangle",
+                title: Language.get("AdminOrders_LoadFailed", alter: "تعذّر تحميل الطلبات"),
+                subtitle: error,
+                actionTitle: Language.get("Refresh", alter: "تحديث"),
+                action: { viewModel.refresh() }
+            )
+            .padding(.horizontal, 16)
+        } else if viewModel.hasMorePages {
+            if viewModel.hasActiveFilters { summary }
+            loadMoreButton
+        } else {
+            AdminEmptyStateView(
+                symbol: viewModel.hasActiveFilters ? "magnifyingglass" : "shippingbox",
+                title: Language.get("PaymentMgmt_No_Orders", alter: "لا توجد طلبات"),
+                subtitle: viewModel.hasActiveFilters
+                    ? Language.get("PaymentMgmt_No_Orders_Sub", alter: "لا توجد طلبات مطابقة")
+                    : Language.get("AdminOrders_Empty", alter: "ستظهر الطلبات هنا عند وصولها."),
+                actionTitle: viewModel.hasActiveFilters
+                    ? Language.get("AdminOrders_ClearFilters", alter: "مسح الفلاتر")
+                    : Language.get("Refresh", alter: "تحديث"),
+                action: {
+                    searchFocused = false
+                    if viewModel.hasActiveFilters { viewModel.clearAllFilters() }
+                    else { viewModel.refresh() }
+                }
+            )
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private var ordersGridOrList: some View {
+        let items = Array(viewModel.records.enumerated())
+        return VStack(spacing: 10) {
+            if usesRegularGrid {
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 2),
+                    spacing: 12
+                ) {
+                    ForEach(items, id: \.element.orderId) { index, record in
+                        orderRowButton(record: record, index: index)
+                    }
+                }
+                .scrollTargetLayout()
+            } else {
+                LazyVStack(spacing: compact ? 0 : 9) {
+                    ForEach(items, id: \.element.orderId) { index, record in
+                        orderRowButton(record: record, index: index)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            if viewModel.isLoading {
+                ProgressView().tint(AdminSurface.primary).padding(.vertical, 14)
+            } else if viewModel.hasMorePages {
+                loadMoreButton
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    // A bounded server scan can return an empty page with a usable cursor.
+    private var loadMoreButton: some View {
+        Button(Language.get("Community_Admin_LoadMore", alter: "تحميل المزيد")) {
+            viewModel.loadMoreIfNeeded()
+        }
+        .font(AdminType.headline)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .padding(.vertical, 8)
+    }
+
+    private func orderRowButton(record: PPPaymentAdminRecord, index: Int) -> some View {
+        Button {
+            searchFocused = false
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            selectedOrderID = record.orderId
+        } label: {
+            PaymentOrderCard(
+                record: record,
+                compact: compact,
+                first: usesRegularGrid || index == 0,
+                last: usesRegularGrid || index == viewModel.records.count - 1
+            )
+        }
+        .buttonStyle(OrderPressStyle())
+        .accessibilityIdentifier("admin.payments.order.\(record.orderId)")
+        .onAppear {
+            if index >= viewModel.records.count - 4 {
+                viewModel.loadMoreIfNeeded()
+            }
+        }
     }
 
     // MARK: - Navigation Destination Seam (Preserved)
@@ -354,404 +778,6 @@ struct AdminPaymentListView: View {
         }
     }
 
-    // MARK: - Sovereign Navigation Bar
-
-    private var dossierHeaderView: some View {
-        VStack(alignment: .leading, spacing: AdminSpacing.xs) {
-            AdminSovereignNavigationBar(
-                title: Language.get("PaymentMgmt_Dashboard_Title", alter: "إدارة الطلبات"),
-                subtitle: Language.get("CommandCenter_Payments_Workspace", alter: "مساحة المدفوعات"),
-                statusDotColor: nil,
-                onBack: handleBackAction
-            ) {
-                if viewModel.isLoading || viewModel.isRefreshing {
-                    ProgressView()
-                        .tint(AdminSurface.primary)
-                        .frame(width: 44, height: 44)
-                } else {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        viewModel.refresh()
-                    } label: {
-                        Label(Language.get("Refresh", alter: "تحديث"), systemImage: "arrow.clockwise")
-                            .labelStyle(.iconOnly)
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(AdminSurface.primaryText)
-                            .frame(width: 44, height: 44)
-                            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-                            )
-                            .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 2)
-                    }
-                    .buttonStyle(PaymentCockpitPressStyle(accent: AdminSurface.primary))
-                    .accessibilityLabel(Language.get("Refresh", alter: "تحديث"))
-                    .accessibilityIdentifier("admin.payments.refresh")
-                }
-            }
-
-            if let error = viewModel.errorMessage, !viewModel.records.isEmpty {
-                AdminErrorBanner(message: error) {
-                    viewModel.refresh()
-                }
-                .padding(.horizontal, AdminSpacing.screenMargin)
-                .padding(.top, 2)
-            }
-        }
-    }
-
-    // MARK: - Interactive 3-Column KPI Triage Tray
-
-    private var triageKPITray: some View {
-        triageTrayCells
-            .background {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(AdminSurface.surface)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(
-                        contrast == .increased ? AdminSurface.primaryText.opacity(0.45) : AdminSurface.hairline.opacity(0.75),
-                        lineWidth: contrast == .increased ? 1.2 : 0.8
-                    )
-                    .allowsHitTesting(false)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("admin.payments.triageTray")
-    }
-
-    @ViewBuilder
-    private var triageTrayCells: some View {
-        let stacked = dynamicTypeSize.isAccessibilitySize
-        let loadedTitle = Language.get("SV11_LoadedPayments", alter: "الطلبات المحملة")
-        let pendingTitle = Language.get("PaymentMgmt_Pending", alter: "معلق")
-        let processingTitle = Language.get("PaymentMgmt_Processing", alter: "قيد المعالجة")
-
-        let loadedValue = unavailableMetrics ? "—" : "\(viewModel.statsTotal)"
-        let pendingValue = unavailableMetrics ? "—" : "\(viewModel.statsPending)"
-        let processingValue = unavailableMetrics ? "—" : "\(viewModel.statsProcessing)"
-
-        if stacked {
-            VStack(spacing: 0) {
-                PaymentTriageCell(
-                    title: loadedTitle,
-                    value: loadedValue,
-                    symbol: "square.stack.fill",
-                    accent: AdminSurface.primary,
-                    isSelected: activeStatusKey == "all",
-                    stacked: true,
-                    position: .leading
-                ) {
-                    viewModel.toggleMetricTriage("all")
-                }
-                trayDivider(horizontal: true)
-                PaymentTriageCell(
-                    title: pendingTitle,
-                    value: pendingValue,
-                    symbol: "clock.fill",
-                    accent: Color(red: 0.90, green: 0.50, blue: 0.06),
-                    isSelected: activeStatusKey == "pending",
-                    stacked: true,
-                    position: .middle
-                ) {
-                    viewModel.toggleMetricTriage("pending")
-                }
-                trayDivider(horizontal: true)
-                PaymentTriageCell(
-                    title: processingTitle,
-                    value: processingValue,
-                    symbol: "arrow.triangle.2.circlepath",
-                    accent: Color(red: 0.14, green: 0.54, blue: 0.98),
-                    isSelected: activeStatusKey == "processing",
-                    stacked: true,
-                    position: .trailing
-                ) {
-                    viewModel.toggleMetricTriage("processing")
-                }
-            }
-        } else {
-            HStack(spacing: 0) {
-                PaymentTriageCell(
-                    title: loadedTitle,
-                    value: loadedValue,
-                    symbol: "square.stack.fill",
-                    accent: AdminSurface.primary,
-                    isSelected: activeStatusKey == "all",
-                    stacked: false,
-                    position: .leading
-                ) {
-                    viewModel.toggleMetricTriage("all")
-                }
-                trayDivider(horizontal: false)
-                PaymentTriageCell(
-                    title: pendingTitle,
-                    value: pendingValue,
-                    symbol: "clock.fill",
-                    accent: Color(red: 0.90, green: 0.50, blue: 0.06),
-                    isSelected: activeStatusKey == "pending",
-                    stacked: false,
-                    position: .middle
-                ) {
-                    viewModel.toggleMetricTriage("pending")
-                }
-                trayDivider(horizontal: false)
-                PaymentTriageCell(
-                    title: processingTitle,
-                    value: processingValue,
-                    symbol: "arrow.triangle.2.circlepath",
-                    accent: Color(red: 0.14, green: 0.54, blue: 0.98),
-                    isSelected: activeStatusKey == "processing",
-                    stacked: false,
-                    position: .trailing
-                ) {
-                    viewModel.toggleMetricTriage("processing")
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func trayDivider(horizontal: Bool) -> some View {
-        Rectangle()
-            .fill(AdminSurface.hairline.opacity(0.65))
-            .frame(width: horizontal ? nil : 0.75, height: horizontal ? 0.75 : nil)
-            .accessibilityHidden(true)
-    }
-
-    // MARK: - Unified Search + Date Range Toolbar
-
-    private var searchAndDateToolbar: some View {
-        let isDateFiltered = viewModel.selectedDateRange != .all
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                searchField
-                dateRangeMenuButton(isActive: isDateFiltered)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                searchField
-                dateRangeMenuButton(isActive: isDateFiltered)
-            }
-        }
-    }
-
-    private var searchField: some View {
-        AdminSearchField(
-            text: $viewModel.searchText,
-            placeholder: Language.get("PaymentMgmt_Search_Placeholder", alter: "ابحث برقم الطلب أو المستخدم أو طريقة الدفع")
-        )
-    }
-
-    private func dateRangeMenuButton(isActive: Bool) -> some View {
-        Menu {
-            ForEach(dateRangeOptions, id: \.self) { range in
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    viewModel.setDateRange(range)
-                } label: {
-                    if range == viewModel.selectedDateRange {
-                        Label(dateRangeTitle(range), systemImage: "checkmark")
-                    } else {
-                        Text(dateRangeTitle(range))
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "calendar")
-                    .font(.system(size: 13, weight: .semibold))
-                Text(dateRangeTitle(viewModel.selectedDateRange))
-                    .font(AdminType.captionBold)
-                    .lineLimit(1)
-            }
-            .foregroundStyle(isActive ? AdminSurface.primary : AdminSurface.primaryText)
-            .padding(.horizontal, 12)
-            .frame(minHeight: AdminTouchTarget.minimum)
-            .background(
-                isActive
-                    ? AdminSurface.primary.opacity(colorScheme == .dark ? 0.20 : 0.10)
-                    : AdminSurface.surface,
-                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(
-                        isActive ? AdminSurface.primary.opacity(0.35) : AdminSurface.hairline.opacity(0.85),
-                        lineWidth: 0.9
-                    )
-                    .allowsHitTesting(false)
-            }
-        }
-        .accessibilityLabel(dateRangeTitle(viewModel.selectedDateRange))
-        .accessibilityIdentifier("admin.payments.dateRange")
-    }
-
-    // MARK: - Scroll-Synced Status Filter Rail
-
-    private var statusFilterRail: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(viewModel.statusFilterKeys, id: \.self) { key in
-                        let selected = activeStatusKey == key
-                        PaymentStatusFilterChip(
-                            title: viewModel.statusDisplayTitle(key),
-                            accent: statusAccentColor(for: key),
-                            isSelected: selected
-                        ) {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            viewModel.toggleStatusFilter(key)
-                        }
-                        .id(key)
-                    }
-
-                    if viewModel.hasActiveFilters {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            viewModel.clearAllFilters()
-                        } label: {
-                            Label(Language.get("Clear", alter: "مسح"), systemImage: "xmark.circle.fill")
-                                .labelStyle(.iconOnly)
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(AdminSurface.secondaryText)
-                                .frame(width: 36, height: 36)
-                                .background(AdminSurface.surface, in: Circle())
-                                .overlay {
-                                    Circle()
-                                        .strokeBorder(AdminSurface.hairline.opacity(0.8), lineWidth: 0.8)
-                                        .allowsHitTesting(false)
-                                }
-                        }
-                        .frame(minWidth: AdminTouchTarget.minimum, minHeight: AdminTouchTarget.minimum)
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Language.get("Clear", alter: "مسح"))
-                        .accessibilityIdentifier("admin.payments.clearFilters")
-                    }
-                }
-                .padding(.horizontal, AdminSpacing.screenMargin)
-            }
-            .onReceive(viewModel.$selectedStatusFilter) { nextFilter in
-                let target = nextFilter ?? "all"
-                if reduceMotion {
-                    proxy.scrollTo(target, anchor: .center)
-                } else {
-                    withAnimation(.easeOut(duration: 0.22)) {
-                        proxy.scrollTo(target, anchor: .center)
-                    }
-                }
-            }
-        }
-        .accessibilityIdentifier("admin.payments.statusRail")
-    }
-
-    // MARK: - Content Area (Loading / List / Error / Empty)
-
-    @ViewBuilder
-    private var contentArea: some View {
-        if (viewModel.isLoading || viewModel.isRefreshing) && viewModel.records.isEmpty {
-            VStack(spacing: 12) {
-                ProgressView()
-                    .tint(AdminSurface.primary)
-                    .scaleEffect(1.15)
-            }
-            .frame(maxWidth: .infinity, minHeight: 240, alignment: .center)
-        } else if !viewModel.records.isEmpty {
-            ordersGridOrList
-        } else if let error = viewModel.errorMessage {
-            AdminEmptyStateView(
-                symbol: "exclamationmark.triangle",
-                title: Language.get("PaymentMgmt_Dashboard_Title", alter: "إدارة الطلبات"),
-                subtitle: error,
-                actionTitle: Language.get("Refresh", alter: "تحديث"),
-                action: { viewModel.refresh() }
-            )
-            .padding(.top, 24)
-            .padding(.horizontal, AdminSpacing.screenMargin)
-        } else if viewModel.hasMorePages {
-            loadMoreButton
-        } else {
-            AdminEmptyStateView(
-                symbol: "doc.text.magnifyingglass",
-                title: Language.get("PaymentMgmt_No_Orders", alter: "لا توجد طلبات"),
-                subtitle: Language.get("PaymentMgmt_No_Orders_Sub", alter: "لم يتم العثور على أي طلبات تطابق معايير البحث"),
-                actionTitle: viewModel.hasActiveFilters
-                    ? Language.get("PaymentMgmt_Filter_AllStatuses", alter: "كل الحالات")
-                    : Language.get("Refresh", alter: "تحديث"),
-                action: {
-                    if viewModel.hasActiveFilters {
-                        viewModel.clearAllFilters()
-                    } else {
-                        viewModel.refresh()
-                    }
-                }
-            )
-            .padding(.top, 24)
-            .padding(.horizontal, AdminSpacing.screenMargin)
-        }
-    }
-
-    // MARK: - Orders List (1-Col iPhone / 2-Col iPad Adaptive Grid)
-
-    private var ordersGridOrList: some View {
-        let items = Array(viewModel.records.enumerated())
-        return VStack(spacing: 10) {
-            if usesRegularGrid {
-                LazyVGrid(
-                    columns: [
-                        GridItem(.flexible(), spacing: 12, alignment: .top),
-                        GridItem(.flexible(), spacing: 12, alignment: .top)
-                    ],
-                    spacing: 12
-                ) {
-                    ForEach(items, id: \.element.orderId) { idx, record in
-                        orderRowButton(record: record, index: idx)
-                    }
-                }
-            } else {
-                LazyVStack(spacing: 10) {
-                    ForEach(items, id: \.element.orderId) { idx, record in
-                        orderRowButton(record: record, index: idx)
-                    }
-                }
-            }
-
-            if viewModel.isLoading && !viewModel.records.isEmpty {
-                ProgressView()
-                    .tint(AdminSurface.primary)
-                    .padding(.vertical, 14)
-            } else if viewModel.hasMorePages {
-                loadMoreButton
-            }
-        }
-        .padding(.horizontal, AdminSpacing.screenMargin)
-    }
-
-    // The bounded query can exhaust its scan budget on partner-only pages.
-    private var loadMoreButton: some View {
-        Button(Language.get("Community_Admin_LoadMore", alter: "تحميل المزيد")) {
-            viewModel.loadMoreIfNeeded()
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-    }
-
-    private func orderRowButton(record: PPPaymentAdminRecord, index: Int) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            selectedOrderID = record.orderId
-        } label: {
-            PaymentOrderCard(record: record)
-        }
-        .buttonStyle(PaymentCockpitPressStyle(accent: AdminSurface.primary))
-        .onAppear {
-            if index >= viewModel.records.count - 4 {
-                viewModel.loadMoreIfNeeded()
-            }
-        }
-    }
-
-    // MARK: - Helpers
-
     private func handleBackAction() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if let onDismiss = onDismiss {
@@ -760,20 +786,6 @@ struct AdminPaymentListView: View {
             dismiss()
             PPAdminNavigationFallback.popOrDismiss()
         }
-    }
-
-    private func statusAccentColor(for key: String) -> Color {
-        if key == "all" { return AdminSurface.primary }
-        if PPPaymentAdminRecord.isPaidLikeStatus(key) || PPPaymentAdminRecord.isDeliveredLikeStatus(key) {
-            return Color(red: 0.08, green: 0.57, blue: 0.43)
-        }
-        if PPPaymentAdminRecord.isFailureLikeStatus(key) || PPPaymentAdminRecord.isCancelledLikeStatus(key) || key.contains("refund") {
-            return AdminSurface.crimson
-        }
-        if PPPaymentAdminRecord.isProcessingLikeStatus(key) || PPPaymentAdminRecord.isShippedLikeStatus(key) {
-            return Color(red: 0.14, green: 0.54, blue: 0.98)
-        }
-        return Color(red: 0.90, green: 0.50, blue: 0.06)
     }
 
     private var dateRangeOptions: [PPPaymentAdminDateRange] {
@@ -798,215 +810,32 @@ struct AdminPaymentListView: View {
     }
 }
 
-// MARK: - Subviews
+// MARK: - Order rows
 
-private struct PaymentCockpitPressStyle: ButtonStyle {
-    let accent: Color
+private struct OrderPressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1.0)
-            .opacity(configuration.isPressed ? 0.92 : 1.0)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
-    }
-}
-
-private struct PaymentTriageSegmentPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.82 : 1.0)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-private enum PaymentTriageSegmentPosition {
-    case leading
-    case middle
-    case trailing
-
-    func cornerRadii(radius: CGFloat, stacked: Bool) -> RectangleCornerRadii {
-        if stacked {
-            switch self {
-            case .leading:
-                return RectangleCornerRadii(topLeading: radius, bottomLeading: 0, bottomTrailing: 0, topTrailing: radius)
-            case .middle:
-                return RectangleCornerRadii(topLeading: 0, bottomLeading: 0, bottomTrailing: 0, topTrailing: 0)
-            case .trailing:
-                return RectangleCornerRadii(topLeading: 0, bottomLeading: radius, bottomTrailing: radius, topTrailing: 0)
-            }
-        } else {
-            switch self {
-            case .leading:
-                return RectangleCornerRadii(topLeading: radius, bottomLeading: radius, bottomTrailing: 0, topTrailing: 0)
-            case .middle:
-                return RectangleCornerRadii(topLeading: 0, bottomLeading: 0, bottomTrailing: 0, topTrailing: 0)
-            case .trailing:
-                return RectangleCornerRadii(topLeading: 0, bottomLeading: 0, bottomTrailing: radius, topTrailing: radius)
-            }
-        }
-    }
-}
-
-private struct PaymentTriageCell: View {
-    let title: String
-    let value: String
-    let symbol: String
-    let accent: Color
-    let isSelected: Bool
-    let stacked: Bool
-    let position: PaymentTriageSegmentPosition
-    let action: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    private var inkColor: Color {
-        if contrast == .increased { return AdminSurface.primaryText }
-        return isSelected ? accent : AdminSurface.secondaryText
-    }
-
-    private var segmentShape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            cornerRadii: position.cornerRadii(radius: 20, stacked: stacked),
-            style: .continuous
-        )
-    }
-
-    @ViewBuilder private var cellContent: some View {
-        if stacked {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(accent)
-                    .frame(width: 32, height: 32)
-                    .background(accent.opacity(colorScheme == .dark ? 0.20 : 0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(AdminType.calloutBold)
-                    .foregroundStyle(isSelected ? AdminSurface.primaryText : AdminSurface.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(value)
-                    .font(AdminType.title3Bold)
-                    .monospacedDigit()
-                    .foregroundStyle(AdminSurface.primaryText)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-        } else {
-            VStack(spacing: 4) {
-                HStack(spacing: 6) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(accent)
-                        .frame(width: 28, height: 28)
-                        .background(accent.opacity(colorScheme == .dark ? 0.20 : 0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .accessibilityHidden(true)
-                    Text(value)
-                        .font(AdminType.title2Bold)
-                        .monospacedDigit()
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-                Text(title)
-                    .font(AdminType.captionBold)
-                    .foregroundStyle(inkColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Capsule()
-                    .fill(accent.opacity(isSelected ? 0.95 : 0.30))
-                    .frame(width: 24, height: 3)
-                    .padding(.top, 1)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private var cellLabel: some View {
-        cellContent
-            .background {
-                if isSelected {
-                    segmentShape
-                        .fill(accent.opacity(colorScheme == .dark ? 0.14 : 0.08))
-                }
-            }
-            .contentShape(segmentShape)
-    }
-
-    var body: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
-            cellLabel
-        }
-        .buttonStyle(PaymentTriageSegmentPressStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title): \(value)")
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-private struct PaymentStatusFilterChip: View {
-    let title: String
-    let accent: Color
-    let isSelected: Bool
-    let action: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                if !isSelected && accent != AdminSurface.primary {
-                    Circle()
-                        .fill(accent.opacity(0.85))
-                        .frame(width: 6, height: 6)
-                        .accessibilityHidden(true)
-                }
-                Text(title)
-                    .font(AdminType.captionBold)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 13)
-            .frame(minHeight: 36)
-            .background(
-                isSelected ? AdminSurface.primary : AdminSurface.surface,
-                in: Capsule()
-            )
-            .foregroundStyle(isSelected ? Color.white : (contrast == .increased ? AdminSurface.primaryText : AdminSurface.secondaryText))
-            .overlay {
-                Capsule()
-                    .strokeBorder(
-                        isSelected ? Color.clear : (contrast == .increased ? AdminSurface.primaryText.opacity(0.45) : AdminSurface.hairline.opacity(0.85)),
-                        lineWidth: 0.9
-                    )
-                    .allowsHitTesting(false)
-            }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .frame(minHeight: AdminTouchTarget.minimum)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.986 : 1)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: configuration.isPressed)
     }
 }
 
 private struct PaymentOrderCard: View {
     let record: PPPaymentAdminRecord
+    let compact: Bool
+    let first: Bool
+    let last: Bool
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var largeText: Bool { textSize.isAccessibilitySize }
+    private var secondaryInk: Color {
+        contrast == .increased ? AdminSurface.primaryText : AdminSurface.secondaryText
+    }
 
     private var isCashMethod: Bool {
         let m = (record.paymentMethodId as String? ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -1022,26 +851,12 @@ private struct PaymentOrderCard: View {
         if !resolved.isEmpty { return resolved }
         let provider = (record.paymentProvider as String? ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return isCashMethod
-            ? Language.get("PaymentMgmt_Cash", alter: "نقدًا")
+            ? Language.get("PaymentMgmt_Method_Cash", alter: "نقدًا")
             : (provider.isEmpty ? "QIB" : provider)
     }
 
     private var methodSymbol: String {
         record.wholesaleRequest ? "storefront" : (isCashMethod ? "banknote" : "creditcard.fill")
-    }
-
-    private var methodAccent: Color {
-        isCashMethod
-            ? Color(red: 0.90, green: 0.50, blue: 0.06)
-            : Color(red: 0.08, green: 0.57, blue: 0.43)
-    }
-
-    private var methodInk: Color {
-        if contrast == .increased { return AdminSurface.primaryText }
-        if colorScheme == .dark { return methodAccent }
-        return isCashMethod
-            ? Color(red: 0.72, green: 0.38, blue: 0.04)
-            : Color(red: 0.06, green: 0.45, blue: 0.34)
     }
 
     private var customerName: String {
@@ -1050,199 +865,259 @@ private struct PaymentOrderCard: View {
         return (record.userEmail as String? ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var hasOpenRequests: Bool {
-        record.hasOpenRequests()
-    }
-
-    private var primaryItems: String {
-        guard let items = record.officialOrderItems as? [[String: Any]], !items.isEmpty else { return "" }
-        let names = items.prefix(3).compactMap { ($0["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        let sep = Language.isRTL() ? "، " : ", "
-        return names.joined(separator: sep)
-    }
-
     private var formattedAmount: String {
-        PaymentListFormatters.formatCurrency(record.reviewedTotal?.doubleValue ?? record.totalAmount, currencyCode: record.currency as String?)
+        PaymentListFormatters.formatCurrency(
+            record.reviewedTotal?.doubleValue ?? record.totalAmount,
+            currencyCode: record.currency as String?
+        )
     }
 
+    // The row shows order age. Date filters and list ordering use the last update.
     private var relativeTime: String {
-        PaymentListFormatters.formatRelativeDate(record.createdAt as Date? ?? Date())
+        guard let created = record.createdAt as Date? else { return "" }
+        return PaymentListFormatters.formatRelativeDate(created)
     }
 
-    private var statusBadge: some View {
-        let statusKey = record.workflowStatusKey()
-        let displayTitle = PPPaymentAdminDisplayTitleForWorkflowStatus(statusKey)
-        let badgeStatus: AdminStatusBadge.Status = {
-            if statusKey == "accepted_for_processing" { return .info }
-            if PPPaymentAdminRecord.isPaidLikeStatus(statusKey) { return .success }
-            if PPPaymentAdminRecord.isCancelledLikeStatus(statusKey) { return .error }
-            if PPPaymentAdminRecord.isFailureLikeStatus(statusKey) { return .error }
-            if PPPaymentAdminRecord.isProcessingLikeStatus(statusKey) { return .processing }
-            if PPPaymentAdminRecord.isShippedLikeStatus(statusKey) { return .info }
-            if PPPaymentAdminRecord.isDeliveredLikeStatus(statusKey) { return .success }
-            return .warning
-        }()
-        return AdminStatusBadge(text: displayTitle, status: badgeStatus)
-    }
-
-    private var cardBorderColor: Color {
-        if contrast == .increased { return AdminSurface.primaryText.opacity(0.45) }
-        if hasOpenRequests { return AdminSurface.crimson.opacity(colorScheme == .dark ? 0.45 : 0.32) }
-        return AdminSurface.hairline.opacity(0.75)
+    private var rowShape: UnevenRoundedRectangle {
+        let top: CGFloat = !compact || first ? 18 : 0
+        let bottom: CGFloat = !compact || last ? 18 : 0
+        return UnevenRoundedRectangle(
+            topLeadingRadius: top, bottomLeadingRadius: bottom,
+            bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous
+        )
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            // Row 1: Payment-rail icon plate + Order Ref/Customer + Amount/Status
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: methodSymbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(methodAccent)
-                    .frame(width: 38, height: 38)
-                    .background(
-                        methodAccent.opacity(colorScheme == .dark ? 0.18 : 0.12),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    )
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            orderReferenceLabel
-                            Spacer(minLength: 4)
-                            amountWithChevron
+        // Restrict both the summary and its photos to the same staff-visible snapshot.
+        let items = record.officialOrderItems as? [[String: Any]] ?? []
+        let separator = Language.isRTL() ? "، " : ", "
+        let products = items.prefix(3).compactMap { AdminOrderItemSnapshot.name($0) }
+            .joined(separator: separator)
+        let status = record.workflowStatusKey()
+        let time = relativeTime
+        let customer = customerName
+        let method = methodTitle
+        let amount = formattedAmount
+        let reference = record.displayOrderReference()
+        let hasRequest = record.hasOpenRequests()
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: largeText ? .top : .center, spacing: 12) {
+                if !compact {
+                    OrderThumbnails(items: items)
+                }
+                VStack(alignment: .leading, spacing: compact ? 4 : 2) {
+                    referenceLine(reference: reference, amount: amount)
+                    statusLine(key: status, time: time, method: method)
+                    if compact {
+                        compactSummary(customer: customer, products: products)
+                    } else {
+                        if !products.isEmpty {
+                            Text(verbatim: products)
+                                .font(AdminType.calloutBold)
+                                .lineLimit(largeText ? nil : 2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, 1)
                         }
-                        VStack(alignment: .leading, spacing: 2) {
-                            orderReferenceLabel
-                            amountWithChevron
-                        }
-                    }
-
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .center, spacing: 6) {
-                            customerAndTimeLabel
-                            Spacer(minLength: 4)
-                            statusBadge
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            customerAndTimeLabel
-                            statusBadge
-                        }
+                        customerLine(customer: customer, method: method)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            // Row 2: Concise Item Preview + Payment Method Pill
-            if !primaryItems.isEmpty || !methodTitle.isEmpty {
-                Rectangle()
-                    .fill(AdminSurface.hairline.opacity(0.55))
-                    .frame(height: 0.6)
-                    .accessibilityHidden(true)
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 8) {
-                        itemsPreviewLabel
-                        Spacer(minLength: 4)
-                        methodBadge
-                    }
-                    VStack(alignment: .leading, spacing: 5) {
-                        itemsPreviewLabel
-                        methodBadge
-                    }
-                }
+            if hasRequest {
+                Label(Language.get("PaymentMgmt_Open_Request", alter: "طلب مفتوح"),
+                      systemImage: "exclamationmark.bubble")
+                    .font(AdminType.footnoteBold)
+                    .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : AdminSurface.crimson)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            // Conditional Row 3: Escalation Callout (Only when an open support request exists)
-            if hasOpenRequests {
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.bubble.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .accessibilityHidden(true)
-                    Text(Language.get("PaymentMgmt_Open_Request", alter: "طلب مفتوح"))
-                        .font(AdminType.captionBold)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(AdminSurface.crimson)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    AdminSurface.crimson.opacity(colorScheme == .dark ? 0.18 : 0.10),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        }
+        .multilineTextAlignment(.leading)
+        .foregroundStyle(AdminSurface.primaryText)
+        .padding(.horizontal, 14)
+        .padding(.vertical, compact ? 12 : 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: rowShape)
+        .overlay {
+            if !compact {
+                rowShape.strokeBorder(
+                    contrast == .increased ? AdminSurface.primaryText.opacity(0.55) : AdminSurface.hairline,
+                    lineWidth: contrast == .increased ? 1.2 : 0.8
                 )
             }
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(cardBorderColor, lineWidth: contrast == .increased ? 1.2 : 0.8)
-                .allowsHitTesting(false)
+        .overlay(alignment: .bottom) {
+            if compact && !last { Divider().padding(.horizontal, 14) }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .contentShape(rowShape)
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("admin.payments.order.\(record.orderId)")
     }
 
-    private var orderReferenceLabel: some View {
-        Text(verbatim: "#\(record.displayOrderReference())")
-            .font(AdminType.calloutBold)
-            .foregroundStyle(AdminSurface.primaryText)
+    private func referenceLine(reference: String, amount: String) -> some View {
+        let orderNumber = Text(verbatim: reference)
+            .font(compact ? AdminType.headlineBold : Font.custom("Beiruti-Bold", size: 19, relativeTo: .headline))
             .environment(\.layoutDirection, .leftToRight)
-            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-            .minimumScaleFactor(0.85)
+        let total = Text(verbatim: amount)
+            .font(compact ? AdminType.headlineBold : AdminType.title3Bold)
+            .monospacedDigit()
+            .environment(\.layoutDirection, .leftToRight)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                orderNumber.fixedSize()
+                Spacer(minLength: 8)
+                total.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                orderNumber.fixedSize(horizontal: false, vertical: true)
+                total.fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
-    private var amountWithChevron: some View {
-        HStack(spacing: 5) {
-            Text(formattedAmount)
-                .font(AdminType.headlineBold)
-                .monospacedDigit()
-                .foregroundStyle(AdminSurface.primaryText)
-                .environment(\.layoutDirection, .leftToRight)
-                .lineLimit(1)
-            Image(systemName: "chevron.forward")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AdminSurface.secondaryText.opacity(0.8))
+    private func statusLine(key: String, time: String, method: String) -> some View {
+        let status = OrderWorkflowLabel(key: key)
+        let metadata = (compact ? [time, method] : [time]).filter { !$0.isEmpty }.joined(separator: " · ")
+        let detail = Text(verbatim: metadata)
+            .font(AdminType.footnote)
+            .foregroundStyle(secondaryInk)
+            .accessibilityLabel(time.isEmpty ? metadata : Language.get("PaymentMgmt_Field_Created", alter: "تاريخ الإنشاء") + " " + metadata)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                status.fixedSize()
+                if !metadata.isEmpty {
+                    if compact {
+                        Spacer(minLength: 0)
+                    } else {
+                        Text("·").foregroundStyle(secondaryInk).accessibilityHidden(true)
+                    }
+                    detail.fixedSize()
+                }
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                status
+                if !metadata.isEmpty { detail }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func compactSummary(customer: String, products: String) -> some View {
+        let text = [customer, products].filter { !$0.isEmpty }.joined(separator: " · ")
+        if !text.isEmpty {
+            Text(verbatim: text)
+                .font(AdminType.subheadline)
+                .foregroundStyle(secondaryInk)
+                .lineLimit(largeText ? nil : 1)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func customerLine(customer: String, method: String) -> some View {
+        let buyer = Text(verbatim: customer)
+        let payment = HStack(spacing: 4) {
+            Image(systemName: methodSymbol)
+                .font(.system(size: 13, weight: .medium))
                 .accessibilityHidden(true)
+            Text(verbatim: method)
         }
-        .fixedSize()
-    }
-
-    private var customerAndTimeLabel: some View {
-        let combined = customerName.isEmpty ? relativeTime : "\(customerName) · \(relativeTime)"
-        return Text(combined)
-            .font(AdminType.caption)
-            .foregroundStyle(AdminSurface.secondaryText)
-            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-            .truncationMode(.tail)
-    }
-
-    @ViewBuilder private var itemsPreviewLabel: some View {
-        if !primaryItems.isEmpty {
-            Text(primaryItems)
-                .font(AdminType.caption)
-                .foregroundStyle(AdminSurface.secondaryText)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                if !customer.isEmpty {
+                    buyer.fixedSize()
+                    Text("·").accessibilityHidden(true)
+                }
+                payment.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                if !customer.isEmpty { buyer.lineLimit(largeText ? nil : 2) }
+                payment
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
+        .font(AdminType.footnote)
+        .foregroundStyle(secondaryInk)
+    }
+}
+
+private struct OrderWorkflowLabel: View {
+    let key: String
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    // The record's workflow key supplies the text. Color and symbol only reinforce it.
+    private var appearance: (symbol: String, tint: Color) {
+        let dark = colorScheme == .dark
+        let success = dark ? Color.mint : Color(red: 0.03, green: 0.45, blue: 0.35)
+        let progress = dark ? Color(red: 0.58, green: 0.76, blue: 1) : Color(red: 0.13, green: 0.36, blue: 0.65)
+        let review = dark ? Color(red: 0.78, green: 0.67, blue: 1) : Color(red: 0.43, green: 0.30, blue: 0.63)
+        let problem = dark ? Color(red: 1, green: 0.56, blue: 0.64) : Color(red: 0.70, green: 0.14, blue: 0.23)
+        if key.contains("refund") { return ("arrow.uturn.backward.circle", review) }
+        if key == "accepted_for_processing" { return ("storefront", review) }
+        if PPPaymentAdminRecord.isCancelledLikeStatus(key) { return ("xmark.circle", problem) }
+        if PPPaymentAdminRecord.isFailureLikeStatus(key) || key == "rejected" {
+            return ("exclamationmark.triangle", problem)
+        }
+        if PPPaymentAdminRecord.isDeliveredLikeStatus(key) { return ("checkmark.circle", success) }
+        if PPPaymentAdminRecord.isShippedLikeStatus(key) || key == "picked_up" {
+            return ("truck.box", progress)
+        }
+        if PPPaymentAdminRecord.isProcessingLikeStatus(key) { return ("shippingbox", progress) }
+        if key == "delivery_requested" || key == "delivery_assigned" { return ("truck.box", progress) }
+        if key == "awaiting_handover" || key == "ready" { return ("shippingbox", progress) }
+        if key == "paid" { return ("creditcard", success) }
+        return ("clock", dark ? Color(red: 0.97, green: 0.73, blue: 0.40) : Color(red: 0.58, green: 0.31, blue: 0))
     }
 
-    private var methodBadge: some View {
-        Text(methodTitle)
-            .font(AdminType.caption2Bold)
-            .foregroundStyle(methodInk)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(
-                methodAccent.opacity(colorScheme == .dark ? 0.18 : 0.11),
-                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-            )
-            .fixedSize()
+    var body: some View {
+        let style = appearance
+        return HStack(spacing: 6) {
+            Image(systemName: style.symbol)
+                .font(.system(size: 14, weight: .medium))
+                .accessibilityHidden(true)
+            Text(PPPaymentAdminDisplayTitleForWorkflowStatus(key))
+                .font(AdminType.subheadlineBold)
+        }
+        .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : style.tint)
+    }
+}
+
+private struct OrderThumbnails: View {
+    let items: [[String: Any]]
+
+    var body: some View {
+        let urls = items.prefix(2).compactMap { AdminOrderItemSnapshot.imageURL($0) }
+        return ZStack {
+            if urls.count == 2 {
+                thumbnail(urls[0], side: 45, radius: 13)
+                    .frame(width: 63, height: 65, alignment: .topLeading)
+                thumbnail(urls[1], side: 42, radius: 10)
+                    .padding(2)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .frame(width: 63, height: 65, alignment: .bottomTrailing)
+            } else {
+                thumbnail(urls.first, side: 60, radius: 14)
+            }
+        }
+        .frame(width: 63, height: 65)
+        .accessibilityHidden(true)
+    }
+
+    private func thumbnail(_ url: String?, side: CGFloat, radius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return AdminRemoteImage(urlString: url, contentMode: .fit, targetSize: CGSize(width: 64, height: 64)) {
+            ZStack {
+                AdminSurface.control
+                Image(systemName: "shippingbox")
+                    .font(.system(size: side * 0.36, weight: .medium))
+                    .foregroundStyle(AdminSurface.secondaryText)
+            }
+        }
+        .id(url)
+        .frame(width: side, height: side)
+        .background(Color.white)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(AdminSurface.hairline, lineWidth: 0.7) }
     }
 }
 

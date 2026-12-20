@@ -1495,6 +1495,22 @@
 "PaymentDetail_Field_Name" = "الاسم";
 "PaymentDetail_LabelValue_Accessibility_Format" = "%1$@: %2$@";
 "PaymentDetail_Quantity_Format" = "الكمية: %@";
+/* Order list */
+"AdminOrders_Search" = "رقم الطلب، العميل أو الدفع";
+"AdminOrders_ShowPhotos" = "عرض صور المنتجات";
+"AdminOrders_ShowCompact" = "عرض القائمة المختصرة";
+"AdminOrders_More" = "المزيد";
+"AdminOrders_UpdatedDate" = "تاريخ آخر تحديث";
+"AdminOrders_UpdatedFirst" = "حسب آخر تحديث";
+"AdminOrders_ClearFilters" = "مسح الفلاتر";
+"AdminOrders_LoadedOne" = "طلب واحد محمّل";
+"AdminOrders_LoadedTwo" = "طلبان محمّلان";
+"AdminOrders_LoadedFew" = "%ld طلبات محمّلة";
+"AdminOrders_Loaded" = "%ld طلبًا محمّلًا";
+"AdminOrders_Loading" = "جارٍ تحميل الطلبات";
+"AdminOrders_LoadFailed" = "تعذّر تحميل الطلبات";
+"AdminOrders_Empty" = "ستظهر الطلبات هنا عند وصولها.";
+
 "PaymentMgmt_Dashboard_Title" = "إدارة الطلبات";
 "PaymentMgmt_Dashboard_Subtitle" = "مراجعة الطلبات والاسترجاعات والإرجاعات وسجل الدفع";
 "PaymentMgmt_Dashboard_Settings_Title" = "أساسيات الدفع";
@@ -2790,7 +2806,10 @@
 "HomeControl_Section_SuggestionAccessories_Label" = "مستلزمات لحيوانك الأليف";
 "HomeControl_Section_SuggestionAccessories_Description" = "توصيات إكسسوارات تظهر بجانب موجز الاقتراحات.";
 "HomeControl_Section_Suggestions_Label" = "أنسب لحيوانك";
-"HomeControl_Section_Suggestions_Description" = "اقتراحات شخصية للمنتجات.";
+"HomeControl_Section_Suggestions_Description" = "اقتراحات لحيوانك، وقد تشمل ما يصل إلى ثماني خدمات في صف مستقل.";
+"HomeControl_Suggestions_AfterServices" = "تظهر هنا فقط الخدمات التي لم تُعرض في دليل الخدمات.";
+"HomeControl_Suggestions_First" = "تعرض الاقتراحات حتى ثماني خدمات أولًا، ويعرض دليل الخدمات ما تبقّى.";
+"HomeControl_Suggestions_ServicesHidden" = "دليل الخدمات مخفي. قد تظهر الخدمات المناسبة ضمن الاقتراحات.";
 "HomeControl_Section_Carousel_Label" = "شريط العروض";
 "HomeControl_Section_Carousel_Description" = "بانرات ترويجية تتمرر تلقائياً.";
 "HomeControl_Section_LastFood_Label" = "الغذاء والتغذية";
@@ -2799,8 +2818,8 @@
 "HomeControl_Section_Medicines_Description" = "شريط أدوية ومستلزمات صحة الحيوانات الأليفة.";
 "HomeControl_Section_AdsNearBy_Label" = "بالقرب من منطقتك";
 "HomeControl_Section_AdsNearBy_Description" = "إعلانات حيوانات قريبة من موقع المستخدم.";
-"HomeControl_Section_NearbyServices_Label" = "الرعاية والخدمات";
-"HomeControl_Section_NearbyServices_Description" = "مزودو الخدمات بحسب الموقع.";
+"HomeControl_Section_NearbyServices_Label" = "الخدمات";
+"HomeControl_Section_NearbyServices_Description" = "دليل الخدمات. إخفاؤه لا يخفي الخدمات ضمن الاقتراحات.";
 "HomeControl_Section_Adopt_Label" = "تعرّف إلى رفيقك القادم";
 "HomeControl_Section_Adopt_Description" = "بطاقة دعوة للتبني.";
 "HomeControl_Section_BuyAgain_Label" = "اشترِ مجددًا";

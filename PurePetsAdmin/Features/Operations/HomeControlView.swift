@@ -1339,6 +1339,19 @@ public struct AdminHomeControlView: View {
         .padding(.horizontal, 6)
     }
 
+    // Explain overlap in the draft, including drag/reorder changes. This preview
+    // knows the layout only. It must never imply an inventory count.
+    private var suggestionsServiceNote: String {
+        let order = viewModel.visibleSectionsInOrder.map(\.sectionID)
+        guard let suggestions = order.firstIndex(of: 6),
+              let services = order.firstIndex(of: 11) else {
+            return Language.get("HomeControl_Suggestions_ServicesHidden", alter: nil)
+        }
+        return Language.get(suggestions < services
+            ? "HomeControl_Suggestions_First"
+            : "HomeControl_Suggestions_AfterServices", alter: nil)
+    }
+
     private func miniFeedCard(section: HomeSectionCatalogItem, rank: Int) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -1370,6 +1383,12 @@ public struct AdminHomeControlView: View {
                 }
             }
 
+            if section.sectionID == 6 {
+                Text(suggestionsServiceNote)
+                    .font(AdminType.caption1)
+                    .foregroundColor(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             feedVisualSkeleton(for: section)
         }
         .padding(10)
@@ -2046,7 +2065,8 @@ private struct HomeSectionCardV10: View {
                 Text(meta?.desc ?? "")
                     .font(AdminType.caption2)
                     .foregroundColor(AdminSurface.secondaryText)
-                    .lineLimit(2)
+                    .lineLimit(item.sectionID == 6 || item.sectionID == 11 ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
