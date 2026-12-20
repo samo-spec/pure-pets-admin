@@ -139,6 +139,16 @@ NS_ASSUME_NONNULL_BEGIN
                        expectedStatus:(NSString *)expectedStatus
                                 action:(NSString *)action
                                   note:(NSString *)note
+                        pickupBranchID:(nullable NSString *)pickupBranchID
+                             itemReview:(nullable NSArray<NSDictionary<NSString *, id> *> *)itemReview
+                             commandID:(NSString *)commandID
+                            completion:(void(^)(NSDictionary * _Nullable result, NSError * _Nullable error))completion
+    NS_SWIFT_NAME(transitionOfficialFulfillment(_:expectedStatus:action:note:pickupBranchID:itemReview:commandID:completion:));
+
+- (void)transitionOfficialFulfillment:(PPFulfillmentRecord *)record
+                       expectedStatus:(NSString *)expectedStatus
+                                action:(NSString *)action
+                                  note:(NSString *)note
                              commandID:(NSString *)commandID
                             completion:(void(^)(NSDictionary * _Nullable result, NSError * _Nullable error))completion
     NS_SWIFT_NAME(transitionOfficialFulfillment(_:expectedStatus:action:note:commandID:completion:));
@@ -154,6 +164,15 @@ NS_ASSUME_NONNULL_BEGIN
                                                      commandID:(NSString *)commandID
                                                     completion:(void(^)(NSDictionary * _Nullable result, NSError * _Nullable error))completion
     NS_SWIFT_NAME(initializeAndTransitionOfficialFulfillment(orderID:expectedParentStatus:action:note:commandID:completion:));
+
+- (void)initializeAndTransitionOfficialFulfillmentForOrderID:(NSString *)orderID
+                                          expectedParentStatus:(NSString *)expectedParentStatus
+                                                        action:(NSString *)action
+                                                          note:(NSString *)note
+                                                     itemReview:(nullable NSArray<NSDictionary<NSString *, id> *> *)itemReview
+                             commandID:(NSString *)commandID
+                                                    completion:(void(^)(NSDictionary * _Nullable result, NSError * _Nullable error))completion
+    NS_SWIFT_NAME(initializeAndTransitionOfficialFulfillment(orderID:expectedParentStatus:action:note:itemReview:commandID:completion:));
 
 /// Mirrors the callable's canonical `payments.manage` authorization gate.
 - (BOOL)canAdminOverride NS_SWIFT_NAME(canAdminOverride());

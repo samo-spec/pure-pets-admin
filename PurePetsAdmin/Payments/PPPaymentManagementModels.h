@@ -133,6 +133,11 @@ typedef NS_ENUM(NSInteger, PPPaymentAdminRequestResolution) {
 @property (nonatomic, copy) NSString *userPhotoURL;
 @property (nonatomic, assign) BOOL userVerified;
 @property (nonatomic, copy) NSString *rawStatus;
+@property (nonatomic, assign) BOOL wholesaleRequest;
+@property (nonatomic, copy) NSString *deliveryStatus;
+@property (nonatomic, readonly) BOOL canConfirmHandover;
+@property (nonatomic, readonly) BOOL canRequestDelivery;
+@property (nonatomic, readonly) BOOL canConfirmDelivery;
 @property (nonatomic, copy) NSString *paymentMethodId;
 @property (nonatomic, copy) NSString *paymentStatus;
 @property (nonatomic, copy) NSString *paymentProvider;
@@ -148,6 +153,7 @@ typedef NS_ENUM(NSInteger, PPPaymentAdminRequestResolution) {
 @property (nonatomic, assign) NSInteger fulfillmentVersion;
 @property (nonatomic, copy) NSArray<NSString *> *fulfillmentOrderIDs;
 @property (nonatomic, assign) double totalAmount;
+@property (nonatomic, strong, nullable) NSNumber *reviewedTotal;
 /// Immutable amount recorded at checkout; nil on legacy orders without fee evidence.
 @property (nonatomic, strong, nullable) NSNumber *recordedDeliveryFee;
 @property (nonatomic, strong) NSDate *createdAt;

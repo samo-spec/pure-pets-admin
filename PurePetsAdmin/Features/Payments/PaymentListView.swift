@@ -1015,6 +1015,7 @@ private struct PaymentOrderCard: View {
     }
 
     private var methodTitle: String {
+        if record.wholesaleRequest { return Language.get("OrderFlow_Wholesale", alter: "") }
         let rawMethod = record.paymentMethodId as String? ?? ""
         let resolved = PPPaymentAdminDisplayTitleForPaymentMethod(rawMethod)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1026,7 +1027,7 @@ private struct PaymentOrderCard: View {
     }
 
     private var methodSymbol: String {
-        isCashMethod ? "banknote" : "creditcard.fill"
+        record.wholesaleRequest ? "storefront" : (isCashMethod ? "banknote" : "creditcard.fill")
     }
 
     private var methodAccent: Color {
@@ -1061,7 +1062,7 @@ private struct PaymentOrderCard: View {
     }
 
     private var formattedAmount: String {
-        PaymentListFormatters.formatCurrency(record.totalAmount, currencyCode: record.currency as String?)
+        PaymentListFormatters.formatCurrency(record.reviewedTotal?.doubleValue ?? record.totalAmount, currencyCode: record.currency as String?)
     }
 
     private var relativeTime: String {
@@ -1072,6 +1073,7 @@ private struct PaymentOrderCard: View {
         let statusKey = record.workflowStatusKey()
         let displayTitle = PPPaymentAdminDisplayTitleForWorkflowStatus(statusKey)
         let badgeStatus: AdminStatusBadge.Status = {
+            if statusKey == "accepted_for_processing" { return .info }
             if PPPaymentAdminRecord.isPaidLikeStatus(statusKey) { return .success }
             if PPPaymentAdminRecord.isCancelledLikeStatus(statusKey) { return .error }
             if PPPaymentAdminRecord.isFailureLikeStatus(statusKey) { return .error }

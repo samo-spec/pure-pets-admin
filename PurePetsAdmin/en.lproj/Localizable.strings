@@ -14476,3 +14476,41 @@
 "Delivery_Dossier_OpenCommands" = "Authorized commands";
 "Delivery_Dossier_Status_Returned" = "Returned";
 "Delivery_Dossier_BluePlate_Format" = "Zone %@ · Street %@ · Building %@";
+
+/* Official order item review */
+"OrderReview_review" = "Review items";
+"OrderReview_close" = "Close";
+"OrderReview_invalid" = "Items could not be verified. Close this sheet and refresh the order.";
+"OrderReview_partners" = "Other stores’ items stay unchanged.";
+"OrderReview_quantity" = "%d of %d approved";
+"OrderReview_reason" = "Reason";
+"OrderReview_select" = "Choose a reason";
+"OrderReview_out_of_stock" = "Out of stock";
+"OrderReview_damaged" = "Damaged";
+"OrderReview_expired" = "Expired";
+"OrderReview_unavailable" = "Unavailable";
+"OrderReview_remove" = "Remove";
+"OrderReview_restore" = "Restore quantity";
+"OrderReview_approve" = "Approve items";
+"OrderReview_reject" = "Reject all store items";
+"OrderReview_failure" = "Couldn’t confirm the update. Retry or close and refresh the order.";
+"OrderReview_required" = "Choose a reason for each change.";
+"OrderReview_total" = "Order total";
+"OrderReview_before" = "Original total";
+"OrderReview_refund" = "Refund due";
+"OrderReview_slideReject" = "Slide to reject store items";
+"OrderReview_slideApprove" = "Slide to approve items";
+
+/* Wholesale requests and delivery handover */
+"OrderFlow_Wholesale" = "Wholesale request";
+"OrderFlow_WholesaleHint" = "Review this request in the branch’s POS wholesale inbox.";
+"OrderFlow_Rejected" = "Rejected";
+"OrderFlow_Ready" = "Request delivery";
+"OrderFlow_ReadyHint" = "Mark the order ready and request a driver.";
+"OrderFlow_ReadySuccess" = "Delivery requested";
+"OrderFlow_Refresh" = "Refresh the order to check the branch, driver assignment and handover status.";
+"OrderFlow_Waiting" = "Waiting for a driver";
+"OrderFlow_WaitingHint" = "Refresh after a driver accepts the request to confirm handover.";
+"OrderFlow_Branch" = "Pickup branch required";
+"OrderFlow_BranchHint" = "Assign a branch before requesting delivery.";
+"OrderFlow_Group" = "%d units per group";

@@ -248,6 +248,9 @@ NSString *PPPaymentAdminDisplayTitleForRequestType(NSString *typeKey)
 NSString *PPPaymentAdminDisplayTitleForWorkflowStatus(NSString *statusKey)
 {
     NSString *normalized = PPPaymentAdminEffectiveString(statusKey);
+    if ([@[@"accepted_for_processing", @"pending_review", @"rejected", @"delivery_requested",
+           @"delivery_assigned", @"awaiting_handover", @"picked_up", @"ready"] containsObject:normalized])
+        return PPPaymentAdminDisplayTitleForOrderStatus(normalized);
     if (normalized.length == 0 || [normalized isEqualToString:@"pending"] || [normalized isEqualToString:@"pending_collection"]) {
         return kLang(@"PaymentMgmt_WorkflowStatus_Pending");
     }
@@ -287,6 +290,7 @@ NSString *PPPaymentAdminDisplayTitleForResolutionAction(PPPaymentAdminRequestRes
 NSString *PPPaymentAdminDisplayTitleForPaymentMethod(NSString *methodKey)
 {
     NSString *normalized = PPPaymentAdminEffectiveString(methodKey);
+    if ([PPPaymentAdminEffectiveString(methodKey) isEqualToString:@"wholesale"]) return kLang(@"OrderFlow_Wholesale");
     if ([normalized isEqualToString:@"qib"]) return kLang(@"PaymentMgmt_Method_QIB");
     if ([normalized isEqualToString:@"card"]) return kLang(@"PaymentMgmt_Method_Card");
     if ([normalized isEqualToString:@"cash"]) return kLang(@"PaymentMgmt_Method_Cash");
@@ -299,6 +303,12 @@ NSString *PPPaymentAdminDisplayTitleForPaymentMethod(NSString *methodKey)
 NSString *PPPaymentAdminDisplayTitleForOrderStatus(NSString *statusKey)
 {
     NSString *normalized = PPPaymentAdminEffectiveString(statusKey);
+    if ([normalized isEqualToString:@"accepted_for_processing"]) return kLang(@"POS_WholesaleAccepted");
+    if ([normalized isEqualToString:@"pending_review"]) return kLang(@"POS_WholesalePending");
+    if ([normalized isEqualToString:@"rejected"]) return kLang(@"OrderFlow_Rejected");
+    if ([normalized isEqualToString:@"ready"]) return kLang(@"Delivery_Value_READY_FOR_PICKUP");
+    if ([@[@"delivery_requested", @"delivery_assigned", @"awaiting_handover", @"picked_up"] containsObject:normalized])
+        return kLang([@"Delivery_Value_" stringByAppendingString:normalized.uppercaseString]);
     if ([normalized isEqualToString:@"pending"]) return kLang(@"PaymentMgmt_OrderStatus_Pending");
     if ([normalized isEqualToString:@"verification_pending"]) return kLang(@"PaymentMgmt_OrderStatus_VerificationPending");
     if ([normalized isEqualToString:@"paid"]) return kLang(@"PaymentMgmt_OrderStatus_Paid");
@@ -611,7 +621,7 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
     PPPaymentAdminRecord *record = [PPPaymentAdminRecord new];
     record.orderId = PPPaymentAdminStringFromCandidates(dictionary, @[@"orderId"]);
     if (record.orderId.length == 0) record.orderId = PPPaymentAdminTrimmedString(documentID);
-    record.branchId = PPPaymentAdminTrimmedString(dictionary[@"branchId"]);
+    record.branchId = PPPaymentAdminStringFromCandidates(dictionary, @[@"branchId", @"BranchID", @"branchID", @"branch_id"]);
     record.regionId = PPPaymentAdminTrimmedString(dictionary[@"regionId"]);
     NSString *orderNumber = PPPaymentAdminNormalizedPublicOrderNumberString(dictionary[@"orderNumber"]);
     if (orderNumber.length == 0) {
@@ -637,6 +647,15 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
     }
     record.userVerified = NO;
     record.rawStatus = [self normalizedStatusString:dictionary[@"status"]];
+    record.wholesaleRequest = [PPPaymentAdminEffectiveString(dictionary[@"orderType"]) isEqualToString:@"wholesale"] ||
+        [PPPaymentAdminEffectiveString(dictionary[@"type"]) isEqualToString:@"wholesale"] ||
+        [record.rawStatus isEqualToString:@"accepted_for_processing"] ||
+        ([record.rawStatus isEqualToString:@"pending_review"] && [record.orderNumber hasPrefix:@"WS-"]);
+    record.deliveryStatus = PPPaymentAdminEffectiveString(dictionary[@"deliveryStatus"]);
+    if (!record.deliveryStatus.length && [record.rawStatus isEqualToString:@"ready"]) {
+        record.deliveryStatus = PPPaymentAdminTrimmedString(dictionary[@"deliveryUserId"]).length
+            ? @"awaiting_handover" : @"delivery_requested";
+    }
     record.paymentMethodId = PPPaymentAdminNormalizedPaymentMethod(dictionary[@"paymentMethodId"], dictionary[@"paymentProvider"]);
     record.paymentProvider = PPPaymentAdminStringFromCandidates(dictionary, @[@"paymentProvider"]);
     if (record.paymentProvider.length == 0) record.paymentProvider = [record.paymentMethodId isEqualToString:@"cash"] ? @"CASH" : @"QIB";
@@ -669,6 +688,8 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
         totalAmount = [dictionary[@"amount"] doubleValue];
     }
     record.totalAmount = MAX(0.0, totalAmount);
+    NSDictionary *review = [dictionary[@"itemReview"] isKindOfClass:NSDictionary.class] ? dictionary[@"itemReview"] : nil;
+    if ([review[@"revisedTotal"] isKindOfClass:NSNumber.class]) record.reviewedTotal = review[@"revisedTotal"];
     NSDictionary *pricingSnapshot = PPPaymentAdminSafeDictionary(dictionary[@"pricingSnapshot"]);
     // Never consult today's Basic Payment Settings for an existing order.
     // Explicit free delivery (0) is valid; unknown is not free.
@@ -702,6 +723,13 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
                                                                 record.transactionId,
                                                                 record.paidAt,
                                                                 record.paymentCollectedAt);
+    if (record.wholesaleRequest) {
+        // A wholesale request has no payment until the separate POS sale.
+        record.paymentMethodId = PPPaymentAdminEffectiveString(dictionary[@"paymentMethodId"]);
+        record.paymentProvider = PPPaymentAdminTrimmedString(dictionary[@"paymentProvider"]);
+        record.paymentTypeKey = @"wholesale";
+        record.paymentStatus = PPPaymentAdminEffectiveString(dictionary[@"paymentStatus"]);
+    }
     record.items = [PPPaymentAdminSafeArray(dictionary[@"items"]) copy];
     record.shippingAddressSnapshot = shippingSnapshot;
     record.inventoryDeducted = [dictionary[@"inventoryDeducted"] boolValue];
@@ -739,6 +767,7 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
 
 + (BOOL)isPaidLikeStatus:(NSString *)statusKey
 {
+    if ([PPPaymentAdminEffectiveString(statusKey) isEqualToString:@"accepted_for_processing"]) return NO;
     return [self status:statusKey matchesAnyKeywords:@[@"paid", @"success", @"approved", @"verified", @"processing", @"preparing", @"packed", @"shipped", @"delivery", @"delivered", @"fulfilled", @"completed"]];
 }
 
@@ -754,6 +783,7 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
 
 + (BOOL)isProcessingLikeStatus:(NSString *)statusKey
 {
+    if ([PPPaymentAdminEffectiveString(statusKey) isEqualToString:@"accepted_for_processing"]) return NO;
     return [self status:statusKey matchesAnyKeywords:@[@"processing", @"preparing", @"packed", @"confirmed"]];
 }
 
@@ -804,7 +834,9 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
 
 + (BOOL)canMarkOrderProcessingForOrder:(PPPaymentAdminRecord *)order
 {
-    if (!order) return NO;
+    if (!order || order.wholesaleRequest || order.fulfillmentVersion == 1 ||
+        [order.rawStatus isEqualToString:@"ready"] ||
+        (order.deliveryStatus.length && ![order.deliveryStatus isEqualToString:@"ready_to_ship"])) return NO;
     NSString *normalizedStatus = PPPaymentAdminEffectiveString(order.rawStatus);
     if (normalizedStatus.length == 0) return NO;
     if ([self isCancelledLikeStatus:normalizedStatus] ||
@@ -825,7 +857,33 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
 
 + (BOOL)canMarkOrderShippedStatus:(NSString *)statusKey
 {
-    return [self isProcessingLikeStatus:statusKey];
+    return [@[@"delivery_assigned", @"awaiting_handover"] containsObject:PPPaymentAdminEffectiveString(statusKey)];
+}
+
+- (BOOL)canConfirmHandover
+{
+    return !self.wholesaleRequest && self.fulfillmentVersion != 1 &&
+        ![PPPaymentAdminRecord isCancelledLikeStatus:self.rawStatus] &&
+        ![PPPaymentAdminRecord isFailureLikeStatus:self.rawStatus] &&
+        ![PPPaymentAdminRecord isDeliveredLikeStatus:self.rawStatus] &&
+        [PPPaymentAdminRecord canMarkOrderShippedStatus:self.deliveryStatus];
+}
+
+- (BOOL)canRequestDelivery
+{
+    return !self.wholesaleRequest && self.fulfillmentVersion != 1 && self.branchId.length &&
+        (!self.deliveryStatus.length || [self.deliveryStatus isEqualToString:@"ready_to_ship"]) &&
+        [@[@"processing", @"preparing", @"packed", @"confirmed"] containsObject:self.rawStatus];
+}
+
+- (BOOL)canConfirmDelivery
+{
+    if (self.wholesaleRequest || self.fulfillmentVersion == 1 ||
+        [PPPaymentAdminRecord isCancelledLikeStatus:self.rawStatus] ||
+        [PPPaymentAdminRecord isFailureLikeStatus:self.rawStatus] ||
+        [PPPaymentAdminRecord isDeliveredLikeStatus:self.rawStatus]) return NO;
+    if (self.deliveryStatus.length) return [@[@"picked_up", @"in_transit"] containsObject:self.deliveryStatus];
+    return [PPPaymentAdminRecord canMarkOrderDeliveredStatus:self.rawStatus];
 }
 
 + (BOOL)canMarkOrderDeliveredStatus:(NSString *)statusKey
@@ -907,6 +965,9 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
 
 - (NSString *)workflowStatusKey
 {
+    if (self.wholesaleRequest) return self.rawStatus;
+    if (self.fulfillmentVersion != 1 && [self.rawStatus isEqualToString:@"ready"] && self.deliveryStatus.length)
+        return self.deliveryStatus;
     if ([PPPaymentAdminRecord status:self.refundStatus matchesAnyKeywords:@[@"refunded", @"partially_refunded"]]) {
         return PPPaymentAdminEffectiveString(self.refundStatus);
     }

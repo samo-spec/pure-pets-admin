@@ -1246,6 +1246,18 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
                         pickupBranchID:(NSString * _Nullable)pickupBranchID
                              commandID:(NSString *)commandID
                             completion:(void(^)(NSDictionary * _Nullable, NSError * _Nullable))completion {
+    [self transitionOfficialFulfillment:record expectedStatus:expectedStatus action:action note:note pickupBranchID:pickupBranchID
+        itemReview:nil commandID:commandID completion:completion];
+}
+
+- (void)transitionOfficialFulfillment:(PPFulfillmentRecord *)record
+                       expectedStatus:(NSString *)expectedStatus
+                                action:(NSString *)action
+                                  note:(NSString *)note
+                        pickupBranchID:(NSString * _Nullable)pickupBranchID
+                             itemReview:(NSArray<NSDictionary<NSString *, id> *> * _Nullable)itemReview
+                             commandID:(NSString *)commandID
+                            completion:(void(^)(NSDictionary * _Nullable, NSError * _Nullable))completion {
     PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
     NSString *safeExpectedStatus = [expectedStatus.lowercaseString stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSString *safeAction = [action.lowercaseString stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -1291,11 +1303,12 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
         NSMutableDictionary *payload = [@{
             @"fulfillmentID": freshRecord.fulfillmentID,
             @"expectedStatus": safeExpectedStatus,
-            @"action": safeAction,
+            @"action": itemReview ? @"review_items" : safeAction,
             @"note": safeNote,
             @"commandId": safeCommandID,
             @"commandID": safeCommandID,
         } mutableCopy];
+        if (itemReview) payload[@"itemReview"] = itemReview;
         if (pickupBranchID.length) payload[@"pickupBranchId"] = pickupBranchID;
         PPFulfillmentCallOfficialWithAppCheck(callable, payload, staff, NO, ^(FIRHTTPSCallableResult *result, NSError *error) {
             if (!PPFulfillmentStaffSessionIsCurrent(staff)) {
@@ -1318,6 +1331,17 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
                                                           note:(NSString *)note
                                                      commandID:(NSString *)commandID
                                                     completion:(void(^)(NSDictionary * _Nullable, NSError * _Nullable))completion {
+    [self initializeAndTransitionOfficialFulfillmentForOrderID:orderID expectedParentStatus:expectedParentStatus action:action note:note
+        itemReview:nil commandID:commandID completion:completion];
+}
+
+- (void)initializeAndTransitionOfficialFulfillmentForOrderID:(NSString *)orderID
+                                          expectedParentStatus:(NSString *)expectedParentStatus
+                                                        action:(NSString *)action
+                                                          note:(NSString *)note
+                                                     itemReview:(NSArray<NSDictionary<NSString *, id> *> * _Nullable)itemReview
+                             commandID:(NSString *)commandID
+                                                    completion:(void(^)(NSDictionary * _Nullable, NSError * _Nullable))completion {
     PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
     NSString *safeOrderID = [orderID stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSString *safeExpectedParentStatus = [expectedParentStatus.lowercaseString stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -1337,13 +1361,14 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
     }
 
     FIRHTTPSCallable *callable = [[FIRFunctions functions] HTTPSCallableWithName:@"staffInitializeAndTransitionOfficialFulfillment"];
-    NSDictionary *payload = @{
+    NSMutableDictionary *payload = [@{
         @"orderId": safeOrderID,
         @"expectedParentStatus": safeExpectedParentStatus,
-        @"action": safeAction,
+        @"action": itemReview ? @"review_items" : safeAction,
         @"note": safeNote,
         @"commandId": safeCommandID,
-    };
+    } mutableCopy];
+    if (itemReview) payload[@"itemReview"] = itemReview;
     PPFulfillmentCallOfficialWithAppCheck(callable, payload, staff, NO, ^(FIRHTTPSCallableResult *result, NSError *error) {
         if (!PPFulfillmentStaffSessionIsCurrent(staff)) {
             if (completion) completion(nil, PPFulfillmentReadError(412, @"PPOrder_Error_SessionChanged"));

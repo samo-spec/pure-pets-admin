@@ -702,6 +702,16 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
               completion:completion];
 }
 
+- (void)markOrderReady:(PPPaymentAdminRecord *)record
+                    note:(NSString *)note
+              completion:(PPPaymentAdminRecordCompletion)completion
+{
+    [self pp_mutateOrder:record
+                  action:@"order_mark_ready"
+                    note:note
+              completion:completion];
+}
+
 - (void)markOrderShipped:(PPPaymentAdminRecord *)record
                     note:(NSString *)note
               completion:(PPPaymentAdminRecordCompletion)completion
@@ -1038,6 +1048,15 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
         return;
     }
 
+    if (record.wholesaleRequest ||
+        ([action isEqualToString:@"order_mark_ready"] && !record.canRequestDelivery) ||
+        ([action isEqualToString:@"order_mark_shipped"] && !record.canConfirmHandover) ||
+        ([action isEqualToString:@"order_mark_delivered"] && !record.canConfirmDelivery)) {
+        [self pp_completeRecord:nil error:PPPaymentReadError(417, record.wholesaleRequest
+            ? @"OrderFlow_WholesaleHint" : @"OrderFlow_Refresh") completion:completion];
+        return;
+    }
+
     NSString *resolvedNote = [self pp_trimmedString:note];
     if (![self pp_noteIsAcceptable:resolvedNote]) {
         [self pp_completeRecord:nil
@@ -1325,6 +1344,11 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
                   completion:^(FIRHTTPSCallableResult * _Nullable result, NSError * _Nullable error) {
         if (error) {
             NSLog(@"PPLAB admin order mutation failed orderId=%@ action=%@ code=%ld", orderID, action, (long)error.code);
+            if (error.code == FIRFunctionsErrorCodeFailedPrecondition &&
+                [@[@"order_mark_ready", @"order_mark_shipped", @"order_mark_delivered"] containsObject:action]) {
+                [self pp_completeRecord:nil error:PPPaymentReadError(417, @"OrderFlow_Refresh") completion:completion];
+                return;
+            }
             [self pp_completeRecord:nil error:error completion:completion];
             return;
         }

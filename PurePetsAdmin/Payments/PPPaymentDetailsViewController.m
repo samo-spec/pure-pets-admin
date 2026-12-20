@@ -639,6 +639,7 @@ typedef void (^PPPaymentDetailsUpdateBlock)(PPPaymentAdminRecord *record);
         }
         return officialRows.copy;
     }
+    if (self.record.wholesaleRequest) return @[];
     NSMutableArray<NSDictionary *> *rows = [NSMutableArray array];
     if ([PPPaymentAdminRecord canApproveOrderStatus:self.record.rawStatus] &&
         ![[PPPaymentAdminRecord normalizedStatusString:self.record.paymentMethodId] isEqualToString:@"cash"]) {
@@ -657,7 +658,7 @@ typedef void (^PPPaymentDetailsUpdateBlock)(PPPaymentAdminRecord *record);
             @"tint": [UIColor ppInfo],
         }];
     }
-    if ([PPPaymentAdminRecord canMarkOrderShippedStatus:self.record.rawStatus]) {
+    if (self.record.canConfirmHandover) {
         [rows addObject:@{
             @"type": @(PPPaymentOrderAdminActionTypeShipped),
             @"title": kLang(@"PaymentMgmt_Action_MarkShipped_Title"),
@@ -665,7 +666,7 @@ typedef void (^PPPaymentDetailsUpdateBlock)(PPPaymentAdminRecord *record);
             @"tint": [UIColor ppQuickActionCommunity],
         }];
     }
-    if ([PPPaymentAdminRecord canMarkOrderDeliveredStatus:self.record.rawStatus]) {
+    if (self.record.canConfirmDelivery) {
         [rows addObject:@{
             @"type": @(PPPaymentOrderAdminActionTypeDelivered),
             @"title": kLang(@"PaymentMgmt_Action_MarkDelivered_Title"),

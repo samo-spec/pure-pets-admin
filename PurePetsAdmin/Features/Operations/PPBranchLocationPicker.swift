@@ -113,8 +113,8 @@ public final class PPBranchLocationPickerViewModel: NSObject, ObservableObject {
     @Published public var isSearching: Bool = false
     @Published public var toastMessage: String? = nil
 
-    private let geocoder = CLGeocoder()
-    private var geocodeWorkItem: DispatchWorkItem?
+    private nonisolated(unsafe) let geocoder = CLGeocoder()
+    private var geocodeTask: Task<Void, Never>?
     private var searchCompleter = MKLocalSearchCompleter()
     private var searchCompleterAdapter: PPAdminSearchCompleterAdapter?
     public weak var mapView: MKMapView?
@@ -147,7 +147,7 @@ public final class PPBranchLocationPickerViewModel: NSObject, ObservableObject {
     }
 
     deinit {
-        geocodeWorkItem?.cancel()
+        geocodeTask?.cancel()
         geocoder.cancelGeocode()
     }
 
@@ -167,13 +167,12 @@ public final class PPBranchLocationPickerViewModel: NSObject, ObservableObject {
     }
 
     public func scheduleReverseGeocode(for coordinate: CLLocationCoordinate2D) {
-        geocodeWorkItem?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            guard let self else { return }
+        geocodeTask?.cancel()
+        geocodeTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled, let self else { return }
             self.performReverseGeocode(for: coordinate)
         }
-        geocodeWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: item)
     }
 
     private func performReverseGeocode(for coordinate: CLLocationCoordinate2D) {

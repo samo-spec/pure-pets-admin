@@ -55,6 +55,10 @@ typedef void (^PPPaymentAdminSettingsCompletion)(PPPaymentAdminSettings * _Nulla
                        note:(nullable NSString *)note
                  completion:(PPPaymentAdminRecordCompletion)completion;
 
+- (void)markOrderReady:(PPPaymentAdminRecord *)record
+                    note:(nullable NSString *)note
+              completion:(PPPaymentAdminRecordCompletion)completion;
+
 - (void)markOrderShipped:(PPPaymentAdminRecord *)record
                     note:(nullable NSString *)note
               completion:(PPPaymentAdminRecordCompletion)completion;

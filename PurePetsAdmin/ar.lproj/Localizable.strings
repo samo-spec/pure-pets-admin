@@ -14505,3 +14505,41 @@
 "Delivery_Dossier_OpenCommands" = "الأوامر المتاحة";
 "Delivery_Dossier_Status_Returned" = "مرتجع";
 "Delivery_Dossier_BluePlate_Format" = "المنطقة %@ · الشارع %@ · المبنى %@";
+
+/* Official order item review */
+"OrderReview_review" = "مراجعة المنتجات";
+"OrderReview_close" = "إغلاق";
+"OrderReview_invalid" = "تعذّر التحقق من المنتجات. أغلق المراجعة وحدّث الطلب.";
+"OrderReview_partners" = "لن تتغير منتجات المتاجر الأخرى.";
+"OrderReview_quantity" = "الكمية المقبولة %d من %d";
+"OrderReview_reason" = "السبب";
+"OrderReview_select" = "اختر السبب";
+"OrderReview_out_of_stock" = "نفدت الكمية";
+"OrderReview_damaged" = "المنتج تالف";
+"OrderReview_expired" = "انتهت الصلاحية";
+"OrderReview_unavailable" = "غير متوفر";
+"OrderReview_remove" = "إزالة";
+"OrderReview_restore" = "استعادة الكمية";
+"OrderReview_approve" = "اعتماد المنتجات";
+"OrderReview_reject" = "رفض كل منتجات المتجر";
+"OrderReview_failure" = "تعذّر تأكيد التعديل. أعد المحاولة أو أغلق المراجعة وحدّث الطلب.";
+"OrderReview_required" = "اختر سببًا لكل تعديل.";
+"OrderReview_total" = "إجمالي الطلب";
+"OrderReview_before" = "الإجمالي الأصلي";
+"OrderReview_refund" = "المبلغ الواجب ردّه";
+"OrderReview_slideReject" = "اسحب لرفض منتجات المتجر";
+"OrderReview_slideApprove" = "اسحب لاعتماد المنتجات";
+
+/* Wholesale requests and delivery handover */
+"OrderFlow_Wholesale" = "طلب جملة";
+"OrderFlow_WholesaleHint" = "راجع الطلب من قائمة طلبات الجملة في نقطة بيع الفرع.";
+"OrderFlow_Rejected" = "مرفوض";
+"OrderFlow_Ready" = "طلب التوصيل";
+"OrderFlow_ReadyHint" = "حدّد الطلب كجاهز واطلب مندوب توصيل.";
+"OrderFlow_ReadySuccess" = "تم طلب التوصيل";
+"OrderFlow_Refresh" = "حدّث الطلب للتحقق من الفرع وتعيين المندوب وحالة تسليم الطلب إليه.";
+"OrderFlow_Waiting" = "بانتظار المندوب";
+"OrderFlow_WaitingHint" = "حدّث الطلب بعد قبول المندوب لتأكيد تسليم الطلب إليه.";
+"OrderFlow_Branch" = "يلزم تحديد فرع الاستلام";
+"OrderFlow_BranchHint" = "حدّد فرع الاستلام قبل طلب التوصيل.";
+"OrderFlow_Group" = "عدد الوحدات في المجموعة %d";

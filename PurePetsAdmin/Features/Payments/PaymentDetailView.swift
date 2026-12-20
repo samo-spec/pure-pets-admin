@@ -21,6 +21,7 @@ struct AdminPaymentDetailView: View {
     @State private var deliveryHandoff: AdminDeliveryOrderFocus?
     @State private var isShowingAllOrderItems = false
     @State private var presentingDriverPicker = false
+    @State private var itemReview: OfficialReviewDraft?
 
     init(orderID: String, session: AdminSession? = nil, onDismiss: (() -> Void)? = nil) {
         self.orderID = orderID
@@ -88,6 +89,13 @@ struct AdminPaymentDetailView: View {
             viewModel.loadData()
         }) { focus in
             AdminDeliveryListView(initialOrderFocus: focus)
+        }
+        .sheet(item: $itemReview) { draft in
+            OfficialReviewSheet(draft: draft, model: viewModel) {
+                itemReview = nil
+                adminActionNote = ""
+            }
+            .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
         .sheet(isPresented: $presentingDriverPicker) {
             if let dossier = viewModel.officialDeliveryDossier,
@@ -328,7 +336,7 @@ struct AdminPaymentDetailView: View {
                 actionsSection(record)
                 overviewSection(record)
                 customerSection(record)
-                paymentSection(record)
+                if !record.wholesaleRequest { paymentSection(record) }
             }
             .padding(.horizontal, AdminSpacing.screenMargin)
             .padding(.top, AdminSpacing.xs)
@@ -359,7 +367,7 @@ struct AdminPaymentDetailView: View {
                 .font(AdminType.caption)
                 .foregroundStyle(AdminSurface.secondaryText)
 
-            Text(formatCurrency(record.totalAmount, currency: record.currency as String?))
+            Text(formatCurrency(record.reviewedTotal?.doubleValue ?? record.totalAmount, currency: record.currency as String?))
                 .font(.custom("Beiruti-Bold", size: 22, relativeTo: .title2))
                 .monospacedDigit()
                 .foregroundStyle(AdminSurface.primaryText)
@@ -430,7 +438,7 @@ struct AdminPaymentDetailView: View {
                         let itemCurrency = orderItemCurrency(item, fallback: record.currency as String?)
                         PaymentDetailItemRow(
                             name: orderItemDisplayName(item),
-                            quantity: quantityText(item["quantity"] ?? item["qty"]),
+                            quantity: quantityText(item["quantity"] ?? item["qty"] ?? item["groupQuantity"]),
                             unitPriceText: unitPrice.map { formatCurrency($0, currency: itemCurrency) },
                             lineTotalText: lineTotal.map { formatCurrency($0, currency: itemCurrency) },
                             variantSummary: orderItemVariantSummary(item),
@@ -527,7 +535,7 @@ struct AdminPaymentDetailView: View {
 
     private func orderItemDisplayName(_ item: [String: Any]) -> String {
         let keys = Language.isRTL()
-            ? ["name", "nameEn", "title", "productName"]
+            ? ["nameAr", "name", "nameEn", "title", "productName"]
             : ["nameEn", "name", "title", "productName"]
         for key in keys {
             if let value = item[key] as? String {
@@ -553,13 +561,14 @@ struct AdminPaymentDetailView: View {
     }
 
     private func orderItemQuantityValue(_ item: [String: Any]) -> Double {
-        if let parsed = orderItemDouble(item["quantity"] ?? item["qty"]), parsed > 0 {
+        if let parsed = orderItemDouble(item["quantity"] ?? item["qty"] ?? item["groupQuantity"]), parsed > 0 {
             return parsed
         }
         return 1
     }
 
     private func orderItemUnitPrice(_ item: [String: Any]) -> Double? {
+        if let minor = orderItemDouble(item["unitPriceMinor"]) { return minor / 100 }
         for key in ["unitPrice", "price", "finalPrice"] {
             if let parsed = orderItemDouble(item[key]), parsed >= 0 {
                 return parsed
@@ -569,6 +578,7 @@ struct AdminPaymentDetailView: View {
     }
 
     private func orderItemLineTotal(_ item: [String: Any], unitPrice: Double?, quantity: Double) -> Double? {
+        if let minor = orderItemDouble(item["lineTotalMinor"]) { return minor / 100 }
         for key in ["lineTotal", "totalPrice", "subtotal"] {
             if let parsed = orderItemDouble(item[key]), parsed >= 0 {
                 return parsed
@@ -590,6 +600,9 @@ struct AdminPaymentDetailView: View {
 
     private func orderItemVariantSummary(_ item: [String: Any]) -> String? {
         let isRTL = Language.isRTL()
+        if let units = item["unitsPerGroup"] as? NSNumber, units.intValue > 1, item["groupQuantity"] != nil {
+            return String.localizedStringWithFormat(Language.get("OrderFlow_Group", alter: ""), units.intValue)
+        }
         if let snapshot = item["selectedOptionsSnapshot"] as? [[String: Any]], !snapshot.isEmpty {
             let parts: [String] = snapshot.compactMap { entry in
                 if let valueMap = entry["valueName"] as? [String: Any] {
@@ -1174,26 +1187,38 @@ struct AdminPaymentDetailView: View {
 
     // MARK: - 5. Actions Section (Command Dock)
 
+    @ViewBuilder
     private func actionsSection(_ record: PPPaymentAdminRecord) -> some View {
-        PaymentDetailSection(
-            title: record.fulfillmentVersion == 1
-                ? Language.get("PaymentMgmt_OfficialFulfillment_Title", alter: "أوامر التنفيذ والشحن")
-                : Language.get("PaymentMgmt_Section_AdminActions", alter: "إجراءات الإدارة والتنفيذ"),
-            symbol: record.fulfillmentVersion == 1
-                ? "shippingbox.and.arrow.backward"
-                : "bolt.shield.fill"
-        ) {
-            if !canManagePayments {
+        if record.wholesaleRequest {
+            PaymentDetailSection(title: Language.get("OrderFlow_Wholesale", alter: ""), symbol: "storefront") {
                 PaymentDetailInlineState(
-                    title: Language.get("PaymentDetail_ReadOnly_Title", alter: "وضع العرض فقط"),
-                    subtitle: Language.get("PaymentDetail_ReadOnly_Subtitle", alter: "لا يملك حساب الموظف صلاحية payments.manage لتنفيذ عمليات التغيير."),
-                    symbol: "lock.shield.fill",
-                    tint: Color(UIColor.ppWarning)
+                    title: PPPaymentAdminDisplayTitleForOrderStatus(record.rawStatus),
+                    subtitle: Language.get(record.rawStatus == "accepted_for_processing"
+                        ? "POS_WholesaleAwaitingCheckout" : "OrderFlow_WholesaleHint", alter: ""),
+                    symbol: "storefront", tint: AdminSurface.secondaryText
                 )
-            } else if record.fulfillmentVersion == 1 {
-                officialActionsContent
-            } else {
-                legacyActionsContent(record)
+            }
+        } else {
+            PaymentDetailSection(
+                title: record.fulfillmentVersion == 1
+                    ? Language.get("PaymentMgmt_OfficialFulfillment_Title", alter: "أوامر التنفيذ والشحن")
+                    : Language.get("PaymentMgmt_Section_AdminActions", alter: "إجراءات الإدارة والتنفيذ"),
+                symbol: record.fulfillmentVersion == 1
+                    ? "shippingbox.and.arrow.backward"
+                    : "bolt.shield.fill"
+            ) {
+                if !canManagePayments {
+                    PaymentDetailInlineState(
+                        title: Language.get("PaymentDetail_ReadOnly_Title", alter: "وضع العرض فقط"),
+                        subtitle: Language.get("PaymentDetail_ReadOnly_Subtitle", alter: "لا يملك حساب الموظف صلاحية payments.manage لتنفيذ عمليات التغيير."),
+                        symbol: "lock.shield.fill",
+                        tint: Color(UIColor.ppWarning)
+                    )
+                } else if record.fulfillmentVersion == 1 {
+                    officialActionsContent
+                } else {
+                    legacyActionsContent(record)
+                }
             }
         }
     }
@@ -1293,7 +1318,18 @@ struct AdminPaymentDetailView: View {
     @ViewBuilder
     private func legacyActionsContent(_ record: PPPaymentAdminRecord) -> some View {
         let actions = legacyActions(for: record)
-        if actions.isEmpty {
+        let waitingForDriver = record.deliveryStatus == "delivery_requested"
+        let missingBranch = ["processing", "preparing", "packed", "confirmed"].contains(record.rawStatus)
+            && (record.branchId ?? "").isEmpty && (record.deliveryStatus.isEmpty || record.deliveryStatus == "ready_to_ship")
+        if waitingForDriver || missingBranch {
+            PaymentDetailInlineState(
+                title: Language.get(waitingForDriver ? "OrderFlow_Waiting" : "OrderFlow_Branch", alter: ""),
+                subtitle: Language.get(waitingForDriver ? "OrderFlow_WaitingHint" : "OrderFlow_BranchHint", alter: ""),
+                symbol: waitingForDriver ? "clock" : "storefront",
+                tint: AdminSurface.secondaryText
+            )
+        }
+        if actions.isEmpty && !waitingForDriver && !missingBranch {
             PaymentDetailInlineState(
                 title: Language.get("PaymentDetail_NoAction_Title", alter: "لا توجد إجراءات متاحة"),
                 subtitle: Language.get("PaymentDetail_NoAction_Subtitle", alter: "هذا الطلب وصل إلى حالته النهائية."),
@@ -1328,7 +1364,7 @@ struct AdminPaymentDetailView: View {
     }
 
     private func officialForwardStatusActions(for record: PPPaymentAdminRecord) -> [String] {
-        guard record.fulfillmentVersion == 1,
+        guard !record.wholesaleRequest, record.fulfillmentVersion == 1,
               !viewModel.officialFulfillmentLoading,
               viewModel.officialFulfillmentError == nil
         else { return [] }
@@ -1359,22 +1395,37 @@ struct AdminPaymentDetailView: View {
             VStack(spacing: AdminSpacing.sm) {
                 if record.fulfillmentVersion == 1 {
                     ForEach(officialActions, id: \.self) { action in
-                        AdminSlideActionButton(
-                            actionID: "official-\(action)",
-                            title: officialActionTitle(action),
-                            subtitle: officialActionSubtitle(action),
-                            symbol: officialActionSymbol(action),
-                            tint: officialActionColor(action),
-                            promptTextOverride: officialDeliveryPrompt(action, release: false),
-                            releaseTextOverride: officialDeliveryPrompt(action, release: true),
-                            accessibilityHintOverride: officialDeliveryAccessibilityHint(action),
-                            isBusy: viewModel.isBusy || selectingPickupStore || viewModel.officialDeliveryPrepInFlight || viewModel.officialDeliveryAssigning,
-                            onSlideComplete: {
-                                viewModel.officialFulfillment == nil
-                                    ? requestOfficialInitializationAction(action)
-                                    : requestOfficialAction(action)
+                        if action == "accept" {
+                            Button {
+                                guard let note = resolvedAdminActionNote(defaultNote: reviewText("review")) else { return }
+                                itemReview = OfficialReviewDraft(record: record, child: viewModel.officialFulfillment, note: note)
+                            } label: {
+                                Text(reviewText("review"))
+                                    .font(AdminType.headline)
+                                    .frame(maxWidth: .infinity, minHeight: 48)
                             }
-                        )
+                            .buttonStyle(.borderedProminent)
+                            .buttonBorderShape(.capsule)
+                            .tint(AdminSurface.primary)
+                            .disabled(viewModel.isBusy || selectingPickupStore)
+                        } else {
+                            AdminSlideActionButton(
+                                actionID: "official-\(action)",
+                                title: officialActionTitle(action),
+                                subtitle: officialActionSubtitle(action),
+                                symbol: officialActionSymbol(action),
+                                tint: officialActionColor(action),
+                                promptTextOverride: officialDeliveryPrompt(action, release: false),
+                                releaseTextOverride: officialDeliveryPrompt(action, release: true),
+                                accessibilityHintOverride: officialDeliveryAccessibilityHint(action),
+                                isBusy: viewModel.isBusy || selectingPickupStore || viewModel.officialDeliveryPrepInFlight || viewModel.officialDeliveryAssigning,
+                                onSlideComplete: {
+                                    viewModel.officialFulfillment == nil
+                                        ? requestOfficialInitializationAction(action)
+                                        : requestOfficialAction(action)
+                                }
+                            )
+                        }
                     }
                 } else {
                     ForEach(legacyActions, id: \.id) { action in
@@ -1413,19 +1464,22 @@ struct AdminPaymentDetailView: View {
     }
 
     private func legacyActions(for record: PPPaymentAdminRecord) -> [PaymentDetailLegacyAction] {
+        guard !record.wholesaleRequest, record.fulfillmentVersion != 1 else { return [] }
         var actions: [PaymentDetailLegacyAction] = []
         let rawStatus = record.rawStatus as String? ?? ""
         let paymentMethod = PPPaymentAdminRecord.normalizedStatusString(record.paymentMethodId as String?)
-        if PPPaymentAdminRecord.canApproveOrderStatus(rawStatus), paymentMethod != "cash" {
+        if record.deliveryStatus.isEmpty, PPPaymentAdminRecord.canApproveOrderStatus(rawStatus), paymentMethod != "cash" {
             actions.append(.approve)
         }
         if PPPaymentAdminRecord.canMarkOrderProcessing(forOrder: record) {
             actions.append(.processing)
         }
-        if PPPaymentAdminRecord.canMarkOrderShippedStatus(rawStatus) {
+        if record.canRequestDelivery {
+            actions.append(.ready)
+        } else if record.canConfirmHandover {
             actions.append(.shipped)
         }
-        if PPPaymentAdminRecord.canMarkOrderDeliveredStatus(rawStatus) {
+        if record.canConfirmDelivery {
             actions.append(.delivered)
         }
         if PPPaymentAdminRecord.canCollectCashPayment(forOrder: record) {
@@ -1524,6 +1578,7 @@ struct AdminPaymentDetailView: View {
 
     private func requestLegacyAction(_ action: PaymentDetailLegacyAction) -> Bool {
         guard canManagePayments, !viewModel.isBusy,
+              let current = viewModel.record, legacyActions(for: current).contains(action),
               let note = resolvedAdminActionNote(defaultNote: viewModel.defaultNote(for: action.callableAction))
         else { return false }
 
@@ -1556,7 +1611,7 @@ struct AdminPaymentDetailView: View {
 
     private func isForwardStatusAction(_ action: PaymentDetailLegacyAction) -> Bool {
         switch action {
-        case .approve, .processing, .shipped, .delivered:
+        case .approve, .processing, .ready, .shipped, .delivered:
             return true
         case .collectPayment, .cancel:
             return false
@@ -1851,6 +1906,13 @@ struct AdminPaymentDetailView: View {
 
     private func statusPresentation(for record: PPPaymentAdminRecord) -> PaymentDetailStatusPresentation {
         let rawStatus = record.rawStatus as String? ?? ""
+        if record.wholesaleRequest {
+            return .init(title: PPPaymentAdminDisplayTitleForOrderStatus(rawStatus),
+                         tint: rawStatus == "rejected" ? AdminSurface.danger : AdminSurface.secondaryText)
+        }
+        if record.fulfillmentVersion != 1 && rawStatus == "ready" && !record.deliveryStatus.isEmpty {
+            return .init(title: PPPaymentAdminDisplayTitleForOrderStatus(record.deliveryStatus), tint: Color(UIColor.ppInfo))
+        }
         let title = PPPaymentAdminDisplayTitleForOrderStatus(rawStatus)
         if PPPaymentAdminRecord.isFailureLikeStatus(rawStatus)
             || PPPaymentAdminRecord.isCancelledLikeStatus(rawStatus) {
@@ -1967,6 +2029,7 @@ struct AdminPaymentDetailView: View {
     }
 
     private func paymentMethodTitle(_ record: PPPaymentAdminRecord) -> String {
+        if record.wholesaleRequest { return Language.get("OrderFlow_Wholesale", alter: "") }
         let candidates = [
             record.paymentProvider as String?,
             record.paymentMethodId as String?,
@@ -1982,6 +2045,7 @@ struct AdminPaymentDetailView: View {
     }
 
     private func paymentMethodIcon(_ record: PPPaymentAdminRecord) -> String {
+        if record.wholesaleRequest { return "storefront" }
         let raw = (record.paymentMethodId as String? ?? record.paymentProvider as String? ?? "").lowercased()
         if raw.contains("cash") || raw.contains("cod") {
             return "banknote.fill"
@@ -2787,6 +2851,7 @@ private struct PaymentDetailDecision {
 fileprivate enum PaymentDetailLegacyAction: String, Identifiable {
     case approve
     case processing
+    case ready
     case shipped
     case delivered
     case collectPayment
@@ -2797,6 +2862,7 @@ fileprivate enum PaymentDetailLegacyAction: String, Identifiable {
     var callableAction: String {
         switch self {
         case .approve: return "order_approve"
+        case .ready: return "order_mark_ready"
         case .processing: return "order_mark_processing"
         case .shipped: return "order_mark_shipped"
         case .delivered: return "order_mark_delivered"
@@ -2814,6 +2880,7 @@ fileprivate enum PaymentDetailLegacyAction: String, Identifiable {
     var symbol: String {
         switch self {
         case .approve: return "checkmark.seal.fill"
+        case .ready: return "shippingbox"
         case .processing: return "arrow.triangle.2.circlepath"
         case .shipped: return "shippingbox.fill"
         case .delivered: return "checkmark.circle.fill"
@@ -2825,6 +2892,7 @@ fileprivate enum PaymentDetailLegacyAction: String, Identifiable {
     var tint: Color {
         switch self {
         case .approve, .delivered, .collectPayment: return Color(UIColor.ppSuccess)
+        case .ready: return Color(UIColor.ppInfo)
         case .processing: return Color(UIColor.ppInfo)
         case .shipped: return Color(UIColor.ppQuickActionCommunity)
         case .cancel: return Color(UIColor.ppError)
@@ -2836,6 +2904,7 @@ fileprivate enum PaymentDetailLegacyAction: String, Identifiable {
     private var titleKey: String {
         switch self {
         case .approve: return "PaymentMgmt_Action_ApprovePayment_Title"
+        case .ready: return "OrderFlow_Ready"
         case .processing: return "PaymentMgmt_Action_MarkProcessing_Title"
         case .shipped: return "PaymentMgmt_Action_MarkShipped_Title"
         case .delivered: return "PaymentMgmt_Action_MarkDelivered_Title"
@@ -2847,6 +2916,7 @@ fileprivate enum PaymentDetailLegacyAction: String, Identifiable {
     private var subtitleKey: String {
         switch self {
         case .approve: return "PaymentMgmt_Action_ApprovePayment_Subtitle"
+        case .ready: return "OrderFlow_ReadyHint"
         case .processing: return "PaymentMgmt_Action_MarkProcessing_Subtitle"
         case .shipped: return "PaymentMgmt_Action_MarkShipped_Subtitle"
         case .delivered: return "PaymentMgmt_Action_MarkDelivered_Subtitle"
@@ -2858,6 +2928,7 @@ fileprivate enum PaymentDetailLegacyAction: String, Identifiable {
     private var promptKey: String {
         switch self {
         case .approve: return "PaymentMgmt_Prompt_OrderApproveNote"
+        case .ready: return "OrderFlow_ReadyHint"
         case .processing: return "PaymentMgmt_Prompt_OrderProcessingNote"
         case .shipped: return "PaymentMgmt_Prompt_OrderShippedNote"
         case .delivered: return "PaymentMgmt_Prompt_OrderDeliveredNote"
@@ -2869,6 +2940,7 @@ fileprivate enum PaymentDetailLegacyAction: String, Identifiable {
     private var confirmationKey: String {
         switch self {
         case .approve: return "PaymentMgmt_Confirm_OrderApprove"
+        case .ready: return "OrderFlow_Ready"
         case .processing: return "PaymentMgmt_Confirm_OrderProcessing"
         case .shipped: return "PaymentMgmt_Confirm_OrderShipped"
         case .delivered: return "PaymentMgmt_Confirm_OrderDelivered"
@@ -2880,6 +2952,7 @@ fileprivate enum PaymentDetailLegacyAction: String, Identifiable {
     private var successKey: String {
         switch self {
         case .approve: return "PaymentMgmt_Success_OrderApprove"
+        case .ready: return "OrderFlow_ReadySuccess"
         case .processing: return "PaymentMgmt_Success_OrderProcessing"
         case .shipped: return "PaymentMgmt_Success_OrderShipped"
         case .delivered: return "PaymentMgmt_Success_OrderDelivered"
@@ -3063,6 +3136,7 @@ final class PaymentDetailViewModel: ObservableObject {
         performAction(successMessage: action.successMessage) { service, record, completion in
             switch action {
             case .approve: service.approveOrder(record, note: note, completion: completion)
+            case .ready: service.markOrderReady(record, note: note, completion: completion)
             case .processing: service.markOrderProcessing(record, note: note, completion: completion)
             case .shipped: service.markOrderShipped(record, note: note, completion: completion)
             case .delivered: service.markOrderDelivered(record, note: note, completion: completion)
@@ -3486,6 +3560,45 @@ final class PaymentDetailViewModel: ObservableObject {
         }
     }
 
+    fileprivate func submitReview(_ draft: OfficialReviewDraft, commandID: String,
+                                  completion: @escaping @MainActor @Sendable (Bool) -> Void) -> Bool {
+        guard !isBusy, let record, record.orderId == draft.orderID,
+              officialFulfillment?.fulfillmentID == draft.childID,
+              draft.canSubmit else { return false }
+        let action = draft.rejectsAll ? "reject" : "accept"
+        let available = officialFulfillment == nil ? missingOfficialFulfillmentActions : officialActions
+        guard available.contains(action) else { return false }
+        officialActionInFlight = true
+        let finish: @Sendable (Bool) -> Void = { [weak self] succeeded in
+            Task { @MainActor in
+                guard let self else { return }
+                self.officialActionInFlight = false
+                completion(succeeded)
+                if succeeded {
+                    self.pendingSuccessMessage = Language.get("PaymentMgmt_OfficialFulfillment_Success", alter: "")
+                    self.loadData()
+                }
+            }
+        }
+        let rows = draft.lines.map(\.payload)
+        if let child = officialFulfillment {
+            PPFulfillmentService.shared().transitionOfficialFulfillment(
+                child, expectedStatus: "new_request", action: action, note: draft.note, pickupBranchID: nil,
+                itemReview: rows, commandID: commandID
+            ) { result, error in
+                finish(error == nil && (result?["ok"] as? NSNumber)?.boolValue == true)
+            }
+        } else {
+            PPFulfillmentService.shared().initializeAndTransitionOfficialFulfillment(
+                orderID: draft.orderID, expectedParentStatus: draft.parentStatus, action: action, note: draft.note,
+                itemReview: rows, commandID: commandID
+            ) { result, error in
+                finish(error == nil && (result?["ok"] as? NSNumber)?.boolValue == true)
+            }
+        }
+        return true
+    }
+
     func transitionOfficialFulfillment(action: String, note: String, pickupBranchID: String? = nil) {
         guard let fulfillment = officialFulfillment, !isBusy else { return }
         let fulfillmentID = fulfillment.fulfillmentID
@@ -3580,5 +3693,216 @@ final class PaymentDetailViewModel: ObservableObject {
                 self.loadData()
             }
         }
+    }
+}
+
+// MARK: - Official order review
+
+private func reviewText(_ key: String) -> String {
+    Language.get("OrderReview_" + key, alter: "")
+}
+
+private struct OfficialReviewLine: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let ordered: Int
+    let priceMinor: Int
+    var approved: Int
+    var reason = ""
+
+    init?(_ raw: [String: Any]) {
+        guard let key = (raw["itemId"] ?? raw["itemID"] ?? raw["id"]) as? String, !key.isEmpty,
+              let number = (raw["quantity"] ?? raw["qty"]) as? NSNumber,
+              (1...100_000).contains(number.intValue), number.doubleValue == Double(number.intValue),
+              let price = raw["price"] as? NSNumber, price.doubleValue.isFinite,
+              price.doubleValue > 0, price.doubleValue < 100_000_000 else { return nil }
+        id = key
+        ordered = number.intValue
+        approved = number.intValue
+        priceMinor = Int((price.doubleValue * 100).rounded())
+        let name = raw["name"] as? String ?? key
+        let english = raw["nameEn"] as? String ?? ""
+        title = Language.isRTL() || english.isEmpty ? name : english
+    }
+
+    var payload: [String: Any] {
+        ["itemId": id, "ordered": ordered, "approved": approved, "priceMinor": priceMinor,
+         "reason": approved == ordered ? "" : reason]
+    }
+}
+
+private struct OfficialReviewDraft: Identifiable {
+    let id = UUID()
+    let orderID: String
+    let childID: String?
+    let parentStatus: String
+    let note: String
+    let original: Double
+    let paid: Bool
+    let currency: String
+    let hasPartners: Bool
+    var lines: [OfficialReviewLine]
+
+    init(record: PPPaymentAdminRecord, child: PPFulfillmentRecord?, note: String) {
+        orderID = record.orderId
+        childID = child?.fulfillmentID
+        parentStatus = PPPaymentAdminRecord.normalizedStatusString(record.rawStatus as String?)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        self.note = note
+        original = record.totalAmount
+        paid = record.paymentStatus.lowercased() == "paid"
+        currency = record.currency.isEmpty ? "QAR" : record.currency
+        let raw = record.officialOrderItems as? [[String: Any]] ?? []
+        hasPartners = record.items.count > raw.count
+        let parsed = raw.compactMap(OfficialReviewLine.init)
+        lines = parsed.count == raw.count && parsed.count <= 100 && Set(parsed.map(\.id)).count == parsed.count
+            ? parsed : []
+    }
+
+    var rejectsAll: Bool { !lines.isEmpty && lines.allSatisfy { $0.approved == 0 } }
+    var canSubmit: Bool {
+        !lines.isEmpty && lines.allSatisfy { $0.approved == $0.ordered || !$0.reason.isEmpty }
+    }
+    var revised: Double {
+        if rejectsAll && !hasPartners { return 0 }
+        let removed = lines.reduce(0) { $0 + ($1.ordered - $1.approved) * $1.priceMinor }
+        return max(0, ((original * 100).rounded() - Double(removed)) / 100)
+    }
+}
+
+private struct OfficialReviewSheet: View {
+    @State private var draft: OfficialReviewDraft
+    @ObservedObject var model: PaymentDetailViewModel
+    let onSuccess: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var commandID = UUID().uuidString
+    @State private var failed = false
+
+    init(draft: OfficialReviewDraft, model: PaymentDetailViewModel, onSuccess: @escaping () -> Void) {
+        _draft = State(initialValue: draft)
+        self.model = model
+        self.onSuccess = onSuccess
+    }
+
+    private func money(_ value: Double) -> String {
+        value.formatted(.currency(code: draft.currency).locale(Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA")))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if draft.lines.isEmpty {
+                    Text(reviewText("invalid")).foregroundStyle(AdminSurface.secondaryText)
+                } else {
+                    Section {
+                        ForEach($draft.lines) { $line in
+                            item($line)
+                        }
+                    } header: {
+                        if draft.hasPartners { Text(reviewText("partners")).textCase(nil) }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .disabled(model.officialActionInFlight)
+            .navigationTitle(reviewText("review"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(reviewText("close")) { dismiss() }.disabled(model.officialActionInFlight)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if !draft.lines.isEmpty { confirmation }
+            }
+        }
+        .interactiveDismissDisabled(model.officialActionInFlight)
+        .onChange(of: draft.lines) { _, _ in
+            commandID = UUID().uuidString
+            failed = false
+        }
+    }
+
+    private func item(_ binding: Binding<OfficialReviewLine>) -> some View {
+        let line = binding.wrappedValue
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(line.title).font(AdminType.title3).fixedSize(horizontal: false, vertical: true)
+            Text(money(Double(line.priceMinor * line.approved) / 100))
+                .font(AdminType.body).monospacedDigit().foregroundStyle(AdminSurface.secondaryText)
+            Stepper(value: binding.approved, in: 0...line.ordered) {
+                Text(String.localizedStringWithFormat(reviewText("quantity"), line.approved, line.ordered))
+                    .font(AdminType.headline).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityLabel(line.title)
+            .accessibilityValue(String.localizedStringWithFormat(reviewText("quantity"), line.approved, line.ordered))
+            if line.approved != line.ordered {
+                Picker(reviewText("reason"), selection: binding.reason) {
+                    Text(reviewText("select")).tag("")
+                    ForEach(["out_of_stock", "damaged", "expired", "unavailable"], id: \.self) { reason in
+                        Text(reviewText(reason)).tag(reason)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(line.reason.isEmpty ? AdminSurface.danger : AdminSurface.primary)
+                .accessibilityLabel(reviewText("reason") + " · " + line.title)
+            }
+            HStack(spacing: 20) {
+                if line.approved > 0 {
+                    Button(reviewText("remove"), role: .destructive) { binding.approved.wrappedValue = 0 }
+                        .accessibilityHint(line.title)
+                }
+                if line.approved != line.ordered {
+                    Button(reviewText("restore")) {
+                        binding.approved.wrappedValue = line.ordered
+                        binding.reason.wrappedValue = ""
+                    }.accessibilityHint(line.title)
+                }
+            }
+            .buttonStyle(.borderless).font(AdminType.headline).frame(minHeight: 44)
+        }
+        .padding(.vertical, 4)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: line.approved == line.ordered)
+    }
+
+    private var confirmation: some View {
+        let reject = draft.rejectsAll
+        let title = reviewText(reject ? "reject" : "approve")
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+        return VStack(alignment: .leading, spacing: 8) {
+            if failed {
+                Text(reviewText("failure")).foregroundStyle(AdminSurface.danger).font(AdminType.body)
+            } else if !draft.canSubmit {
+                Text(reviewText("required")).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+            }
+            layout {
+                Text(reviewText("total")).font(AdminType.headline)
+                if !textSize.isAccessibilitySize { Spacer() }
+                if draft.revised != draft.original {
+                    Text(money(draft.original)).font(AdminType.body).strikethrough()
+                        .foregroundStyle(AdminSurface.secondaryText).accessibilityLabel(reviewText("before") + " " + money(draft.original))
+                }
+                Text(money(draft.revised)).font(AdminType.title2).monospacedDigit()
+            }
+            if draft.paid && draft.original > draft.revised {
+                Text(reviewText("refund") + " " + money(draft.original - draft.revised)).font(AdminType.body)
+            }
+            AdminSlideActionButton(
+                actionID: commandID, title: title, subtitle: money(draft.revised),
+                symbol: reject ? "xmark" : "checkmark", tint: reject ? AdminSurface.danger : AdminSurface.primary,
+                promptTextOverride: reviewText(reject ? "slideReject" : "slideApprove"),
+                accessibilityHintOverride: title, isDestructive: reject,
+                isBusy: model.officialActionInFlight, isEnabled: draft.canSubmit && !model.isBusy
+            ) {
+                failed = false
+                let started = model.submitReview(draft, commandID: commandID) { success in
+                    if success { onSuccess() } else { failed = true }
+                }
+                if !started { failed = true }
+                return started
+            }
+        }
+        .padding().background(AdminSurface.surface)
     }
 }

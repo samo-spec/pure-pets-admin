@@ -533,6 +533,7 @@ static NSString *PPPaymentAdminListDetailsActionTitle(void)
     // Fulfillment V1 actions need an exact child, expected status, and
     // idempotency command. They are available only from Payment Details.
     if (record.fulfillmentVersion == 1) return @[];
+    if (record.wholesaleRequest) return @[];
     NSMutableArray<NSDictionary *> *rows = [NSMutableArray array];
     if ([PPPaymentAdminRecord canApproveOrderStatus:record.rawStatus] &&
         ![[PPPaymentAdminRecord normalizedStatusString:record.paymentMethodId] isEqualToString:@"cash"]) {
@@ -551,7 +552,7 @@ static NSString *PPPaymentAdminListDetailsActionTitle(void)
             @"tint": [UIColor ppInfo],
         }];
     }
-    if ([PPPaymentAdminRecord canMarkOrderShippedStatus:record.rawStatus]) {
+    if (record.canConfirmHandover) {
         [rows addObject:@{
             @"type": @(PPPaymentManagementListActionTypeShipped),
             @"title": kLang(@"PaymentMgmt_Action_MarkShipped_Title"),
@@ -559,7 +560,7 @@ static NSString *PPPaymentAdminListDetailsActionTitle(void)
             @"tint": [UIColor ppQuickActionCommunity],
         }];
     }
-    if ([PPPaymentAdminRecord canMarkOrderDeliveredStatus:record.rawStatus]) {
+    if (record.canConfirmDelivery) {
         [rows addObject:@{
             @"type": @(PPPaymentManagementListActionTypeDelivered),
             @"title": kLang(@"PaymentMgmt_Action_MarkDelivered_Title"),
