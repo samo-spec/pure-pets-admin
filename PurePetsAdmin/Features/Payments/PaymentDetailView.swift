@@ -113,11 +113,14 @@ struct AdminPaymentDetailView: View {
     @State private var selectedSupportRequest: OrderSupportRequestSheetItem?
 
     init(orderID: String, session: AdminSession? = nil, notificationContext: PPAdminNotificationContext? = nil,
-         onDismiss: (() -> Void)? = nil) {
+         notificationSessionStore: AdminSessionStore? = nil, onDismiss: (() -> Void)? = nil) {
         self.orderID = orderID
         self.session = session
         self.onDismiss = onDismiss
-        _viewModel = StateObject(wrappedValue: PaymentDetailViewModel(orderID: orderID, notificationContext: notificationContext))
+        _viewModel = StateObject(wrappedValue: PaymentDetailViewModel(
+            orderID: orderID, notificationContext: notificationContext,
+            notificationSessionStore: notificationSessionStore
+        ))
     }
 
     var body: some View {
@@ -258,7 +261,7 @@ struct AdminPaymentDetailView: View {
     private var detailContent: some View {
         if let record = viewModel.record {
             orderContent(record)
-        } else if viewModel.isLoading {
+        } else if viewModel.isLoading || (viewModel.errorMessage == nil && viewModel.routeIsCurrent) {
             loadingState
         } else {
             errorState(
@@ -3376,14 +3379,17 @@ final class PaymentDetailViewModel: ObservableObject {
     }
 
     private let notificationContext: PPAdminNotificationContext?
+    private weak var notificationSessionStore: AdminSessionStore?
     var routeIsCurrent: Bool {
         guard let notificationContext else { return true }
         return notificationContext.isCurrent && notificationContext.orderID == orderID
     }
 
-    init(orderID: String, notificationContext: PPAdminNotificationContext? = nil) {
+    init(orderID: String, notificationContext: PPAdminNotificationContext? = nil,
+         notificationSessionStore: AdminSessionStore? = nil) {
         self.orderID = orderID
         self.notificationContext = notificationContext
+        self.notificationSessionStore = notificationSessionStore
     }
 
     fileprivate func defaultNote(for action: String) -> String {
@@ -3417,16 +3423,56 @@ final class PaymentDetailViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         officialDeliveryPrepError = nil
+        loadRecord(retriesRemaining: notificationContext == nil ? 0 : 2)
+    }
+
+    private func loadRecord(retriesRemaining: Int) {
+        guard routeIsCurrent else {
+            isLoading = false
+            return
+        }
+        guard let notificationContext else {
+            fetchRecord(retriesRemaining: 0)
+            return
+        }
+        guard let notificationSessionStore else {
+            isLoading = false
+            errorMessage = Language.get("PPOrder_Error_SessionChanged", alter: "")
+            return
+        }
+        Task { @MainActor [weak self] in
+            let ready = await notificationSessionStore.waitForNotificationOrderSession(notificationContext)
+            guard let self, self.routeIsCurrent else { return }
+            guard ready else {
+                self.isLoading = false
+                self.errorMessage = notificationSessionStore.restoreError ??
+                    Language.get("PPOrder_Error_SessionChanged", alter: "")
+                return
+            }
+            self.fetchRecord(retriesRemaining: retriesRemaining)
+        }
+    }
+
+    private func fetchRecord(retriesRemaining: Int) {
         PPPaymentManagementService.shared().loadFullRecord(
             forOrderID: orderID, requireServer: notificationContext != nil
         ) { [weak self] record, error in
             Task { @MainActor in
                 guard let self, self.routeIsCurrent else { return }
-                self.isLoading = false
                 if let error {
+                    // A concurrent staff refresh may replace the authorization
+                    // snapshot during this read. Start a fresh server read only
+                    // after rechecking the original notification and session.
+                    if retriesRemaining > 0,
+                       PPPaymentManagementService.isSessionChangedError(error) {
+                        self.loadRecord(retriesRemaining: retriesRemaining - 1)
+                        return
+                    }
+                    self.isLoading = false
                     self.errorMessage = error.localizedDescription
                     return
                 }
+                self.isLoading = false
                 guard let record else {
                     self.errorMessage = Language.get("PaymentMgmt_Error_UpdateOrder", alter: "")
                     return

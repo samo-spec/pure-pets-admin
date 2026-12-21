@@ -177,6 +177,11 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
            [error.userInfo[PPPaymentPartialReadMarkerKey] boolValue];
 }
 
++ (BOOL)isSessionChangedError:(NSError *)error
+{
+    return [error.domain isEqualToString:PPPaymentAdminServiceErrorDomain] && error.code == 412;
+}
+
 - (instancetype)init
 {
     self = [super init];
@@ -408,6 +413,13 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
                       completion:(PPPaymentAdminRecordCompletion)completion
 {
     PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
+    // A foreground restore may have invalidated the cache just before a
+    // notification read starts. Distinguish that from a permission denial;
+    // no order query is issued until the current staff snapshot is valid.
+    if (requireServer && !PPPaymentStaffSessionIsCurrent(staff)) {
+        [self pp_completeRecord:nil error:PPPaymentReadError(412, @"PPOrder_Error_SessionChanged") completion:completion];
+        return;
+    }
     if (![staff hasAnyPermission:@[kStaffPermPaymentsView, kStaffPermPaymentsManage]]) {
         [self pp_completeRecord:nil
                           error:[NSError errorWithDomain:PPPaymentAdminServiceErrorDomain

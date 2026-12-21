@@ -74,7 +74,15 @@ final class AdminSessionStore: ObservableObject {
     private nonisolated(unsafe) var observers: [NSObjectProtocol] = []
     private nonisolated(unsafe) var staffObservation: PPAdminSessionObservation?
     private var restoreGeneration = UUID()
-    @Published private(set) var restoreInFlight = false
+    @Published private(set) var restoreInFlight = false {
+        didSet {
+            guard !restoreInFlight else { return }
+            let waiters = notificationOrderSessionWaiters
+            notificationOrderSessionWaiters.removeAll()
+            for waiter in waiters { waiter.resume() }
+        }
+    }
+    private var notificationOrderSessionWaiters: [CheckedContinuation<Void, Never>] = []
     @Published private(set) var restoreDiagnostic: String?
     private var restoringUID: String?
 
@@ -163,6 +171,22 @@ final class AdminSessionStore: ObservableObject {
             return
         }
         restoreCurrentSessionPreservingShell()
+    }
+
+    /// A push may arrive before or during the foreground App Check/Auth/staff
+    /// refresh. Wait for that existing verification instead of reading with
+    /// its temporarily cleared staff cache or initiating another refresh.
+    func waitForNotificationOrderSession(_ context: PPAdminNotificationContext) async -> Bool {
+        while restoreInFlight, context.isCurrent, !isSigningOut {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                notificationOrderSessionWaiters.append(continuation)
+            }
+        }
+        guard !Task.isCancelled, !restoreInFlight, !isSigningOut, restoreError == nil,
+              context.isCurrent, case let .authenticated(session) = state,
+              session.uid == context.targetUID,
+              AdminRoute.paymentOrder(context.orderID).isAuthorized(for: session) else { return false }
+        return true
     }
 
     func signOut() {

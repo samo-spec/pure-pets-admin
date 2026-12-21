@@ -17,6 +17,7 @@ typedef void (^PPPaymentAdminSettingsCompletion)(PPPaymentAdminSettings * _Nulla
 
 + (instancetype)shared;
 + (BOOL)isPartialReadError:(nullable NSError *)error;
++ (BOOL)isSessionChangedError:(nullable NSError *)error;
 
 - (BOOL)currentAdminCanManagePayments;
 - (BOOL)currentAdminCanViewPayments;

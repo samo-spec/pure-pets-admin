@@ -6,6 +6,7 @@ struct AdminRouteDestinationView: View {
     let route: AdminRoute
     let session: AdminSession
     @ObservedObject var router: AdminRouter
+    let notificationSessionStore: AdminSessionStore
 
     var body: some View {
         switch route {
@@ -73,7 +74,8 @@ struct AdminRouteDestinationView: View {
                 router.presentedRoute = nil
             }
         case .paymentOrder(let orderID):
-            AdminPaymentDetailView(orderID: orderID, session: session, notificationContext: router.activeNotification) {
+            AdminPaymentDetailView(orderID: orderID, session: session, notificationContext: router.activeNotification,
+                                   notificationSessionStore: notificationSessionStore) {
                 router.presentedRoute = nil
             }
             .id([session.uid, orderID, router.activeNotification?.notificationID ?? ""].joined(separator: "|"))

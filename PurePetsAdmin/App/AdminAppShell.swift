@@ -240,7 +240,7 @@ struct AdminAppShell: View {
     @ViewBuilder
     private var routeDestination: some View {
         if let route = router.presentedRoute, router.canDisplayNotification(for: session) {
-            AdminRouteDestinationView(route: route, session: session, router: router)
+            AdminRouteDestinationView(route: route, session: session, router: router, notificationSessionStore: sessionStore)
                 .navigationTitle("")
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationBarBackButtonHidden(true)

@@ -139,6 +139,42 @@ class OrderLifecycleSafety(unittest.TestCase):
         self.assertIn("pp_notificationContextForInbox:model uid:safeUID", manager)
         self.assertEqual(manager.count("if (!session.isCurrent || error"), 2)
 
+    def test_notification_payment_read_waits_for_foreground_verification(self):
+        root = read("App/AdminAppRoot.swift")
+        shell = read("App/AdminAppShell.swift")
+        self.assertIn("notificationSessionStore: sessionStore", shell)
+        self.assertIn("notificationSessionStore: notificationSessionStore", DEST)
+        readiness = block(root, "func waitForNotificationOrderSession(", "func signOut()")
+        self.assertIn("while restoreInFlight", readiness)
+        self.assertIn("withCheckedContinuation", readiness)
+        self.assertIn("for waiter in waiters { waiter.resume() }", root)
+        self.assertIn("notificationOrderSessionWaiters.removeAll()", root)
+        for token in ("context.isCurrent", "!isSigningOut", "restoreError == nil",
+                      "session.uid == context.targetUID", "AdminRoute.paymentOrder(context.orderID).isAuthorized"):
+            self.assertIn(token, readiness)
+        load = block(DETAIL, "func loadData() {", "func reloadOfficialFulfillment()")
+        self.assertLess(load.index("await notificationSessionStore.waitForNotificationOrderSession"),
+                        load.index("self.fetchRecord(retriesRemaining:"))
+        self.assertIn("guard let self, self.routeIsCurrent", load)
+
+    def test_notification_interrupted_read_is_bounded_and_reauthorized(self):
+        load = block(DETAIL, "func loadData() {", "func reloadOfficialFulfillment()")
+        self.assertIn("loadRecord(retriesRemaining: notificationContext == nil ? 0 : 2)", load)
+        self.assertIn("retriesRemaining > 0", load)
+        self.assertIn("PPPaymentManagementService.isSessionChangedError(error)", load)
+        self.assertIn("self.loadRecord(retriesRemaining: retriesRemaining - 1)", load)
+        self.assertLess(load.index("self.loadRecord(retriesRemaining: retriesRemaining - 1)"),
+                        load.index("self.errorMessage = error.localizedDescription"))
+        self.assertLess(load.index("guard record.orderId == self.orderID"),
+                        load.index("self.notificationContext?.acknowledgeIfCurrent()"))
+        service = read("Payments/PPPaymentManagementService.m")
+        self.assertIn("current == staff", service)
+        self.assertIn("error.code == 412", service)
+        preflight = block(service, "requireServer:(BOOL)requireServer", "FIRDocumentReference *orderRef")
+        self.assertLess(preflight.index("requireServer && !PPPaymentStaffSessionIsCurrent(staff)"),
+                        preflight.index("hasAnyPermission:"))
+        self.assertIn('PPPaymentReadError(412, @"PPOrder_Error_SessionChanged")', preflight)
+
     def test_reminder_checks_live_epoch_and_lease(self):
         repeat = read("NotificationsSection/PPNewOrderAlertRepeat.m")
         self.assertIn("isCurrentReminderRequest:request", APP)
