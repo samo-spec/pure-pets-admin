@@ -12,6 +12,8 @@ final class AdminPetsHotelDomainPolicyTests: XCTestCase {
 
     func testGuestIdentityFailsClosedInsteadOfSubstitutingAnotherCustomer() {
         XCTAssertNil(AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(providedUid: "guest-local", lookedUpUid: nil))
+        XCTAssertNil(AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(providedUid: "pc_efa733e5cf6b87e62025474ed54efa526e325521", lookedUpUid: nil))
+        XCTAssertEqual(AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(providedUid: "pc_efa733e5cf6b87e62025474ed54efa526e325521", lookedUpUid: "real-user"), "real-user")
         XCTAssertEqual(AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(providedUid: "", lookedUpUid: "real-user"), "real-user")
     }
 

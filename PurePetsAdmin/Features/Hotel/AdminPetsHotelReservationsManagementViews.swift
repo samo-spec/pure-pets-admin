@@ -2118,6 +2118,9 @@ public struct AdminPetsHotelCreateReservationSheet: View {
     @State private var showsPOSCustomerPicker: Bool = false
     @State private var customerPets: [AdminHotelCustomerPetOption] = []
     @State private var selectedCustomerPetID: String? = nil
+    @State private var isLoadingCustomerPets: Bool = false
+    @State private var customerPetsError: String? = nil
+    @State private var customerLookupGeneration: Int = 0
     @State private var isSearchingCustomers: Bool = false
     @State private var searchTask: Task<Void, Never>? = nil
 
@@ -2693,16 +2696,33 @@ public struct AdminPetsHotelCreateReservationSheet: View {
                     HStack(spacing: 8) {
                         // Pets sync indicator
                         HStack(spacing: 5) {
-                            Image(systemName: "pawprint.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(AdminSurface.primary)
-                            Text(
-                                customerPets.isEmpty
-                                    ? Language.get("Hotel_NoSavedPetsNotice", alter: "لا توجد حيوانات مسجلة (سيتم الحفظ كنزيل جديد)")
-                                    : String(format: Language.get("Hotel_SavedPetsCount", alter: "%d حيوان مسجل بالحساب"), customerPets.count)
-                            )
-                            .font(PPBrandFont.medium(size: 11.5))
-                            .foregroundStyle(AdminSurface.primaryText)
+                            if isLoadingCustomerPets {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .tint(AdminSurface.primary)
+                                Text(Language.get("Hotel_LoadingCustomerPets", alter: "جاري التحقق من حيوانات الحساب..."))
+                                    .font(PPBrandFont.medium(size: 11.5))
+                                    .foregroundStyle(AdminSurface.secondaryText)
+                            } else if let petsError = customerPetsError, !petsError.isEmpty {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Color.orange)
+                                Text(petsError)
+                                    .font(PPBrandFont.medium(size: 11.5))
+                                    .foregroundStyle(Color.orange)
+                                    .lineLimit(2)
+                            } else {
+                                Image(systemName: "pawprint.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(customerPets.isEmpty ? AdminSurface.primary : Color(uiColor: .systemGreen))
+                                Text(
+                                    customerPets.isEmpty
+                                        ? Language.get("Hotel_NoSavedPetsNotice", alter: "لا توجد حيوانات مسجلة (سيتم الحفظ كنزيل جديد)")
+                                        : String(format: Language.get("Hotel_SavedPetsCount", alter: "%d حيوان مسجل بالحساب"), customerPets.count)
+                                )
+                                .font(PPBrandFont.medium(size: 11.5))
+                                .foregroundStyle(AdminSurface.primaryText)
+                            }
                         }
 
                         Spacer()
@@ -2885,51 +2905,41 @@ public struct AdminPetsHotelCreateReservationSheet: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(customerPets) { pet in
-                                let isPicked = (petName == pet.name)
+                                let isPicked = (selectedCustomerPetID == pet.petId)
                                 Button {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                                        petName = pet.name
-                                        petBreed = pet.breed
-                                        petSpecies = pet.species
-                                        if let mkId = pet.mainKindId {
-                                            selectedMainKindId = mkId
-                                            selectedSubKindId = pet.subKindId
-                                            selectedMainKindDocId = pet.mainKindDocumentId
-                                            selectedSubKindDocId = pet.subKindDocumentId
-                                            selectedMainKindNameAr = pet.mainKindNameAr
-                                            selectedMainKindNameEn = pet.mainKindNameEn
-                                            selectedSubKindNameAr = pet.subKindNameAr
-                                            selectedSubKindNameEn = pet.subKindNameEn
-                                            isCustomBreedMode = false
-                                        } else if let kind = PPAnimalTaxonomyStore.shared.kind(forSpecies: pet.species) {
-                                            selectedMainKindId = kind.id
-                                            selectedMainKindDocId = kind.documentId
-                                            selectedMainKindNameAr = kind.nameAr
-                                            selectedMainKindNameEn = kind.nameEn
-                                            if let matchSub = PPAnimalTaxonomyStore.shared.subKind(forBreedName: pet.breed, mainKindID: kind.id) {
-                                                selectedSubKindId = matchSub.id
-                                                selectedSubKindDocId = matchSub.documentId
-                                                selectedSubKindNameAr = matchSub.nameAr
-                                                selectedSubKindNameEn = matchSub.nameEn
-                                                isCustomBreedMode = false
-                                            } else {
-                                                selectedSubKindId = nil
-                                                isCustomBreedMode = !pet.breed.isEmpty
-                                            }
-                                        }
-                                        if let wing = HotelWing.wing(forSpecies: pet.species) {
-                                            selectedWing = wing
-                                        }
-                                        if let firstComp = compatibleTypes.first {
-                                            selectedTypeId = firstComp.id
-                                        }
+                                        applySavedPet(pet)
                                     }
                                 } label: {
                                     customerSavedPetPill(pet: pet, isPicked: isPicked)
                                 }
                                 .buttonStyle(.plain)
                             }
+
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                    selectedCustomerPetID = nil
+                                    petName = ""
+                                    petBreed = ""
+                                    isCustomBreedMode = false
+                                }
+                            } label: {
+                                let isNewGuest = (selectedCustomerPetID == nil)
+                                HStack(spacing: 5) {
+                                    Image(systemName: "plus.circle.fill")
+                                        .font(.system(size: 11))
+                                    Text(Language.get("Hotel_NewPetOption", alter: "نزيل جديد"))
+                                        .font(Font.custom("Beiruti-Bold", size: 12))
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(isNewGuest ? AdminSurface.primary.opacity(0.14) : Color(uiColor: .ppForeground), in: Capsule())
+                                .foregroundStyle(isNewGuest ? AdminSurface.primary : AdminSurface.secondaryText)
+                                .overlay(Capsule().strokeBorder(isNewGuest ? AdminSurface.primary.opacity(0.45) : AdminSurface.hairline, lineWidth: 0.8))
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -3094,6 +3104,13 @@ public struct AdminPetsHotelCreateReservationSheet: View {
                         .font(Font.custom("Beiruti-Bold", size: 14))
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .onChange(of: petName) { nextName in
+                            if let pickedId = selectedCustomerPetID,
+                               let picked = customerPets.first(where: { $0.petId == pickedId }),
+                               picked.name != nextName {
+                                selectedCustomerPetID = nil
+                            }
+                        }
                 }
                 .padding(12)
                 .background(Color(uiColor: .ppForeground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -4149,8 +4166,61 @@ public struct AdminPetsHotelCreateReservationSheet: View {
         self.customerPhone = parsed.localNumber
     }
 
-    private func selectCustomer(_ customer: AdminHotelCustomerOption) {
+    private func applySavedPet(_ pet: AdminHotelCustomerPetOption) {
+        selectedCustomerPetID = pet.petId
+        petName = pet.name
+        petBreed = pet.breed
+        petSpecies = pet.species
+        if let mkId = pet.mainKindId {
+            selectedMainKindId = mkId
+            selectedSubKindId = pet.subKindId
+            selectedMainKindDocId = pet.mainKindDocumentId
+            selectedSubKindDocId = pet.subKindDocumentId
+            selectedMainKindNameAr = pet.mainKindNameAr
+            selectedMainKindNameEn = pet.mainKindNameEn
+            selectedSubKindNameAr = pet.subKindNameAr
+            selectedSubKindNameEn = pet.subKindNameEn
+            if pet.subKindId == nil, !pet.breed.isEmpty {
+                if let matchSub = PPAnimalTaxonomyStore.shared.subKind(forBreedName: pet.breed, mainKindID: mkId) {
+                    selectedSubKindId = matchSub.id
+                    selectedSubKindDocId = matchSub.documentId
+                    selectedSubKindNameAr = matchSub.nameAr
+                    selectedSubKindNameEn = matchSub.nameEn
+                    isCustomBreedMode = false
+                } else {
+                    isCustomBreedMode = true
+                }
+            } else {
+                isCustomBreedMode = false
+            }
+        } else if let kind = PPAnimalTaxonomyStore.shared.kind(forSpecies: pet.species) {
+            selectedMainKindId = kind.id
+            selectedMainKindDocId = kind.documentId
+            selectedMainKindNameAr = kind.nameAr
+            selectedMainKindNameEn = kind.nameEn
+            if let matchSub = PPAnimalTaxonomyStore.shared.subKind(forBreedName: pet.breed, mainKindID: kind.id) {
+                selectedSubKindId = matchSub.id
+                selectedSubKindDocId = matchSub.documentId
+                selectedSubKindNameAr = matchSub.nameAr
+                selectedSubKindNameEn = matchSub.nameEn
+                isCustomBreedMode = false
+            } else {
+                selectedSubKindId = nil
+                isCustomBreedMode = !pet.breed.isEmpty
+            }
+        }
+        if let wing = HotelWing.wing(forSpecies: pet.species) {
+            selectedWing = wing
+        }
+        if let matchingType = compatibleTypes.first {
+            selectedTypeId = matchingType.id
+        }
+    }
+
+    private func selectCustomer(_ customer: AdminHotelCustomerOption, posCustomerId: String? = nil) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        customerLookupGeneration += 1
+        let generation = customerLookupGeneration
         withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
             self.selectedCustomer = customer
             self.customerName = customer.name
@@ -4158,64 +4228,54 @@ public struct AdminPetsHotelCreateReservationSheet: View {
             if !customer.email.isEmpty {
                 self.customerEmail = customer.email
             }
+            self.customerPets = []
+            self.selectedCustomerPetID = nil
+            self.customerPetsError = nil
+            self.isLoadingCustomerPets = true
             self.customerSearchResults = []
             self.customerSearchQuery = ""
         }
         Task {
-            // Asynchronously fetch full profile (phone and email) from UsersCol if missing
-            if let fullProfile = await viewModel.fetchCustomerProfile(uid: customer.uid) {
-                await MainActor.run {
-                    if !fullProfile.name.isEmpty && (self.customerName.isEmpty || self.customerName == customer.uid) {
-                        self.customerName = fullProfile.name
-                    }
-                    if !fullProfile.phone.isEmpty {
-                        self.setCustomerPhoneFromRaw(fullProfile.phone)
-                    }
-                    if !fullProfile.email.isEmpty {
-                        self.customerEmail = fullProfile.email
-                    }
-                }
-            }
-
-            let pets = await viewModel.fetchCustomerPets(customerUid: customer.uid)
+            let resolved = await viewModel.resolveCustomerAndPets(
+                providedUid: customer.uid,
+                posCustomerId: posCustomerId,
+                phone: customer.phone
+            )
             await MainActor.run {
-                self.customerPets = pets
-                if let defaultPet = pets.first(where: { $0.isDefaultPet }) ?? pets.first {
-                    self.petName = defaultPet.name
-                    self.petBreed = defaultPet.breed
-                    self.petSpecies = defaultPet.species
-                    if let mkId = defaultPet.mainKindId {
-                        self.selectedMainKindId = mkId
-                        self.selectedSubKindId = defaultPet.subKindId
-                        self.selectedMainKindDocId = defaultPet.mainKindDocumentId
-                        self.selectedSubKindDocId = defaultPet.subKindDocumentId
-                        self.selectedMainKindNameAr = defaultPet.mainKindNameAr
-                        self.selectedMainKindNameEn = defaultPet.mainKindNameEn
-                        self.selectedSubKindNameAr = defaultPet.subKindNameAr
-                        self.selectedSubKindNameEn = defaultPet.subKindNameEn
-                        self.isCustomBreedMode = false
-                    } else if let kind = PPAnimalTaxonomyStore.shared.kind(forSpecies: defaultPet.species) {
-                        self.selectedMainKindId = kind.id
-                        self.selectedMainKindDocId = kind.documentId
-                        self.selectedMainKindNameAr = kind.nameAr
-                        self.selectedMainKindNameEn = kind.nameEn
-                        if let matchSub = PPAnimalTaxonomyStore.shared.subKind(forBreedName: defaultPet.breed, mainKindID: kind.id) {
-                            self.selectedSubKindId = matchSub.id
-                            self.selectedSubKindDocId = matchSub.documentId
-                            self.selectedSubKindNameAr = matchSub.nameAr
-                            self.selectedSubKindNameEn = matchSub.nameEn
-                            self.isCustomBreedMode = false
-                        } else {
-                            self.selectedSubKindId = nil
-                            self.isCustomBreedMode = !defaultPet.breed.isEmpty
-                        }
-                    }
-                    if let wing = HotelWing.wing(forSpecies: defaultPet.species) {
-                        self.selectedWing = wing
-                    }
-                    if let matchingType = self.compatibleTypes.first {
-                        self.selectedTypeId = matchingType.id
-                    }
+                guard generation == self.customerLookupGeneration,
+                      self.selectedCustomer != nil else { return }
+                self.isLoadingCustomerPets = false
+                self.customerPetsError = resolved.errorMessage
+
+                if let canonicalUid = resolved.resolvedCustomerUid {
+                    let enrichedName = (resolved.customer?.name.isEmpty == false && (self.customerName.isEmpty || self.customerName == customer.uid))
+                        ? (resolved.customer?.name ?? self.customerName)
+                        : self.customerName
+                    let enrichedPhone = (resolved.customer?.phone.isEmpty == false)
+                        ? (resolved.customer?.phone ?? customer.phone)
+                        : customer.phone
+                    let enrichedEmail = (resolved.customer?.email.isEmpty == false)
+                        ? (resolved.customer?.email ?? self.customerEmail)
+                        : self.customerEmail
+                    let enrichedPhoto = (resolved.customer?.photoURL.isEmpty == false)
+                        ? (resolved.customer?.photoURL ?? customer.photoURL)
+                        : customer.photoURL
+
+                    self.selectedCustomer = AdminHotelCustomerOption(
+                        uid: canonicalUid,
+                        name: enrichedName,
+                        phone: enrichedPhone,
+                        email: enrichedEmail,
+                        photoURL: enrichedPhoto
+                    )
+                    if !enrichedName.isEmpty { self.customerName = enrichedName }
+                    if !enrichedPhone.isEmpty { self.setCustomerPhoneFromRaw(enrichedPhone) }
+                    if !enrichedEmail.isEmpty { self.customerEmail = enrichedEmail }
+                }
+
+                self.customerPets = resolved.pets
+                if let defaultPet = resolved.pets.first(where: { $0.isDefaultPet }) ?? resolved.pets.first {
+                    self.applySavedPet(defaultPet)
                 }
             }
         }
@@ -4230,16 +4290,19 @@ public struct AdminPetsHotelCreateReservationSheet: View {
             email: record.email,
             photoURL: ""
         )
-        selectCustomer(option)
+        selectCustomer(option, posCustomerId: record.id)
     }
 
     private func unlinkCustomer() {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        customerLookupGeneration += 1
         withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
             selectedCustomer = nil
             selectedPOSRecord = nil
             customerPets = []
             selectedCustomerPetID = nil
+            isLoadingCustomerPets = false
+            customerPetsError = nil
             customerName = ""
             customerPhone = ""
             customerEmail = ""
@@ -4299,6 +4362,7 @@ public struct AdminPetsHotelCreateReservationSheet: View {
         let depositMinor = Int((depositPaidValue * 100).rounded())
 
         let draft = AdminHotelPetDraft(
+            id: selectedCustomerPetID ?? UUID().uuidString,
             name: cleanPet,
             categoryName: petSpecies,
             breed: petBreed,
@@ -4365,7 +4429,14 @@ public struct AdminPetsHotelCreateReservationSheet: View {
 
     @ViewBuilder
     private func customerSavedPetPill(pet: AdminHotelCustomerPetOption, isPicked: Bool) -> some View {
-        let icon = pet.species == "cat" ? "cat.fill" : (pet.species == "bird" ? "bird.fill" : "dog.fill")
+        let icon: String = {
+            switch pet.species {
+            case "cat": return "cat.fill"
+            case "bird": return "bird.fill"
+            case "small_pets": return "hare.fill"
+            default: return "dog.fill"
+            }
+        }()
         let bg = isPicked ? AdminSurface.primary : Color(uiColor: .ppForeground)
         let fg = isPicked ? Color.white : AdminSurface.primaryText
         let breedFg = isPicked ? Color.white.opacity(0.8) : AdminSurface.secondaryText

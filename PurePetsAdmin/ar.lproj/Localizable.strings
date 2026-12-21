@@ -7221,6 +7221,10 @@
 
 "Hotel_CustomerSavedPets" = "حيوانات المالك المسجلة:";
 
+"Hotel_LoadingCustomerPets" = "جاري التحقق من حيوانات الحساب...";
+
+"Hotel_NewPetOption" = "نزيل جديد";
+
 "Hotel_Err_InvalidStayRange" = "تاريخ المغادرة يجب أن يكون بعد تاريخ الوصول.";
 
 "Hotel_Err_CreateReservationFailed" = "تعذر إنشاء الحجز، يرجى المحاولة مجدداً.";
@@ -14669,3 +14673,19 @@
 "OrderSupport_Scope" = "يعرض هذا الإشعار طلب الدعم عند تقديمه. راجع فريق المدفوعات لمعرفة حالته الحالية أو لاتخاذ إجراء.";
 "OrderSupport_Unavailable" = "طلب الدعم غير متاح. تحقّق من الاتصال أو صلاحياتك.";
 "OrderSupport_Inbox" = "فتح الإشعارات";
+
+/* Admin tab headers */
+"AdminHero_POS_Title" = "نقطة البيع";
+"AdminHero_POS_Detail" = "امسح الباركود وحصّل المبلغ وأصدر الفاتورة.";
+"AdminHero_POS_Action" = "بدء البيع";
+"AdminHero_Customers_Title" = "العملاء";
+"AdminHero_Customers_Detail" = "راجع الحسابات وملفات الحيوانات المرتبطة بها.";
+"AdminHero_Customers_Action" = "تصفّح الدليل";
+"AdminHero_Fleet_Title" = "أسطول التوصيل";
+"AdminHero_Fleet_Detail" = "تابع المندوبين ومسارات الطلبات.";
+"AdminHero_Fleet_Action" = "فتح مركز التوزيع";
+"AdminHero_Profile_Action" = "الملف الشخصي";
+"AdminHero_Driver_Fleet" = "أسطول بيور بيتس";
+"AdminHero_Driver_Refresh" = "تحديث المهام";
+"AdminHero_POS_Loading" = "جارٍ تحميل عدد الطلبات…";
+"AdminHero_Customers_Loading" = "جارٍ تحميل عدد الحسابات…";

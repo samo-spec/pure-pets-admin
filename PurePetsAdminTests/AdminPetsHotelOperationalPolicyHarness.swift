@@ -7,6 +7,8 @@ struct AdminPetsHotelOperationalPolicyHarness {
         precondition(AdminHotelSpeciesPolicy.defaultSpecies(forWingRawValue: "small_pets") == ["small_pets"])
         precondition(AdminHotelSpeciesPolicy.defaultSpecies(forWingRawValue: "isolation").isEmpty)
         precondition(AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(providedUid: "guest-local", lookedUpUid: nil) == nil)
+        precondition(AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(providedUid: "pc_efa733e5cf6b87e62025474ed54efa526e325521", lookedUpUid: nil) == nil)
+        precondition(AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(providedUid: "pc_efa733e5cf6b87e62025474ed54efa526e325521", lookedUpUid: "real-user") == "real-user")
         precondition(AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(providedUid: "", lookedUpUid: "real-user") == "real-user")
         precondition(AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(providedUid: "real-user", lookedUpUid: nil) == "real-user")
 

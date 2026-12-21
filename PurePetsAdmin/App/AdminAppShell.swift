@@ -1095,108 +1095,188 @@ private struct AdminDeckSectionHeader: View {
     }
 }
 
+/// The caption sits outside the button so a workload number never looks like a route.
 @MainActor
+private struct AdminTabHero: View {
+    enum Artwork {
+        case illustration(String)
+        case initials(String)
+    }
 
-/// The focal surface for Work and People. Values are supplied by live command
-/// snapshots; absent values never become invented telemetry.
-private struct AdminAXOFeatureCard: View {
-    let eyebrow: String
+    struct Action {
+        let title: String
+        let perform: () -> Void
+    }
+
+    struct Metric {
+        let count: Int?
+        let title: String
+        let loading: Bool
+    }
+
     let title: String
     let detail: String
-    let symbol: String
-    let actionTitle: String
-    let metric: String?
-    let metricTitle: String
-    let isLoading: Bool
-    let action: () -> Void
+    let artwork: Artwork
+    let primary: Action?
+    var wholeCard = false
+    var secondary: Action? = nil
+    var metric: Metric? = nil
+    var email: String? = nil
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var accent: Color {
+        contrast == .increased ? AdminSurface.primaryText : Color(uiColor: .ppAccentText)
+    }
 
     var body: some View {
-        Button(action: action) {
-            ZStack(alignment: .topTrailing) {
-                Circle()
-                    .strokeBorder(.white.opacity(0.10), lineWidth: 28)
-                    .frame(width: 198, height: 198)
-                    .offset(x: 62, y: -104)
-                    .accessibilityHidden(true)
-                Circle()
-                    .strokeBorder(.white.opacity(0.09), lineWidth: 1)
-                    .frame(width: 130, height: 130)
-                    .offset(x: 22, y: -54)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .center) {
-                        Text(eyebrow.uppercased())
-                            .font(AdminType.captionBold)
-                            .tracking(1.2)
-                            .foregroundStyle(.white.opacity(0.76))
-                        Spacer(minLength: 8)
-                        Image(systemName: symbol)
-                            .font(.system(size: 21, weight: .medium))
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
-                            .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                if wholeCard, let primary {
+                    Button(action: primary.perform) {
+                        content
+                            .contentShape(Rectangle())
                     }
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(title)
-                            .font(AdminType.title)
-                            .foregroundStyle(.white)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(detail)
-                            .font(AdminType.callout)
-                            .foregroundStyle(.white.opacity(0.83))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if metric != nil || isLoading {
-                        HStack(alignment: .firstTextBaseline, spacing: 9) {
-                            if let metric {
-                                Text(metric)
-                                    .font(AdminType.title2Bold)
-                                    .monospacedDigit()
-                                    .foregroundStyle(.white)
-                                    .contentTransition(.numericText())
-                            } else {
-                                ProgressView().tint(.white)
-                            }
-                            Text(metricTitle)
-                                .font(AdminType.caption)
-                                .foregroundStyle(.white.opacity(0.76))
-                        }
-                    }
-                    HStack(spacing: 10) {
-                        Text(actionTitle)
-                            .font(AdminType.headlineBold)
-                            .foregroundStyle(AdminSurface.primary)
-                            .lineLimit(2)
-                        Spacer(minLength: 4)
-                        Image(systemName: "arrow.up.forward")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(AdminSurface.primary)
-                            .accessibilityHidden(true)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 48)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                    .buttonStyle(NextGenTactileCardButtonStyle())
+                    .accessibilityElement(children: .combine)
+                } else {
+                    content
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let secondary {
+                    Divider().padding(.horizontal, 18)
+                    Button(action: secondary.perform) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "location.north.line")
+                                .accessibilityHidden(true)
+                            Text(secondary.title)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.forward")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(AdminSurface.secondaryText)
+                                .accessibilityHidden(true)
+                        }
+                        .font(AdminType.headlineBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 12)
+                        .frame(minHeight: 54)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(V6CardButtonStyle())
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(
-                LinearGradient(
-                    colors: [AdminSurface.primary, AdminSurface.primaryPressed],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: 27, style: .continuous)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 27, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 27))
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+
+            if let metric, metric.count != nil || metric.loading {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                    : AnyLayout(HStackLayout(spacing: 7))
+                layout {
+                    if let count = metric.count {
+                        Text(count, format: .number.locale(Locale(identifier: Language.currentLanguageCode())))
+                            .font(AdminType.headlineBold)
+                            .monospacedDigit()
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .layoutPriority(1)
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                    Text(metric.title)
+                        .font(AdminType.calloutBold)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 18)
+                .accessibilityElement(children: .combine)
+            }
         }
-        .buttonStyle(NextGenTactileCardButtonStyle())
-        .accessibilityElement(children: .combine)
+        .multilineTextAlignment(.leading)
+    }
+
+    private var content: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                if typeSize.isAccessibilitySize, case .initials = artwork {
+                    artworkView.accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(.custom("Beiruti-Bold", size: 28, relativeTo: .title))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(detail)
+                    .font(AdminType.calloutBold)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let email, !email.isEmpty {
+                    Text(verbatim: email)
+                        .font(AdminType.subheadline)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .textSelection(.enabled)
+                        .environment(\.layoutDirection, .leftToRight)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let primary {
+                    if wholeCard {
+                        actionLabel(primary.title)
+                    } else {
+                        Button(action: primary.perform) {
+                            actionLabel(primary.title)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(V6CardButtonStyle())
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !typeSize.isAccessibilitySize {
+                artworkView
+                    .accessibilityHidden(true)
+                    .padding(.bottom, 12)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 21)
+        .padding(.bottom, primary == nil ? 20 : 10)
+    }
+
+    private func actionLabel(_ text: String) -> some View {
+        HStack(spacing: 12) {
+            Text(text)
+                .font(.custom("Beiruti-Bold", size: 18, relativeTo: .headline))
+                .fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "arrow.forward")
+                .font(.body.weight(.medium))
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(accent)
+        .frame(minHeight: 44, alignment: .leading)
+        .padding(.top, 2)
+    }
+
+    @ViewBuilder private var artworkView: some View {
+        switch artwork {
+        case .illustration(let name):
+            Image(name)
+                .renderingMode(.original)
+                .resizable()
+                .scaledToFit()
+                .frame(minWidth: 62, idealWidth: 90, maxWidth: widthClass == .regular ? 108 : 90)
+        case .initials(let letters):
+            Text(verbatim: letters)
+                .font(AdminType.title3Bold)
+                .foregroundStyle(accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 58, height: 58)
+                .background(AdminSurface.primarySoft, in: Circle())
+        }
     }
 }
 
@@ -1377,19 +1457,7 @@ private struct AdminWorkDeckView: View {
             })
 
             if canPOS {
-                AdminAXOFeatureCard(
-                    eyebrow: Language.get("AXO_Work_Eyebrow", alter: "المبيعات والعمليات"),
-                    title: Language.get("POS_Title", alter: "نقطة البيع"),
-                    detail: Language.get("POS_Hero_Subtitle", alter: "البيع السريع وإدارة المدفوعات"),
-                    symbol: "barcode.viewfinder",
-                    actionTitle: Language.get("POS_Launch_Terminal", alter: "بدء البيع الآن"),
-                    metric: commandState.snapshot?.operations.awaitingFulfillment.map { $0.formatted() },
-                    metricTitle: Language.get("AXO_Work_Metric", alter: "بانتظار التنفيذ"),
-                    isLoading: commandState.isRefreshing && commandState.snapshot == nil
-                ) {
-                    triggerHaptic(.medium)
-                    router.present(.pointOfSale, session: session)
-                }
+                heroPOSTile
             }
 
             if canFulfillment || canPOSHistory {
@@ -1501,49 +1569,23 @@ private struct AdminWorkDeckView: View {
     }
 
     private var heroPOSTile: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            HStack(alignment: .center, spacing: 12) {
-                Image(systemName: "cart.fill.badge.plus")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(AdminSurface.primary)
-                    .frame(width: 54, height: 54)
-                    .background(AdminSurface.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(Language.get("POS_Title", alter: "نقطة البيع السريعة"))
-                        .font(AdminType.title2)
-                        .foregroundStyle(AdminSurface.primaryText)
-                    Text(Language.get("POS_Hero_Subtitle", alter: "إصدار فواتير مباشرة، قراءة الباركود، وتحصيل فوري"))
-                        .font(AdminType.footnote)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            Button {
+        AdminTabHero(
+            title: Language.get("AdminHero_POS_Title", alter: "Point of sale"),
+            detail: Language.get("AdminHero_POS_Detail", alter: "Scan items, take payment and issue a receipt."),
+            artwork: .illustration("AdminHeroReceipt"),
+            primary: .init(title: Language.get("AdminHero_POS_Action", alter: "Start a sale")) {
                 triggerHaptic(.medium)
                 router.present(.pointOfSale, session: session)
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "barcode.viewfinder").font(.system(size: 21, weight: .semibold))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(Language.get("POS_Launch_Terminal", alter: "بدء البيع الآن")).font(AdminType.headline)
-                        Text(Language.get("POS_Terminal_Action_Header", alter: "إصدار فاتورة جديدة ومسح الباركود"))
-                            .font(AdminType.caption).fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-                .foregroundStyle(.white)
-                .padding(14)
-                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 15))
-            }
-            .buttonStyle(NextGenTactileCardButtonStyle())
-        }
-        .padding(16)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22))
+            },
+            wholeCard: !isPadWide,
+            metric: .init(
+                count: commandState.snapshot?.operations.awaitingFulfillment,
+                title: commandState.snapshot == nil
+                    ? Language.get("AdminHero_POS_Loading", alter: "Loading…")
+                    : Language.get("AXO_Work_Metric", alter: "orders awaiting fulfillment"),
+                loading: commandState.isRefreshing && commandState.snapshot == nil
+            )
+        )
     }
 
     private var twinOperationalRadar: some View {
@@ -2667,19 +2709,7 @@ private struct AdminPeopleDeckView: View {
             })
 
             if canUsers {
-                AdminAXOFeatureCard(
-                    eyebrow: Language.get("AXO_People_Eyebrow", alter: "دليل مجتمعنا"),
-                    title: Language.get("CommandCenter_Tab_People", alter: "الأشخاص"),
-                    detail: Language.get("People_Hero_Subtitle", alter: "العملاء والحسابات وملفات الحيوانات"),
-                    symbol: "person.2.fill",
-                    actionTitle: Language.get("People_Browse_Customers", alter: "استعراض العملاء"),
-                    metric: commandState.snapshot?.business.users.map { $0.formatted() },
-                    metricTitle: Language.get("People_Registered_Accounts", alter: "حساب مسجل"),
-                    isLoading: commandState.isRefreshing && commandState.snapshot == nil
-                ) {
-                    triggerHaptic(.medium)
-                    router.present(.users, session: session)
-                }
+                customerDirectoryHero
             }
 
             if canManageCustomers {
@@ -2751,7 +2781,7 @@ private struct AdminPeopleDeckView: View {
                 // Wing A: Customer Intelligence Console + Live Support Dispatch
                 VStack(spacing: 18) {
                     if canUsers {
-                        iPadCustomerIntelligenceConsole
+                        customerDirectoryHero
                     }
 
                     if canChats {
@@ -3102,177 +3132,24 @@ private struct AdminPeopleDeckView: View {
         )
     }
 
-    // MARK: - iPad Customer Intelligence Console (Wing A Flagship)
-
-    private var iPadCustomerIntelligenceConsole: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color(red: 0.08, green: 0.09, blue: 0.13))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(
-                            RadialGradient(
-                                colors: [AdminSurface.primary.opacity(0.32), Color.clear],
-                                center: Language.isRTL() ? .topLeading : .topTrailing,
-                                startRadius: 0,
-                                endRadius: 260
-                            )
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(
-                            RadialGradient(
-                                colors: [Color(red: 0.38, green: 0.38, blue: 0.95).opacity(0.14), Color.clear],
-                                center: Language.isRTL() ? .bottomTrailing : .bottomLeading,
-                                startRadius: 0,
-                                endRadius: 220
-                            )
-                        )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.24), Color.white.opacity(0.05)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-                .shadow(color: Color.black.opacity(0.24), radius: 18, x: 0, y: 8)
-
-            VStack(alignment: .leading, spacing: 18) {
-                // Header
-                HStack(alignment: .center) {
-                    HStack(spacing: 10) {
-                        ZStack {
-                            Circle()
-                                .fill(AdminSurface.primary.opacity(0.22))
-                                .frame(width: 44, height: 44)
-                            Image(systemName: "person.2.fill")
-                                .font(.system(size: 20, weight: .bold))
-                                .foregroundColor(AdminSurface.primary)
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(Language.get("People_Console_Title", alter: "منصة العملاء والفريق"))
-                                    .font(AdminType.title3)
-                                    .foregroundColor(.white)
-
-                                Text(Language.get("People_Live_Sync", alter: "مزامنة فورية"))
-                                    .font(AdminType.caption2Bold)
-                                    .foregroundColor(AdminSurface.primary)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(AdminSurface.primary.opacity(0.18), in: Capsule())
-                            }
-
-                            Text(Language.get("People_Console_Eyebrow", alter: "وحدة استخبارات وحوكمة الأشخاص"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(Color.white.opacity(0.65))
-                        }
-                    }
-
-                    Spacer()
-
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(Color(uiColor: .ppSuccess))
-                            .frame(width: 8, height: 8)
-                            .shadow(color: Color(uiColor: .ppSuccess).opacity(0.6), radius: 5)
-                        Text(Language.get("People_Directory_Active", alter: "الدليل متصل"))
-                            .font(AdminType.captionBold)
-                            .foregroundColor(Color(uiColor: .ppSuccess))
-                    }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
-                    .background(Color(uiColor: .ppSuccess).opacity(0.14), in: Capsule())
-                }
-
-                // Main Action Callout
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(Language.get("People_Hero_Action_Header", alter: "فحص الحسابات والملفات الشخصية"))
-                        .font(AdminType.title2)
-                        .foregroundColor(.white)
-
-                    Text(Language.get("People_Hero_Subtitle", alter: "سجلات العملاء، ملفات الحيوانات، توثيق الحسابات، وضبط قيود الوصول الفورية."))
-                        .font(AdminType.callout)
-                        .foregroundColor(Color.white.opacity(0.78))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                // 3 Capability Badges
-                HStack(spacing: 12) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(Color(uiColor: .ppSuccess))
-                        Text(Language.get("People_Verified_Accounts_Pill", alter: "حسابات موثقة"))
-                            .font(AdminType.footnote)
-                            .foregroundColor(Color.white.opacity(0.90))
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.08), in: Capsule())
-
-                    HStack(spacing: 6) {
-                        Image(systemName: "pawprint.fill")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
-                        Text(Language.get("People_Pet_Dossiers_Pill", alter: "ملفات الحيوانات"))
-                            .font(AdminType.footnote)
-                            .foregroundColor(Color.white.opacity(0.90))
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.08), in: Capsule())
-
-                    HStack(spacing: 6) {
-                        Image(systemName: "lock.shield.fill")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(Color(uiColor: .ppWarning))
-                        Text(Language.get("People_Identity_Security_Pill", alter: "حماية الهوية"))
-                            .font(AdminType.footnote)
-                            .foregroundColor(Color.white.opacity(0.90))
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.08), in: Capsule())
-                }
-
-                // Primary Launch Bar
-                Button {
-                    triggerHaptic(.medium)
-                    router.present(.users, session: session)
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "person.crop.rectangle.stack.fill")
-                            .font(.system(size: 15, weight: .bold))
-                        Text(Language.get("People_Browse_Customers", alter: "استعراض دليل العملاء"))
-                            .font(AdminType.headline)
-                        Spacer()
-                        Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                            .font(.system(size: 13, weight: .bold))
-                    }
-                    .foregroundColor(AdminSurface.primary)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .shadow(color: Color.black.opacity(0.20), radius: 8, x: 0, y: 4)
-                }
-                .buttonStyle(V6CardButtonStyle())
-            }
-            .padding(22)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .onTapGesture {
-            triggerHaptic(.medium)
-            router.present(.users, session: session)
-        }
+    private var customerDirectoryHero: some View {
+        AdminTabHero(
+            title: Language.get("AdminHero_Customers_Title", alter: "Customers"),
+            detail: Language.get("AdminHero_Customers_Detail", alter: "View accounts and linked pet profiles."),
+            artwork: .illustration("AdminHeroDirectory"),
+            primary: .init(title: Language.get("AdminHero_Customers_Action", alter: "Browse directory")) {
+                triggerHaptic(.medium)
+                router.present(.users, session: session)
+            },
+            wholeCard: true,
+            metric: .init(
+                count: commandState.snapshot?.business.users,
+                title: commandState.snapshot == nil
+                    ? Language.get("AdminHero_Customers_Loading", alter: "Loading…")
+                    : Language.get("People_Registered_Accounts", alter: "registered accounts"),
+                loading: commandState.isRefreshing && commandState.snapshot == nil
+            )
+        )
     }
 
     // MARK: - iPad Support Dispatch Card (Wing A Secondary)
@@ -3657,9 +3534,9 @@ private struct AdminOperationsDeckView: View {
                 showingBranchSwitcher = true
             })
 
-            // 3. Hero Delivery Fleet Logistics Command Console
+            // Delivery and optional personal workspace
             if canDelivery {
-                heroDeliveryFleetConsole(isPad: false)
+                deliveryFleetHero
             }
 
             // 4. Merchant & Provider Ecosystem Station
@@ -3697,7 +3574,7 @@ private struct AdminOperationsDeckView: View {
                 // Wing A: Fleet Logistics Command + Provider Ecosystem Hub
                 VStack(spacing: 18) {
                     if canDelivery {
-                        heroDeliveryFleetConsole(isPad: true)
+                        deliveryFleetHero
                     }
 
                     if hasProvidersSection {
@@ -3894,55 +3771,24 @@ private struct AdminOperationsDeckView: View {
         })
     }
 
-    // MARK: - Flagship Obsidian Fleet Logistics Console
-
-    private func heroDeliveryFleetConsole(isPad: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "truck.box.fill")
-                    .font(.system(size: 27, weight: .semibold))
-                    .foregroundStyle(AdminSurface.primary)
-                    .frame(width: 56, height: 56)
-                    .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(Language.get("Operations_Delivery_Hero_Title", alter: "إدارة أسطول التوصيل واللوجستيات"))
-                        .font(AdminType.title2).foregroundStyle(AdminSurface.primaryText)
-                    Text(Language.get("Operations_Delivery_Hero_Subtitle", alter: "مراقبة مسارات الشحن، إدارة المناديب، ومتابعة تسليم الطلبات"))
-                        .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+    private var deliveryFleetHero: some View {
+        let driverAction: AdminTabHero.Action? = AdminRoute.driverWorkspace.isAuthorized(for: session)
+            ? .init(title: Language.get("Driver_Title", alter: "My deliveries")) {
+                triggerHaptic(.medium)
+                router.present(.driverWorkspace, session: session)
             }
-            Button {
+            : nil
+
+        return AdminTabHero(
+            title: Language.get("AdminHero_Fleet_Title", alter: "Delivery fleet"),
+            detail: Language.get("AdminHero_Fleet_Detail", alter: "Manage couriers and track orders."),
+            artwork: .illustration("AdminHeroFleet"),
+            primary: .init(title: Language.get("AdminHero_Fleet_Action", alter: "Open dispatch")) {
                 triggerHaptic(.medium)
                 router.present(.delivery, session: session)
-            } label: {
-                HStack {
-                    Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                        .font(.system(size: 18, weight: .semibold))
-                    Text(Language.get("Operations_Delivery_Hero_Action", alter: "دخول مركز التوصيل الميداني"))
-                        .font(AdminType.calloutBold)
-                    Spacer(minLength: 4)
-                    Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                }.foregroundStyle(.white).padding(14).frame(minHeight: 52)
-                    .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 14))
-            }.buttonStyle(NextGenTactileCardButtonStyle())
-            if AdminRoute.driverWorkspace.isAuthorized(for: session) {
-                Button {
-                    triggerHaptic(.medium)
-                    router.present(.driverWorkspace, session: session)
-                } label: {
-                    HStack {
-                        Image(systemName: "location.north.line.fill")
-                        Text(Language.get("Driver_Title", alter: "توصيلاتي")).font(AdminType.calloutBold)
-                        Spacer()
-                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    }.foregroundStyle(AdminSurface.primaryText).padding(12).frame(minHeight: 48)
-                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 13))
-                }.buttonStyle(.plain)
-            }
-        }.padding(isPad ? 20 : 16)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22))
+            },
+            secondary: driverAction
+        )
     }
 
     // MARK: - Merchant & Provider Ecosystem Desk
@@ -4858,83 +4704,21 @@ private struct AdminMoreView: View {
     @Environment(\.dynamicTypeSize) private var moreTypeSize
 
     private func sovereignConsoleCard(isPad: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ZStack(alignment: .topTrailing) {
-                Circle()
-                    .strokeBorder(.white.opacity(0.10), lineWidth: 26)
-                    .frame(width: 178, height: 178)
-                    .offset(x: 56, y: -78)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 15) {
-                    HStack(spacing: 12) {
-                        Text(monogram)
-                            .font(AdminType.title2Bold)
-                            .foregroundStyle(AdminSurface.primary)
-                            .frame(width: 58, height: 58)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 18))
-                            .accessibilityHidden(true)
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(session.displayName)
-                                .font(AdminType.title2Bold)
-                                .foregroundStyle(.white)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(session.localizedRoleName)
-                                .font(AdminType.footnote)
-                                .foregroundStyle(.white.opacity(0.82))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "checkmark.shield.fill")
-                            .font(.system(size: 21))
-                            .foregroundStyle(.white.opacity(0.85))
-                            .accessibilityHidden(true)
-                    }
-
-                    if isPad {
-                        Text(session.email)
-                            .font(AdminType.caption)
-                            .foregroundStyle(.white.opacity(0.78))
-                            .textSelection(.enabled)
-                            .environment(\.layoutDirection, .leftToRight)
-                    }
-
-                    if canAccount {
-                        Button {
-                            triggerHaptic(.light)
-                            router.present(.account, session: session)
-                        } label: {
-                            HStack(spacing: 10) {
-                                Text(Language.get("More_Profile_Button", alter: "الملف الشخصي"))
-                                    .font(AdminType.headlineBold)
-                                    .foregroundStyle(AdminSurface.primary)
-                                Spacer(minLength: 4)
-                                Image(systemName: "arrow.up.forward")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(AdminSurface.primary)
-                                    .accessibilityHidden(true)
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 48)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 14))
-                            .contentShape(RoundedRectangle(cornerRadius: 14))
-                        }
-                        .buttonStyle(NextGenTactileCardButtonStyle())
-                    }
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        let profileAction: AdminTabHero.Action? = canAccount
+            ? .init(title: Language.get("AdminHero_Profile_Action", alter: "View profile")) {
+                triggerHaptic(.light)
+                router.present(.account, session: session)
             }
-            .background(
-                LinearGradient(
-                    colors: [AdminSurface.primary, AdminSurface.primaryPressed],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+            : nil
+
+        return VStack(alignment: .leading, spacing: 14) {
+            AdminTabHero(
+                title: session.displayName,
+                detail: session.localizedRoleName,
+                artwork: .initials(monogram),
+                primary: profileAction,
+                email: isPad ? session.email : nil
             )
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
 
             if canSettings || (!isPad && AdminTab.command.isAuthorized(for: session)) {
                 LazyVGrid(columns: moreTypeSize.isAccessibilitySize

@@ -919,8 +919,15 @@ public final class AdminPetsHotelViewModel: ObservableObject {
             lookedUpUid: nil
         )
         let lookedUpUid: String?
-        if directUid == nil, !cleanPhone.isEmpty {
-            lookedUpUid = await lookupCustomerUidByPhone(cleanPhone)
+        if directUid == nil {
+            let trimmedProvided = customerUid.trimmingCharacters(in: .whitespacesAndNewlines)
+            let posId = trimmedProvided.lowercased().hasPrefix("pc_") ? trimmedProvided : nil
+            let resolved = await resolveCustomerAndPets(
+                providedUid: directUid,
+                posCustomerId: posId,
+                phone: cleanPhone
+            )
+            lookedUpUid = resolved.resolvedCustomerUid
         } else {
             lookedUpUid = nil
         }
@@ -1219,62 +1226,367 @@ public final class AdminPetsHotelViewModel: ObservableObject {
         }
     }
 
+    public struct AdminHotelResolvedCustomerPets: Sendable {
+        public let resolvedCustomerUid: String?
+        public let customer: AdminHotelCustomerOption?
+        public let pets: [AdminHotelCustomerPetOption]
+        public let resolutionStatus: String
+        public let errorMessage: String?
+
+        public init(
+            resolvedCustomerUid: String?,
+            customer: AdminHotelCustomerOption?,
+            pets: [AdminHotelCustomerPetOption],
+            resolutionStatus: String,
+            errorMessage: String? = nil
+        ) {
+            self.resolvedCustomerUid = resolvedCustomerUid
+            self.customer = customer
+            self.pets = pets
+            self.resolutionStatus = resolutionStatus
+            self.errorMessage = errorMessage
+        }
+    }
+
+    private func intValue(from raw: Any?) -> Int? {
+        if let intVal = raw as? Int { return intVal }
+        if let numVal = raw as? NSNumber { return numVal.intValue }
+        if let strVal = raw as? String {
+            return Int(strVal.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return nil
+    }
+
+    private func parseCustomerPetOption(
+        from data: [String: Any],
+        fallbackId: String
+    ) -> AdminHotelCustomerPetOption? {
+        let petId = ((data["petID"] as? String)
+            ?? (data["petId"] as? String)
+            ?? fallbackId).trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = ((data["name"] as? String)
+            ?? (data["petName"] as? String)
+            ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !petId.isEmpty, !name.isEmpty else { return nil }
+
+        let breed = ((data["breed"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawCategoryName = ((data["categoryName"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawSpecies = ((data["species"] as? String) ?? rawCategoryName).trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsedMainKindId = intValue(from: data["mainKindId"])
+            ?? intValue(from: data["categoryId"])
+            ?? intValue(from: data["MainKindID"])
+        let parsedSubKindId = intValue(from: data["subKindId"])
+            ?? intValue(from: data["subCategoryId"])
+
+        let taxonomyKind = parsedMainKindId.flatMap { PPAnimalTaxonomyStore.shared.kind(forID: $0) }
+            ?? (!rawSpecies.isEmpty ? PPAnimalTaxonomyStore.shared.kind(forSpecies: rawSpecies) : nil)
+            ?? (!rawCategoryName.isEmpty ? PPAnimalTaxonomyStore.shared.kind(forSpecies: rawCategoryName) : nil)
+        let taxonomySubKind: PPAnimalTaxonomySubKind? = {
+            if let skId = parsedSubKindId, let mkId = taxonomyKind?.id ?? parsedMainKindId {
+                return PPAnimalTaxonomyStore.shared.subKind(forID: skId, mainKindID: mkId)
+            }
+            if !breed.isEmpty {
+                return PPAnimalTaxonomyStore.shared.subKind(
+                    forBreedName: breed,
+                    mainKindID: taxonomyKind?.id ?? parsedMainKindId
+                )
+            }
+            return nil
+        }()
+
+        let canonicalSpecies: String = {
+            if let kind = taxonomyKind {
+                return kind.speciesEquivalent
+            }
+            let lower = "\(rawSpecies) \(rawCategoryName)".lowercased()
+            if lower.contains("cat") || lower.contains("قط") { return "cat" }
+            if lower.contains("bird") || lower.contains("parrot") || lower.contains("falcon") || lower.contains("طير") || lower.contains("طيور") || lower.contains("صقر") { return "bird" }
+            if lower.contains("rabbit") || lower.contains("hamster") || lower.contains("small") || lower.contains("أرنب") || lower.contains("ارنب") || lower.contains("هامستر") { return "small_pets" }
+            return "dog"
+        }()
+
+        let age = max(0, intValue(from: data["ageInMonths"]) ?? 0)
+        let image = ((data["imageURL"] as? String) ?? (data["imageUrl"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let isDefault = (data["isDefaultPet"] as? Bool) ?? false
+
+        return AdminHotelCustomerPetOption(
+            petId: petId,
+            name: name,
+            breed: breed,
+            species: canonicalSpecies,
+            ageInMonths: age,
+            imageURL: image,
+            isDefaultPet: isDefault,
+            mainKindId: taxonomyKind?.id ?? parsedMainKindId,
+            mainKindDocumentId: taxonomyKind?.documentId ?? parsedMainKindId.map(String.init),
+            mainKindNameAr: taxonomyKind?.nameAr ?? (!rawCategoryName.isEmpty ? rawCategoryName : nil),
+            mainKindNameEn: taxonomyKind?.nameEn,
+            subKindId: taxonomySubKind?.id ?? parsedSubKindId,
+            subKindDocumentId: taxonomySubKind?.documentId,
+            subKindNameAr: taxonomySubKind?.nameAr,
+            subKindNameEn: taxonomySubKind?.nameEn
+        )
+    }
+
+    private func isUnsupportedCustomerPetsViewError(_ error: Error) -> Bool {
+        if case let AdminPetsHotelError.transport(message) = error {
+            let lower = message.lowercased()
+            return lower.contains("unsupported hotel view")
+                || lower.contains("customer_pets")
+        }
+        return false
+    }
+
+    /// Authoritatively resolves a POS directory customer or direct UID to their
+    /// canonical `UsersCol/{uid}` account and registered `petProfiles`.
+    /// Uses server-owned `hotelReadOperations(view: "customer_pets")` first,
+    /// falling back to canonical `UsersCol` resolution only when the deployed
+    /// Cloud Function does not yet expose the `customer_pets` view.
+    @MainActor
+    public func resolveCustomerAndPets(
+        providedUid: String?,
+        posCustomerId: String?,
+        phone: String?
+    ) async -> AdminHotelResolvedCustomerPets {
+        let trimmedProvided = (providedUid ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var effectivePosId = (posCustomerId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if effectivePosId.isEmpty, trimmedProvided.lowercased().hasPrefix("pc_") {
+            effectivePosId = trimmedProvided
+        }
+        let directUid = AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(
+            providedUid: trimmedProvided,
+            lookedUpUid: nil
+        )
+        let cleanPhone = (phone ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let branchId = currentBranchId
+            ?? BranchContextStore.shared.activeBranch?.branchID
+            ?? PPBranchContextManager.shared().activeBranch?.branchID
+
+        if let branchId, !branchId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            do {
+                let response = try await AdminPetsHotelService.shared.fetchCustomerPetsProjection(
+                    branchId: branchId,
+                    customerUid: directUid,
+                    posCustomerId: effectivePosId.isEmpty ? nil : effectivePosId,
+                    phone: cleanPhone.isEmpty ? nil : cleanPhone
+                )
+                let resolvedUid = (response["resolvedCustomerUid"] as? String)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let usableResolvedUid = AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(
+                    providedUid: resolvedUid,
+                    lookedUpUid: nil
+                )
+                let status = (response["resolutionStatus"] as? String) ?? (usableResolvedUid != nil ? "resolved" : "not_found")
+                let customerOption: AdminHotelCustomerOption? = {
+                    guard let dict = response["customer"] as? [String: Any],
+                          let uid = usableResolvedUid else { return nil }
+                    return AdminHotelCustomerOption(
+                        uid: uid,
+                        name: (dict["name"] as? String) ?? "",
+                        phone: (dict["phone"] as? String) ?? "",
+                        email: (dict["email"] as? String) ?? "",
+                        photoURL: (dict["photoURL"] as? String) ?? ""
+                    )
+                }()
+                let rawPets = (response["pets"] as? [[String: Any]]) ?? []
+                let pets = rawPets.compactMap { dict -> AdminHotelCustomerPetOption? in
+                    let fallback = (dict["petId"] as? String) ?? (dict["petID"] as? String) ?? ""
+                    return parseCustomerPetOption(from: dict, fallbackId: fallback)
+                }.sorted { lhs, rhs in
+                    if lhs.isDefaultPet != rhs.isDefaultPet { return lhs.isDefaultPet }
+                    return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+                }
+                return AdminHotelResolvedCustomerPets(
+                    resolvedCustomerUid: usableResolvedUid,
+                    customer: customerOption,
+                    pets: pets,
+                    resolutionStatus: status,
+                    errorMessage: nil
+                )
+            } catch let error as AdminPetsHotelError {
+                switch error {
+                case .permissionDenied, .unauthenticated:
+                    return AdminHotelResolvedCustomerPets(
+                        resolvedCustomerUid: directUid,
+                        customer: nil,
+                        pets: [],
+                        resolutionStatus: "permission_denied",
+                        errorMessage: error.localizedDescription
+                    )
+                default:
+                    if !isUnsupportedCustomerPetsViewError(error) {
+                        return AdminHotelResolvedCustomerPets(
+                            resolvedCustomerUid: directUid,
+                            customer: nil,
+                            pets: [],
+                            resolutionStatus: "error",
+                            errorMessage: error.localizedDescription
+                        )
+                    }
+                }
+            } catch {
+                if !isUnsupportedCustomerPetsViewError(error) {
+                    return AdminHotelResolvedCustomerPets(
+                        resolvedCustomerUid: directUid,
+                        customer: nil,
+                        pets: [],
+                        resolutionStatus: "error",
+                        errorMessage: error.localizedDescription
+                    )
+                }
+            }
+        }
+
+        // Pre-deploy compatibility path when `hotelReadOperations(view: "customer_pets")`
+        // is not yet deployed on pure-pets-49199: never query `UsersCol/pc_*`; resolve
+        // the canonical UsersCol UID via phone lookup first.
+        let resolvedUid: String?
+        if let directUid {
+            resolvedUid = directUid
+        } else if !cleanPhone.isEmpty {
+            resolvedUid = await lookupCustomerUidByPhone(cleanPhone)
+        } else {
+            resolvedUid = nil
+        }
+
+        guard let effectiveUid = resolvedUid else {
+            return AdminHotelResolvedCustomerPets(
+                resolvedCustomerUid: nil,
+                customer: nil,
+                pets: [],
+                resolutionStatus: effectivePosId.isEmpty ? "not_found" : "unlinked_directory_customer",
+                errorMessage: nil
+            )
+        }
+
+        let profile = await fetchCustomerProfile(uid: effectiveUid)
+        do {
+            let snapshot = try await Firestore.firestore()
+                .collection("UsersCol")
+                .document(effectiveUid)
+                .collection("petProfiles")
+                .limit(to: 50)
+                .getDocuments()
+            let pets = snapshot.documents.compactMap { doc in
+                parseCustomerPetOption(from: doc.data(), fallbackId: doc.documentID)
+            }.sorted { lhs, rhs in
+                if lhs.isDefaultPet != rhs.isDefaultPet { return lhs.isDefaultPet }
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            }
+            return AdminHotelResolvedCustomerPets(
+                resolvedCustomerUid: effectiveUid,
+                customer: profile,
+                pets: pets,
+                resolutionStatus: "resolved",
+                errorMessage: nil
+            )
+        } catch {
+            return AdminHotelResolvedCustomerPets(
+                resolvedCustomerUid: effectiveUid,
+                customer: profile,
+                pets: [],
+                resolutionStatus: "error",
+                errorMessage: error.localizedDescription
+            )
+        }
+    }
+
     @MainActor
     public func fetchCustomerPets(customerUid: String) async -> [AdminHotelCustomerPetOption] {
-        guard !customerUid.isEmpty else { return [] }
+        guard let effectiveUid = AdminHotelCustomerIdentityPolicy.resolvedCustomerUid(
+            providedUid: customerUid,
+            lookedUpUid: nil
+        ) else { return [] }
         let db = Firestore.firestore()
         do {
-            let snapshot = try await db.collection("UsersCol").document(customerUid).collection("petProfiles").limit(to: 30).getDocuments()
-            return snapshot.documents.compactMap { doc -> AdminHotelCustomerPetOption? in
-                let data = doc.data()
-                let petId = (data["petID"] as? String) ?? (data["petId"] as? String) ?? doc.documentID
-                let name = (data["name"] as? String) ?? (data["petName"] as? String) ?? ""
-                guard !name.isEmpty else { return nil }
-                let breed = (data["breed"] as? String) ?? ""
-                let species = (data["categoryName"] as? String) ?? (data["species"] as? String) ?? "dog"
-                let age = (data["ageInMonths"] as? Int) ?? 0
-                let image = (data["imageURL"] as? String) ?? (data["imageUrl"] as? String) ?? ""
-                let isDefault = (data["isDefaultPet"] as? Bool) ?? false
-
-                return AdminHotelCustomerPetOption(
-                    petId: petId,
-                    name: name,
-                    breed: breed,
-                    species: species,
-                    ageInMonths: age,
-                    imageURL: image,
-                    isDefaultPet: isDefault
-                )
+            let snapshot = try await db.collection("UsersCol").document(effectiveUid).collection("petProfiles").limit(to: 50).getDocuments()
+            return snapshot.documents.compactMap { doc in
+                parseCustomerPetOption(from: doc.data(), fallbackId: doc.documentID)
+            }.sorted { lhs, rhs in
+                if lhs.isDefaultPet != rhs.isDefaultPet { return lhs.isDefaultPet }
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
             }
         } catch {
             return []
         }
     }
 
+    private func normalizedAsciiPhoneDigits(_ raw: String) -> String {
+        let arabicMap: [Character: Character] = [
+            "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4",
+            "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
+            "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4",
+            "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9"
+        ]
+        var result = ""
+        for ch in raw {
+            let mapped = arabicMap[ch] ?? ch
+            if mapped.isASCII && mapped.isNumber {
+                result.append(mapped)
+            }
+        }
+        return result
+    }
+
+    private func isActiveCustomerDocument(_ data: [String: Any]) -> Bool {
+        if (data["isAdmin"] as? Bool) == true || (data["isSuperAdmin"] as? Bool) == true {
+            return false
+        }
+        if let accountType = (data["accountType"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           !accountType.isEmpty, accountType != "user" {
+            return false
+        }
+        for flag in ["isBlocked", "blocked", "isDeleted", "deleted", "isDisabled", "disabled", "isSuspended", "suspended"] {
+            if (data[flag] as? Bool) == true { return false }
+        }
+        return true
+    }
+
     private func lookupCustomerUidByPhone(_ phone: String) async -> String? {
         guard !phone.isEmpty else { return nil }
         let clean = phone.trimmingCharacters(in: .whitespacesAndNewlines)
-        let digits = clean.filter { $0.isNumber }
+        let compact = clean.replacingOccurrences(of: " ", with: "")
+        let digits = normalizedAsciiPhoneDigits(clean)
+        guard digits.count >= 6 else { return nil }
+
+        var candidateSet: [String] = []
+        for candidate in [clean, compact, "+\(digits)", digits] where !candidate.isEmpty {
+            if !candidateSet.contains(candidate) {
+                candidateSet.append(candidate)
+            }
+        }
+        if digits.hasPrefix("974"), digits.count > 8 {
+            let local = String(digits.dropFirst(3))
+            if !candidateSet.contains(local) { candidateSet.append(local) }
+        } else if digits.count == 8 {
+            let withQatar = "+974\(digits)"
+            if !candidateSet.contains(withQatar) { candidateSet.append(withQatar) }
+        }
+
         let db = Firestore.firestore()
+        var matchedUids: [String] = []
         do {
-            for key in ["MobileNo", "phone", "phoneNumber"] {
-                let snap = try await db.collection("UsersCol").whereField(key, isEqualTo: clean).limit(to: 1).getDocuments()
-                if let first = snap.documents.first {
-                    return first.documentID
-                }
-                if !digits.isEmpty && digits != clean {
-                    let snapDigits = try await db.collection("UsersCol").whereField(key, isEqualTo: digits).limit(to: 1).getDocuments()
-                    if let firstDigits = snapDigits.documents.first {
-                        return firstDigits.documentID
+            for key in ["MobileNo", "phoneNumber", "phone"] {
+                for candidate in candidateSet {
+                    let snap = try await db.collection("UsersCol")
+                        .whereField(key, isEqualTo: candidate)
+                        .limit(to: 3)
+                        .getDocuments()
+                    for doc in snap.documents {
+                        guard !matchedUids.contains(doc.documentID),
+                              isActiveCustomerDocument(doc.data()) else { continue }
+                        matchedUids.append(doc.documentID)
                     }
+                    if matchedUids.count > 1 { return nil }
                 }
             }
-            let snapPub = try await db.collection("PublicUserProfiles").whereField("phone", isEqualTo: clean).limit(to: 1).getDocuments()
-            if let first = snapPub.documents.first {
-                return (first.data()["uid"] as? String) ?? first.documentID
+            if matchedUids.count == 1 {
+                return matchedUids.first
             }
         } catch {
-            // Ignore
+            // Fall through fail-closed if caller lacks UsersCol list permission.
         }
         return nil
     }

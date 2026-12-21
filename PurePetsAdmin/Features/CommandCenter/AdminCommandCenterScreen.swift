@@ -1716,10 +1716,15 @@ private struct CommandCenterChrome: View {
     let onOpenSidePanel: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .footnote) private var tagWidth: CGFloat = 32
+    @ScaledMetric(relativeTo: .footnote) private var avatarDiameter: CGFloat = 32
+
+    private var ruleWidth: CGFloat {
+        (contrast == .increased ? 2 : 1) / max(displayScale, 1)
+    }
 
     private var secondaryInk: Color {
         contrast == .increased ? AdminSurface.primaryText : AdminSurface.secondaryText
@@ -1729,6 +1734,12 @@ private struct CommandCenterChrome: View {
         contrast == .increased ? AdminSurface.primaryText : Color(uiColor: .ppAccentText)
     }
 
+    // The standard warning orange needs a darker foreground on a pale surface.
+    private var warningInk: Color {
+        if contrast == .increased { return AdminSurface.primaryText }
+        return colorScheme == .dark ? AdminSurface.amber : Color(red: 0.57, green: 0.31, blue: 0.075)
+    }
+
     var body: some View {
         Group {
             if tabletHome && typeSize < .xxLarge {
@@ -1736,7 +1747,9 @@ private struct CommandCenterChrome: View {
                     HStack(spacing: 16) {
                         branchControl.fixedSize(horizontal: true, vertical: false)
                         Spacer(minLength: 12)
-                        sourceControl.fixedSize(horizontal: true, vertical: false)
+                        sourceControl
+                            .fixedSize(horizontal: true, vertical: false)
+                            .accessibilitySortPriority(3)
                         Divider().frame(height: 30).accessibilityHidden(true)
                         accountControl.fixedSize(horizontal: true, vertical: false)
                         moreButton
@@ -1747,10 +1760,11 @@ private struct CommandCenterChrome: View {
                 compactHeader
             }
         }
-        .padding(.vertical, 6)
+        .padding(.top, 3)
+        .padding(.bottom, 4)
         .overlay(alignment: .bottom) {
             Rectangle().fill(AdminSurface.hairline)
-                .frame(height: (contrast == .increased ? 2 : 1) / max(displayScale, 1))
+                .frame(height: ruleWidth)
                 .accessibilityHidden(true)
         }
         .accessibilityElement(children: .contain)
@@ -1759,60 +1773,63 @@ private struct CommandCenterChrome: View {
 
     private var compactHeader: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .center, spacing: 12) {
-                branchControl.frame(maxWidth: .infinity, alignment: .leading)
-                moreButton
-            }
-            compactDetails
-        }
-    }
-
-    @ViewBuilder
-    private var compactDetails: some View {
-        if typeSize >= .xxxLarge {
-            stackedDetails
-        } else {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    sourceControl.fixedSize(horizontal: false, vertical: true)
-                        .layoutPriority(1)
-                    Spacer(minLength: 0)
-                    Rectangle().fill(AdminSurface.hairline.opacity(0.65))
-                        .frame(width: 1, height: 22).accessibilityHidden(true)
-                    accountControl.fixedSize(horizontal: true, vertical: true)
-                }
+            branchControl
+            if typeSize >= .xxLarge {
                 stackedDetails
+            } else {
+                // Keep the status intact when longer names or translations need their own row.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        accountControl.fixedSize()
+                        detailDivider(height: 24)
+                        sourceControl.accessibilitySortPriority(1.5)
+                        detailDivider(height: 20)
+                        moreButton
+                    }
+                    stackedDetails
+                }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var stackedDetails: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                sourceControl
-                    .layoutPriority(1)
-                rule
-            }
-            accountControl
-        }
-    }
-
-    private var rule: some View {
-        Rectangle()
-            .fill(contrast == .increased ? secondaryInk : AdminSurface.hairline)
-            .frame(height: contrast == .increased ? 1 : 1 / max(displayScale, 1))
+    private func detailDivider(height: CGFloat) -> some View {
+        Rectangle().fill(AdminSurface.hairline)
+            .frame(width: ruleWidth, height: height)
             .accessibilityHidden(true)
     }
 
-    // A fixed scope is a heading; only an actual choice becomes a button.
+    private var stackedDetails: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sourceControl.accessibilitySortPriority(3)
+            HStack(spacing: 12) {
+                accountControl
+                Spacer(minLength: 0)
+                moreButton
+            }
+        }
+    }
+
+    // Only present the switch action for staff who have a choice of branches.
     private var branchControl: some View {
-        Group {
+        let surface = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return Group {
             if canSwitchBranch {
                 Button {
                     UIImpactFeedbackGenerator(style: .soft).impactOccurred()
                     onSelectBranch()
                 } label: {
                     branchHeading
+                        .padding(.leading, 10)
+                        .padding(.trailing, 13)
+                        .padding(.vertical, 8)
+                        .background(AdminSurface.control, in: surface)
+                        .overlay {
+                            surface.strokeBorder(contrast == .increased ? secondaryInk : AdminSurface.hairline,
+                                                 lineWidth: ruleWidth)
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(surface)
                 }
                 .buttonStyle(CommandHeaderPressStyle())
             } else {
@@ -1838,7 +1855,48 @@ private struct CommandCenterChrome: View {
     }
 
     private var branchHeading: some View {
+        let layout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 11))
+        return layout {
+            HStack(spacing: 11) {
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "storefront")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(actionInk)
+                        .frame(width: 40, height: 40)
+                        .background(Color(uiColor: .ppSoftRose), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .accessibilityHidden(true)
+                }
+                branchIdentity
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if canSwitchBranch {
+                HStack(spacing: 5) {
+                    Text(Language.get("AdminCommandCenter_Header_Switch", alter: nil))
+                        .font(PPBrandFont.bold(size: 16, relativeTo: .subheadline))
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(.subheadline).weight(.bold))
+                }
+                .foregroundStyle(actionInk)
+                .fixedSize()
+                .accessibilityHidden(true)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    }
+
+    private var branchIdentity: some View {
         VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: branchName)
+                .font(PPBrandFont.bold(size: isRegular ? 30 : 23, relativeTo: .title2))
+                .foregroundStyle(AdminSurface.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(.opacity)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: branchName)
+
             let captionLayout = typeSize >= .xxxLarge
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
@@ -1858,27 +1916,7 @@ private struct CommandCenterChrome: View {
                         .truncationMode(.middle)
                 }
             }
-
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: branchName)
-                    .font(PPBrandFont.bold(size: isRegular ? 30 : 23, relativeTo: .title2))
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: branchName)
-
-                if canSwitchBranch {
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(.footnote, design: .rounded).weight(.bold))
-                        .foregroundStyle(actionInk)
-                        .fixedSize()
-                }
-            }
         }
-        .multilineTextAlignment(.leading)
-        .frame(minHeight: 44, alignment: .leading)
-        .contentShape(Rectangle())
     }
 
     private var sourceControl: some View {
@@ -1893,18 +1931,17 @@ private struct CommandCenterChrome: View {
         }
         .accessibilityLabel(sourceStatus.title)
         .accessibilityIdentifier(isRegular ? "admin.command.header.readiness.ipad" : "admin.command.header.readiness")
-        .accessibilitySortPriority(3)
     }
 
     private var sourceLabel: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        HStack(spacing: 5) {
             Image(systemName: sourceStatus.symbol)
                 .font(.system(.footnote).weight(.semibold))
-                .foregroundStyle(sourceStatus.showsRecovery && contrast != .increased ? sourceStatus.tone.accent : secondaryInk)
+                .foregroundStyle(sourceStatus.showsRecovery ? warningInk : secondaryInk)
                 .accessibilityHidden(true)
 
             Text(verbatim: sourceStatus.title)
-                .font(PPBrandFont.medium(size: 12, relativeTo: .caption))
+                .font(PPBrandFont.medium(size: 14, relativeTo: .subheadline))
                 .foregroundStyle(sourceStatus.showsRecovery ? AdminSurface.primaryText : secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)
@@ -1912,12 +1949,12 @@ private struct CommandCenterChrome: View {
             if sourceStatus.showsRecovery {
                 Image(systemName: "chevron.forward")
                     .font(.system(.caption2).weight(.bold))
-                    .foregroundStyle(actionInk)
+                    .foregroundStyle(secondaryInk)
                     .accessibilityHidden(true)
             }
         }
         .multilineTextAlignment(.leading)
-        .frame(minHeight: 44, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: sourceStatus)
     }
@@ -1929,14 +1966,14 @@ private struct CommandCenterChrome: View {
     private var accountControl: some View {
         Button(action: onAccount) {
             HStack(spacing: 8) {
-                accountTag.accessibilityHidden(true)
+                accountAvatar.accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: accountTitle)
-                        .font(PPBrandFont.bold(size: 15, relativeTo: .subheadline))
+                        .font(PPBrandFont.bold(size: 17, relativeTo: .subheadline))
                         .foregroundStyle(AdminSurface.primaryText)
                     if !roleName.isEmpty && roleName != accountTitle {
                         Text(verbatim: roleName)
-                            .font(PPBrandFont.regular(size: 12, relativeTo: .caption))
+                            .font(PPBrandFont.regular(size: 13, relativeTo: .caption))
                             .foregroundStyle(secondaryInk)
                     }
                 }
@@ -1955,42 +1992,52 @@ private struct CommandCenterChrome: View {
         .accessibilitySortPriority(2)
     }
 
-    private var accountTag: some View {
-        let width = min(tagWidth, 42)
-        let height = width * 1.20
-        let initials = displayName.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined()
-        let outline = StaffTagShape()
-        return ZStack(alignment: .top) {
-            outline.fill(Color(uiColor: .ppSoftRose))
-            AdminRemoteImage(url: resolvedAvatarURL, contentMode: .fill,
-                             targetSize: CGSize(width: width, height: height)) {
-                ZStack {
-                    Color(uiColor: .ppSoftRose)
-                    if initials.isEmpty {
-                        Image(systemName: "person.fill").font(.footnote)
-                    } else {
-                        Text(verbatim: initials.uppercased())
-                            .font(PPBrandFont.bold(size: 14, relativeTo: .footnote))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                }
-                .foregroundStyle(actionInk)
+    @ViewBuilder
+    private var accountAvatar: some View {
+        let width = min(avatarDiameter, 42)
+        let stroke = contrast == .increased ? secondaryInk : AdminSurface.hairline
+        if tabletHome && isRegular {
+            let height = width * 1.20
+            let outline = StaffTagShape()
+            ZStack(alignment: .top) {
+                outline.fill(Color(uiColor: .ppSoftRose))
+                accountPhoto(width: width, height: height - 8)
+                    .padding(.top, 8)
+                Circle()
+                    .fill(AdminSurface.background)
+                    .overlay(Circle().strokeBorder(actionInk, lineWidth: 0.8))
+                    .frame(width: 4.5, height: 4.5)
+                    .padding(.top, 2.5)
             }
-            .frame(width: width, height: height - 8)
-            .clipped()
-            .padding(.top, 8)
+            .frame(width: width, height: height)
+            .clipShape(outline)
+            .overlay(outline.stroke(stroke, lineWidth: 1))
+        } else {
+            accountPhoto(width: width, height: width)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(stroke, lineWidth: 0.7))
+        }
+    }
 
-            // Eyelet in the tag itself. It carries no presence or permission meaning.
-            Circle()
-                .fill(AdminSurface.background)
-                .overlay(Circle().strokeBorder(actionInk, lineWidth: 0.8))
-                .frame(width: 4.5, height: 4.5)
-                .padding(.top, 2.5)
+    private func accountPhoto(width: CGFloat, height: CGFloat) -> some View {
+        let initials = displayName.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined()
+        return AdminRemoteImage(url: resolvedAvatarURL, contentMode: .fill,
+                                targetSize: CGSize(width: width, height: height)) {
+            ZStack {
+                Color(uiColor: .ppSoftRose)
+                if initials.isEmpty {
+                    Image(systemName: "person.fill").font(.footnote)
+                } else {
+                    Text(verbatim: initials.uppercased())
+                        .font(PPBrandFont.bold(size: 14, relativeTo: .footnote))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            .foregroundStyle(actionInk)
         }
         .frame(width: width, height: height)
-        .clipShape(outline)
-        .overlay(outline.stroke(contrast == .increased ? secondaryInk : AdminSurface.hairline, lineWidth: 1))
+        .clipped()
     }
 
     private var resolvedAvatarURL: URL? {
@@ -2015,9 +2062,6 @@ private struct CommandCenterChrome: View {
             Image(systemName: "ellipsis")
                 .font(.system(.body, design: .rounded).weight(.bold))
                 .foregroundStyle(AdminSurface.primaryText)
-                .frame(width: 44, height: 44)
-                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 13))
-                .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(contrast == .increased ? secondaryInk : AdminSurface.hairline.opacity(0.35), lineWidth: 0.7))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

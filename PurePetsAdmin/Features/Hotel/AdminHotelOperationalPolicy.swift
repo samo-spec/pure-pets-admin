@@ -229,7 +229,10 @@ public enum AdminHotelCustomerIdentityPolicy {
     private static func usableUid(_ value: String?) -> String? {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !trimmed.lowercased().hasPrefix("guest-") else { return nil }
+        let lowered = trimmed.lowercased()
+        guard !trimmed.isEmpty,
+              !lowered.hasPrefix("guest-"),
+              !lowered.hasPrefix("pc_") else { return nil }
         return trimmed
     }
 }

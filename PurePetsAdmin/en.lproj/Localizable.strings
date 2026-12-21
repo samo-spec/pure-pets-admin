@@ -7162,6 +7162,10 @@
 
 "Hotel_CustomerSavedPets" = "Owner Registered Pets:";
 
+"Hotel_LoadingCustomerPets" = "Loading registered pets...";
+
+"Hotel_NewPetOption" = "New Pet";
+
 "Hotel_Err_InvalidStayRange" = "Departure date must be after arrival date.";
 
 "Hotel_Err_CreateReservationFailed" = "Failed to create reservation. Please try again.";
@@ -14640,3 +14644,19 @@
 "OrderSupport_Scope" = "This notice shows the request as submitted. Ask the payments team for the latest status or to take action.";
 "OrderSupport_Unavailable" = "This request is unavailable. Check your connection or access.";
 "OrderSupport_Inbox" = "Open notifications";
+
+/* Admin tab headers */
+"AdminHero_POS_Title" = "Point of sale";
+"AdminHero_POS_Detail" = "Scan items, take payment and issue a receipt.";
+"AdminHero_POS_Action" = "Start a sale";
+"AdminHero_Customers_Title" = "Customers";
+"AdminHero_Customers_Detail" = "View accounts and linked pet profiles.";
+"AdminHero_Customers_Action" = "Browse directory";
+"AdminHero_Fleet_Title" = "Delivery fleet";
+"AdminHero_Fleet_Detail" = "Manage couriers and track orders.";
+"AdminHero_Fleet_Action" = "Open dispatch";
+"AdminHero_Profile_Action" = "View profile";
+"AdminHero_Driver_Fleet" = "Pure Pets fleet";
+"AdminHero_Driver_Refresh" = "Refresh tasks";
+"AdminHero_POS_Loading" = "Loading order count…";
+"AdminHero_Customers_Loading" = "Loading account count…";

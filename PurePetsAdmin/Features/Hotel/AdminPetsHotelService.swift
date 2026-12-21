@@ -978,4 +978,24 @@ public final class AdminPetsHotelService: @unchecked Sendable {
         }
         return try await callHotelRead(view: "care_operations", payload: payload)
     }
+
+    @MainActor
+    public func fetchCustomerPetsProjection(
+        branchId: String,
+        customerUid: String? = nil,
+        posCustomerId: String? = nil,
+        phone: String? = nil
+    ) async throws -> [String: Any] {
+        var payload: [String: Any] = ["branchId": branchId]
+        if let customerUid = customerUid?.trimmingCharacters(in: .whitespacesAndNewlines), !customerUid.isEmpty {
+            payload["customerUid"] = customerUid
+        }
+        if let posCustomerId = posCustomerId?.trimmingCharacters(in: .whitespacesAndNewlines), !posCustomerId.isEmpty {
+            payload["posCustomerId"] = posCustomerId
+        }
+        if let phone = phone?.trimmingCharacters(in: .whitespacesAndNewlines), !phone.isEmpty {
+            payload["phone"] = phone
+        }
+        return try await callHotelRead(view: "customer_pets", payload: payload)
+    }
 }

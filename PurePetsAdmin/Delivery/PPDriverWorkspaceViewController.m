@@ -245,7 +245,8 @@ static NSString *DAction(NSString *action) {
 @property(nonatomic, strong) PPDriverWorkspaceService *service;
 @property(nonatomic, strong) UITableView *table;
 @property(nonatomic, strong) UIStackView *header;
-@property(nonatomic, strong) UIView *lanesContainer;
+@property(nonatomic, strong) UIStackView *lanesContainer;
+@property(nonatomic, strong) UIImageView *queueArtwork;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *laneButtons;
 @property(nonatomic, strong) UIStackView *detailActions;
 @property(nonatomic, strong) UIStackView *feedback;
@@ -451,64 +452,13 @@ static NSString *DAction(NSString *action) {
     header.layoutMargins = UIEdgeInsetsMake(12, 16, 10, 16);
     header.layoutMarginsRelativeArrangement = YES;
 
-    // One compact title in navigation; the body starts with actionable context.
-    UILabel *context = DLabel(DL(self.taskID.length ? @"Driver_Task_Subtitle" : @"Driver_V10_Fleet_Context"), 13, NO, UIColor.ppTextSecondary);
-    context.accessibilityTraits |= UIAccessibilityTraitHeader;
-    [header addArrangedSubview:context];
+    if (self.taskID.length) {
+        UILabel *context = DLabel(DL(@"Driver_Task_Subtitle"), 13, NO, UIColor.ppTextSecondary);
+        context.accessibilityTraits |= UIAccessibilityTraitHeader;
+        [header addArrangedSubview:context];
+    } else {
+        [header addArrangedSubview:[self deliveryQueueHeader]];
 
-    // Mission desk: a lane-scoped, server-confirmed queue summary.
-    if (!self.taskID.length) {
-        self.queueTitle = DLabel(DL(@"Driver_Assigned_Queue_Title"), 27, YES, UIColor.ppTextPrimary);
-        self.queueTitle.accessibilityTraits |= UIAccessibilityTraitHeader;
-        self.queueSummary = DLabel(DL(@"Driver_Loading"), 14, NO, UIColor.ppTextSecondary);
-        self.queueSummary.accessibilityIdentifier = @"driver.queue.summary";
-        UIStackView *queueText = DStack(@[self.queueTitle, self.queueSummary], 4);
-        UIButton *refresh = DActionButton(@"", @"arrow.clockwise", NO);
-        refresh.accessibilityLabel = DL(@"Driver_Refresh_Run");
-        refresh.accessibilityIdentifier = @"driver.queue.refresh";
-        [refresh.widthAnchor constraintEqualToConstant:48].active = YES;
-        [refresh addTarget:self action:@selector(retryTapped) forControlEvents:UIControlEventTouchUpInside];
-        self.queueRefresh = refresh;
-        UIStackView *summary = [[UIStackView alloc] initWithArrangedSubviews:@[queueText, refresh]];
-        summary.axis = UILayoutConstraintAxisHorizontal;
-        summary.alignment = UIStackViewAlignmentCenter;
-        summary.spacing = 10;
-        summary.layoutMargins = UIEdgeInsetsMake(16, 16, 16, 16);
-        summary.layoutMarginsRelativeArrangement = YES;
-        summary.backgroundColor = UIColor.ppElevatedSurface;
-        summary.layer.cornerRadius = 20;
-        summary.layer.cornerCurve = kCACornerCurveContinuous;
-        [header addArrangedSubview:summary];
-
-        UIStackView *lanesStack = [[UIStackView alloc] init];
-        lanesStack.axis = UILayoutConstraintAxisHorizontal;
-        lanesStack.distribution = UIStackViewDistributionFillEqually;
-        lanesStack.spacing = 5;
-        lanesStack.layoutMargins = UIEdgeInsetsMake(4, 4, 4, 4);
-        lanesStack.layoutMarginsRelativeArrangement = YES;
-        lanesStack.backgroundColor = UIColor.ppSecondarySurface;
-        lanesStack.layer.cornerRadius = 17;
-        lanesStack.layer.cornerCurve = kCACornerCurveContinuous;
-        lanesStack.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-        self.lanesContainer = lanesStack;
-        NSArray *laneTitles = @[@"Driver_Lane_Active", @"Driver_Lane_New", @"Driver_Lane_History"];
-        NSArray *laneSymbols = @[@"shippingbox", @"tray.and.arrow.down", @"clock.arrow.circlepath"];
-        for (NSInteger i = 0; i < 3; i++) {
-            UIButton *laneBtn = DActionButton(DL(laneTitles[i]), laneSymbols[i], NO);
-            UIButtonConfiguration *config = laneBtn.configuration;
-            config.imagePlacement = NSDirectionalRectEdgeTop;
-            config.imagePadding = 5;
-            config.contentInsets = NSDirectionalEdgeInsetsMake(8, 4, 8, 4);
-            laneBtn.configuration = config;
-            laneBtn.layer.cornerRadius = 13;
-            laneBtn.tag = i;
-            laneBtn.accessibilityIdentifier = [NSString stringWithFormat:@"driver.lane.%ld", (long)i];
-            [laneBtn addTarget:self action:@selector(laneTapped:) forControlEvents:UIControlEventTouchUpInside];
-            [lanesStack addArrangedSubview:laneBtn];
-            [self.laneButtons addObject:laneBtn];
-        }
-        [self updateLaneButtonAppearancesAnimated:NO];
-        [header addArrangedSubview:lanesStack];
 
         // --- Sovereign Driver Fleet Availability & Telemetry Cockpit Card ---
         UIControl *availCard = [UIControl new];
@@ -700,9 +650,112 @@ static NSString *DAction(NSString *action) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(adaptType) name:UIContentSizeCategoryDidChangeNotification object:nil];
 }
 
+// Only the list has a queue. The existing table header measures this group
+// again when the selected lane, verification message or content size changes.
+- (UIStackView *)deliveryQueueHeader {
+    self.queueTitle = DLabel(DL(@"Driver_Assigned_Queue_Title"), 25, YES, UIColor.ppTextPrimary);
+    self.queueTitle.accessibilityTraits |= UIAccessibilityTraitHeader;
+    UILabel *fleet = DLabel(DL(@"AdminHero_Driver_Fleet"), 16, NO, UIColor.ppTextSecondary);
+
+    UIButton *refresh = DActionButton(DL(@"AdminHero_Driver_Refresh"), @"arrow.clockwise", NO);
+    UIButtonConfiguration *action = refresh.configuration;
+    action.baseForegroundColor = UIColor.ppAccentText;
+    action.imagePlacement = NSDirectionalRectEdgeTrailing;
+    action.imagePadding = 12;
+    action.contentInsets = NSDirectionalEdgeInsetsMake(7, 0, 7, 0);
+    action.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *incoming) {
+        NSMutableDictionary *attributes = incoming.mutableCopy;
+        attributes[NSFontAttributeName] = DFont(18, YES, UIFontTextStyleHeadline);
+        return attributes;
+    };
+    refresh.configuration = action;
+    refresh.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+    refresh.backgroundColor = UIColor.clearColor;
+    refresh.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    refresh.accessibilityLabel = DL(@"Driver_Refresh_Run");
+    refresh.accessibilityIdentifier = @"driver.queue.refresh";
+    [refresh addTarget:self action:@selector(retryTapped) forControlEvents:UIControlEventTouchUpInside];
+    self.queueRefresh = refresh;
+
+    UIStackView *copy = DStack(@[self.queueTitle, fleet, refresh], 5);
+    UIImageView *art = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AdminHeroRoute"]];
+    art.contentMode = UIViewContentModeScaleAspectFit;
+    art.isAccessibilityElement = NO;
+    self.queueArtwork = art;
+
+    UIStackView *card = [[UIStackView alloc] initWithArrangedSubviews:@[copy, art]];
+    card.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    card.axis = UILayoutConstraintAxisHorizontal;
+    card.alignment = UIStackViewAlignmentCenter;
+    card.spacing = 12;
+    card.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(21, 18, 10, 18);
+    card.layoutMarginsRelativeArrangement = YES;
+    card.backgroundColor = UIColor.ppSurface;
+    card.layer.cornerRadius = 23;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+
+    NSLayoutConstraint *artWidth = [art.widthAnchor constraintEqualToConstant:90];
+    artWidth.priority = UILayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        artWidth,
+        [art.widthAnchor constraintLessThanOrEqualToAnchor:card.widthAnchor multiplier:0.26],
+        [art.heightAnchor constraintEqualToAnchor:art.widthAnchor multiplier:90.0 / 94.0]
+    ]];
+
+    self.queueSummary = DLabel(DL(@"Driver_Loading"), 16, NO, UIColor.ppTextSecondary);
+    self.queueSummary.accessibilityIdentifier = @"driver.queue.summary";
+    UIStackView *caption = DStack(@[self.queueSummary], 0);
+    caption.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 18, 0, 18);
+    caption.layoutMarginsRelativeArrangement = YES;
+
+    UIStackView *lanes = [UIStackView new];
+    lanes.spacing = 3;
+    lanes.distribution = UIStackViewDistributionFillEqually;
+    lanes.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(4, 4, 4, 4);
+    lanes.layoutMarginsRelativeArrangement = YES;
+    lanes.backgroundColor = UIColor.ppSecondarySurface;
+    lanes.layer.cornerRadius = 15;
+    lanes.layer.cornerCurve = kCACornerCurveContinuous;
+    lanes.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    self.lanesContainer = lanes;
+
+    NSArray<NSString *> *titles = @[@"Driver_Lane_Active", @"Driver_Lane_New", @"Driver_Lane_History"];
+    for (NSInteger i = 0; i < (NSInteger)titles.count; i++) {
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+        UIButtonConfiguration *config = UIButtonConfiguration.plainButtonConfiguration;
+        config.title = DL(titles[i]);
+        config.titleAlignment = UIButtonConfigurationTitleAlignmentCenter;
+        config.titleLineBreakMode = NSLineBreakByWordWrapping;
+        config.contentInsets = NSDirectionalEdgeInsetsMake(6, 3, 6, 3);
+        config.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *incoming) {
+            NSMutableDictionary *attributes = incoming.mutableCopy;
+            attributes[NSFontAttributeName] = DFont(15, YES, UIFontTextStyleHeadline);
+            return attributes;
+        };
+        button.configuration = config;
+        button.titleLabel.numberOfLines = 0;
+        button.titleLabel.adjustsFontForContentSizeCategory = YES;
+        [button.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+        button.layer.cornerRadius = 11;
+        button.layer.cornerCurve = kCACornerCurveContinuous;
+        button.tag = i;
+        button.accessibilityIdentifier = [NSString stringWithFormat:@"driver.lane.%ld", (long)i];
+        [button addTarget:self action:@selector(laneTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [lanes addArrangedSubview:button];
+        [self.laneButtons addObject:button];
+    }
+    [self updateLaneButtonAppearancesAnimated:NO];
+
+    UIStackView *group = DStack(@[card, caption, lanes], 12);
+    [group setCustomSpacing:16 afterView:caption];
+    group.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 4, 0, 4);
+    group.layoutMarginsRelativeArrangement = YES;
+    return group;
+}
+
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    [self updateLaneButtonAppearancesAnimated:NO];
     CGFloat width = self.table.bounds.size.width;
     if (width <= 0) {
         width = self.view.bounds.size.width > 0 ? self.view.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
@@ -735,6 +788,10 @@ static NSString *DAction(NSString *action) {
 }
 
 - (void)adaptType {
+    BOOL large = UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
+    self.queueArtwork.hidden = large;
+    self.lanesContainer.axis = large ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
+    [self updateLaneButtonAppearancesAnimated:NO];
     [self.table reloadData];
     [self.view setNeedsLayout];
 }
@@ -809,9 +866,9 @@ static NSString *DAction(NSString *action) {
         UIButton *btn = self.laneButtons[i];
         BOOL selected = i == activeIndex;
         UIButtonConfiguration *config = btn.configuration;
-        config.baseForegroundColor = selected ? UIColor.whiteColor : UIColor.ppTextPrimary;
+        config.baseForegroundColor = selected ? UIColor.ppAccentText : UIColor.ppTextSecondary;
         btn.configuration = config;
-        btn.backgroundColor = selected ? UIColor.ppPrimary : UIColor.clearColor;
+        btn.backgroundColor = selected ? UIColor.ppSurface : UIColor.clearColor;
         btn.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
     }
 }
@@ -968,6 +1025,7 @@ static NSString *DAction(NSString *action) {
     NSString *titleKey = [self.lane isEqualToString:@"available"] ? @"Driver_Lane_New" :
         [self.lane isEqualToString:@"history"] ? @"Driver_Lane_History" : @"Driver_Assigned_Queue_Title";
     self.queueTitle.text = DL(titleKey);
+    self.queueSummary.textColor = !self.queueVerified && !self.loading ? UIColor.ppAccentText : UIColor.ppTextSecondary;
     if (!self.queueVerified) {
         self.queueSummary.text = DL(self.loading ? @"Driver_Loading" : @"Driver_Assigned_Queue_Unverified");
     } else {
