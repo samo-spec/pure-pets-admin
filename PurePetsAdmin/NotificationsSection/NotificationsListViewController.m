@@ -1099,7 +1099,20 @@ typedef NS_ENUM(NSInteger, PPAdminNotificationLens) {
 }
 
 - (void)handleDirectActionForModel:(NotificationModel *)m {
+    PPAdminNotificationContext *context = [AppDelegate pp_notificationContextForInbox:m uid:self.uid];
+    if (!context) return;
     [PPFunc pp_playTapEffect];
+    if (context.isOrderSupport) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToOrderSupportRequestNotification
+                                                            object:context];
+        return;
+    }
+    if (context.orderID.length && [m.meta[@"route"] isEqualToString:@"payments_order"]) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToPaymentOrderNotification
+                                                            object:context
+                                                          userInfo:@{PPAdminRouteToPaymentOrderIDUserInfoKey: context.orderID}];
+        return;
+    }
     
     if (!m.isRead) {
         m.isRead = YES;
@@ -1112,34 +1125,34 @@ typedef NS_ENUM(NSInteger, PPAdminNotificationLens) {
     NSString *partnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:meta];
     if (partnerApplicationID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToProviderApplicationNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{@"applicationId": partnerApplicationID}];
         return;
     }
     NSString *accessRequestUID = [AppDelegate pp_deliveryAccessRequestUIDFromNotificationPayload:meta];
     if (accessRequestUID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDeliveryAccessRequestNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{@"requestUid": accessRequestUID}];
         return;
     }
     NSString *supportThreadID = [AppDelegate pp_supportThreadIDFromNotificationPayload:meta];
     if (supportThreadID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToSupportThreadNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{@"threadId": supportThreadID}];
         return;
     }
     NSDictionary *driverRoute = PPDriverTaskRoute(meta);
     if (driverRoute.count) {
-        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDriverTaskNotification object:nil userInfo:driverRoute];
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDriverTaskNotification object:context userInfo:driverRoute];
         return;
     }
     NSString *orderID = meta[@"orderId"] ?: meta[@"orderID"];
 
     if (orderID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToPaymentOrderNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{ PPAdminRouteToPaymentOrderIDUserInfoKey: orderID }];
         return;
     }

@@ -22,6 +22,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *deliveryStatus;
 @property (nonatomic, copy) NSString *deliveryCompanyID;
 @property (nonatomic, copy) NSString *deliveryUserID;
+/// Filtered by the evidence recorded on this snapshot. The server rechecks custody.
+@property (nonatomic, copy, readonly) NSArray<NSString *> *recoveryTargets;
 @property (nonatomic, copy) NSString *deliveryUserName;
 @property (nonatomic, copy) NSString *deliveryUserPhone;
 @property (nonatomic, copy) NSArray *items;
@@ -47,6 +49,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (id<FIRListenerRegistration>)observeFulfillmentsWithCompletion:(void(^)(NSArray<PPFulfillmentRecord *> *records, BOOL isFromCache, NSError * _Nullable error))completion
     NS_SWIFT_NAME(observeFulfillments(completion:));
+
+- (id<FIRListenerRegistration>)observeFulfillmentsWithLimit:(NSInteger)limit
+                                                completion:(void(^)(NSArray<PPFulfillmentRecord *> *records, BOOL isFromCache, NSError * _Nullable error))completion
+    NS_SWIFT_NAME(observeFulfillments(limit:completion:));
 
 /// Server-only, bounded diagnostic read of recent authorized parent orders.
 /// Rows contain orderID, orderNumber, and reason (missing_children/invalid_link).

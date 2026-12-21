@@ -46,10 +46,15 @@
         model.petMainCategoryIDs = @[];
     }
     
-    if (safeDict[@"isAllCategories"] != nil) {
+    if ([safeDict[@"isAllCategories"] respondsToSelector:@selector(boolValue)]) {
         model.isAllCategories = [safeDict[@"isAllCategories"] boolValue];
     } else {
-        model.isAllCategories = (model.petMainKindID == 0);
+        // Legacy documents can have multi-pet IDs but no single primary ID.
+        BOOL hasSpecies = NO;
+        for (NSNumber *identifier in model.petMainCategoryIDs) {
+            if (identifier.integerValue > 0) { hasSpecies = YES; break; }
+        }
+        model.isAllCategories = model.petMainKindID == 0 && !hasSpecies;
     }
     
     if ([safeDict[@"targetCategories"] isKindOfClass:NSArray.class]) {

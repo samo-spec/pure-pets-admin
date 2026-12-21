@@ -866,10 +866,12 @@ private struct PaymentOrderCard: View {
     }
 
     private var formattedAmount: String {
-        PaymentListFormatters.formatCurrency(
+        let amount = PaymentListFormatters.formatCurrency(
             record.reviewedTotal?.doubleValue ?? record.totalAmount,
             currencyCode: record.currency as String?
         )
+        guard record.reviewedTotal != nil else { return amount }
+        return Language.get("OrderReview_revised", alter: "Revised total") + " " + amount
     }
 
     // The row shows order age. Date filters and list ordering use the last update.
@@ -924,6 +926,9 @@ private struct PaymentOrderCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
+            if record.reviewCapturedAmount != nil {
+                ReviewedOrderRefundSummary(record: record)
+            }
             if hasRequest {
                 Label(Language.get("PaymentMgmt_Open_Request", alter: "طلب مفتوح"),
                       systemImage: "exclamationmark.bubble")
@@ -960,7 +965,7 @@ private struct PaymentOrderCard: View {
         let total = Text(verbatim: amount)
             .font(compact ? AdminType.headlineBold : AdminType.title3Bold)
             .monospacedDigit()
-            .environment(\.layoutDirection, .leftToRight)
+            .environment(\.layoutDirection, record.reviewedTotal != nil && Language.isRTL() ? .rightToLeft : .leftToRight)
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 orderNumber.fixedSize()
@@ -975,7 +980,8 @@ private struct PaymentOrderCard: View {
     }
 
     private func statusLine(key: String, time: String, method: String) -> some View {
-        let status = OrderWorkflowLabel(key: key)
+        let status = OrderWorkflowLabel(key: key, parcelTitle: record.parcelProgressTitle
+            ?? record.singleParcelStatus.map { PPPaymentAdminDisplayTitleForOrderStatus($0) })
         let metadata = (compact ? [time, method] : [time]).filter { !$0.isEmpty }.joined(separator: " · ")
         let detail = Text(verbatim: metadata)
             .font(AdminType.footnote)
@@ -1040,8 +1046,40 @@ private struct PaymentOrderCard: View {
     }
 }
 
+struct ReviewedOrderRefundSummary: View {
+    let record: PPPaymentAdminRecord
+
+    private func amount(_ value: Double) -> String {
+        PaymentListFormatters.formatCurrency(value, currencyCode: record.currency)
+    }
+
+    var body: some View {
+        if let captured = record.reviewCapturedAmount {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Language.get("OrderReview_captured", alter: "Captured") + " " + amount(captured.doubleValue))
+                if record.settledRefundAmount > 0 {
+                    Text(Language.get("OrderReview_settled", alter: "Refunded") + " " + amount(record.settledRefundAmount))
+                }
+                if record.reviewRefundRemaining > 0 {
+                    Text(Language.get("OrderReview_refund", alter: "Refund due") + " " + amount(record.reviewRefundRemaining))
+                        .font(AdminType.footnoteBold)
+                } else {
+                    Text(Language.get("OrderReview_complete", alter: "Review refund settled"))
+                        .font(AdminType.footnoteBold)
+                }
+            }
+            .font(AdminType.footnote)
+            .foregroundStyle(AdminSurface.primaryText)
+            .monospacedDigit()
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 private struct OrderWorkflowLabel: View {
     let key: String
+    let parcelTitle: String?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -1052,6 +1090,7 @@ private struct OrderWorkflowLabel: View {
         let progress = dark ? Color(red: 0.58, green: 0.76, blue: 1) : Color(red: 0.13, green: 0.36, blue: 0.65)
         let review = dark ? Color(red: 0.78, green: 0.67, blue: 1) : Color(red: 0.43, green: 0.30, blue: 0.63)
         let problem = dark ? Color(red: 1, green: 0.56, blue: 0.64) : Color(red: 0.70, green: 0.14, blue: 0.23)
+        if parcelTitle != nil { return ("shippingbox", progress) }
         if key.contains("refund") { return ("arrow.uturn.backward.circle", review) }
         if key == "accepted_for_processing" { return ("storefront", review) }
         if PPPaymentAdminRecord.isCancelledLikeStatus(key) { return ("xmark.circle", problem) }
@@ -1075,7 +1114,7 @@ private struct OrderWorkflowLabel: View {
             Image(systemName: style.symbol)
                 .font(.system(size: 14, weight: .medium))
                 .accessibilityHidden(true)
-            Text(PPPaymentAdminDisplayTitleForWorkflowStatus(key))
+            Text(parcelTitle ?? PPPaymentAdminDisplayTitleForWorkflowStatus(key))
                 .font(AdminType.subheadlineBold)
         }
         .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : style.tint)

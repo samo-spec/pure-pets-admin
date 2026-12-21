@@ -1,5 +1,4 @@
 import SwiftUI
-@preconcurrency import FirebaseFirestore
 
 // Snapshot presentation shared by the order list and detail screen.
 @MainActor
@@ -94,7 +93,18 @@ struct AdminPaymentDetailView: View {
     @State private var copiedToastMessage: String? = nil
     @State private var toastTask: Task<Void, Never>? = nil
     @State private var selectingPickupStore = false
-    @State private var selectedPickupBranchID: String? = nil
+    // A confirmed saved point may have no branch ID. Bind it to this exact
+    // child snapshot so a refresh always requires a fresh confirmation.
+    private struct ConfirmedPickup {
+        let fulfillment: PPFulfillmentRecord
+        let branchID: String?
+    }
+    @State private var pickupSelection: ConfirmedPickup?
+    private var confirmedPickup: ConfirmedPickup? {
+        guard let pickupSelection, pickupSelection.fulfillment === viewModel.officialFulfillment,
+              pickupSelection.fulfillment.status.lowercased() == "ready_for_pickup" else { return nil }
+        return pickupSelection
+    }
     @State private var adminActionNote = ""
     @State private var deliveryHandoff: AdminDeliveryOrderFocus?
     @State private var isShowingAllOrderItems = false
@@ -102,11 +112,12 @@ struct AdminPaymentDetailView: View {
     @State private var itemReview: OfficialReviewDraft?
     @State private var selectedSupportRequest: OrderSupportRequestSheetItem?
 
-    init(orderID: String, session: AdminSession? = nil, onDismiss: (() -> Void)? = nil) {
+    init(orderID: String, session: AdminSession? = nil, notificationContext: PPAdminNotificationContext? = nil,
+         onDismiss: (() -> Void)? = nil) {
         self.orderID = orderID
         self.session = session
         self.onDismiss = onDismiss
-        _viewModel = StateObject(wrappedValue: PaymentDetailViewModel(orderID: orderID))
+        _viewModel = StateObject(wrappedValue: PaymentDetailViewModel(orderID: orderID, notificationContext: notificationContext))
     }
 
     var body: some View {
@@ -400,7 +411,7 @@ struct AdminPaymentDetailView: View {
                         tint: Color(UIColor.ppError),
                         symbol: "exclamationmark.triangle.fill",
                         actionTitle: Language.get("Retry", alter: "إعادة المحاولة"),
-                        action: { viewModel.prepareOfficialReadyDelivery(userInitiated: true) }
+                        action: { viewModel.prepareOfficialAssignment() }
                     )
                 } else if let error = viewModel.errorMessage {
                     PaymentDetailFeedbackBanner(
@@ -631,7 +642,9 @@ struct AdminPaymentDetailView: View {
             .accessibilityLabel(Language.get("PaymentMgmt_Field_OrderStatus", alter: "Order status"))
             .accessibilityValue(status.title)
         let totalView = VStack(alignment: .leading, spacing: 2) {
-            Text(Language.get("PaymentMgmt_Field_Total", alter: "Total"))
+            Text(record.reviewedTotal == nil
+                ? Language.get("PaymentMgmt_Field_Total", alter: "Total")
+                : Language.get("OrderReview_revised", alter: "Revised total"))
                 .font(AdminType.caption)
                 .foregroundStyle(AdminSurface.secondaryText)
 
@@ -673,7 +686,11 @@ struct AdminPaymentDetailView: View {
                     .monospacedDigit()
             }
 
-            if items.isEmpty {
+            if items.isEmpty && record.reviewedTotal != nil {
+                Text(Language.get("OrderReview_removedAll", alter: "All items were removed during review."))
+                    .font(AdminType.subheadlineBold)
+                    .foregroundStyle(AdminSurface.secondaryText)
+            } else if items.isEmpty {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: "bag.badge.minus")
                         .font(.system(size: 17, weight: .medium))
@@ -767,6 +784,10 @@ struct AdminPaymentDetailView: View {
                     totalView
                     methodView
                 }
+            }
+
+            if record.reviewCapturedAmount != nil {
+                ReviewedOrderRefundSummary(record: record)
             }
 
             // Keep this existing company-delivery handoff and its route untouched.
@@ -1441,18 +1462,26 @@ struct AdminPaymentDetailView: View {
                 action: { viewModel.reloadOfficialFulfillment() }
             )
         } else if let fulfillment = viewModel.officialFulfillment {
-            let isAutoAssignStage = isOfficialAutoAssignStage(fulfillment)
+            let isAssignmentStage = isOfficialAssignmentStage(fulfillment)
             PaymentDetailFieldRow(
                 label: Language.get("PaymentMgmt_Field_OrderStatus", alter: "حالة التنفيذ الحالية"),
                 value: PPPaymentAdminDisplayTitleForOrderStatus(fulfillment.status)
             )
-            if !isAutoAssignStage && viewModel.officialActions.contains(where: { isForwardStatusAction($0) }) {
+            if fulfillment.status.lowercased() == "delivery_assigned" {
+                PaymentDetailFieldRow(
+                    label: Language.get("Fulfillment_AssignedDriver", alter: "Assigned driver"),
+                    value: fulfillment.deliveryUserID.isEmpty
+                        ? Language.get("Fulfillment_Action_DriverMissing", alter: "Check the assignment.")
+                        : (fulfillment.deliveryUserName.isEmpty ? fulfillment.deliveryUserID : fulfillment.deliveryUserName)
+                )
+            }
+            if !isAssignmentStage && viewModel.officialActions.contains(where: { isForwardStatusAction($0) }) {
                 actionNoteEditor
                 Divider().background(AdminSurface.hairline)
             }
             ForEach(Array(viewModel.officialActions.enumerated()), id: \.element) { index, action in
                 if isForwardStatusAction(action) {
-                    if !isAutoAssignStage, action == "request_delivery", selectedPickupBranchID != nil {
+                    if !isAssignmentStage, action == "request_delivery", confirmedPickup != nil {
                         Button {
                             guard let currentFulfillment = viewModel.officialFulfillment else { return }
                             selectPickupStore(for: currentFulfillment)
@@ -1555,10 +1584,10 @@ struct AdminPaymentDetailView: View {
         }
     }
 
-    private func isOfficialAutoAssignStage(_ fulfillment: PPFulfillmentRecord) -> Bool {
+    private func isOfficialAssignmentStage(_ fulfillment: PPFulfillmentRecord) -> Bool {
         guard PPFulfillmentService.isOfficialPlatformFulfillment(fulfillment) else { return false }
         let status = fulfillment.status.lowercased()
-        return status == "ready_for_pickup" || (status == "delivery_requested" && canOpenCompanyDeliveries)
+        return status == "delivery_requested" && canOpenCompanyDeliveries
     }
 
     private func officialForwardStatusActions(for record: PPPaymentAdminRecord) -> [String] {
@@ -1568,7 +1597,7 @@ struct AdminPaymentDetailView: View {
         else { return [] }
 
         if let fulfillment = viewModel.officialFulfillment,
-           isOfficialAutoAssignStage(fulfillment) {
+           isOfficialAssignmentStage(fulfillment) {
             return ["assign_delivery"]
         }
 
@@ -1707,7 +1736,7 @@ struct AdminPaymentDetailView: View {
     }
 
     private var canManagePayments: Bool {
-        PPPaymentManagementService.shared().currentAdminCanManagePayments()
+        viewModel.routeIsCurrent && PPPaymentManagementService.shared().currentAdminCanManagePayments()
     }
 
     private var actionNoteEditor: some View {
@@ -1902,23 +1931,18 @@ struct AdminPaymentDetailView: View {
         guard canManagePayments, !viewModel.isBusy, !selectingPickupStore,
               !viewModel.officialDeliveryAssigning else { return false }
 
+        if action == "confirm_handover" && !viewModel.officialActions.contains(action) { return false }
         if action == "assign_delivery" {
-            guard viewModel.isOfficialOwnedOrder else { return false }
-            if viewModel.officialDeliveryDossier != nil,
-               viewModel.officialDeliveryDispatchAction != nil,
-               !viewModel.officialDeliveryPrepInFlight {
-                presentingDriverPicker = true
-                return true
-            }
-            viewModel.prepareOfficialReadyDelivery(userInitiated: true)
+            guard let fulfillment = viewModel.officialFulfillment,
+                  isOfficialAssignmentStage(fulfillment) else { return false }
+            viewModel.prepareOfficialAssignment()
             return true
         }
 
         if action == "request_delivery" {
-            guard let fulfillment = viewModel.officialFulfillment else { return false }
-            guard let branchID = selectedPickupBranchID,
-                  !branchID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            else {
+            guard let fulfillment = viewModel.officialFulfillment, viewModel.isOfficialOwnedOrder,
+                  viewModel.officialActions.contains(action) else { return false }
+            guard let pickup = confirmedPickup else {
                 selectPickupStore(for: fulfillment)
                 return false
             }
@@ -1933,9 +1957,9 @@ struct AdminPaymentDetailView: View {
             viewModel.transitionOfficialFulfillment(
                 action: action,
                 note: note,
-                pickupBranchID: branchID
+                pickupBranchID: pickup.branchID
             )
-            selectedPickupBranchID = nil
+            pickupSelection = nil
             adminActionNote = ""
             return true
         }
@@ -1954,19 +1978,14 @@ struct AdminPaymentDetailView: View {
 
     private func selectPickupStore(for fulfillment: PPFulfillmentRecord) {
         guard !selectingPickupStore, !viewModel.isBusy else { return }
+        pickupSelection = nil
         selectingPickupStore = true
         PPDeliveryPickupStoreViewController.present(for: fulfillment, from: nil) { branchID, confirmed in
             selectingPickupStore = false
-            guard confirmed else { return }
-            guard let branchID,
-                  !branchID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            else {
-                viewModel.showValidationError(
-                    Language.get("PaymentMgmt_OfficialFulfillment_PickupStoreMissing", alter: "Choose a pickup store before requesting delivery.")
-                )
-                return
-            }
-            selectedPickupBranchID = branchID
+            guard confirmed, canManagePayments, !viewModel.isBusy,
+                  fulfillment === viewModel.officialFulfillment,
+                  viewModel.officialActions.contains("request_delivery") else { return }
+            pickupSelection = ConfirmedPickup(fulfillment: fulfillment, branchID: branchID)
         }
     }
 
@@ -1999,7 +2018,7 @@ struct AdminPaymentDetailView: View {
             alter: "تحديث الحالة المعتمدة لهذا الطلب"
         )
         guard action == "request_delivery" else { return subtitle }
-        if selectedPickupBranchID != nil {
+        if confirmedPickup != nil {
             return subtitle + " · " + Language.get(
                 "PaymentMgmt_OfficialFulfillment_PickupStoreSelected",
                 alter: "Pickup store selected. Slide again to request delivery."
@@ -2019,7 +2038,7 @@ struct AdminPaymentDetailView: View {
             )
         }
         guard action == "request_delivery" else { return nil }
-        if selectedPickupBranchID == nil {
+        if confirmedPickup == nil {
             return Language.get(
                 release ? "PaymentMgmt_SlideAction_ReleaseChoosePickupStore" : "PaymentMgmt_SlideAction_ChoosePickupStore",
                 alter: release ? "Release to choose pickup store" : "Slide to choose pickup store"
@@ -2039,7 +2058,7 @@ struct AdminPaymentDetailView: View {
             )
         }
         guard action == "request_delivery" else { return nil }
-        if selectedPickupBranchID == nil {
+        if confirmedPickup == nil {
             return Language.get(
                 "PaymentMgmt_SlideAction_A11yHint_ChoosePickupStore",
                 alter: "Double-tap to choose a pickup store before requesting delivery."
@@ -2095,7 +2114,10 @@ struct AdminPaymentDetailView: View {
     }
 
     private func statusPresentation(for record: PPPaymentAdminRecord) -> PaymentDetailStatusPresentation {
-        let rawStatus = record.rawStatus as String? ?? ""
+        if let parcelTitle = record.parcelProgressTitle {
+            return .init(title: parcelTitle, tint: Color(UIColor.ppInfo))
+        }
+        let rawStatus = record.singleParcelStatus ?? record.rawStatus
         if record.wholesaleRequest {
             return .init(title: PPPaymentAdminDisplayTitleForOrderStatus(rawStatus),
                          tint: rawStatus == "rejected" ? AdminSurface.danger : AdminSurface.secondaryText)
@@ -3176,7 +3198,6 @@ final class PaymentDetailViewModel: ObservableObject {
 
     private var pendingSuccessMessage: String?
     private var pendingOfficialInitializationSuccessMessage: String?
-    private var autoPreparedFulfillmentKeys = Set<String>()
     private var pendingDriverPickerAfterPrep = false
 
     var isOfficialOwnedOrder: Bool {
@@ -3200,6 +3221,7 @@ final class PaymentDetailViewModel: ObservableObject {
     var officialActions: [String] {
         guard let officialFulfillment else { return [] }
         return PPFulfillmentService.availableOfficialActions(forStatus: officialFulfillment.status)
+            .filter { $0 != "confirm_handover" || !officialFulfillment.deliveryUserID.isEmpty }
     }
 
     var missingOfficialFulfillmentActions: [String] {
@@ -3211,7 +3233,8 @@ final class PaymentDetailViewModel: ObservableObject {
     }
 
     var isBusy: Bool {
-        isLoading || isPerformingAction || officialActionInFlight || officialFulfillmentLoading
+        !routeIsCurrent || isLoading || isPerformingAction || officialActionInFlight || officialFulfillmentLoading ||
+            officialDeliveryPrepInFlight || officialDeliveryAssigning
     }
 
     func resolveSupportRequest(
@@ -3352,8 +3375,15 @@ final class PaymentDetailViewModel: ObservableObject {
         }
     }
 
-    init(orderID: String) {
+    private let notificationContext: PPAdminNotificationContext?
+    var routeIsCurrent: Bool {
+        guard let notificationContext else { return true }
+        return notificationContext.isCurrent && notificationContext.orderID == orderID
+    }
+
+    init(orderID: String, notificationContext: PPAdminNotificationContext? = nil) {
         self.orderID = orderID
+        self.notificationContext = notificationContext
     }
 
     fileprivate func defaultNote(for action: String) -> String {
@@ -3383,20 +3413,15 @@ final class PaymentDetailViewModel: ObservableObject {
     }
 
     func loadData() {
-        guard !isBusy else { return }
+        guard !isBusy, routeIsCurrent else { return }
         isLoading = true
         errorMessage = nil
-        let hadPrepError = officialDeliveryPrepError != nil
         officialDeliveryPrepError = nil
-        if let fulfillmentID = officialFulfillment?.fulfillmentID, !fulfillmentID.isEmpty {
-            autoPreparedFulfillmentKeys.remove("\(fulfillmentID):delivery_requested")
-            if hadPrepError {
-                autoPreparedFulfillmentKeys.remove("\(fulfillmentID):ready_for_pickup")
-            }
-        }
-        PPPaymentManagementService.shared().loadFullRecord(forOrderID: orderID) { [weak self] record, error in
+        PPPaymentManagementService.shared().loadFullRecord(
+            forOrderID: orderID, requireServer: notificationContext != nil
+        ) { [weak self] record, error in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.routeIsCurrent else { return }
                 self.isLoading = false
                 if let error {
                     self.errorMessage = error.localizedDescription
@@ -3406,7 +3431,12 @@ final class PaymentDetailViewModel: ObservableObject {
                     self.errorMessage = Language.get("PaymentMgmt_Error_UpdateOrder", alter: "")
                     return
                 }
+                guard record.orderId == self.orderID else {
+                    self.errorMessage = Language.get("PaymentMgmt_Error_OrderNotFound", alter: "Order unavailable.")
+                    return
+                }
                 self.record = record
+                self.notificationContext?.acknowledgeIfCurrent()
                 if let pendingSuccessMessage = self.pendingSuccessMessage {
                     self.lastSuccessMessage = pendingSuccessMessage
                     self.pendingSuccessMessage = nil
@@ -3452,6 +3482,9 @@ final class PaymentDetailViewModel: ObservableObject {
     }
 
     private func loadOfficialFulfillment(for record: PPPaymentAdminRecord) {
+        officialDeliveryDossier = nil
+        pendingDriverPickerAfterPrep = false
+        shouldPresentDriverPicker = false
         officialFulfillmentErrorTitle = nil
         officialFulfillmentError = nil
         guard record.fulfillmentVersion == 1 else {
@@ -3466,7 +3499,7 @@ final class PaymentDetailViewModel: ObservableObject {
             fulfillmentIDs: ids
         ) { [weak self] fulfillment, error in
             Task { @MainActor in
-                guard let self, self.record?.orderId == record.orderId else { return }
+                guard let self, self.routeIsCurrent, self.record?.orderId == record.orderId else { return }
                 self.officialFulfillmentLoading = false
                 if let error {
                     self.pendingOfficialInitializationSuccessMessage = nil
@@ -3487,106 +3520,27 @@ final class PaymentDetailViewModel: ObservableObject {
                     )
                 }
 
-                if let fulfillment,
-                   PPFulfillmentService.isOfficialPlatformFulfillment(fulfillment),
-                   ["ready_for_pickup", "delivery_requested"].contains(fulfillment.status.lowercased()) {
-                    if PPPaymentManagementService.shared().currentAdminCanManagePayments() {
-                        self.prepareOfficialReadyDelivery(userInitiated: false)
-                    }
-                } else {
-                    self.officialDeliveryDossier = nil
-                    self.officialDeliveryPrepError = nil
-                    self.pendingDriverPickerAfterPrep = false
-                }
             }
         }
     }
 
-    /// Official Pure Pets owned orders only: once ready, automatically requests
-    /// delivery in the background using the default Users app branch as pickup store,
-    /// then loads (and accepts if separate) the backend delivery dossier & eligible drivers.
-    func prepareOfficialReadyDelivery(userInitiated: Bool) {
-        guard let record,
-              record.fulfillmentVersion == 1,
-              let fulfillment = officialFulfillment,
-              PPFulfillmentService.isOfficialPlatformFulfillment(fulfillment),
-              PPPaymentManagementService.shared().currentAdminCanManagePayments()
-        else { return }
-
-        let status = fulfillment.status.lowercased()
-        guard status == "ready_for_pickup" || status == "delivery_requested" else { return }
-
-        if userInitiated {
-            pendingDriverPickerAfterPrep = true
-        }
-        if officialDeliveryPrepInFlight {
-            return
-        }
-
-        let fulfillmentID = fulfillment.fulfillmentID
-        let prepKey = "\(fulfillmentID):\(status)"
-        if !userInitiated && autoPreparedFulfillmentKeys.contains(prepKey) {
-            return
-        }
-        autoPreparedFulfillmentKeys.insert(prepKey)
-
-        officialDeliveryPrepInFlight = true
-        officialDeliveryPrepError = nil
-
-        if status == "ready_for_pickup" {
-            resolveDefaultUsersAppPickupBranch(fulfillmentID: fulfillmentID) { [weak self] branchID, resolveErrorMessage in
-                Task { @MainActor in
-                    guard let self,
-                          let currentFulfillment = self.officialFulfillment,
-                          currentFulfillment.fulfillmentID == fulfillmentID else { return }
-                    if let resolveErrorMessage {
-                        self.finishOfficialDeliveryPrep(error: resolveErrorMessage)
-                        return
-                    }
-                    guard currentFulfillment.status.lowercased() == "ready_for_pickup" else {
-                        self.loadOfficialDeliveryDossierAndAcceptIfNeeded(requestID: fulfillmentID)
-                        return
-                    }
-                    let autoNote = Language.get(
-                        "PaymentMgmt_OfficialFulfillment_AutoRequestDelivery_Note",
-                        alter: "Auto-requested delivery using default Users app branch."
-                    )
-                    let safeNote = autoNote.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3
-                        ? autoNote
-                        : "Auto-requested delivery using default Users app branch."
-                    PPFulfillmentService.shared().transitionOfficialFulfillment(
-                        currentFulfillment,
-                        expectedStatus: currentFulfillment.status,
-                        action: "request_delivery",
-                        note: safeNote,
-                        pickupBranchID: branchID,
-                        commandID: UUID().uuidString
-                    ) { [weak self] _, transitionError in
-                        let transitionErrorMessage = transitionError?.localizedDescription
-                        Task { @MainActor in
-                            guard let self,
-                                  self.officialFulfillment?.fulfillmentID == fulfillmentID else { return }
-                            if let transitionErrorMessage {
-                                self.finishOfficialDeliveryPrep(error: transitionErrorMessage)
-                                return
-                            }
-                            self.syncFulfillmentAfterAutoRequest(fulfillmentID: fulfillmentID)
-                        }
-                    }
-                }
-            }
-        } else {
-            loadOfficialDeliveryDossierAndAcceptIfNeeded(requestID: fulfillmentID)
-        }
+    // Only an explicit assignment action may open the driver picker.
+    func prepareOfficialAssignment() {
+        guard !isBusy, !officialDeliveryAssigning, !officialDeliveryPrepInFlight,
+              isOfficialOwnedOrder, officialFulfillment?.status.lowercased() == "delivery_requested",
+              PPPaymentManagementService.shared().currentAdminCanManagePayments() else { return }
+        pendingDriverPickerAfterPrep = true
+        refreshOfficialDeliveryDossier()
     }
 
     func refreshOfficialDeliveryDossier() {
-        guard let fulfillment = officialFulfillment,
-              PPFulfillmentService.isOfficialPlatformFulfillment(fulfillment),
+        guard let fulfillment = officialFulfillment, isOfficialOwnedOrder,
+              fulfillment.status.lowercased() == "delivery_requested",
+              fulfillment.parentOrderID == orderID,
               !officialDeliveryPrepInFlight else { return }
         officialDeliveryPrepInFlight = true
         officialDeliveryPrepError = nil
-        loadOfficialDeliveryDossierAndAcceptIfNeeded(requestID: fulfillment.fulfillmentID)
+        loadOfficialDeliveryDossier(requestID: fulfillment.fulfillmentID)
     }
 
     func assignOfficialDeliveryDriver(
@@ -3594,7 +3548,12 @@ final class PaymentDetailViewModel: ObservableObject {
         action: PPDeliveryAllowedAction,
         requestID: String
     ) {
-        guard !officialDeliveryAssigning, !isBusy else { return }
+        guard !officialDeliveryAssigning, !isBusy, !officialDeliveryPrepInFlight,
+              officialFulfillment?.fulfillmentID == requestID,
+              officialFulfillment?.status.lowercased() == "delivery_requested",
+              officialDeliveryDossier?.record.requestID == requestID,
+              officialDeliveryDispatchAction?.action == action.action,
+              PPPaymentManagementService.shared().currentAdminCanManagePayments() else { return }
         let driverUID = driver.uid
         let driverName = driver.displayName
         let commandID = "admin-ios-\(action.action.lowercased())-\(UUID().uuidString)"
@@ -3633,102 +3592,25 @@ final class PaymentDetailViewModel: ObservableObject {
         }
     }
 
-    private func resolveDefaultUsersAppPickupBranch(
-        fulfillmentID: String,
-        completion: @escaping @Sendable (String?, String?) -> Void
-    ) {
-        let configRef = Firestore.firestore().collection("AppConfigCol").document("ConsumerStockConfig")
-        configRef.getDocument { [weak self] configSnap, _ in
-            let configuredBranchID = (configSnap?.data()?["branchId"] as? String)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            Task { @MainActor in
-                guard let self,
-                      let currentFulfillment = self.officialFulfillment,
-                      currentFulfillment.fulfillmentID == fulfillmentID else { return }
-                PPFulfillmentService.shared().fetchPickupOptions(for: currentFulfillment, afterBranchID: nil) { result, error in
-                    let encodedResult = result.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
-                    let errorText = error?.localizedDescription
-                    Task { @MainActor in
-                        if let errorText {
-                            completion(nil, errorText)
-                            return
-                        }
-                        let data = encodedResult.flatMap {
-                            (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any]
-                        } ?? [:]
-                        let currentDict = data["current"] as? [String: Any]
-                        let currentBranchID = (currentDict?["pickupBranchId"] as? String)?
-                            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                        let stores = data["stores"] as? [[String: Any]] ?? []
-                        let validStoreIDs = stores.compactMap {
-                            ($0["branchId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                        }.filter { !$0.isEmpty }
-
-                        let localConsumerBranchID = BranchContextStore.shared.availableBranches
-                            .first(where: { $0.isConsumerAppStock && $0.isActive })?
-                            .branchID
-                            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                        let systemDefaultBranchID = BranchContextStore.shared.systemDefaultBranch?
-                            .branchID
-                            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-                        let candidates = [
-                            configuredBranchID,
-                            localConsumerBranchID,
-                            currentBranchID,
-                            systemDefaultBranchID,
-                        ].filter { !$0.isEmpty }
-
-                        if let matched = candidates.first(where: { validStoreIDs.contains($0) || $0 == currentBranchID }) {
-                            completion(matched, nil)
-                            return
-                        }
-                        if let firstAuthorized = validStoreIDs.first {
-                            completion(firstAuthorized, nil)
-                            return
-                        }
-                        if currentDict != nil {
-                            completion(nil, nil)
-                            return
-                        }
-                        completion(
-                            nil,
-                            Language.get(
-                                "PickupStore_Empty",
-                                alter: "No active pickup store is available for delivery."
-                            )
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private func syncFulfillmentAfterAutoRequest(fulfillmentID: String) {
-        PPFulfillmentService.shared().refreshFulfillmentFromServer(fulfillmentID) { [weak self] refreshed, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                if let refreshed, refreshed.fulfillmentID == fulfillmentID {
-                    self.officialFulfillment = refreshed
-                }
-                self.loadOfficialDeliveryDossierAndAcceptIfNeeded(requestID: fulfillmentID)
-            }
-        }
-    }
-
-    private func loadOfficialDeliveryDossierAndAcceptIfNeeded(requestID: String) {
+    private func loadOfficialDeliveryDossier(requestID: String) {
         PPDeliveryService.shared().fetchDossier(requestID: requestID) { [weak self] dossier, error in
             let errorText = error?.localizedDescription
             Task { @MainActor in
-                guard let self,
-                      self.officialFulfillment?.fulfillmentID == requestID else { return }
+                guard let self, self.routeIsCurrent else { return }
+                guard self.officialFulfillment?.fulfillmentID == requestID,
+                      self.officialFulfillment?.status.lowercased() == "delivery_requested" else {
+                    self.officialDeliveryPrepInFlight = false
+                    self.pendingDriverPickerAfterPrep = false
+                    return
+                }
                 if let errorText {
                     self.finishOfficialDeliveryPrep(error: errorText)
                     return
                 }
                 guard let dossier,
                       dossier.record.requestID == requestID,
-                      dossier.record.authority != "FULFILLMENT_V1" || dossier.record.orderID == self.orderID else {
+                      dossier.record.authority == "FULFILLMENT_V1",
+                      dossier.record.orderID == self.orderID else {
                     self.finishOfficialDeliveryPrep(
                         error: Language.get(
                             "PaymentMgmt_OfficialFulfillment_AssignDelivery_Unavailable",
@@ -3737,33 +3619,6 @@ final class PaymentDetailViewModel: ObservableObject {
                     )
                     return
                 }
-                // If a non-atomic company request exposes a separate ACCEPT step before ASSIGN,
-                // complete ACCEPT in the background and re-fetch the dossier with eligible drivers.
-                if dossier.record.authority == "COMPANY_DELIVERY_REQUEST",
-                   let acceptAction = dossier.record.allowedAction(named: "ACCEPT") {
-                    let acceptCommandID = "admin-ios-accept-\(UUID().uuidString)"
-                    PPDeliveryService.shared().execute(
-                        action: acceptAction,
-                        requestID: requestID,
-                        commandID: acceptCommandID,
-                        driverUID: nil,
-                        handoverConfirmed: false,
-                        reason: nil
-                    ) { [weak self] _, acceptError in
-                        let acceptErrorText = acceptError?.localizedDescription
-                        Task { @MainActor in
-                            guard let self,
-                                  self.officialFulfillment?.fulfillmentID == requestID else { return }
-                            if let acceptErrorText {
-                                self.finishOfficialDeliveryPrep(error: acceptErrorText)
-                                return
-                            }
-                            self.loadOfficialDeliveryDossierAndAcceptIfNeeded(requestID: requestID)
-                        }
-                    }
-                    return
-                }
-
                 self.officialDeliveryDossier = dossier
                 self.officialDeliveryPrepInFlight = false
                 self.officialDeliveryPrepError = nil
@@ -3783,12 +3638,9 @@ final class PaymentDetailViewModel: ObservableObject {
     }
 
     private func finishOfficialDeliveryPrep(error message: String) {
-        let shouldShowError = pendingDriverPickerAfterPrep || officialFulfillment?.status.lowercased() == "ready_for_pickup"
         officialDeliveryPrepInFlight = false
         pendingDriverPickerAfterPrep = false
-        if shouldShowError {
-            officialDeliveryPrepError = message
-        }
+        officialDeliveryPrepError = message
     }
 
     fileprivate func submitReview(_ draft: OfficialReviewDraft, commandID: String,
@@ -3832,7 +3684,6 @@ final class PaymentDetailViewModel: ObservableObject {
 
     func transitionOfficialFulfillment(action: String, note: String, pickupBranchID: String? = nil) {
         guard let fulfillment = officialFulfillment, !isBusy else { return }
-        let fulfillmentID = fulfillment.fulfillmentID
         let safeNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         guard safeNote.count >= 3 else {
             showOfficialFulfillmentFeedback(
@@ -3868,10 +3719,6 @@ final class PaymentDetailViewModel: ObservableObject {
                     "PaymentMgmt_OfficialFulfillment_Success",
                     alter: ""
                 )
-                if action == "mark_ready" {
-                    self.autoPreparedFulfillmentKeys.remove("\(fulfillmentID):ready_for_pickup")
-                    self.autoPreparedFulfillmentKeys.remove("\(fulfillmentID):delivery_requested")
-                }
                 self.loadData()
             }
         }

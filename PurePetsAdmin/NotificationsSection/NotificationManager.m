@@ -6,6 +6,8 @@
 //
 
 #import "NotificationManager.h"
+#import "AppDelegate.h"
+#import "SceneDelegate.h"
 #import "PPNotificationsManager.h"
 #import "Language.h"
 
@@ -82,7 +84,8 @@ static NSString *PPNotificationStableIdempotencyKey(NSString *scope, NSString *u
         return nil;
     }
 
-    FIRCollectionReference *staffRef = [self staffInboxForUser:safeUID];
+    PPAdminNotificationContext *session = [AppDelegate pp_notificationContextForUID:safeUID];
+    FIRCollectionReference *staffRef = session.isCurrent ? [self staffInboxForUser:safeUID] : nil;
     if (!staffRef) {
         if (handler) {
             handler(@[], [self.class pp_notificationErrorWithMessage:@"Staff inbox reference not found."]);
@@ -92,14 +95,18 @@ static NSString *PPNotificationStableIdempotencyKey(NSString *scope, NSString *u
 
     return [[staffRef queryOrderedByField:@"createdAt" descending:YES]
             addSnapshotListener:^(FIRQuerySnapshot * _Nullable snap, NSError * _Nullable error) {
-        if (error || !snap) {
+        if (!session.isCurrent || error || !snap) {
             NSError *resolvedError = error ?: [self.class pp_notificationErrorWithMessage:@"Staff inbox snapshot unavailable."];
             if (handler) handler(@[], resolvedError);
             return;
         }
         NSMutableArray<NotificationModel *> *items = [NSMutableArray arrayWithCapacity:snap.documents.count];
         for (FIRDocumentSnapshot *doc in snap.documents) {
-            [items addObject:[NotificationModel fromDoc:doc]];
+            NotificationModel *model = [NotificationModel fromDoc:doc];
+            if ((!model.targetUserID.length || [model.targetUserID isEqualToString:safeUID]) &&
+                [AppDelegate pp_notificationContextForInbox:model uid:safeUID]) {
+                [items addObject:model];
+            }
         }
         if (handler) handler(items.copy, nil);
     }];
@@ -124,7 +131,8 @@ static NSString *PPNotificationStableIdempotencyKey(NSString *scope, NSString *u
         return;
     }
 
-    FIRCollectionReference *staffRef = [self staffInboxForUser:safeUID];
+    PPAdminNotificationContext *session = [AppDelegate pp_notificationContextForUID:safeUID];
+    FIRCollectionReference *staffRef = session.isCurrent ? [self staffInboxForUser:safeUID] : nil;
     if (!staffRef) {
         if (completion) completion(@[], nil, [self.class pp_notificationErrorWithMessage:@"Staff inbox reference not found."]);
         return;
@@ -134,14 +142,18 @@ static NSString *PPNotificationStableIdempotencyKey(NSString *scope, NSString *u
     FIRQuery *query = [[staffRef queryOrderedByField:@"createdAt" descending:YES] queryLimitedTo:safeLimit];
     if (startAfter) query = [query queryStartingAfterDocument:startAfter];
     [query getDocumentsWithCompletion:^(FIRQuerySnapshot * _Nullable snapshot, NSError * _Nullable error) {
-        if (error || !snapshot) {
+        if (!session.isCurrent || error || !snapshot) {
             NSError *resolvedError = error ?: [self.class pp_notificationErrorWithMessage:@"Staff inbox page unavailable."];
             if (completion) completion(@[], nil, resolvedError);
             return;
         }
         NSMutableArray<NotificationModel *> *items = [NSMutableArray arrayWithCapacity:snapshot.documents.count];
         for (FIRDocumentSnapshot *doc in snapshot.documents) {
-            [items addObject:[NotificationModel fromDoc:doc]];
+            NotificationModel *model = [NotificationModel fromDoc:doc];
+            if ((!model.targetUserID.length || [model.targetUserID isEqualToString:safeUID]) &&
+                [AppDelegate pp_notificationContextForInbox:model uid:safeUID]) {
+                [items addObject:model];
+            }
         }
         if (completion) completion(items.copy, snapshot.documents.lastObject, nil);
     }];
@@ -167,7 +179,7 @@ static NSString *PPNotificationStableIdempotencyKey(NSString *scope, NSString *u
         return;
     }
     NSString *sourcePath = [model.sourcePath stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (![sourcePath hasPrefix:@"staff_users/"]) {
+    if (![sourcePath hasPrefix:@"staff_users/"] || ![AppDelegate pp_notificationContextForInbox:model uid:safeUID]) {
         if (completion) completion([self.class pp_notificationErrorWithMessage:@"Staff notification source is required."]);
         return;
     }

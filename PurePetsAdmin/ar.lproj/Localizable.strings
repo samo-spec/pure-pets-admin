@@ -6042,8 +6042,8 @@
 "Fulfillment_Override_Circuit_Subtitle" = "الانتقال المباشر من الحالة الحالية إلى المرحلة المستهدفة المصرح بها";
 "Fulfillment_Override_Current_State" = "الحالة الراهنة";
 "Fulfillment_Override_Target_State" = "الحالة المستهدفة";
-"Fulfillment_Override_No_Targets_Title" = "حالة نهائية مقفلة";
-"Fulfillment_Override_No_Targets_Desc" = "وصل هذا الطلب إلى حالة نهائية أو مسار تسليم نشط لا يقبل التعديل الإداري المباشر منعاً للتضارب المالي وحماية لسجلات الأسطول.";
+"Fulfillment_Override_No_Targets_Title" = "لا يتوفر إجراء لتصحيح الحالة";
+"Fulfillment_Override_No_Targets_Desc" = "راجع آخر تحديثات الطلب والمندوب قبل المحاولة مجددًا.";
 "Fulfillment_Override_Select_Target_Prompt" = "حدد الحالة الجديدة للمتابعة";
 "Fulfillment_Override_Hint_Select_Target" = "يرجى تحديد المرحلة المستهدفة للمتابعة";
 "Fulfillment_Override_Hint_Enter_Reason" = "يرجى كتابة سبب التعديل (3 أحرف على الأقل) للاعتماد";
@@ -12736,12 +12736,12 @@
 "Fulfillment_Sort_Urgent" = "الأكثر إلحاحاً (SLA)";
 "Fulfillment_Stage_All" = "الكل";
 "Fulfillment_Status_Accepted_Desc" = "قبول الطلب من المتجر والبدء في دورة التجهيز";
-"Fulfillment_Status_AwaitingHandover_Desc" = "المندوب وصل للمتجر وبانتظار تسليم البضاعة";
+"Fulfillment_Status_AwaitingHandover_Desc" = "بانتظار تأكيد المندوب المعيّن استلام الشحنة.";
 "Fulfillment_Status_Cancelled_Desc" = "إلغاء التنفيذ بالكامل وإعادة احتساب الطلب الأب";
 "Fulfillment_Status_DeliveryAssigned_Desc" = "تم تعيين مندوب توصيل لاستلام الشحنة";
 "Fulfillment_Status_DeliveryRequested_Desc" = "تم إرسال طلب استدعاء لأسطول التوصيل المعتمد";
 "Fulfillment_Status_Generic_Desc" = "تحديث الحالة إلى هذه المرحلة التشغيلية";
-"Fulfillment_Status_HandedOver_Desc" = "تم تسليم الشحنة للمندوب بنجاح وبدء الرحلة";
+"Fulfillment_Status_HandedOver_Desc" = "سُلّمت الشحنة إلى المندوب.";
 "Fulfillment_Status_InTransit_Desc" = "الشحنة في الطريق إلى عنوان العميل النهائي";
 "Fulfillment_Status_Preparing_Desc" = "الطلب قيد التجهيز والتغليف في مستودع المتجر";
 "Fulfillment_Status_ReadyForPickup_Desc" = "اكتمال التجهيز وبانتظار وصول مندوب التوصيل";
@@ -14387,7 +14387,6 @@
 "PaymentMgmt_SlideAction_AssignDelivery" = "اسحب لتعيين التوصيل";
 "PaymentMgmt_SlideAction_ReleaseAssignDelivery" = "اترك لتعيين التوصيل";
 "PaymentMgmt_SlideAction_A11yHint_AssignDelivery" = "انقر مرتين لاختيار سائق مؤهل وتعيين التوصيل.";
-"PaymentMgmt_OfficialFulfillment_AutoRequestDelivery_Note" = "طلب توصيل تلقائي عبر الفرع الافتراضي لتطبيق المستخدمين.";
 "PaymentMgmt_OfficialFulfillment_PreparingDelivery" = "جارٍ تجهيز طلب التوصيل وتحميل السائقين المؤهلين...";
 "PaymentMgmt_OfficialFulfillment_AssignDelivery_Success" = "تم قبول التوصيل وتعيينه إلى %@.";
 "PaymentMgmt_OfficialFulfillment_AssignDelivery_Unavailable" = "لا يتوفر إجراء تعيين توصيل متاح حاليًا لهذا الطلب. حدّث الصفحة وأعد المحاولة.";
@@ -14590,3 +14589,83 @@
 "SupportChats_Filter_Unread" = "غير مقروءة";
 "SupportChats_Filter_Partners" = "الشركاء";
 "SupportChats_Filter_Customers" = "العملاء";
+
+"OrderReview_revised" = "الإجمالي بعد المراجعة";
+"OrderReview_captured" = "المبلغ المحصّل";
+"OrderReview_settled" = "المبلغ المسترد";
+"OrderReview_complete" = "اكتمل ردّ مبلغ المراجعة";
+"OrderFlow_MultipleParcels" = "شحنات متعددة";
+"OrderFlow_DeliveredParcels" = "الشحنات المسلّمة · %ld من %ld";
+
+"OrderReview_removedAll" = "أُزيلت جميع المنتجات أثناء المراجعة.";
+
+"Fulfillment_DriverChanged" = "تغيّر المندوب المعيّن. حدّث الطلب وتحقّق من المندوب قبل التسليم.";
+"Fulfillment_AssignedDriver" = "المندوب المعيّن";
+"Fulfillment_Action_Offline" = "حدّث البيانات للتحقّق من الحالة الحالية.";
+"Fulfillment_Action_Closed" = "أُغلق طلب التنفيذ.";
+"Fulfillment_Action_Handover" = "تحقّق من المندوب في الطلب قبل التسليم.";
+"Fulfillment_Action_Assignment" = "بانتظار تعيين مندوب.";
+"Fulfillment_Action_DriverMissing" = "لا يوجد مندوب مسجّل. راجع التعيين.";
+"Fulfillment_Action_Pickup" = "بانتظار تأكيد استلام المندوب.";
+"Fulfillment_Action_Delivery" = "بانتظار تحديث حالة التوصيل.";
+"Fulfillment_Action_Payment" = "بانتظار تأكيد الدفع.";
+"Fulfillment_Action_Close" = "بانتظار إغلاق الطلب.";
+"Fulfillment_Action_Review" = "راجع الطلب قبل المتابعة.";
+"Fulfillment_ReviewHandover" = "مراجعة تسليم الطلب للمندوب";
+
+/* Service details */
+"ppsvc_duration" = "المدة بالدقائق";
+"ppsvc_unit" = "وحدة التسعير";
+"ppsvc_session" = "لكل جلسة";
+"ppsvc_animal" = "لكل حيوان";
+"ppsvc_package" = "لكل باقة";
+"ppsvc_home" = "زيارة منزلية";
+"ppsvc_onsite" = "في مقر مقدّم الخدمة";
+"ppsvc_online" = "عن بُعد";
+"ppsvc_area" = "الموقع أو نطاق الخدمة";
+"ppsvc_sun" = "الأحد";
+"ppsvc_mon" = "الاثنين";
+"ppsvc_tue" = "الثلاثاء";
+"ppsvc_wed" = "الأربعاء";
+"ppsvc_thu" = "الخميس";
+"ppsvc_fri" = "الجمعة";
+"ppsvc_sat" = "السبت";
+"ppsvc_hours" = "ساعات العمل";
+"ppsvc_ages" = "شروط العمر";
+"ppsvc_sizes" = "شروط الحجم";
+"ppsvc_preparation" = "التحضير للخدمة";
+"ppsvc_experience" = "خبرة مقدّم الخدمة ومؤهلاته";
+"ppsvc_cancellation" = "سياسة الإلغاء";
+"ppsvc_faq" = "الأسئلة الشائعة";
+"ppsvc_offer" = "المدة والتسعير ومحتويات الخدمة";
+"ppsvc_unspecified" = "غير محدد";
+"ppsvc_includedHint" = "ما تشمله الخدمة، عنصر واحد في كل سطر";
+"ppsvc_where" = "طريقة التقديم ونطاق الخدمة";
+"ppsvc_schedule" = "أيام العمل وساعاته";
+"ppsvc_requirements" = "شروط الحيوان والاستعداد للخدمة";
+"ppsvc_providerPolicy" = "مقدّم الخدمة والإلغاء";
+"ppsvc_question" = "السؤال";
+"ppsvc_answer" = "الإجابة";
+"ppsvc_removeQuestion" = "حذف السؤال";
+"ppsvc_addQuestion" = "إضافة سؤال";
+"ppsvc_gallery" = "صور إضافية";
+"ppsvc_addPhoto" = "إضافة صورة";
+"ppsvc_removePhoto" = "حذف الصورة";
+"ppsvc_public" = "تفاصيل تظهر للعميل";
+"ppsvc_publicHint" = "اختياري. تظهر للعميل المعلومات التي تُدخلها فقط. تجنّب إضافة معلومات خاصة أو ملاحظات إدارية.";
+"ppsvc_bad_duration" = "أدخل عددًا صحيحًا موجبًا للدقائق.";
+"ppsvc_bad_faq" = "أكمل السؤال والإجابة معًا.";
+"ppsvc_too_many" = "يمكن إضافة حتى ١٠٠ عنصر ضمن الخدمة.";
+"ppsvc_preparing" = "جارٍ تجهيز الصورة…";
+"ppsvc_data_limit" = "حجم تفاصيل الخدمة كبير. اختصر النص أو احذف صورة ثم أعد المحاولة.";
+
+"Fulfillment_LoadedScope" = "يشمل البحث والإحصاء الطلبات المحمّلة فقط وعددها %ld.";
+"Fulfillment_LoadEarlier" = "تحميل طلبات أقدم";
+"Fulfillment_NoLoadedMatches" = "لا توجد طلبات مطابقة ضمن الطلبات المحمّلة";
+
+"OrderSupport_Title" = "طلب دعم للطلب";
+"OrderSupport_RequestID" = "معرّف طلب الدعم";
+"OrderSupport_Status" = "الحالة عند تقديم الطلب";
+"OrderSupport_Scope" = "يعرض هذا الإشعار طلب الدعم عند تقديمه. راجع فريق المدفوعات لمعرفة حالته الحالية أو لاتخاذ إجراء.";
+"OrderSupport_Unavailable" = "طلب الدعم غير متاح. تحقّق من الاتصال أو صلاحياتك.";
+"OrderSupport_Inbox" = "فتح الإشعارات";

@@ -1,9 +1,7 @@
 """Source-contract verification for Pure Pets Admin iOS Order Details updates:
 1. Tight vertical rhythm under the Order Number label while preserving a 44pt tap target.
 2. Rich line-item metadata (unit price, quantity, line total, variants, SKU, AX1-AX5 reflow).
-3. Official Pure Pets owned orders only: background auto-request delivery using default
-   Users app branch -> backend dossier/accept -> 'Assign delivery' slide CTA -> canonical
-   DeliveryDriverPickerSheet presentation without modifying backend contracts.
+3. View-only loads, confirmed pickup and explicit official driver assignment.
 Source-only verification; Xcode physical-device build/runtime remain user-owned."""
 from pathlib import Path
 import unittest
@@ -22,7 +20,6 @@ REQUIRED_KEYS = (
     "PaymentMgmt_SlideAction_AssignDelivery",
     "PaymentMgmt_SlideAction_ReleaseAssignDelivery",
     "PaymentMgmt_SlideAction_A11yHint_AssignDelivery",
-    "PaymentMgmt_OfficialFulfillment_AutoRequestDelivery_Note",
     "PaymentMgmt_OfficialFulfillment_PreparingDelivery",
     "PaymentMgmt_OfficialFulfillment_AssignDelivery_Success",
     "PaymentMgmt_OfficialFulfillment_AssignDelivery_Unavailable",
@@ -66,28 +63,32 @@ class AdminOrderDetailsReadyAssignContractTests(unittest.TestCase):
         ):
             self.assertIn(parser, DETAIL)
 
-    def test_official_owned_ready_orders_auto_request_delivery_and_present_driver_sheet(self):
+    def test_ready_orders_require_confirmed_pickup_before_a_separate_assignment(self):
         # Strictly scoped to official Pure Pets owned fulfillments
         self.assertIn("PPFulfillmentService.isOfficialPlatformFulfillment(fulfillment)", DETAIL)
-        self.assertIn("isOfficialAutoAssignStage(", DETAIL)
+        self.assertIn("isOfficialAssignmentStage(", DETAIL)
         self.assertIn('return ["assign_delivery"]', DETAIL)
         # Slide title & prompts updated to Assign delivery
         self.assertIn('"assign_delivery": "PaymentMgmt_OfficialFulfillment_Action_AssignDelivery"', DETAIL)
         self.assertIn('PaymentMgmt_SlideAction_AssignDelivery', DETAIL)
         self.assertIn('PaymentMgmt_SlideAction_ReleaseAssignDelivery', DETAIL)
-        # Default Users app branch resolution matches Infra ConsumerStockConfig + consumer stock flags
-        self.assertIn('collection("AppConfigCol").document("ConsumerStockConfig")', DETAIL)
-        self.assertIn("fetchPickupOptions(for: currentFulfillment, afterBranchID: nil)", DETAIL)
-        self.assertIn("$0.isConsumerAppStock && $0.isActive", DETAIL)
-        # Preserves existing Infra callables without new backend endpoints
-        self.assertIn('action: "request_delivery"', DETAIL)
-        self.assertIn("PPFulfillmentService.shared().refreshFulfillmentFromServer(", DETAIL)
-        self.assertIn("PPDeliveryService.shared().fetchDossier(requestID: requestID)", DETAIL)
+        loads = DETAIL.split("private func loadOfficialFulfillment(", 1)[1].split("func prepareOfficialAssignment()", 1)[0]
+        for command in ("prepareOfficial", "transitionOfficialFulfillment(", ".execute(", "request_delivery"):
+            self.assertNotIn(command, loads)
+        self.assertNotIn("ConsumerStockConfig", DETAIL)
+        self.assertNotIn("userInitiated: false", DETAIL)
+        self.assertIn('return status == "delivery_requested" && canOpenCompanyDeliveries', DETAIL)
+        self.assertIn('guard let pickup = confirmedPickup else', DETAIL)
+        self.assertIn('guard confirmed, canManagePayments', DETAIL)
+        self.assertIn('pickupSelection.fulfillment === viewModel.officialFulfillment', DETAIL)
+        self.assertIn('pickupBranchID: pickup.branchID', DETAIL)
+        self.assertIn('PPDeliveryService.shared().fetchDossier(requestID: requestID)', DETAIL)
         self.assertIn('dossier.record.allowedAction(named: "ACCEPT_AND_ASSIGN")', DETAIL)
         self.assertIn('dossier.record.allowedAction(named: "ASSIGN")', DETAIL)
-        self.assertIn('dossier.record.authority == "COMPANY_DELIVERY_REQUEST"', DETAIL)
-        self.assertIn('dossier.record.allowedAction(named: "ACCEPT")', DETAIL)
-        self.assertIn("PPDeliveryService.shared().execute(", DETAIL)
+        self.assertIn('dossier.record.authority == "FULFILLMENT_V1"', DETAIL)
+        self.assertIn("dossier.record.orderID == self.orderID", DETAIL)
+        self.assertNotIn('dossier.record.allowedAction(named: "ACCEPT")', DETAIL)
+        self.assertEqual(DETAIL.count("PPDeliveryService.shared().execute("), 1)
         # Canonical accept-delivery driver sheet reused cleanly
         self.assertIn("struct DeliveryDriverPickerSheet: View {", DELIVERY)
         self.assertNotIn("private struct DeliveryDriverPickerSheet: View {", DELIVERY)

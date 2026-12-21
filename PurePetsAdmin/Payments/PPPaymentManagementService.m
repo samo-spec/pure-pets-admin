@@ -400,6 +400,13 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
 - (void)loadFullRecordForOrderID:(NSString *)orderID
                       completion:(PPPaymentAdminRecordCompletion)completion
 {
+    [self loadFullRecordForOrderID:orderID requireServer:NO completion:completion];
+}
+
+- (void)loadFullRecordForOrderID:(NSString *)orderID
+                   requireServer:(BOOL)requireServer
+                      completion:(PPPaymentAdminRecordCompletion)completion
+{
     PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
     if (![staff hasAnyPermission:@[kStaffPermPaymentsView, kStaffPermPaymentsManage]]) {
         [self pp_completeRecord:nil
@@ -429,7 +436,8 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
     }
 
     FIRDocumentReference *orderRef = [[self.db collectionWithPath:@"Orders"] documentWithPath:resolvedOrderID];
-    [orderRef getDocumentWithCompletion:^(FIRDocumentSnapshot * _Nullable snapshot, NSError * _Nullable error) {
+    [orderRef getDocumentWithSource:requireServer ? FIRFirestoreSourceServer : FIRFirestoreSourceDefault
+                        completion:^(FIRDocumentSnapshot * _Nullable snapshot, NSError * _Nullable error) {
         if (!PPPaymentStaffSessionIsCurrent(staff)) {
             [self pp_completeRecord:nil error:PPPaymentReadError(412, @"PPOrder_Error_SessionChanged") completion:completion];
             return;

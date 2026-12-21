@@ -3,6 +3,7 @@ import UIKit
 
 enum AdminRoute: Hashable, Identifiable {
     case paymentOrder(String)
+    case orderSupportRequest(PPAdminNotificationContext)
     case payments
     case paymentSettings
     case fulfillment
@@ -54,6 +55,7 @@ enum AdminRoute: Hashable, Identifiable {
     var identifier: String {
         switch self {
         case .paymentOrder: return "paymentOrder"
+        case .orderSupportRequest: return "orderSupportRequest"
         case .payments: return "payments"
         case .paymentSettings: return "paymentSettings"
         case .fulfillment: return "fulfillment"
@@ -104,6 +106,7 @@ enum AdminRoute: Hashable, Identifiable {
 
     var payload: String? {
         if case let .paymentOrder(orderID) = self { return orderID }
+        if case let .orderSupportRequest(context) = self { return context.notificationID }
         if case let .driverTask(task) = self { return task }
         if case let .providerApplication(applicationID) = self { return applicationID }
         if case let .deliveryAccessRequest(requestUID) = self { return requestUID }
@@ -130,6 +133,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .staff: return "Staff_Management"
         case .account: return "EditMyAccount_Title"
         case .chats, .supportThread: return "Chats"
+        case .orderSupportRequest: return "OrderSupport_Title"
         case .notifications: return "Notifications"
         case .notificationComposer: return "SendPushNotification"
         case .notificationSettings: return "Notification Settings"
@@ -174,7 +178,7 @@ enum AdminRoute: Hashable, Identifiable {
             return "CommandCenter_People_Title"
         case .staff:
             return "CommandCenter_TeamAccess_Title"
-        case .chats, .supportThread:
+        case .chats, .supportThread, .orderSupportRequest:
             return "CommandCenter_Conversations_Title"
         case .account, .notifications, .notificationComposer, .notificationSettings, .settings,
              .accounting, .audit, .categories, .banners, .listings:
@@ -200,7 +204,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .users: return "person.2"
         case .staff: return "person.3.sequence"
         case .account: return "person.crop.circle"
-        case .chats, .supportThread: return "bubble.left.and.bubble.right"
+        case .chats, .supportThread, .orderSupportRequest: return "bubble.left.and.bubble.right"
         case .notifications: return "bell"
         case .notificationComposer: return "paperplane"
         case .notificationSettings: return "bell.circle"
@@ -247,7 +251,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .users: return ["users.view", "users.manage", "users.block", "users.features.view", "users.features.manage", "users.subscriptions.view", "users.subscriptions.manage", "users.restrictions.view", "users.restrictions.manage"]
         case .staff: return ["staff.view", "staff.manage"]
         case .account, .settings: return []
-        case .chats, .supportThread: return ["support.view", "support.manage"]
+        case .chats, .supportThread, .orderSupportRequest: return ["support.view", "support.manage"]
         case .notifications: return ["notifications.view", "support.view", "support.manage", "moderation.view", "moderation.manage"]
         case .notificationComposer: return ["notifications.send"]
         case .notificationSettings: return ["notifications.view", "notifications.send", "support.manage", "moderation.manage", "users.block"]
@@ -323,22 +327,22 @@ enum AdminRoute: Hashable, Identifiable {
 
 @MainActor
 final class AdminRouter: ObservableObject {
-    @Published var presentedRoute: AdminRoute?
+    @Published var presentedRoute: AdminRoute? {
+        didSet { if presentedRoute == nil { activeNotification = nil } }
+    }
     @Published var permissionDenied = false
-    private var pendingPaymentOrderID: String?
-    private var pendingDriverTask: String?
-    private var pendingProviderApplicationID: String?
-    private var pendingDeliveryAccessRequestUID: String?
-    private var pendingSupportThreadID: String?
+    private var pending: (route: AdminRoute, context: PPAdminNotificationContext)?
+    private(set) var activeNotification: PPAdminNotificationContext?
 
-    func resetProtectedRoutes(preservingPendingDriverTask: Bool = false) {
+    func resetProtectedRoutes(preservingLaunchIntent: Bool = false) {
         presentedRoute = nil
-        pendingPaymentOrderID = nil
-        pendingProviderApplicationID = nil
-        pendingDeliveryAccessRequestUID = nil
-        pendingSupportThreadID = nil
-        if !preservingPendingDriverTask { pendingDriverTask = nil }
+        if !preservingLaunchIntent { pending = nil }
         permissionDenied = false
+    }
+
+    func canDisplayNotification(for session: AdminSession) -> Bool {
+        guard let context = activeNotification else { return true }
+        return context.isCurrent && context.targetUID == session.uid
     }
 
     func present(_ route: AdminRoute, session: AdminSession) {
@@ -346,6 +350,7 @@ final class AdminRouter: ObservableObject {
             permissionDenied = true
             return
         }
+        activeNotification = nil
         presentedRoute = route
     }
 
@@ -353,60 +358,46 @@ final class AdminRouter: ObservableObject {
         present(route, session: session)
     }
 
-    func enqueuePaymentOrder(_ orderID: String) {
-        let trimmed = orderID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        pendingPaymentOrderID = trimmed
-    }
-
-    func enqueueDriverTask(_ taskID: String, authority: String) {
-        guard !taskID.isEmpty, taskID.count <= 128, !taskID.contains("/"),
-              ["FULFILLMENT_V1", "COMPANY_DELIVERY_REQUEST"].contains(authority) else { return }
-        pendingDriverTask = authority + ":" + taskID
-    }
-
-    func enqueueProviderApplication(_ applicationID: String) {
-        let clean = applicationID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, clean.count <= 200, !clean.contains("/") else { return }
-        pendingProviderApplicationID = clean
-    }
-
-    func enqueueDeliveryAccessRequest(_ requestUID: String) {
-        let clean = requestUID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, clean.count <= 128, !clean.contains("/") else { return }
-        pendingDeliveryAccessRequestUID = clean
-    }
-
-    func enqueueSupportThread(_ threadID: String) {
-        let clean = threadID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, clean.count <= 200, !clean.contains("/") else { return }
-        pendingSupportThreadID = clean
+    func enqueueNotification(_ route: AdminRoute, context: PPAdminNotificationContext) {
+        // Keep one complete intent across authentication restoration. Never
+        // combine an identifier from one push with a different recipient.
+        pending = (route, context)
     }
 
     func consumePendingRoute(session: AdminSession) {
-        if let task = pendingDriverTask {
-            pendingDriverTask = nil
-            present(.driverTask(task), session: session)
+        guard let intent = pending else { return }
+        pending = nil
+        let context = intent.context
+        guard context.isCurrent, context.targetUID == session.uid else { return }
+        if !context.fromInbox, !context.notificationID.isEmpty, let activeNotification,
+           activeNotification.isCurrent, activeNotification.targetUID == session.uid,
+           activeNotification.notificationID == context.notificationID,
+           activeNotification.sessionEpoch == context.sessionEpoch { return }
+
+        var route = intent.route
+        if case .orderSupportRequest = route {
+            // Older support pushes also used the payment route. Only a current
+            // payments reader may open that destination.
+            if !context.prefersSupport, AdminRoute.payments.isAuthorized(for: session),
+               Self.validDocumentID(context.orderID) {
+                route = .paymentOrder(context.orderID)
+            } else if !Self.validDocumentID(context.notificationID, maximum: 500) ||
+                      !Self.validDocumentID(context.orderID) || !Self.validDocumentID(context.requestID) ||
+                      !route.isAuthorized(for: session) {
+                route = .notifications
+            }
+        }
+        guard route.isAuthorized(for: session), context.isCurrent else {
+            permissionDenied = true
             return
         }
-        if let applicationID = pendingProviderApplicationID {
-            pendingProviderApplicationID = nil
-            present(.providerApplication(applicationID), session: session)
-            return
-        }
-        if let requestUID = pendingDeliveryAccessRequestUID {
-            pendingDeliveryAccessRequestUID = nil
-            present(.deliveryAccessRequest(requestUID), session: session)
-            return
-        }
-        if let threadID = pendingSupportThreadID {
-            pendingSupportThreadID = nil
-            present(.supportThread(threadID), session: session)
-            return
-        }
-        guard let pendingPaymentOrderID else { return }
-        self.pendingPaymentOrderID = nil
-        present(.paymentOrder(pendingPaymentOrderID), session: session)
+        activeNotification = context
+        presentedRoute = route
+    }
+
+    static func validDocumentID(_ value: String, maximum: Int = 256) -> Bool {
+        !value.isEmpty && value.count <= maximum && value != "." && value != ".." &&
+            !value.contains("/") && value == value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

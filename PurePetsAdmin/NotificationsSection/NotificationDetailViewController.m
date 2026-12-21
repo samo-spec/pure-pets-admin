@@ -61,8 +61,10 @@
     [self buildActionCardIfNeeded];
     [self buildMetadataCard];
     
-    // Mark as read immediately on open
-    if (!self.model.isRead) {
+    // A routed order is acknowledged after its authorized server read.
+    PPAdminNotificationContext *context = [AppDelegate pp_notificationContextForInbox:self.model uid:self.uid];
+    BOOL opensPayment = context.orderID.length && [self.model.meta[@"route"] isEqualToString:@"payments_order"];
+    if (context && !context.isOrderSupport && !opensPayment && !self.model.isRead) {
         self.model.isRead = YES;
         [[NotificationManager shared] markRead:self.model forUser:self.uid completion:nil];
     }
@@ -418,6 +420,8 @@
 }
 
 - (void)buildActionCardIfNeeded {
+    PPAdminNotificationContext *context = [AppDelegate pp_notificationContextForInbox:self.model uid:self.uid];
+    if (!context) return;
     NSDictionary *meta = [self.model.meta isKindOfClass:NSDictionary.class] ? self.model.meta : @{};
     NSString *partnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:meta];
     NSString *accessRequestUID = [AppDelegate pp_deliveryAccessRequestUIDFromNotificationPayload:meta];
@@ -432,7 +436,9 @@
     btn.translatesAutoresizingMaskIntoConstraints = NO;
     btn.backgroundColor = [UIColor ppPrimary];
     NSString *btnTitle;
-    if (partnerApplicationID.length > 0) {
+    if (context.isOrderSupport) {
+        btnTitle = kLang(@"OrderSupport_Title");
+    } else if (partnerApplicationID.length > 0) {
         btnTitle = [Language isRTL]
             ? @"مراجعة طلب الشريك"
             : @"Review Partner Application";
@@ -469,12 +475,19 @@
 }
 
 - (void)openRelatedOrder {
+    PPAdminNotificationContext *context = [AppDelegate pp_notificationContextForInbox:self.model uid:self.uid];
+    if (!context) return;
     [PPFunc pp_playTapEffect];
+    if (context.isOrderSupport) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToOrderSupportRequestNotification
+                                                            object:context];
+        return;
+    }
     NSDictionary *meta = [self.model.meta isKindOfClass:NSDictionary.class] ? self.model.meta : @{};
     NSString *partnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:meta];
     if (partnerApplicationID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToProviderApplicationNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{@"applicationId": partnerApplicationID}];
         [self.navigationController popToRootViewControllerAnimated:YES];
         return;
@@ -482,7 +495,7 @@
     NSString *accessRequestUID = [AppDelegate pp_deliveryAccessRequestUIDFromNotificationPayload:meta];
     if (accessRequestUID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDeliveryAccessRequestNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{@"requestUid": accessRequestUID}];
         [self.navigationController popToRootViewControllerAnimated:YES];
         return;
@@ -490,20 +503,20 @@
     NSString *supportThreadID = [AppDelegate pp_supportThreadIDFromNotificationPayload:meta];
     if (supportThreadID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToSupportThreadNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{@"threadId": supportThreadID}];
         [self.navigationController popToRootViewControllerAnimated:YES];
         return;
     }
     NSDictionary *driverRoute = PPDriverTaskRoute(meta);
     if (driverRoute.count) {
-        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDriverTaskNotification object:nil userInfo:driverRoute];
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDriverTaskNotification object:context userInfo:driverRoute];
         return;
     }
     NSString *orderID = meta[@"orderId"] ?: meta[@"orderID"];
     if (orderID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToPaymentOrderNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{ PPAdminRouteToPaymentOrderIDUserInfoKey: orderID }];
         [self.navigationController popViewControllerAnimated:YES];
     }

@@ -7,6 +7,7 @@
 
 #import <XCTest/XCTest.h>
 #import "PPPaymentManagementModels.h"
+#import "PPFulfillmentService.h"
 #import "PPStaffAuth.h"
 #import "PetAccessory.h"
 #import "PPPOSService.h"
@@ -18,6 +19,87 @@
 @end
 
 @implementation PurePetsAdminTests
+
+- (void)testRecoveryRequiresPreexistingDriverAndCustodyEvidence {
+    NSMutableDictionary *child = [@{@"status": @"delivery_assigned", @"deliveryUserId": @"driver",
+                                   @"deliveryAssignedAt": NSDate.date} mutableCopy];
+    PPFulfillmentRecord *(^snapshot)(void) = ^{
+        return [[PPFulfillmentRecord alloc] initWithDictionary:child documentID:@"child"];
+    };
+    XCTAssertFalse([snapshot().recoveryTargets containsObject:@"awaiting_handover"]);
+    XCTAssertTrue([snapshot().recoveryTargets containsObject:@"cancelled"]);
+    child[@"awaitingHandoverAt"] = NSDate.date;
+    XCTAssertTrue([snapshot().recoveryTargets containsObject:@"awaiting_handover"]);
+    child[@"status"] = @"awaiting_handover";
+    XCTAssertFalse([snapshot().recoveryTargets containsObject:@"handed_over"]);
+    child[@"handedOverAt"] = NSDate.date;
+    XCTAssertTrue([snapshot().recoveryTargets containsObject:@"handed_over"]);
+    child[@"status"] = @"handed_over";
+    XCTAssertFalse([snapshot().recoveryTargets containsObject:@"in_transit"]);
+    child[@"inTransitAt"] = NSDate.date;
+    XCTAssertTrue([snapshot().recoveryTargets containsObject:@"in_transit"]);
+    [child removeObjectForKey:@"deliveryUserId"];
+    XCTAssertFalse([snapshot().recoveryTargets containsObject:@"in_transit"]);
+}
+
+- (void)testReviewedMixedOrderRetainsItsBoundRefundUntilSettlement {
+    NSMutableDictionary *data = [@{
+        @"status": @"paid", @"totalAmount": @71, @"fulfillmentVersion": @1,
+        @"fulfillmentOrderIDs": @[@"store", @"partner"], @"refundStatus": @"pending",
+        @"items": @[@{@"ownerType": @"partner"}],
+        @"itemReview": @{@"fulfillmentID": @"store", @"originalTotal": @71,
+                         @"revisedTotal": @39, @"refundDue": @32},
+        @"refundReservedAmount": @32
+    } mutableCopy];
+    PPPaymentManagementFilters *pending = [PPPaymentManagementFilters defaultFilters];
+    pending.statusKey = @"refund_due";
+    PPPaymentAdminRecord *record = [PPPaymentAdminRecord recordFromDictionary:data documentID:@"mixed"];
+    XCTAssertEqualObjects(record.reviewedTotal, @39);
+    XCTAssertEqualObjects(record.reviewCapturedAmount, @71);
+    XCTAssertEqual(record.reviewRefundRemaining, 32);
+    XCTAssertTrue([record matchesFilters:pending]);
+    data[@"refundReservedAmount"] = @0;
+    data[@"refundSettledAmount"] = @12;
+    data[@"refundStatus"] = @"partially_refunded";
+    record = [PPPaymentAdminRecord recordFromDictionary:data documentID:@"mixed"];
+    XCTAssertEqual(record.reviewRefundRemaining, 20);
+    data[@"refundSettledAmount"] = @32;
+    record = [PPPaymentAdminRecord recordFromDictionary:data documentID:@"mixed"];
+    XCTAssertFalse([record matchesFilters:pending]);
+    XCTAssertEqual(record.reviewRefundRemaining, 0);
+    XCTAssertTrue([record matchesFilters:[PPPaymentManagementFilters defaultFilters]]);
+    data[@"fulfillmentOrderIDs"] = @[@"partner"];
+    record = [PPPaymentAdminRecord recordFromDictionary:data documentID:@"unrelated"];
+    XCTAssertNil(record.reviewCapturedAmount);
+    XCTAssertFalse([record matchesFilters:[PPPaymentManagementFilters defaultFilters]]);
+}
+
+- (void)testReviewKeepsZeroTotalWithoutInferringCashCapture {
+    PPPaymentAdminRecord *record = [PPPaymentAdminRecord recordFromDictionary:@{
+        @"fulfillmentVersion": @1, @"fulfillmentOrderIDs": @[@"store"],
+        @"itemReview": @{@"fulfillmentID": @"store", @"originalTotal": @71,
+                         @"revisedTotal": @0, @"refundDue": @0}
+    } documentID:@"cash"];
+    XCTAssertEqualObjects(record.reviewedTotal, @0);
+    XCTAssertNil(record.reviewCapturedAmount);
+}
+
+- (void)testPartialAndIncompleteParcelSummariesDoNotCloseTheWholeOrder {
+    NSMutableDictionary *data = [@{@"status": @"delivered", @"fulfillmentVersion": @1,
+        @"fulfillmentOrderIDs": @[@"a", @"b"],
+        @"fulfillmentSummary": @{@"total": @2, @"byStatus": @{@"delivered": @1, @"preparing": @1}}
+    } mutableCopy];
+    PPPaymentAdminRecord *record = [PPPaymentAdminRecord recordFromDictionary:data documentID:@"split"];
+    XCTAssertEqual(record.deliveredParcelCount, 1);
+    XCTAssertNotEqualObjects(record.workflowStatusKey, @"delivered");
+    [data removeObjectForKey:@"fulfillmentSummary"];
+    record = [PPPaymentAdminRecord recordFromDictionary:data documentID:@"split"];
+    XCTAssertEqual(record.deliveredParcelCount, -1);
+    XCTAssertNotEqualObjects(record.workflowStatusKey, @"delivered");
+    data[@"fulfillmentSummary"] = @{@"total": @2, @"byStatus": @{@"payment_pending": @1, @"completed": @1}};
+    record = [PPPaymentAdminRecord recordFromDictionary:data documentID:@"split"];
+    XCTAssertEqual(record.deliveredParcelCount, 2);
+}
 
 - (void)testInventoryModelRejectsNullAndMalformedScalarsWithoutCrashing {
     NSArray *invalidValues = @[NSNull.null, @[], @{}, @(NAN), @(INFINITY)];

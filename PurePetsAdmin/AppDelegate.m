@@ -6,6 +6,7 @@
 //
 
 #import "AppDelegate.h"
+#import "NotificationsSection/NotificationModel.h"
 #import "NotificationsSection/PPNewOrderAlertRepeat.h"
 #import "PPDriverWorkspaceViewController.h"
 #import "Development/PPLocalCreditEmulator.h"
@@ -187,8 +188,9 @@ static NSString *PPAdminPaymentOrderIDFromRemoteNotification(NSDictionary *userI
 @property (nonatomic, assign) BOOL notificationV2RegistrationNeedsForegroundRetry;
 @property (nonatomic, assign) NSTimeInterval notificationV2LastRenewalAt;
 @property (nonatomic, copy) NSString *notificationV2PendingReason;
-@property (nonatomic, assign) BOOL notificationV2LogoutBarrierActive;
-@property (nonatomic, assign) NSUInteger notificationV2LifecycleEpoch;
+@property (atomic, assign) BOOL notificationV2LogoutBarrierActive;
+@property (atomic, assign) NSUInteger notificationV2LifecycleEpoch;
+@property (nonatomic, copy) NSString *notificationSessionUID;
 @property (nonatomic, strong) NSMutableArray *notificationV2LogoutBarrierWaiters;
 
 - (void)pp_attemptAdminNotificationV2RegistrationForReason:(NSString *)reason;
@@ -206,11 +208,113 @@ static NSString *PPAdminPaymentOrderIDFromRemoteNotification(NSDictionary *userI
                                                  completion:(dispatch_block_t)completion;
 @end
 
+static __weak AppDelegate *PPAdminNotificationDelegate;
+
+@interface PPAdminNotificationContext ()
+@property (nonatomic, copy, readwrite) NSString *targetUID;
+@property (nonatomic, assign, readwrite) NSUInteger sessionEpoch;
+@property (nonatomic, copy, readwrite) NSString *notificationID;
+@property (nonatomic, copy, readwrite) NSString *orderID;
+@property (nonatomic, copy, readwrite) NSString *requestID;
+@property (nonatomic, assign, readwrite) BOOL isOrderSupport;
+@property (nonatomic, assign, readwrite) BOOL prefersSupport;
+@property (nonatomic, assign, readwrite) BOOL fromInbox;
+@property (nonatomic, assign) BOOL acknowledgmentSent;
+@end
+
+@implementation PPAdminNotificationContext
+- (BOOL)isCurrent {
+    AppDelegate *app = PPAdminNotificationDelegate;
+    return app && !app.notificationV2LogoutBarrierActive &&
+        self.sessionEpoch == app.notificationV2LifecycleEpoch && self.targetUID.length > 0 &&
+        [self.targetUID isEqualToString:[FIRAuth auth].currentUser.uid];
+}
+
+// Only called after a successful, authorized destination read. The callable
+// resolves the authenticated recipient's own inbox and is idempotent.
+- (void)acknowledgeIfCurrent {
+    if (!self.isCurrent || self.acknowledgmentSent || !self.notificationID.length ||
+        [self.notificationID isEqualToString:@"."] || [self.notificationID isEqualToString:@".."] ||
+        self.notificationID.length > 500 || [self.notificationID containsString:@"/"]) return;
+    self.acknowledgmentSent = YES;
+    FIRHTTPSCallable *callable = [[FIRFunctions functionsForRegion:@"us-central1"] HTTPSCallableWithName:@"staffNotificationInboxReadAck"];
+    [callable callWithObject:@{@"notificationId": self.notificationID} completion:^(__unused FIRHTTPSCallableResult *result, NSError *error) {
+        if (error) dispatch_async(dispatch_get_main_queue(), ^{ self.acknowledgmentSent = NO; });
+    }];
+}
+@end
+
 @implementation AppDelegate
+
++ (PPAdminNotificationContext *)pp_contextForPayload:(NSDictionary *)payload allowRestoring:(BOOL)allowRestoring
+{
+    AppDelegate *app = PPAdminNotificationDelegate;
+    if (!app || app.notificationV2LogoutBarrierActive || ![payload isKindOfClass:NSDictionary.class] ||
+        !PPAdminPayloadHasSupportedSchema(payload) || PPAdminPayloadTargetsOtherApp(payload)) return nil;
+    NSUInteger epoch = app.notificationV2LifecycleEpoch;
+    NSDictionary *meta = [payload[@"meta"] isKindOfClass:NSDictionary.class] ? payload[@"meta"] : @{};
+    NSString *uid = @"";
+    for (NSDictionary *source in @[payload, meta]) {
+        for (NSString *key in @[@"targetUid", @"targetUID", @"targetUserID", @"targetUserId"]) {
+            if (!source[key]) continue;
+            NSString *value = PPAdminRouteTrimmedString(source[key]);
+            if (!value.length || value.length > 128 || [value containsString:@"/"] ||
+                (uid.length && ![uid isEqualToString:value])) return nil;
+            uid = value;
+        }
+    }
+    NSString *active = [FIRAuth auth].currentUser.uid;
+    NSString *schema = PPAdminRouteTrimmedString([(payload[@"schemaVersion"] ?: meta[@"schemaVersion"]) description]);
+    // V2 is addressed. A legacy unaddressed message may only bind to an
+    // already authenticated account, never the next user who signs in.
+    if (!uid.length && [schema isEqualToString:@"2"]) return nil;
+    if (!uid.length) uid = active;
+    if (!uid.length || (!active.length && !allowRestoring) ||
+        (active.length && ![active isEqualToString:uid])) return nil;
+    PPAdminNotificationContext *context = [PPAdminNotificationContext new];
+    context.targetUID = uid;
+    context.sessionEpoch = epoch;
+    context.notificationID = PPAdminRouteTrimmedString(payload[@"notificationId"] ?: meta[@"notificationId"]);
+    context.orderID = PPAdminRouteTrimmedString(payload[@"orderId"] ?: meta[@"orderId"] ?: payload[@"orderID"] ?: meta[@"orderID"]);
+    context.requestID = PPAdminRouteTrimmedString(payload[@"requestId"] ?: meta[@"requestId"]);
+    context.prefersSupport = [PPAdminRouteTrimmedString(payload[@"route"] ?: meta[@"route"]) isEqualToString:@"order_support_request"];
+    context.isOrderSupport = context.prefersSupport ||
+        [PPAdminRouteTrimmedString(payload[@"contextType"] ?: meta[@"contextType"]) isEqualToString:@"order_support_request"] ||
+        [PPAdminRouteTrimmedString(payload[@"eventType"] ?: meta[@"eventType"]) isEqualToString:@"staff.support.order_request_created"];
+    return context;
+}
 
 + (BOOL)pp_isNotificationPayloadRoutable:(NSDictionary *)payload
 {
-    return PPAdminPayloadHasSupportedSchema(payload) && !PPAdminPayloadTargetsOtherApp(payload);
+    return [self pp_contextForPayload:payload allowRestoring:NO].isCurrent;
+}
+
++ (PPAdminNotificationContext *)pp_notificationContextForResponse:(UNNotificationResponse *)response
+{
+    if (!response || [response.actionIdentifier isEqualToString:UNNotificationDismissActionIdentifier]) return nil;
+    UNNotificationRequest *request = response.notification.request;
+    if ([PPNewOrderAlertRepeat isReminderRequest:request] &&
+        ![PPNewOrderAlertRepeat isCurrentReminderRequest:request]) return nil;
+    return [self pp_contextForPayload:request.content.userInfo allowRestoring:YES];
+}
+
++ (PPAdminNotificationContext *)pp_notificationContextForUID:(NSString *)uid
+{
+    if (!uid.length) return nil;
+    return [self pp_contextForPayload:@{@"targetUid": uid} allowRestoring:NO];
+}
+
++ (PPAdminNotificationContext *)pp_notificationContextForInbox:(NotificationModel *)model uid:(NSString *)uid
+{
+    NSString *path = [NSString stringWithFormat:@"staff_users/%@/inbox/%@", uid, model.nid];
+    if (!uid.length || !model.nid.length || [model.nid containsString:@"/"] ||
+        ![model.sourcePath isEqualToString:path] ||
+        (model.targetUserID.length && ![model.targetUserID isEqualToString:uid])) return nil;
+    PPAdminNotificationContext *context = [self pp_contextForPayload:@{
+        @"targetUid": uid, @"notificationId": model.nid, @"meta": model.meta ?: @{}
+    } allowRestoring:NO];
+    context.fromInbox = YES;
+    return context.isCurrent ? context : nil;
 }
 
 + (NSString *)pp_partnerApplicationIDFromNotificationPayload:(NSDictionary *)payload
@@ -339,7 +443,9 @@ extern BOOL PP_TouchDotsEnabled;
     [[NSUserDefaults standardUserDefaults] setObject:lang forKey:@"AppleLanguages"];
     [[NSUserDefaults standardUserDefaults] synchronize];
 
+    PPAdminNotificationDelegate = self;
     FIRUser *currentAuthUser = [FIRAuth auth].currentUser;
+    self.notificationSessionUID = currentAuthUser.uid;
     
     NSLog(@"\n"
           @"=========================================================================\n"
@@ -483,7 +589,7 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
         completionHandler(UIBackgroundFetchResultNoData);
         return;
     }
-    if ([PPNewOrderAlertRepeat isNewOrderPayload:userInfo]) {
+    if ([AppDelegate pp_isNotificationPayloadRoutable:userInfo] && [PPNewOrderAlertRepeat isNewOrderPayload:userInfo]) {
         if (application.applicationState == UIApplicationStateActive) {
             [PPNewOrderAlertRepeat acknowledgeOpen];
             completionHandler(UIBackgroundFetchResultNoData);
@@ -551,6 +657,11 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
     self.authStateHandle = [[FIRAuth auth] addAuthStateDidChangeListener:^(FIRAuth * _Nonnull auth, FIRUser * _Nullable user) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
+        if (!strongSelf.notificationV2LogoutBarrierActive && strongSelf.notificationSessionUID.length &&
+            ![strongSelf.notificationSessionUID isEqualToString:user.uid]) {
+            strongSelf.notificationV2LifecycleEpoch += 1;
+        }
+        strongSelf.notificationSessionUID = user.uid;
         [PPNewOrderAlertRepeat reconcileAuthenticatedUID:user.uid];
         if (user.uid.length == 0 || strongSelf.notificationV2LogoutBarrierActive) return;
         [strongSelf pp_syncCachedNotificationV2BindingToRepeatStateForUID:user.uid];
@@ -1100,31 +1211,36 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions options))completionHandler {
     (void)center;
     NSDictionary *payload = notification.request.content.userInfo;
+    if (![AppDelegate pp_isNotificationPayloadRoutable:payload]) {
+        completionHandler(UNNotificationPresentationOptionNone);
+        return;
+    }
     if ([PPNewOrderAlertRepeat isReminderRequest:notification.request]) {
-        [PPNewOrderAlertRepeat acknowledgeOpen];
+        if ([PPNewOrderAlertRepeat isCurrentReminderRequest:notification.request]) [PPNewOrderAlertRepeat acknowledgeOpen];
         completionHandler(UNNotificationPresentationOptionNone);
         return;
     }
     BOOL isNewOrder = [PPNewOrderAlertRepeat isNewOrderPayload:payload];
-    if (isNewOrder) [PPNewOrderAlertRepeat acknowledgeOpen];
-    if (![AppDelegate pp_isNotificationPayloadRoutable:payload]) {
-        NSLog(@"PPLAB NotificationsV2 admin receive suppressed | targetApp_mismatch=yes appId=%@", PPAdminNotificationV2AppID);
+    NSUserDefaults *settings = NSUserDefaults.standardUserDefaults;
+    BOOL soundAllowed = ![settings objectForKey:@"PPNotifSound_Enabled"] || [settings boolForKey:@"PPNotifSound_Enabled"];
+    if (isNewOrder && [settings objectForKey:@"PPNotifChannel_Order"] && ![settings boolForKey:@"PPNotifChannel_Order"]) {
         completionHandler(UNNotificationPresentationOptionNone);
         return;
     }
+    if (isNewOrder) [PPNewOrderAlertRepeat acknowledgeOpen];
     if (PPDriverTaskRoute(payload).count) [[NSNotificationCenter defaultCenter] postNotificationName:PPDriverTasksDidChangeNotification object:nil];
     BOOL loopedInForeground = isNewOrder && [payload[@"pp_looped_sound"] boolValue];
-    if (loopedInForeground) {
+    if (loopedInForeground && soundAllowed) {
         [PPNewOrderAlertRepeat playSingleFallbackAlertSoundInBundle:NSBundle.mainBundle];
     }
     if (@available(iOS 14.0, *)) {
         UNNotificationPresentationOptions options = UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList;
-        if (!loopedInForeground) options |= UNNotificationPresentationOptionSound;
+        if (!loopedInForeground && soundAllowed) options |= UNNotificationPresentationOptionSound;
         completionHandler(options);
         return;
     }
     UNNotificationPresentationOptions legacyOptions = UNNotificationPresentationOptionAlert;
-    if (!loopedInForeground) legacyOptions |= UNNotificationPresentationOptionSound;
+    if (!loopedInForeground && soundAllowed) legacyOptions |= UNNotificationPresentationOptionSound;
     completionHandler(legacyOptions);
 }
 
@@ -1132,27 +1248,31 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
 didReceiveNotificationResponse:(UNNotificationResponse *)response
          withCompletionHandler:(void (^)(void))completionHandler {
     (void)center;
-    NSDictionary *payload = response.notification.request.content.userInfo;
-    if ([PPNewOrderAlertRepeat isReminderRequest:response.notification.request]) {
-        if ([response.actionIdentifier isEqualToString:UNNotificationDismissActionIdentifier]) {
-            if (completionHandler) completionHandler();
-            return;
-        }
-        [PPNewOrderAlertRepeat acknowledgeOpen];
-        if (![payload[@"targetUid"] isEqual:[FIRAuth auth].currentUser.uid]) {
-            if (completionHandler) completionHandler();
-            return;
-        }
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self userNotificationCenter:center didReceiveNotificationResponse:response withCompletionHandler:completionHandler];
+        });
+        return;
     }
-    if (![AppDelegate pp_isNotificationPayloadRoutable:payload]) {
-        NSLog(@"PPLAB NotificationsV2 admin tap ignored | targetApp_mismatch=yes appId=%@", PPAdminNotificationV2AppID);
+    NSDictionary *payload = response.notification.request.content.userInfo;
+    PPAdminNotificationContext *context = [AppDelegate pp_notificationContextForResponse:response];
+    if (!context) {
+        if (completionHandler) completionHandler();
+        return;
+    }
+    if ([PPNewOrderAlertRepeat isReminderRequest:response.notification.request] && context.isCurrent) {
+        [PPNewOrderAlertRepeat acknowledgeOpen];
+    }
+    if (context.isOrderSupport) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToOrderSupportRequestNotification
+                                                            object:context];
         if (completionHandler) completionHandler();
         return;
     }
     NSString *partnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:payload];
     if (partnerApplicationID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToProviderApplicationNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{@"applicationId": partnerApplicationID}];
         if (completionHandler) completionHandler();
         return;
@@ -1160,7 +1280,7 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     NSString *accessRequestUID = [AppDelegate pp_deliveryAccessRequestUIDFromNotificationPayload:payload];
     if (accessRequestUID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDeliveryAccessRequestNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{@"requestUid": accessRequestUID}];
         if (completionHandler) completionHandler();
         return;
@@ -1168,21 +1288,21 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     NSString *supportThreadID = [AppDelegate pp_supportThreadIDFromNotificationPayload:payload];
     if (supportThreadID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToSupportThreadNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{@"threadId": supportThreadID}];
         if (completionHandler) completionHandler();
         return;
     }
     NSDictionary *driverRoute = PPDriverTaskRoute(payload);
     if (driverRoute.count) {
-        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDriverTaskNotification object:nil userInfo:driverRoute];
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToDriverTaskNotification object:context userInfo:driverRoute];
         if (completionHandler) completionHandler();
         return;
     }
     NSString *orderID = PPAdminPaymentOrderIDFromRemoteNotification(payload);
     if (orderID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToPaymentOrderNotification
-                                                            object:nil
+                                                            object:context
                                                           userInfo:@{ PPAdminRouteToPaymentOrderIDUserInfoKey: orderID }];
     }
     if (completionHandler) completionHandler();

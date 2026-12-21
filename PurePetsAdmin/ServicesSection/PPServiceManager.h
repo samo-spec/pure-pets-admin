@@ -39,6 +39,14 @@ typedef void (^PPServiceModelBlock)(PPServiceModel * _Nullable service, NSError 
 
 + (BOOL)administrativeState:(PPServiceModel *)observed matchesService:(PPServiceModel *)candidate;
 
+- (void)saveService:(PPServiceModel *)service
+            editing:(BOOL)editing
+              image:(nullable UIImage *)image
+      galleryImages:(NSArray<UIImage *> *)galleryImages
+          auditNote:(nullable NSString *)auditNote
+         completion:(PPServiceVoidBlock)completion
+    NS_SWIFT_NAME(saveService(_:editing:image:galleryImages:auditNote:completion:));
+
 - (void)addService:(PPServiceModel *)service
              image:(nullable UIImage *)image
          auditNote:(nullable NSString *)auditNote

@@ -5983,8 +5983,8 @@
 "Fulfillment_Override_Circuit_Subtitle" = "Direct state transition to authorized target";
 "Fulfillment_Override_Current_State" = "Current Status";
 "Fulfillment_Override_Target_State" = "Target Status";
-"Fulfillment_Override_No_Targets_Title" = "Terminal Locked State";
-"Fulfillment_Override_No_Targets_Desc" = "This order has reached a terminal or locked state that cannot be modified directly to preserve audit integrity.";
+"Fulfillment_Override_No_Targets_Title" = "No recovery action available";
+"Fulfillment_Override_No_Targets_Desc" = "Check the latest order and driver updates before trying again.";
 "Fulfillment_Override_Select_Target_Prompt" = "Select target status to proceed";
 "Fulfillment_Override_Hint_Select_Target" = "Please select target stage to proceed";
 "Fulfillment_Override_Hint_Enter_Reason" = "Enter reason (at least 3 characters) to commit";
@@ -12707,12 +12707,12 @@
 "Fulfillment_Sort_Urgent" = "Fulfillment Sort Urgent";
 "Fulfillment_Stage_All" = "Fulfillment Stage All";
 "Fulfillment_Status_Accepted_Desc" = "Order accepted by store and preparing workflow started";
-"Fulfillment_Status_AwaitingHandover_Desc" = "Courier arrived at store and awaiting package handover";
+"Fulfillment_Status_AwaitingHandover_Desc" = "Waiting for the assigned driver to confirm pickup.";
 "Fulfillment_Status_Cancelled_Desc" = "Fulfillment fully cancelled and parent order recalculated";
 "Fulfillment_Status_DeliveryAssigned_Desc" = "Delivery courier assigned to collect shipment";
 "Fulfillment_Status_DeliveryRequested_Desc" = "Courier dispatch request sent to certified fleet";
 "Fulfillment_Status_Generic_Desc" = "Update status to this operational stage";
-"Fulfillment_Status_HandedOver_Desc" = "Package successfully handed over to courier and transit started";
+"Fulfillment_Status_HandedOver_Desc" = "The parcel was handed over to the driver.";
 "Fulfillment_Status_InTransit_Desc" = "Shipment on the way to final customer address";
 "Fulfillment_Status_Preparing_Desc" = "Order being prepared and packed at store warehouse";
 "Fulfillment_Status_ReadyForPickup_Desc" = "Preparation complete and awaiting courier arrival";
@@ -14358,7 +14358,6 @@
 "PaymentMgmt_SlideAction_AssignDelivery" = "Slide to assign delivery";
 "PaymentMgmt_SlideAction_ReleaseAssignDelivery" = "Release to assign delivery";
 "PaymentMgmt_SlideAction_A11yHint_AssignDelivery" = "Double-tap to choose an eligible driver and assign delivery.";
-"PaymentMgmt_OfficialFulfillment_AutoRequestDelivery_Note" = "Auto-requested delivery using default Users app branch.";
 "PaymentMgmt_OfficialFulfillment_PreparingDelivery" = "Preparing delivery and loading eligible drivers...";
 "PaymentMgmt_OfficialFulfillment_AssignDelivery_Success" = "Delivery accepted and assigned to %@.";
 "PaymentMgmt_OfficialFulfillment_AssignDelivery_Unavailable" = "No eligible delivery dispatch action is currently available for this order. Refresh and try again.";
@@ -14561,3 +14560,83 @@
 "SupportChats_Filter_Unread" = "Unread";
 "SupportChats_Filter_Partners" = "Partners";
 "SupportChats_Filter_Customers" = "Customers";
+
+"OrderReview_revised" = "Revised total";
+"OrderReview_captured" = "Captured";
+"OrderReview_settled" = "Refunded";
+"OrderReview_complete" = "Review refund settled";
+"OrderFlow_MultipleParcels" = "Multiple parcels";
+"OrderFlow_DeliveredParcels" = "Parcels delivered · %ld of %ld";
+
+"OrderReview_removedAll" = "All items were removed during review.";
+
+"Fulfillment_DriverChanged" = "The assigned driver changed. Refresh and verify the driver before handover.";
+"Fulfillment_AssignedDriver" = "Assigned driver";
+"Fulfillment_Action_Offline" = "Refresh to verify the current status.";
+"Fulfillment_Action_Closed" = "This fulfillment is closed.";
+"Fulfillment_Action_Handover" = "Verify the driver in the order before handover.";
+"Fulfillment_Action_Assignment" = "Waiting for driver assignment.";
+"Fulfillment_Action_DriverMissing" = "Driver missing. Check the assignment.";
+"Fulfillment_Action_Pickup" = "Waiting for pickup confirmation.";
+"Fulfillment_Action_Delivery" = "Waiting for a delivery update.";
+"Fulfillment_Action_Payment" = "Waiting for payment confirmation.";
+"Fulfillment_Action_Close" = "Waiting for the order to close.";
+"Fulfillment_Action_Review" = "Review the order before continuing.";
+"Fulfillment_ReviewHandover" = "Review handover";
+
+/* Service details */
+"ppsvc_duration" = "Duration in minutes";
+"ppsvc_unit" = "Pricing";
+"ppsvc_session" = "Per session";
+"ppsvc_animal" = "Per animal";
+"ppsvc_package" = "Per package";
+"ppsvc_home" = "Home visit";
+"ppsvc_onsite" = "At the provider’s location";
+"ppsvc_online" = "Online";
+"ppsvc_area" = "Location or service area";
+"ppsvc_sun" = "Sunday";
+"ppsvc_mon" = "Monday";
+"ppsvc_tue" = "Tuesday";
+"ppsvc_wed" = "Wednesday";
+"ppsvc_thu" = "Thursday";
+"ppsvc_fri" = "Friday";
+"ppsvc_sat" = "Saturday";
+"ppsvc_hours" = "Working hours";
+"ppsvc_ages" = "Age requirements";
+"ppsvc_sizes" = "Size requirements";
+"ppsvc_preparation" = "Before your visit";
+"ppsvc_experience" = "Provider experience and qualifications";
+"ppsvc_cancellation" = "Cancellation policy";
+"ppsvc_faq" = "Frequently asked questions";
+"ppsvc_offer" = "Duration, pricing and inclusions";
+"ppsvc_unspecified" = "Unspecified";
+"ppsvc_includedHint" = "What’s included, one item per line";
+"ppsvc_where" = "Service format and area";
+"ppsvc_schedule" = "Working days and hours";
+"ppsvc_requirements" = "Pet requirements and preparation";
+"ppsvc_providerPolicy" = "Provider and cancellation";
+"ppsvc_question" = "Question";
+"ppsvc_answer" = "Answer";
+"ppsvc_removeQuestion" = "Remove question";
+"ppsvc_addQuestion" = "Add question";
+"ppsvc_gallery" = "Additional photos";
+"ppsvc_addPhoto" = "Add photo";
+"ppsvc_removePhoto" = "Remove photo";
+"ppsvc_public" = "Customer details";
+"ppsvc_publicHint" = "Optional. Customers see only the information you enter. Keep personal details and staff notes private.";
+"ppsvc_bad_duration" = "Enter a positive whole number of minutes.";
+"ppsvc_bad_faq" = "Complete both the question and its answer.";
+"ppsvc_too_many" = "Use up to 100 included items.";
+"ppsvc_preparing" = "Preparing photo…";
+"ppsvc_data_limit" = "The service details are too large. Shorten the text or remove a photo and try again.";
+
+"Fulfillment_LoadedScope" = "Search and counts cover %ld loaded orders.";
+"Fulfillment_LoadEarlier" = "Load earlier orders";
+"Fulfillment_NoLoadedMatches" = "No matches in the loaded orders";
+
+"OrderSupport_Title" = "Order support request";
+"OrderSupport_RequestID" = "Request ID";
+"OrderSupport_Status" = "Status when submitted";
+"OrderSupport_Scope" = "This notice shows the request as submitted. Ask the payments team for the latest status or to take action.";
+"OrderSupport_Unavailable" = "This request is unavailable. Check your connection or access.";
+"OrderSupport_Inbox" = "Open notifications";

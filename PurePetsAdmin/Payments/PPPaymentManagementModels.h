@@ -154,6 +154,15 @@ typedef NS_ENUM(NSInteger, PPPaymentAdminRequestResolution) {
 @property (nonatomic, copy) NSArray<NSString *> *fulfillmentOrderIDs;
 @property (nonatomic, assign) double totalAmount;
 @property (nonatomic, strong, nullable) NSNumber *reviewedTotal;
+/// Only populated for a paid review bound to a child of this order.
+@property (nonatomic, strong, nullable) NSNumber *reviewCapturedAmount;
+@property (nonatomic, assign) double reviewRefundRemaining;
+@property (nonatomic, assign) double settledRefundAmount;
+@property (nonatomic, assign) NSInteger parcelCount;
+/// Negative when the server summary is incomplete.
+@property (nonatomic, assign) NSInteger deliveredParcelCount;
+@property (nonatomic, copy, nullable) NSString *singleParcelStatus;
+@property (nonatomic, readonly, nullable) NSString *parcelProgressTitle;
 /// Immutable amount recorded at checkout; nil on legacy orders without fee evidence.
 @property (nonatomic, strong, nullable) NSNumber *recordedDeliveryFee;
 @property (nonatomic, strong) NSDate *createdAt;

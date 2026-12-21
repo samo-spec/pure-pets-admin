@@ -377,6 +377,7 @@ private struct PPFulfillmentSnapshot: Identifiable, Equatable, Sendable {
     let adminOverrideAt: Date?
     let adminOverrideBy: String
     let adminOverrideReason: String
+    let recoveryTargets: [String]
     let adminOverrideCommandID: String
 
     init(record: PPFulfillmentRecord) {
@@ -403,6 +404,7 @@ private struct PPFulfillmentSnapshot: Identifiable, Equatable, Sendable {
         adminOverrideAt = record.adminOverrideAt
         adminOverrideBy = record.adminOverrideBy ?? ""
         adminOverrideReason = record.adminOverrideReason ?? ""
+        recoveryTargets = record.recoveryTargets
         adminOverrideCommandID = record.adminOverrideCommandID ?? ""
     }
 
@@ -1936,7 +1938,7 @@ private final class PPFulfillmentDetailViewModel: ObservableObject {
     }
 
     var allowedOverrideTargets: [String] {
-        PPFulfillmentService.allowedOverrideTargets(forStatus: record.status)
+        record.recoveryTargets
     }
 
     var canAdminOverride: Bool { service.canAdminOverride() }

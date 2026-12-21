@@ -90,6 +90,109 @@ extension PPServiceType {
     }
 }
 
+// MARK: - Public listing information
+
+// This nested map passes through adminServiceCommand's existing extras field.
+// Missing keys mean unspecified. Do not derive package contents from discovery tags.
+private struct PPServiceDetailsDraft {
+    static let key = "serviceDetailsV1"
+    static let units = ["session", "animal", "package"]
+    static let modes = ["home", "onsite", "online"]
+    static let days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+
+    struct Question: Identifiable {
+        let id = UUID()
+        var question = ""
+        var answer = ""
+    }
+
+    var duration = ""
+    var unit = ""
+    var modes: [String] = []
+    var area = ""
+    var included = ""
+    var days: [String] = []
+    var hours = ""
+    var ages = ""
+    var sizes = ""
+    var preparation = ""
+    var experience = ""
+    var cancellation = ""
+    var faqs: [Question] = []
+    var photos: [String] = []
+    private var preserved: [String: Any]
+
+    init(_ source: [String: Any] = [:]) {
+        preserved = source
+        if let number = source["durationMinutes"] as? NSNumber,
+           CFGetTypeID(number) != CFBooleanGetTypeID(),
+           let minutes = source["durationMinutes"] as? Int, minutes > 0 {
+            duration = String(minutes)
+        }
+        unit = source["unit"] as? String ?? ""
+        modes = source["modes"] as? [String] ?? []
+        area = source["area"] as? String ?? ""
+        included = (source["included"] as? [String] ?? []).joined(separator: "\n")
+        days = source["days"] as? [String] ?? []
+        hours = source["hours"] as? String ?? ""
+        ages = source["ages"] as? String ?? ""
+        sizes = source["sizes"] as? String ?? ""
+        preparation = source["preparation"] as? String ?? ""
+        experience = source["experience"] as? String ?? ""
+        cancellation = source["cancellation"] as? String ?? ""
+        photos = source["photos"] as? [String] ?? []
+        faqs = (source["faqs"] as? [[String: Any]] ?? []).map {
+            Question(question: $0["question"] as? String ?? "", answer: $0["answer"] as? String ?? "")
+        }
+    }
+
+    private func clean(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var minutes: Int? {
+        let raw = clean(duration)
+        guard !raw.isEmpty, raw.allSatisfy({ $0.isNumber && ($0.wholeNumberValue ?? 10) < 10 }) else { return nil }
+        return Int(raw.compactMap(\.wholeNumberValue).map(String.init).joined())
+    }
+
+    var problem: String? {
+        if !clean(duration).isEmpty && (minutes ?? 0) <= 0 { return "ppsvc_bad_duration" }
+        let values = [area, hours, ages, sizes, preparation, experience, cancellation]
+            + faqs.flatMap { [$0.question, $0.answer] } + included.components(separatedBy: .newlines)
+        if values.contains(where: { $0.utf16.count > 8000 }) { return "ppsvc_data_limit" }
+        if faqs.contains(where: { clean($0.question).isEmpty != clean($0.answer).isEmpty }) {
+            return "ppsvc_bad_faq"
+        }
+        if included.components(separatedBy: .newlines).map(clean).filter({ !$0.isEmpty }).count > 100 {
+            return "ppsvc_too_many"
+        }
+        return nil
+    }
+
+    var fields: [String: Any] {
+        var result = preserved
+        for key in ["durationMinutes", "unit", "modes", "area", "included", "days", "hours",
+                    "ages", "sizes", "preparation", "experience", "cancellation", "faqs", "photos"] {
+            result.removeValue(forKey: key)
+        }
+        if let minutes { result["durationMinutes"] = minutes }
+        for (key, raw) in ["unit": unit, "area": area, "hours": hours, "ages": ages, "sizes": sizes,
+                          "preparation": preparation, "experience": experience, "cancellation": cancellation] {
+            let value = clean(raw)
+            if !value.isEmpty { result[key] = value }
+        }
+        let items = included.components(separatedBy: .newlines).map(clean).filter { !$0.isEmpty }
+        for (key, values) in ["modes": modes, "days": days, "included": items, "photos": photos] where !values.isEmpty {
+            result[key] = values
+        }
+        let pairs = faqs.filter { !clean($0.question).isEmpty && !clean($0.answer).isEmpty }
+            .map { ["question": clean($0.question), "answer": clean($0.answer)] }
+        if !pairs.isEmpty { result["faqs"] = pairs }
+        return result
+    }
+}
+
 // MARK: - View Model
 
 @MainActor
@@ -124,6 +227,15 @@ public final class PPServiceEditorViewModel: ObservableObject {
     @Published public var existingImageURL: String = ""
     @Published public var selectedImage: UIImage? = nil
     @Published public var blurHash: String = ""
+
+    @Published fileprivate var customerDetails = PPServiceDetailsDraft()
+    @Published fileprivate var galleryImages: [UIImage] = []
+    @Published fileprivate var isPreparingPhoto = false
+
+    fileprivate func addGalleryPhoto(_ image: UIImage) {
+        guard !isSubmitting, customerDetails.photos.count + galleryImages.count < 5 else { return }
+        galleryImages.append(image)
+    }
 
     // Governance & Advanced
     @Published public var ownerID: String = ""
@@ -198,7 +310,11 @@ public final class PPServiceEditorViewModel: ObservableObject {
             self.existingImageURL = s.imageURL
             self.blurHash = s.blurHash
             self.ownerID = !s.serviceOwnerID.isEmpty ? s.serviceOwnerID : (Auth.auth().currentUser?.uid ?? "")
-            self.extraJSONText = PPServiceEditorViewModel.prettyJSON(from: s.extraFields)
+            var extras = s.extraFields
+            if let details = extras.removeValue(forKey: PPServiceDetailsDraft.key) as? [String: Any] {
+                self.customerDetails = PPServiceDetailsDraft(details)
+            }
+            self.extraJSONText = PPServiceEditorViewModel.prettyJSON(from: extras)
         } else {
             self.ownerID = Auth.auth().currentUser?.uid ?? ""
             self.creationDate = Date()
@@ -335,6 +451,12 @@ public final class PPServiceEditorViewModel: ObservableObject {
         if ownerID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             errors.append(Language.get("Service_Error_OwnerRequired", alter: "معرّف المالك مطلوب"))
         }
+        if let problem = customerDetails.problem {
+            errors.append(Language.get(problem, alter: ""))
+        }
+        if isPreparingPhoto {
+            errors.append(Language.get("ppsvc_preparing", alter: ""))
+        }
         return errors
     }
 
@@ -409,14 +531,22 @@ public final class PPServiceEditorViewModel: ObservableObject {
         model.serviceOwnerID = ownerID.trimmingCharacters(in: .whitespacesAndNewlines)
         model.imageURL = existingImageURL
         model.blurHash = blurHash
-        if let extras = parsedExtras {
-            model.extraFields = extras
+        var extras = parsedExtras ?? originalService?.extraFields ?? [:]
+        // The form owns this key. Revision checks always use the original record.
+        extras["adminRevision"] = originalService?.extraFields["adminRevision"]
+        let fields = customerDetails.fields
+        if !fields.isEmpty || originalService?.extraFields[PPServiceDetailsDraft.key] != nil {
+            // An explicit empty map clears previously saved details on merge.
+            extras[PPServiceDetailsDraft.key] = fields
+        } else {
+            extras.removeValue(forKey: PPServiceDetailsDraft.key)
         }
+        model.extraFields = extras
 
         let note = auditNote.trimmingCharacters(in: .whitespacesAndNewlines)
         let noteToPass = note.isEmpty ? nil : note
 
-        let completion: PPServiceVoidBlock = { [weak self] error in
+        let completion: @Sendable (Error?) -> Void = { [weak self] error in
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.isSubmitting = false
@@ -430,11 +560,10 @@ public final class PPServiceEditorViewModel: ObservableObject {
             }
         }
 
-        if isEditing {
-            PPServiceManager.shared().updateService(model, image: selectedImage, auditNote: noteToPass, completion: completion)
-        } else {
-            PPServiceManager.shared().addService(model, image: selectedImage, auditNote: noteToPass, completion: completion)
-        }
+        PPServiceManager.shared().saveService(
+            model, editing: isEditing, image: selectedImage, galleryImages: galleryImages,
+            auditNote: noteToPass, completion: completion
+        )
     }
 
     private static func sanitizeValueForJSON(_ value: Any) -> Any {
@@ -559,9 +688,9 @@ public struct PPServiceEditorScreen: View {
         .sheet(isPresented: $viewModel.showImagePicker) {
             PPServicePhotoPickerSheet(
                 isCamera: viewModel.isCamera,
-                onImageSelected: { img in
-                    viewModel.selectedImage = img
-                }
+                onImageSelected: { img in viewModel.selectedImage = img },
+                onLoading: { busy in viewModel.isPreparingPhoto = busy },
+                onFailure: { viewModel.errorMessage = Language.get("Service_Error_ImageUpload", alter: "") }
             )
         }
         .alert(item: Binding<AlertItem?>(
@@ -805,6 +934,7 @@ public struct PPServiceEditorIPhoneView: View {
             VStack(spacing: 14) {
                 // 1. Fluid Media Hero Stage
                 PPServiceHeroMediaCard(viewModel: viewModel)
+                    .disabled(viewModel.isPreparingPhoto)
 
                 // 2. Tactile Service Type Dial
                 PPServiceTypeDial(viewModel: viewModel)
@@ -814,6 +944,8 @@ public struct PPServiceEditorIPhoneView: View {
 
                 // 4. Species & Taxonomy Grid
                 PPServiceSpeciesCard(viewModel: viewModel)
+
+                PPServiceCustomerDetailsCard(viewModel: viewModel)
 
                 // 5. Booking Availability Card
                 PPServiceAvailabilityCard(viewModel: viewModel)
@@ -867,6 +999,7 @@ public struct PPServiceEditorIPadView: View {
 
                 // Interactive Media Drop & Upload Zone
                 PPServiceHeroMediaCard(viewModel: viewModel, compact: true)
+                    .disabled(viewModel.isPreparingPhoto)
 
                 Spacer()
             }
@@ -883,6 +1016,8 @@ public struct PPServiceEditorIPadView: View {
 
                     // Species & Category Bento Card
                     PPServiceSpeciesCard(viewModel: viewModel)
+
+                    PPServiceCustomerDetailsCard(viewModel: viewModel)
 
                     // Availability & Scheduling Card
                     PPServiceAvailabilityCard(viewModel: viewModel)
@@ -1837,6 +1972,201 @@ public struct PPServiceSpeciesCard: View {
     }
 }
 
+private struct PPServiceCustomerDetailsCard: View {
+    @ObservedObject var viewModel: PPServiceEditorViewModel
+    @State private var showGalleryPicker = false
+
+    private func copy(_ key: String) -> String {
+        Language.get("ppsvc_" + key, alter: "") ?? ""
+    }
+
+    private var draft: Binding<PPServiceDetailsDraft> { $viewModel.customerDetails }
+
+    private func field(_ key: String, _ value: Binding<String>, multiline: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(copy(key))
+                .font(AdminType.captionBold)
+                .foregroundStyle(AdminSurface.secondaryText)
+            TextField("", text: value, axis: multiline ? .vertical : .horizontal)
+                .font(AdminType.body)
+                .lineLimit(multiline ? 2...8 : 1...1)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(minHeight: 44)
+                .background(AdminSurface.background, in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityLabel(copy(key))
+        }
+    }
+
+    private func choices(_ keys: [String], values: Binding<[String]>) -> some View {
+        ForEach(keys, id: \.self) { key in
+            Toggle(copy(key), isOn: Binding(
+                get: { values.wrappedValue.contains(key) },
+                set: { checked in
+                    var selection = values.wrappedValue.filter { $0 != key }
+                    if checked { selection.append(key) }
+                    values.wrappedValue = selection
+                }
+            ))
+            .font(AdminType.body)
+            .frame(minHeight: 44)
+        }
+    }
+
+    private func section<Content: View>(_ key: String, @ViewBuilder content: () -> Content) -> some View {
+        let sectionContent = VStack(alignment: .leading, spacing: 12, content: content)
+        return DisclosureGroup {
+            sectionContent.padding(.vertical, 12)
+        } label: {
+            Text(copy(key)).font(AdminType.calloutBold)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44, alignment: .leading)
+        }
+        .tint(AdminSurface.primary)
+    }
+
+    private var basics: some View {
+        section("offer") {
+            field("duration", draft.duration).keyboardType(.numberPad)
+            Text(copy("unit"))
+                .font(AdminType.captionBold)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .accessibilityHidden(true)
+            Picker(copy("unit"), selection: draft.unit) {
+                Text(copy("unspecified")).tag("")
+                ForEach(PPServiceDetailsDraft.units, id: \.self) { unit in
+                    Text(copy(unit)).tag(unit)
+                }
+            }
+            .font(AdminType.body)
+            .pickerStyle(.menu)
+            .frame(minHeight: 44)
+            .accessibilityLabel(copy("unit"))
+            field("includedHint", draft.included, multiline: true)
+        }
+    }
+
+    private var questions: some View {
+        section("faq") {
+            ForEach(draft.faqs) { $entry in
+                field("question", $entry.question, multiline: true)
+                field("answer", $entry.answer, multiline: true)
+                Button(role: .destructive) {
+                    let id = entry.id
+                    viewModel.customerDetails.faqs.removeAll { $0.id == id }
+                } label: {
+                    Label(copy("removeQuestion"), systemImage: "trash").frame(minHeight: 44)
+                }
+                Divider()
+            }
+            Button {
+                viewModel.customerDetails.faqs.append(.init())
+            } label: {
+                Label(copy("addQuestion"), systemImage: "plus").frame(minHeight: 44)
+            }
+            .disabled(viewModel.customerDetails.faqs.count >= 100)
+        }
+    }
+
+    private func removePhoto(_ index: Int, perform: @escaping () -> Void) -> some View {
+        Button(role: .destructive, action: perform) {
+            Image(systemName: "trash")
+                .frame(width: 44, height: 44)
+                .background(AdminSurface.surface, in: Circle())
+        }
+        .accessibilityLabel(copy("removePhoto") + " \(index + 1)")
+    }
+
+    private var gallery: some View {
+        section("gallery") {
+            let old = viewModel.customerDetails.photos
+            let pending = viewModel.galleryImages
+            if !old.isEmpty || !pending.isEmpty {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 106), spacing: 10)], spacing: 10) {
+                    ForEach(old.indices, id: \.self) { i in
+                        ZStack(alignment: .bottomTrailing) {
+                            if let url = URL(string: old[i]), url.scheme?.lowercased() == "https", url.host != nil,
+                               url.user == nil, url.password == nil {
+                                AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 212, height: 212)) { ProgressView() }
+                                    .frame(width: 106, height: 106).clipped()
+                            } else {
+                                Image(systemName: "photo").frame(width: 106, height: 106)
+                            }
+                            removePhoto(i) {
+                                guard viewModel.customerDetails.photos.indices.contains(i) else { return }
+                                viewModel.customerDetails.photos.remove(at: i)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    ForEach(pending.indices, id: \.self) { i in
+                        ZStack(alignment: .bottomTrailing) {
+                            Image(uiImage: pending[i]).resizable().scaledToFill()
+                                .frame(width: 106, height: 106).clipped()
+                            removePhoto(i + old.count) {
+                                guard viewModel.galleryImages.indices.contains(i) else { return }
+                                viewModel.galleryImages.remove(at: i)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+            }
+            Button { showGalleryPicker = true } label: {
+                Label(copy("addPhoto"), systemImage: "photo.badge.plus").frame(minHeight: 44)
+            }
+            .disabled(old.count + pending.count >= 5 || viewModel.isPreparingPhoto)
+            if viewModel.isPreparingPhoto { ProgressView() }
+        }
+        .sheet(isPresented: $showGalleryPicker) {
+            PPServicePhotoPickerSheet(isCamera: false, onImageSelected: { image in
+                viewModel.addGalleryPhoto(image)
+            }, onLoading: { busy in viewModel.isPreparingPhoto = busy },
+               onFailure: { viewModel.errorMessage = Language.get("Service_Error_ImageUpload", alter: "") },
+               galleryThumbnail: true)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(copy("public")).font(AdminType.subheadlineBold).accessibilityAddTraits(.isHeader)
+            Text(copy("publicHint")).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
+            basics
+            Divider()
+            section("where") {
+                choices(PPServiceDetailsDraft.modes, values: draft.modes)
+                field("area", draft.area, multiline: true)
+            }
+            Divider()
+            section("schedule") {
+                choices(PPServiceDetailsDraft.days, values: draft.days)
+                field("hours", draft.hours, multiline: true)
+            }
+            Divider()
+            section("requirements") {
+                field("ages", draft.ages)
+                field("sizes", draft.sizes)
+                field("preparation", draft.preparation, multiline: true)
+            }
+            Divider()
+            section("providerPolicy") {
+                field("experience", draft.experience, multiline: true)
+                field("cancellation", draft.cancellation, multiline: true)
+            }
+            Divider()
+            questions
+            Divider()
+            gallery
+        }
+        .font(AdminType.body)
+        .foregroundStyle(AdminSurface.primaryText)
+        .padding(18)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1))
+    }
+}
+
+
 // MARK: - Availability & Scheduling Card
 
 public struct PPServiceAvailabilityCard: View {
@@ -2212,7 +2542,10 @@ public struct PPServiceFloatingActionDock: View {
 
 public struct PPServicePhotoPickerSheet: UIViewControllerRepresentable {
     public let isCamera: Bool
-    public let onImageSelected: (UIImage) -> Void
+    public let onImageSelected: @MainActor @Sendable (UIImage) -> Void
+    var onLoading: (@MainActor @Sendable (Bool) -> Void)? = nil
+    var onFailure: (@MainActor @Sendable () -> Void)? = nil
+    var galleryThumbnail = false
 
     public func makeUIViewController(context: Context) -> UIViewController {
         if isCamera && UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -2236,7 +2569,7 @@ public struct PPServicePhotoPickerSheet: UIViewControllerRepresentable {
         Coordinator(self)
     }
 
-    public class Coordinator: NSObject, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    @MainActor public class Coordinator: NSObject, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
         let parent: PPServicePhotoPickerSheet
 
         init(_ parent: PPServicePhotoPickerSheet) {
@@ -2245,12 +2578,25 @@ public struct PPServicePhotoPickerSheet: UIViewControllerRepresentable {
 
         public func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
             picker.dismiss(animated: true)
-            guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else { return }
-            provider.loadObject(ofClass: UIImage.self) { [weak self] image, _ in
-                if let img = image as? UIImage {
-                    DispatchQueue.main.async {
-                        self?.parent.onImageSelected(img)
-                    }
+            guard let provider = results.first?.itemProvider else { return }
+            guard provider.canLoadObject(ofClass: UIImage.self) else {
+                parent.onFailure?()
+                return
+            }
+            let selected = parent.onImageSelected
+            let loading = parent.onLoading
+            let failure = parent.onFailure
+            let thumbnail = parent.galleryThumbnail
+            loading?(true)
+            // Keep the callbacks alive after the picker dismisses its coordinator.
+            provider.loadObject(ofClass: UIImage.self) { image, _ in
+                let source = image as? UIImage
+                let photo = thumbnail
+                    ? source?.preparingThumbnail(of: CGSize(width: 1600, height: 1600)) ?? source
+                    : source
+                DispatchQueue.main.async {
+                    if let photo { selected(photo) } else { failure?() }
+                    loading?(false)
                 }
             }
         }

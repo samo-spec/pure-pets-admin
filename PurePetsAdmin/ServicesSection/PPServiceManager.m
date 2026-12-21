@@ -135,6 +135,51 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
 
 #pragma mark - Content writes
 
+// Stage extra photos with the same authorization, per-user retry cache and
+// immutable storage paths as the cover. Commit all URLs in one service edit.
+- (void)saveService:(PPServiceModel *)service editing:(BOOL)editing image:(UIImage *)image
+      galleryImages:(NSArray<UIImage *> *)images auditNote:(NSString *)auditNote
+         completion:(PPServiceVoidBlock)completion {
+    if (![self requireManage:completion] || ![self validateContent:service completion:completion]) return;
+    if (![self validID:service.serviceID]) {
+        [self completeVoid:[self error:400 key:@"Service_Error_MissingID"] completion:completion];
+        return;
+    }
+    PPServiceModel *candidate = [service copy];
+    NSString *uid = [FIRAuth.auth.currentUser.uid copy];
+    [self stageGallery:[images copy] index:0 service:candidate actor:uid completion:^(NSError *error) {
+        if (error) { [self completeVoid:error completion:completion]; return; }
+        if (![uid isEqualToString:FIRAuth.auth.currentUser.uid] || ![self currentAdminCanManageServices]) {
+            [self completeVoid:[self error:403 key:@"Service_Error_NoPermission"] completion:completion];
+            return;
+        }
+        if (editing) [self updateService:candidate image:image auditNote:auditNote completion:completion];
+        else [self addService:candidate image:image auditNote:auditNote completion:completion];
+    }];
+}
+
+- (void)stageGallery:(NSArray<UIImage *> *)images index:(NSUInteger)index
+             service:(PPServiceModel *)candidate actor:(NSString *)uid
+          completion:(PPServiceVoidBlock)completion {
+    if (index == images.count) { completion(nil); return; }
+    if (![uid isEqualToString:FIRAuth.auth.currentUser.uid] || ![self currentAdminCanManageServices]) {
+        completion([self error:403 key:@"Service_Error_NoPermission"]); return;
+    }
+    PPServiceModel *photo = [candidate copy];
+    [self resolveImage:images[index] candidate:photo completion:^(NSError *error) {
+        if (error) { completion(error); return; }
+        NSMutableDictionary *extras = [candidate.extraFields mutableCopy] ?: [NSMutableDictionary new];
+        NSMutableDictionary *details = [extras[@"serviceDetailsV1"] mutableCopy] ?: [NSMutableDictionary new];
+        NSMutableArray *urls = [details[@"photos"] mutableCopy] ?: [NSMutableArray new];
+        if (![urls containsObject:photo.imageURL]) [urls addObject:photo.imageURL];
+        details[@"photos"] = urls;
+        extras[@"serviceDetailsV1"] = details;
+        candidate.extraFields = extras;
+        [self stageGallery:images index:index + 1 service:candidate actor:uid completion:completion];
+    }];
+}
+
+
 - (void)addService:(PPServiceModel *)service image:(UIImage *)image auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
     if (![self requireManage:completion]) return;
     PPServiceModel *candidate = [service copy];
@@ -256,6 +301,11 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
     // Identical draft, baseline and actor produce the same command on retry.
     // The server binds this identity to the exact payload and persists its receipt.
     NSDictionary *wire = [self.class wireValue:envelope];
+    NSDictionary *extras = wire[@"payload"][@"extras"];
+    if (extras && [NSJSONSerialization isValidJSONObject:extras] &&
+        [NSJSONSerialization dataWithJSONObject:extras options:NSJSONWritingWithoutEscapingSlashes error:NULL].length > 16384) {
+        [self completeVoid:[self error:400 key:@"ppsvc_data_limit"] completion:completion]; return;
+    }
     NSError *jsonError = nil;
     NSData *data = [NSJSONSerialization dataWithJSONObject:wire options:NSJSONWritingSortedKeys error:&jsonError];
     if (!data) { [self completeVoid:[self error:400 key:@"Service_Error_FlagsJSONInvalid"] completion:completion]; return; }

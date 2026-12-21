@@ -203,7 +203,7 @@ struct AdminAppShell: View {
                 selectedTab = updatedTabs.first ?? .more
             }
             guard let route = router.presentedRoute else { return }
-            if !route.isAuthorized(for: updatedSession) {
+            if !route.isAuthorized(for: updatedSession) || !router.canDisplayNotification(for: updatedSession) {
                 router.presentedRoute = nil
             }
         }
@@ -239,7 +239,7 @@ struct AdminAppShell: View {
 
     @ViewBuilder
     private var routeDestination: some View {
-        if let route = router.presentedRoute {
+        if let route = router.presentedRoute, router.canDisplayNotification(for: session) {
             AdminRouteDestinationView(route: route, session: session, router: router)
                 .navigationTitle("")
                 .navigationBarTitleDisplayMode(.inline)

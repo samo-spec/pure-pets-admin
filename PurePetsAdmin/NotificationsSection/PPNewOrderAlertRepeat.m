@@ -299,6 +299,12 @@ static NSString *PPTrimmedTitleFromAlert(id alertObj) {
            [request.trigger isKindOfClass:UNTimeIntervalNotificationTrigger.class];
 }
 
++ (BOOL)isCurrentReminderRequest:(UNNotificationRequest *)request {
+    if (![self isReminderRequest:request]) return NO;
+    NSString *epoch = [self eligibleEpochForPayload:request.content.userInfo];
+    return epoch.length && PPRepeatIdentifierBelongsToEpoch(request.identifier, epoch);
+}
+
 + (NSString *)eligibleEpochForPayload:(NSDictionary *)payload {
     if (![self isNewOrderPayload:payload]) return nil;
     NSDictionary *state = PPRepeatState(NO, nil);
@@ -524,7 +530,7 @@ static NSString *PPTrimmedTitleFromAlert(id alertObj) {
     }
 
     NSMutableDictionary *routing = [NSMutableDictionary dictionary];
-    for (NSString *key in @[@"schemaVersion", @"targetApp", @"targetUid", @"eventType", @"scope", @"route", @"routeVersion", @"orderId", @"orderID", @"contextId", @"contextType"]) {
+    for (NSString *key in @[@"schemaVersion", @"targetApp", @"targetUid", @"notificationId", @"eventType", @"scope", @"route", @"routeVersion", @"orderId", @"orderID", @"contextId", @"contextType"]) {
         id value = content.userInfo[key];
         if ([value isKindOfClass:NSString.class]) routing[key] = value;
     }

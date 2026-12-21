@@ -398,6 +398,17 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
         if (!_deliveryCompanyID.length) _deliveryCompanyID = PPSafeString(dict[@"targetCompanyId"]);
         _deliveryUserID = PPSafeString(dict[@"deliveryUserId"]);
         if (!_deliveryUserID.length) _deliveryUserID = PPSafeString(dict[@"deliveryAssignedDriverUid"]);
+        NSMutableArray<NSString *> *targets = [[PPFulfillmentService allowedOverrideTargetsForStatus:_status] mutableCopy];
+        BOOL (^hasDate)(NSString *) = ^BOOL(NSString *key) {
+            return [dict[key] isKindOfClass:FIRTimestamp.class] || [dict[key] isKindOfClass:NSDate.class];
+        };
+        BOOL assigned = _deliveryUserID.length > 0 && hasDate(@"deliveryAssignedAt");
+        BOOL awaiting = assigned && hasDate(@"awaitingHandoverAt");
+        BOOL handedOver = awaiting && hasDate(@"handedOverAt");
+        if (!awaiting) [targets removeObject:@"awaiting_handover"];
+        if (!handedOver) [targets removeObject:@"handed_over"];
+        if (!handedOver || !hasDate(@"inTransitAt")) [targets removeObject:@"in_transit"];
+        _recoveryTargets = targets.copy;
         _deliveryUserName = PPSafeString(dict[@"deliveryUserName"]);
         _deliveryUserPhone = PPSafeString(dict[@"deliveryUserPhone"]);
         _items = PPSafeArray(dict[@"items"]);
@@ -506,6 +517,12 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
 }
 
 - (id<FIRListenerRegistration>)observeFulfillmentsWithCompletion:(void(^)(NSArray<PPFulfillmentRecord *> *, BOOL, NSError *))completion {
+    return [self observeFulfillmentsWithLimit:100 completion:completion];
+}
+
+- (id<FIRListenerRegistration>)observeFulfillmentsWithLimit:(NSInteger)limit
+                                                completion:(void(^)(NSArray<PPFulfillmentRecord *> *, BOOL, NSError *))completion {
+    limit = MAX(1, limit);
     FIRFirestore *db = [FIRFirestore firestore];
     PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
     PPFulfillmentCompositeRegistration *composite = [PPFulfillmentCompositeRegistration new];
@@ -519,7 +536,7 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
         return composite;
     }
 
-    NSArray<FIRQuery *> *queries = PPFulfillmentScopedQueries(db, staff, 100);
+    NSArray<FIRQuery *> *queries = PPFulfillmentScopedQueries(db, staff, limit);
     composite.queryCount = queries.count;
     [queries enumerateObjectsUsingBlock:^(FIRQuery *query, NSUInteger index, BOOL *stop) {
         id<FIRListenerRegistration> registration = [query addSnapshotListenerWithIncludeMetadataChanges:YES listener:^(FIRQuerySnapshot *snapshot, NSError *error) {
@@ -566,7 +583,7 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
             }
 
             NSMutableArray<PPFulfillmentRecord *> *records = [NSMutableArray array];
-            for (FIRDocumentSnapshot *document in PPFulfillmentMergeDocuments(groups, 100)) {
+            for (FIRDocumentSnapshot *document in PPFulfillmentMergeDocuments(groups, limit)) {
                 [records addObject:[[PPFulfillmentRecord alloc] initWithDictionary:document.data documentID:document.documentID]];
             }
             NSError *resultError = firstError
@@ -954,7 +971,7 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
     __block NSError *firstError = nil;
     for (NSString *fulfillmentID in exactIDs.array) {
         dispatch_group_enter(group);
-        [[collection documentWithPath:fulfillmentID] getDocumentWithCompletion:^(FIRDocumentSnapshot *snapshot, NSError *error) {
+        [[collection documentWithPath:fulfillmentID] getDocumentWithSource:FIRFirestoreSourceServer completion:^(FIRDocumentSnapshot *snapshot, NSError *error) {
             @synchronized (matches) {
                 NSError *readFailure = PPFulfillmentOfficialReadFailure(error);
                 if (!firstError && readFailure) firstError = readFailure;
@@ -1155,7 +1172,7 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
         return;
     }
     FIRDocumentReference *fulfillmentRef = [[[FIRFirestore firestore] collectionWithPath:@"FulfillmentOrders"] documentWithPath:fulfillmentID];
-    [fulfillmentRef getDocumentWithCompletion:^(FIRDocumentSnapshot *snapshot, NSError *readError) {
+    [fulfillmentRef getDocumentWithSource:FIRFirestoreSourceServer completion:^(FIRDocumentSnapshot *snapshot, NSError *readError) {
         if (!PPFulfillmentStaffSessionIsCurrent(staff)) {
             if (completion) completion(nil, PPFulfillmentReadError(412, @"PPOrder_Error_SessionChanged"));
             return;
@@ -1281,7 +1298,7 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
     }
 
     FIRDocumentReference *fulfillmentRef = [[[FIRFirestore firestore] collectionWithPath:@"FulfillmentOrders"] documentWithPath:record.fulfillmentID];
-    [fulfillmentRef getDocumentWithCompletion:^(FIRDocumentSnapshot *snapshot, NSError *readError) {
+    [fulfillmentRef getDocumentWithSource:FIRFirestoreSourceServer completion:^(FIRDocumentSnapshot *snapshot, NSError *readError) {
         if (!PPFulfillmentStaffSessionIsCurrent(staff)) {
             if (completion) completion(nil, PPFulfillmentReadError(412, @"PPOrder_Error_SessionChanged"));
             return;
@@ -1299,6 +1316,12 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
             return;
         }
 
+        BOOL handover = [safeAction isEqualToString:@"confirm_handover"];
+        if (handover && (!record.deliveryUserID.length ||
+                         ![record.deliveryUserID isEqualToString:freshRecord.deliveryUserID])) {
+            if (completion) completion(nil, PPFulfillmentReadError(409, @"Fulfillment_DriverChanged"));
+            return;
+        }
         FIRHTTPSCallable *callable = [[FIRFunctions functions] HTTPSCallableWithName:@"staffTransitionOfficialFulfillment"];
         NSMutableDictionary *payload = [@{
             @"fulfillmentID": freshRecord.fulfillmentID,
@@ -1310,6 +1333,7 @@ static NSArray<FIRDocumentSnapshot *> *PPFulfillmentMergeDocuments(NSArray<NSArr
         } mutableCopy];
         if (itemReview) payload[@"itemReview"] = itemReview;
         if (pickupBranchID.length) payload[@"pickupBranchId"] = pickupBranchID;
+        if (handover) payload[@"expectedDriverUid"] = record.deliveryUserID;
         PPFulfillmentCallOfficialWithAppCheck(callable, payload, staff, NO, ^(FIRHTTPSCallableResult *result, NSError *error) {
             if (!PPFulfillmentStaffSessionIsCurrent(staff)) {
                 if (completion) completion(nil, PPFulfillmentReadError(412, @"PPOrder_Error_SessionChanged"));

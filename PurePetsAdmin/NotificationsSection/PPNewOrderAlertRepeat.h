@@ -25,6 +25,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (BOOL)isNewOrderPayload:(NSDictionary *)payload;
 + (BOOL)isReminderRequest:(UNNotificationRequest *)request;
++ (BOOL)isCurrentReminderRequest:(UNNotificationRequest *)request;
 + (nullable NSString *)eligibleEpochForPayload:(NSDictionary *)payload;
 
 /// Prepares (or reuses cached) <=28.5s looped audio file in the shared App Group's

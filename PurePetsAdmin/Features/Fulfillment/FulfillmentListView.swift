@@ -375,6 +375,15 @@ struct FulfillmentRecordSnapshot: Identifiable, Sendable {
         return "\(days) \(Language.get("Time_Days_Ago", alter: "ي"))"
     }
 
+    var isClosed: Bool {
+        ["rejected", "completed", "cancelled", "failed", "returned"].contains(status)
+    }
+
+    var recoveryTargets: [String] {
+        guard PPFulfillmentService.shared().canAdminOverride() else { return [] }
+        return rawRecord.recoveryTargets
+    }
+
     var nextQuickAction: (title: String, targetStatus: String, providerAction: String, symbol: String)? {
         guard PPFulfillmentService.shared().canAdminOverride() else { return nil }
         // Display aliases and incomplete ownership must never authorize a command.
@@ -396,7 +405,7 @@ struct FulfillmentRecordSnapshot: Identifiable, Sendable {
         if isOfficial {
             guard PPFulfillmentService.availableOfficialActions(forStatus: status).contains(action.providerAction) else { return nil }
         } else {
-            guard PPFulfillmentService.allowedOverrideTargets(forStatus: status).contains(action.targetStatus) else { return nil }
+            guard recoveryTargets.contains(action.targetStatus) else { return nil }
         }
         return action
     }
@@ -615,6 +624,17 @@ final class FulfillmentListViewModel: ObservableObject {
     @Published private(set) var isFromCache: Bool = true
     @Published private(set) var isPartialRead = false
     @Published private(set) var queueReadFailed = false
+    @Published private(set) var hasEarlierOrders = false
+    private var windowSize = 100
+
+    // Expand every authorized shard together. A single merged live window
+    // keeps document-ID ties and orders updated between pages deterministic.
+    func loadEarlierOrders() {
+        guard hasEarlierOrders, !isLoading, !isFromCache, !isPartialRead,
+              !queueReadFailed, !isSubmittingAction else { return }
+        windowSize += 100
+        reload()
+    }
     @Published private(set) var recoveryOrders: [FulfillmentRecoveryOrderSnapshot] = []
     @Published private(set) var isCheckingRecovery = false
     @Published private(set) var recoveryError: String?
@@ -705,6 +725,7 @@ final class FulfillmentListViewModel: ObservableObject {
             let q = searchText.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
             result = result.filter { r in
                 r.parentOrderNumber.lowercased().contains(q) ||
+                r.parentOrderID.lowercased().contains(q) ||
                 r.id.lowercased().contains(q) ||
                 r.customerName.lowercased().contains(q) ||
                 r.storeName.lowercased().contains(q) ||
@@ -805,11 +826,16 @@ final class FulfillmentListViewModel: ObservableObject {
         let generation = UUID()
         listenerGeneration = generation
 
-        listener = PPFulfillmentService.shared().observeFulfillments { [weak self] rawRecords, fromCache, error in
+        hasEarlierOrders = false
+        let limit = windowSize
+        listener = PPFulfillmentService.shared().observeFulfillments(limit: limit + 1) { [weak self] rawRecords, fromCache, error in
             Task { @MainActor in
                 guard let self = self, self.listenerGeneration == generation else { return }
                 self.isLoading = false
                 self.isFromCache = fromCache
+                let loaded = rawRecords ?? []
+                let page = loaded.prefix(limit)
+                self.hasEarlierOrders = loaded.count > limit
 
                 if let error = error {
                     self.isPartialRead = PPFulfillmentService.isPartialReadError(error)
@@ -817,17 +843,19 @@ final class FulfillmentListViewModel: ObservableObject {
                     // Partial callbacks contain only successful authorized shards. Never
                     // retain records from a failed/revoked shard or a previous session.
                     self.records = self.isPartialRead
-                        ? (rawRecords ?? []).map { FulfillmentRecordSnapshot(record: $0) }
+                        ? page.map { FulfillmentRecordSnapshot(record: $0) }
                         : []
                     self.queueErrorMessage = Self.userFriendlyErrorMessage(error)
                 } else {
                     self.isPartialRead = false
                     self.queueReadFailed = false
                     self.queueErrorMessage = nil
-                    self.records = (rawRecords ?? []).map { FulfillmentRecordSnapshot(record: $0) }
+                    self.records = page.map { FulfillmentRecordSnapshot(record: $0) }
                 }
                 if let error, Self.isAuthorityLoss(error) {
                     self.recoveryOrders = []
+                    self.windowSize = 100
+                    self.hasEarlierOrders = false
                     self.commands.removeAll()
                     self.retryableQuickAction = nil
                     self.hasQuickActionRetry = false
@@ -959,7 +987,8 @@ final class FulfillmentListViewModel: ObservableObject {
         pickupSelectionResolved: Bool = false,
         completion: @escaping @Sendable (FulfillmentOverrideCommitResult) -> Void
     ) {
-        guard !isSubmittingAction, !selectingPickupStore else { completion(.failed); return }
+        guard !isSubmittingAction, !selectingPickupStore,
+              record.recoveryTargets.contains(targetStatus) else { completion(.failed); return }
         let baseKey = [Auth.auth().currentUser?.uid ?? "", record.id, expectedStatus,
                        targetStatus, "override", reason, note ?? "", String(notify)]
         if targetStatus == "delivery_requested", !pickupSelectionResolved,
@@ -1158,6 +1187,7 @@ struct AdminFulfillmentListView: View {
                         executiveHolographicCockpit
                         omniSearchBarAndQuickScope
                         spatialStagePipelineRail
+                        queueCoverage
                         recoverySection
                         recordsFeedSection
                     }
@@ -1203,7 +1233,7 @@ struct AdminFulfillmentListView: View {
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .sheet(item: $selectedRecordForDossier) { record in
             FulfillmentDossierSheet(
-                record: record,
+                record: record, session: session, isPushMode: false,
                 onOverride: { r in
                     selectedRecordForDossier = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -1316,7 +1346,7 @@ struct AdminFulfillmentListView: View {
     private var dossierPushDestination: some View {
         if let record = recordForDossierPush {
             FulfillmentDossierView(
-                record: record,
+                record: record, session: session,
                 isPushMode: true,
                 onDismiss: {
                     recordForDossierPush = nil
@@ -1754,6 +1784,36 @@ struct AdminFulfillmentListView: View {
     // MARK: - 5. Records Feed Section
 
     @ViewBuilder
+    private var queueCoverage: some View {
+        if !viewModel.records.isEmpty || viewModel.hasEarlierOrders {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String.localizedStringWithFormat(
+                    Language.get("Fulfillment_LoadedScope", alter: "Search and counts cover %ld loaded orders."),
+                    viewModel.records.count
+                ))
+                .font(AdminType.footnote)
+                .foregroundStyle(FulfillmentTokens.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                if viewModel.hasEarlierOrders {
+                    Button {
+                        viewModel.loadEarlierOrders()
+                    } label: {
+                        Text(Language.get("Fulfillment_LoadEarlier", alter: "Load earlier orders"))
+                            .font(AdminType.subheadlineBold)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(viewModel.isLoading || viewModel.isFromCache || viewModel.isPartialRead ||
+                              viewModel.queueReadFailed || viewModel.isSubmittingAction)
+                } else if viewModel.isLoading {
+                    ProgressView()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
     private var recordsFeedSection: some View {
         if viewModel.isLoading && viewModel.records.isEmpty {
             VStack(spacing: 16) {
@@ -1777,7 +1837,7 @@ struct AdminFulfillmentListView: View {
                     !viewModel.isCheckingRecovery && viewModel.recoveryError == nil {
             AdminEmptyStateView(
                 symbol: "shippingbox.fill",
-                title: Language.get("Fulfillment_No_Orders", alter: "لا توجد طلبات في هذا النطاق"),
+                title: Language.get("Fulfillment_NoLoadedMatches", alter: "No matches in the loaded orders"),
                 subtitle: Language.get("Fulfillment_No_Orders_Sub", alter: "يمكنك تغيير مرحلة المعالجة أو مسح خيارات البحث")
             )
             .padding(.top, 40)
@@ -1786,7 +1846,7 @@ struct AdminFulfillmentListView: View {
                     .frame(minHeight: 44)
             }
         } else if !viewModel.filteredRecords.isEmpty {
-            VStack(spacing: 14) {
+            LazyVStack(spacing: 14) {
                 // Header result indicator
                 HStack {
                     Text(String(format: Language.get("Fulfillment_Showing_Format", alter: "عرض %@ من %@ طلب"), "\(viewModel.filteredRecords.count)", "\(viewModel.records.count)"))
@@ -1813,7 +1873,7 @@ struct AdminFulfillmentListView: View {
                         onQuickAdvance: { target in
                             viewModel.quickAdvance(record: record, targetStatus: target)
                         },
-                        actionsDisabled: viewModel.isSubmittingAction || viewModel.hasQuickActionRetry || viewModel.isFromCache
+                        actionsDisabled: viewModel.isSubmittingAction || viewModel.hasQuickActionRetry || viewModel.isFromCache || viewModel.isPartialRead
                     )
                 }
             }
@@ -2063,7 +2123,7 @@ private struct FulfillmentHeroCard: View {
                 Spacer()
 
                 // Privileged Admin Override Push Trigger
-                if let onOverride {
+                if let onOverride, !record.recoveryTargets.isEmpty {
                     Button(action: onOverride) {
                         Image(systemName: "slider.horizontal.3")
                             .font(.system(size: 13, weight: .bold))
@@ -2073,6 +2133,7 @@ private struct FulfillmentHeroCard: View {
 
                     }
                     .buttonStyle(.plain)
+                    .disabled(actionsDisabled)
                     .accessibilityLabel(Language.get("Fulfillment_Admin_Override_Title", alter: "تعديل إداري"))
                 }
 
@@ -2127,6 +2188,7 @@ private typealias FulfillmentDossierSheet = FulfillmentDossierView
 
 struct FulfillmentDossierView: View {
     let record: FulfillmentRecordSnapshot
+    let session: AdminSession
     var isPushMode: Bool = true
     var onDismiss: (() -> Void)? = nil
     let onOverride: (FulfillmentRecordSnapshot) -> Void
@@ -2263,7 +2325,7 @@ struct FulfillmentDossierView: View {
                 .overlay(Capsule().stroke(FulfillmentTokens.crimson.opacity(0.3), lineWidth: 0.75))
             }
             .buttonStyle(.plain)
-            .disabled(!canAct)
+            .disabled(!canAct || currentRecord.recoveryTargets.isEmpty)
         }
     }
 
@@ -2309,7 +2371,7 @@ struct FulfillmentDossierView: View {
                 .background(FulfillmentTokens.crimsonSoft, in: Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(!canAct)
+            .disabled(!canAct || currentRecord.recoveryTargets.isEmpty)
         }
         .padding(.horizontal, AdminSpacing.screenMargin)
         .padding(.vertical, 14)
@@ -2368,7 +2430,7 @@ struct FulfillmentDossierView: View {
     @ViewBuilder
     private var parentPaymentOrderDestination: some View {
         if let orderID = pushedParentOrderID {
-            AdminPaymentDetailView(orderID: orderID, session: AdminSession(source: PPAdminSessionSnapshot())) {
+            AdminPaymentDetailView(orderID: orderID, session: session) {
                 pushedParentOrderID = nil
             }
             .navigationBarHidden(true)
@@ -2780,7 +2842,56 @@ struct FulfillmentDossierView: View {
         .modifier(AIONExecutionSurface())
     }
 
-    // 7. Sticky Command Dock — NextGen V7 Studio Reinvention
+    private var canOpenParent: Bool {
+        recordReadError == nil && isRecordLive && !currentRecord.parentOrderID.isEmpty &&
+            PPPaymentManagementService.shared().currentAdminCanViewPayments()
+    }
+
+    private func openParent() {
+        guard canOpenParent else { return }
+        if isPushMode { pushedParentOrderID = currentRecord.parentOrderID }
+        else { onOpenParentOrder(currentRecord.parentOrderID) }
+    }
+
+    private var canReviewHandover: Bool {
+        canOpenParent && canAct && currentRecord.status == "delivery_assigned" &&
+            !currentRecord.driverID.isEmpty &&
+            PPFulfillmentService.isOfficialPlatformFulfillment(currentRecord.rawRecord)
+    }
+
+    private var statusGuidance: String {
+        if recordReadError != nil || !isRecordLive {
+            return Language.get("Fulfillment_Action_Offline", alter: "Refresh to verify the current status.")
+        }
+        if currentRecord.isClosed {
+            return Language.get("Fulfillment_Action_Closed", alter: "This fulfillment is closed.")
+        }
+        guard PPFulfillmentService.shared().canAdminOverride() else {
+            return Language.get("PaymentDetail_ReadOnly_Title", alter: "View only")
+        }
+        if canReviewHandover {
+            return Language.get("Fulfillment_Action_Handover", alter: "Verify the driver in the order before handover.")
+        }
+        switch currentRecord.status {
+        case "delivery_requested":
+            return Language.get("Fulfillment_Action_Assignment", alter: "Waiting for driver assignment.")
+        case "delivery_assigned", "awaiting_handover":
+            if currentRecord.driverID.isEmpty {
+                return Language.get("Fulfillment_Action_DriverMissing", alter: "Driver missing. Check the assignment.")
+            }
+            return Language.get("Fulfillment_Action_Pickup", alter: "Waiting for pickup confirmation.")
+        case "handed_over", "picked_up", "in_transit":
+            return Language.get("Fulfillment_Action_Delivery", alter: "Waiting for a delivery update.")
+        case "payment_pending":
+            return Language.get("Fulfillment_Action_Payment", alter: "Waiting for payment confirmation.")
+        case "delivered", "payment_confirmed":
+            return Language.get("Fulfillment_Action_Close", alter: "Waiting for the order to close.")
+        default:
+            return Language.get("Fulfillment_Action_Review", alter: "Review the order before continuing.")
+        }
+    }
+
+    // 7. Sticky command dock
     private var stickyCommandDock: some View {
         VStack(spacing: 8) {
             // Live Status Notifications / Progress
@@ -2819,111 +2930,81 @@ struct FulfillmentDossierView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
 
-            // NextGen V7 Command Island
-            HStack(spacing: 10) {
-                if let action = currentRecord.nextQuickAction {
-                    // Active Stage: Primary Action Advance Button
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        actionModel.quickAdvance(record: currentRecord, targetStatus: action.targetStatus)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: action.symbol)
-                                .font(.system(size: 16, weight: .bold))
-                            Text(action.title)
-                                .font(AdminType.subheadlineBold)
-                        }
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .frame(minHeight: 52)
-                        .background(canAct ? currentRecord.statusTone : FulfillmentTokens.neutral, in: RoundedRectangle(cornerRadius: 15))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(Color.white.opacity(0.24), lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canAct)
-
-                    // Secondary: Open Parent Order Button
-                    if !currentRecord.parentOrderID.isEmpty {
+            if recordReadError == nil {
+                if let action = currentRecord.nextQuickAction, isRecordLive {
+                    HStack(spacing: 10) {
+                        // Active Stage: Primary Action Advance Button
                         Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            pushedParentOrderID = currentRecord.parentOrderID
-                            onOpenParentOrder(currentRecord.parentOrderID)
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            actionModel.quickAdvance(record: currentRecord, targetStatus: action.targetStatus)
                         } label: {
-                            Image(systemName: "creditcard.fill")
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundStyle(FulfillmentTokens.inkPrimary)
-                                .frame(width: 52, height: 52)
-                                .background(Color(uiColor: .ppElevatedSurface), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .stroke(FulfillmentTokens.hairline, lineWidth: 1)
-                                )
-                                .shadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 3)
+                            HStack(spacing: 8) {
+                                Image(systemName: action.symbol)
+                                    .font(.system(size: 16, weight: .bold))
+                                Text(action.title)
+                                    .font(AdminType.subheadlineBold)
+                            }
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .frame(minHeight: 52)
+                            .background(canAct ? currentRecord.statusTone : FulfillmentTokens.neutral, in: RoundedRectangle(cornerRadius: 15))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(Color.white.opacity(0.24), lineWidth: 1)
+                            )
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(Language.get("Fulfillment_View_Parent_Order", alter: "فتح الطلب في المدفوعات"))
-                    }
-                } else {
-                    // Terminal / Completed / Read-Only State: Balanced Command Capsule
-                    HStack(spacing: 12) {
-                        // Status Badge on Leading
-                        HStack(spacing: 10) {
-                            ZStack {
-                                Circle()
-                                    .fill(currentRecord.statusTone.opacity(0.14))
-                                    .frame(width: 38, height: 38)
-                                Image(systemName: currentRecord.statusSymbol)
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundStyle(currentRecord.statusTone)
-                            }
+                        .disabled(!canAct)
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(currentRecord.displayStatus)
-                                    .font(AdminType.subheadlineBold)
-                                    .foregroundStyle(currentRecord.statusTone)
-                                Text(Language.isRTL() ? "تم إغلاق دورة التنفيذ" : "Fulfillment cycle finalized")
-                                    .font(AdminType.caption2)
-                                    .foregroundStyle(FulfillmentTokens.inkSecondary)
-                            }
-                        }
-
-                        Spacer(minLength: 8)
-
-                        // Parent Order Navigation Button on Trailing
-                        if !currentRecord.parentOrderID.isEmpty {
+                        // Secondary: Open Parent Order Button
+                        if canOpenParent {
                             Button {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                pushedParentOrderID = currentRecord.parentOrderID
-                                onOpenParentOrder(currentRecord.parentOrderID)
+                                openParent()
                             } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "creditcard.fill")
-                                        .font(.system(size: 13, weight: .bold))
-                                    Text(Language.isRTL() ? "سجل المدفوعات والطلب" : "Payment & Order")
-                                        .font(AdminType.captionBold)
-                                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                                        .font(.system(size: 10, weight: .bold))
-                                }
-                                .foregroundStyle(FulfillmentTokens.inkPrimary)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                                .background(Color(uiColor: .ppElevatedSurface), in: Capsule())
-                                .overlay(Capsule().stroke(FulfillmentTokens.hairline, lineWidth: 1))
-                                .shadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 2)
+                                Image(systemName: "creditcard.fill")
+                                    .font(.system(size: 17, weight: .bold))
+                                    .foregroundStyle(FulfillmentTokens.inkPrimary)
+                                    .frame(width: 52, height: 52)
+                                    .background(Color(uiColor: .ppElevatedSurface), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .stroke(FulfillmentTokens.hairline, lineWidth: 1)
+                                    )
+                                    .shadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 3)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(Language.get("Fulfillment_View_Parent_Order", alter: "فتح الطلب في المدفوعات"))
                         }
                     }
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: 52)
+                    .padding(8)
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(currentRecord.displayStatus)
+                            .font(AdminType.subheadlineBold)
+                            .foregroundStyle(FulfillmentTokens.inkPrimary)
+                        Text(statusGuidance)
+                            .font(AdminType.caption)
+                            .foregroundStyle(FulfillmentTokens.inkSecondary)
+                        if canOpenParent {
+                            Button(action: openParent) {
+                                Text(canReviewHandover
+                                    ? Language.get("Fulfillment_ReviewHandover", alter: "Review handover")
+                                    : Language.get("Fulfillment_View_Parent_Order", alter: "View order"))
+                                    .font(AdminType.subheadlineBold)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(FulfillmentTokens.primary)
+                            .disabled(actionModel.isSubmittingAction)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
                 }
             }
-            .padding(8)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -3070,7 +3151,7 @@ struct FulfillmentOverrideView: View {
     }
 
     private var allowedTargets: [String] {
-        PPFulfillmentService.allowedOverrideTargets(forStatus: currentRecord.status)
+        currentRecord.recoveryTargets
     }
 
     private var selectedTargetMeta: (title: String, desc: String, symbol: String, tone: Color, isDestructive: Bool) {

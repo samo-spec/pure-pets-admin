@@ -448,9 +448,9 @@ struct AdminAppRoot: View {
             case .authenticated:
                 hadAuthenticatedSession = true
             case .unauthenticated:
-                // Keep a launch-time task intent through the first login only.
+                // Keep a recipient-bound launch intent through the first login only.
                 // Signing out of an established session clears protected routes.
-                router.resetProtectedRoutes(preservingPendingDriverTask: !hadAuthenticatedSession)
+                router.resetProtectedRoutes(preservingLaunchIntent: !hadAuthenticatedSession)
                 hadAuthenticatedSession = false
             case .restoring:
                 break
@@ -546,37 +546,48 @@ final class AdminAppRootHostingController: UIViewController {
         }
     }
 
-    @objc func routeToDriverTaskID(_ taskID: String, authority: String) {
-        router.enqueueDriverTask(taskID, authority: authority)
-        if case let .authenticated(session) = sessionStore.state { router.consumePendingRoute(session: session) }
-    }
-
-    func routeToPaymentOrderID(_ orderID: String) {
-        router.enqueuePaymentOrder(orderID)
+    private func enqueueNotification(_ route: AdminRoute, context: PPAdminNotificationContext) {
+        router.enqueueNotification(route, context: context)
         if case let .authenticated(session) = sessionStore.state {
             router.consumePendingRoute(session: session)
         }
     }
 
-    @objc func routeToProviderApplicationID(_ applicationID: String) {
-        router.enqueueProviderApplication(applicationID)
-        if case let .authenticated(session) = sessionStore.state {
-            router.consumePendingRoute(session: session)
-        }
+    @objc(routeToDriverTaskID:authority:context:)
+    func routeToDriverTaskID(_ taskID: String, authority: String, context: PPAdminNotificationContext) {
+        guard AdminRouter.validDocumentID(taskID, maximum: 128),
+              ["FULFILLMENT_V1", "COMPANY_DELIVERY_REQUEST"].contains(authority) else { return }
+        enqueueNotification(.driverTask(authority + ":" + taskID), context: context)
     }
 
-    @objc func routeToDeliveryAccessRequestUID(_ requestUID: String) {
-        router.enqueueDeliveryAccessRequest(requestUID)
-        if case let .authenticated(session) = sessionStore.state {
-            router.consumePendingRoute(session: session)
-        }
+    @objc(routeToOrderSupportRequest:)
+    func routeToOrderSupportRequest(_ context: PPAdminNotificationContext) {
+        guard context.isOrderSupport else { return }
+        enqueueNotification(.orderSupportRequest(context), context: context)
     }
 
-    @objc func routeToSupportThreadID(_ threadID: String) {
-        router.enqueueSupportThread(threadID)
-        if case let .authenticated(session) = sessionStore.state {
-            router.consumePendingRoute(session: session)
-        }
+    @objc(routeToPaymentOrderID:context:)
+    func routeToPaymentOrderID(_ orderID: String, context: PPAdminNotificationContext) {
+        guard !context.isOrderSupport, AdminRouter.validDocumentID(orderID), orderID == context.orderID else { return }
+        enqueueNotification(.paymentOrder(orderID), context: context)
+    }
+
+    @objc(routeToProviderApplicationID:context:)
+    func routeToProviderApplicationID(_ applicationID: String, context: PPAdminNotificationContext) {
+        guard AdminRouter.validDocumentID(applicationID, maximum: 200) else { return }
+        enqueueNotification(.providerApplication(applicationID), context: context)
+    }
+
+    @objc(routeToDeliveryAccessRequestUID:context:)
+    func routeToDeliveryAccessRequestUID(_ requestUID: String, context: PPAdminNotificationContext) {
+        guard AdminRouter.validDocumentID(requestUID, maximum: 128) else { return }
+        enqueueNotification(.deliveryAccessRequest(requestUID), context: context)
+    }
+
+    @objc(routeToSupportThreadID:context:)
+    func routeToSupportThreadID(_ threadID: String, context: PPAdminNotificationContext) {
+        guard AdminRouter.validDocumentID(threadID, maximum: 200) else { return }
+        enqueueNotification(.supportThread(threadID), context: context)
     }
 
     func refreshForLanguageChange() {

@@ -123,6 +123,13 @@ static NSDictionary *PPPaymentAdminSafeDictionary(id value)
     return @{};
 }
 
+static NSNumber *PPPaymentAdminNonnegativeNumber(id value)
+{
+    if (![value isKindOfClass:NSNumber.class] ||
+        CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return nil;
+    return (isfinite([value doubleValue]) && [value doubleValue] >= 0) ? value : nil;
+}
+
 static NSArray *PPPaymentAdminSafeArray(id value)
 {
     if ([value isKindOfClass:NSArray.class]) {
@@ -248,6 +255,7 @@ NSString *PPPaymentAdminDisplayTitleForRequestType(NSString *typeKey)
 NSString *PPPaymentAdminDisplayTitleForWorkflowStatus(NSString *statusKey)
 {
     NSString *normalized = PPPaymentAdminEffectiveString(statusKey);
+    if ([normalized isEqualToString:@"refund_due"]) return kLang(@"OrderReview_refund");
     if ([@[@"accepted_for_processing", @"pending_review", @"rejected", @"delivery_requested",
            @"delivery_assigned", @"awaiting_handover", @"picked_up", @"ready"] containsObject:normalized])
         return PPPaymentAdminDisplayTitleForOrderStatus(normalized);
@@ -303,6 +311,13 @@ NSString *PPPaymentAdminDisplayTitleForPaymentMethod(NSString *methodKey)
 NSString *PPPaymentAdminDisplayTitleForOrderStatus(NSString *statusKey)
 {
     NSString *normalized = PPPaymentAdminEffectiveString(statusKey);
+    if ([normalized isEqualToString:@"new_request"]) return kLang(@"Fulfillment_Status_NewRequest");
+    if ([normalized isEqualToString:@"accepted"]) return kLang(@"Fulfillment_Status_Accepted");
+    if ([normalized isEqualToString:@"ready_for_pickup"]) return kLang(@"Fulfillment_Status_ReadyForPickup");
+    if ([normalized isEqualToString:@"handed_over"]) return kLang(@"Fulfillment_Status_HandedOver");
+    if ([normalized isEqualToString:@"payment_pending"]) return kLang(@"Fulfillment_Status_PaymentPending");
+    if ([normalized isEqualToString:@"payment_confirmed"]) return kLang(@"Fulfillment_Status_PaymentConfirmed");
+    if ([normalized isEqualToString:@"returned"]) return kLang(@"Fulfillment_Status_Returned");
     if ([normalized isEqualToString:@"accepted_for_processing"]) return kLang(@"POS_WholesaleAccepted");
     if ([normalized isEqualToString:@"pending_review"]) return kLang(@"POS_WholesalePending");
     if ([normalized isEqualToString:@"rejected"]) return kLang(@"OrderFlow_Rejected");
@@ -689,7 +704,50 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
     }
     record.totalAmount = MAX(0.0, totalAmount);
     NSDictionary *review = [dictionary[@"itemReview"] isKindOfClass:NSDictionary.class] ? dictionary[@"itemReview"] : nil;
-    if ([review[@"revisedTotal"] isKindOfClass:NSNumber.class]) record.reviewedTotal = review[@"revisedTotal"];
+    record.reviewedTotal = PPPaymentAdminNonnegativeNumber(review[@"revisedTotal"]);
+    NSNumber *due = PPPaymentAdminNonnegativeNumber(review[@"refundDue"]);
+    NSString *reviewChild = PPPaymentAdminTrimmedString(review[@"fulfillmentID"]);
+    if (record.fulfillmentVersion == 1 && !record.wholesaleRequest && record.reviewedTotal &&
+        due.doubleValue > 0 && [record.fulfillmentOrderIDs containsObject:reviewChild]) {
+        // The review preserves the captured total on prepaid orders. Reservations
+        // are not settlements. Only the settled part reduces the amount due.
+        NSNumber *captured = PPPaymentAdminNonnegativeNumber(dictionary[@"refundCapturedAmount"])
+            ?: PPPaymentAdminNonnegativeNumber(review[@"originalTotal"]) ?: @(record.totalAmount);
+        NSNumber *settled = PPPaymentAdminNonnegativeNumber(dictionary[@"refundSettledAmount"]);
+        if (!settled && [@[@"refunded", @"partially_refunded"] containsObject:record.refundStatus]) {
+            settled = PPPaymentAdminNonnegativeNumber(dictionary[@"refundAmount"]);
+        }
+        record.reviewCapturedAmount = captured;
+        record.settledRefundAmount = settled.doubleValue;
+        record.reviewRefundRemaining = MAX(0.0, round((due.doubleValue - settled.doubleValue) * 100.0) / 100.0);
+    }
+
+    record.deliveredParcelCount = -1;
+    if (record.fulfillmentVersion == 1 && !record.wholesaleRequest) {
+        NSDictionary *summary = PPPaymentAdminSafeDictionary(dictionary[@"fulfillmentSummary"]);
+        NSDictionary *byStatus = PPPaymentAdminSafeDictionary(summary[@"byStatus"]);
+        NSInteger total = PPPaymentAdminNonnegativeNumber(summary[@"total"]).integerValue;
+        record.parcelCount = MAX(total, (NSInteger)record.fulfillmentOrderIDs.count);
+        NSInteger known = 0, arrived = 0;
+        NSString *singleStatus = nil;
+        for (NSString *status in byStatus) {
+            NSNumber *count = PPPaymentAdminNonnegativeNumber(byStatus[status]);
+            if (!count || count.doubleValue != count.integerValue || count.integerValue > total - known) {
+                known = -1;
+                break;
+            }
+            known += count.integerValue;
+            if (count.integerValue > 0) singleStatus = status;
+            if ([@[@"delivered", @"payment_pending", @"payment_confirmed", @"completed"] containsObject:status]) {
+                arrived += count.integerValue;
+            }
+        }
+        if (total > 0 && total == known && total == record.parcelCount &&
+            (!record.fulfillmentOrderIDs.count || total == (NSInteger)record.fulfillmentOrderIDs.count)) {
+            record.deliveredParcelCount = arrived;
+            if (total == 1) record.singleParcelStatus = singleStatus;
+        }
+    }
     NSDictionary *pricingSnapshot = PPPaymentAdminSafeDictionary(dictionary[@"pricingSnapshot"]);
     // Never consult today's Basic Payment Settings for an existing order.
     // Explicit free delivery (0) is valid; unknown is not free.
@@ -964,7 +1022,17 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
 
 + (NSArray<NSString *> *)quickStatusFilterKeys
 {
-    return @[@"all", @"pending", @"paid", @"processing", @"shipped", @"delivered", @"failed", @"cancelled", @"refunded"];
+    return @[@"all", @"pending", @"paid", @"processing", @"shipped", @"delivered", @"failed", @"cancelled", @"refund_due", @"refunded"];
+}
+
+- (NSString *)parcelProgressTitle
+{
+    if (self.parcelCount <= 1) return nil;
+    if (self.deliveredParcelCount < 0) return kLang(@"OrderFlow_MultipleParcels");
+    if (self.deliveredParcelCount == 0 && ([PPPaymentAdminRecord isCancelledLikeStatus:self.rawStatus] ||
+        [PPPaymentAdminRecord isFailureLikeStatus:self.rawStatus])) return nil;
+    return [NSString localizedStringWithFormat:kLang(@"OrderFlow_DeliveredParcels"),
+            (long)self.deliveredParcelCount, (long)self.parcelCount];
 }
 
 - (NSString *)workflowStatusKey
@@ -983,6 +1051,10 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
     }
     if ([PPPaymentAdminRecord isFailureLikeStatus:self.rawStatus]) {
         return @"failed";
+    }
+    if (self.parcelCount > 1 && self.deliveredParcelCount != self.parcelCount &&
+        (self.deliveredParcelCount > 0 || [PPPaymentAdminRecord isDeliveredLikeStatus:self.rawStatus])) {
+        return @"processing";
     }
     if ([PPPaymentAdminRecord isDeliveredLikeStatus:self.rawStatus]) {
         return @"delivered";
@@ -1022,12 +1094,16 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
 
 - (BOOL)matchesFilters:(PPPaymentManagementFilters *)filters
 {
-    if (self.items.count > 0 && self.officialOrderItems.count == 0) return NO;
+    // A reviewed mixed order can have only partner lines left. Retain the
+    // linked official refund through settlement without admitting partner-only orders.
+    if (self.items.count > 0 && self.officialOrderItems.count == 0 && !self.reviewCapturedAmount) return NO;
     PPPaymentManagementFilters *resolvedFilters = filters ?: [PPPaymentManagementFilters defaultFilters];
     NSString *statusFilter = PPPaymentAdminEffectiveString(resolvedFilters.statusKey);
     if (statusFilter.length > 0 && ![statusFilter isEqualToString:@"all"]) {
         NSString *workflowStatus = [self workflowStatusKey];
-        if ([statusFilter isEqualToString:@"refunded"]) {
+        if ([statusFilter isEqualToString:@"refund_due"]) {
+            if (self.reviewRefundRemaining <= 0) return NO;
+        } else if ([statusFilter isEqualToString:@"refunded"]) {
             if (![workflowStatus isEqualToString:@"refunded"] &&
                 ![workflowStatus isEqualToString:@"partially_refunded"]) {
                 return NO;

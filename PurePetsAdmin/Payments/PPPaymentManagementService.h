@@ -32,6 +32,11 @@ typedef void (^PPPaymentAdminSettingsCompletion)(PPPaymentAdminSettings * _Nulla
 - (void)loadFullRecordForOrderID:(NSString *)orderID
                       completion:(PPPaymentAdminRecordCompletion)completion;
 
+- (void)loadFullRecordForOrderID:(NSString *)orderID
+                   requireServer:(BOOL)requireServer
+                      completion:(PPPaymentAdminRecordCompletion)completion
+    NS_SWIFT_NAME(loadFullRecord(forOrderID:requireServer:completion:));
+
 - (void)loadEventsForRequest:(PPPaymentAdminSupportRequest *)request
                    completion:(PPPaymentAdminRequestEventsCompletion)completion;
 
