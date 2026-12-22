@@ -653,16 +653,19 @@ static NSString *DAction(NSString *action) {
 // Only the list has a queue. The existing table header measures this group
 // again when the selected lane, verification message or content size changes.
 - (UIStackView *)deliveryQueueHeader {
-    self.queueTitle = DLabel(DL(@"Driver_Assigned_Queue_Title"), 25, YES, UIColor.ppTextPrimary);
+    self.queueTitle = DLabel(DL(@"Driver_Assigned_Queue_Title"), 28, YES, UIColor.ppTextPrimary);
     self.queueTitle.accessibilityTraits |= UIAccessibilityTraitHeader;
     UILabel *fleet = DLabel(DL(@"AdminHero_Driver_Fleet"), 16, NO, UIColor.ppTextSecondary);
 
     UIButton *refresh = DActionButton(DL(@"AdminHero_Driver_Refresh"), @"arrow.clockwise", NO);
     UIButtonConfiguration *action = refresh.configuration;
-    action.baseForegroundColor = UIColor.ppAccentText;
+    action.baseForegroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        if (traits.accessibilityContrast == UIAccessibilityContrastHigh) return UIColor.ppTextPrimary;
+        return traits.userInterfaceStyle == UIUserInterfaceStyleDark ? UIColor.ppAccentText : UIColor.ppPressedAction;
+    }];
     action.imagePlacement = NSDirectionalRectEdgeTrailing;
-    action.imagePadding = 12;
-    action.contentInsets = NSDirectionalEdgeInsetsMake(7, 0, 7, 0);
+    action.imagePadding = 10;
+    action.contentInsets = NSDirectionalEdgeInsetsMake(10, 15, 10, 15);
     action.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *incoming) {
         NSMutableDictionary *attributes = incoming.mutableCopy;
         attributes[NSFontAttributeName] = DFont(18, YES, UIFontTextStyleHeadline);
@@ -670,43 +673,44 @@ static NSString *DAction(NSString *action) {
     };
     refresh.configuration = action;
     refresh.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
-    refresh.backgroundColor = UIColor.clearColor;
+    refresh.backgroundColor = UIColor.ppPrimaryShiner;
     refresh.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
     refresh.accessibilityLabel = DL(@"Driver_Refresh_Run");
     refresh.accessibilityIdentifier = @"driver.queue.refresh";
     [refresh addTarget:self action:@selector(retryTapped) forControlEvents:UIControlEventTouchUpInside];
     self.queueRefresh = refresh;
 
-    UIStackView *copy = DStack(@[self.queueTitle, fleet, refresh], 5);
+    self.queueSummary = DLabel(DL(@"Driver_Loading"), 16, NO, UIColor.ppTextSecondary);
+    self.queueSummary.accessibilityIdentifier = @"driver.queue.summary";
+    UIStackView *copy = DStack(@[self.queueTitle, self.queueSummary, fleet], 4);
     UIImageView *art = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AdminHeroRoute"]];
     art.contentMode = UIViewContentModeScaleAspectFit;
     art.isAccessibilityElement = NO;
     self.queueArtwork = art;
 
-    UIStackView *card = [[UIStackView alloc] initWithArrangedSubviews:@[copy, art]];
-    card.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    card.axis = UILayoutConstraintAxisHorizontal;
-    card.alignment = UIStackViewAlignmentCenter;
-    card.spacing = 12;
-    card.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(21, 18, 10, 18);
+    UIStackView *heading = [[UIStackView alloc] initWithArrangedSubviews:@[copy, art]];
+    heading.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    heading.axis = UILayoutConstraintAxisHorizontal;
+    heading.alignment = UIStackViewAlignmentCenter;
+    heading.spacing = 12;
+    heading.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(5, 6, 0, 6);
+    heading.layoutMarginsRelativeArrangement = YES;
+
+    UIStackView *card = DStack(@[heading, refresh], 12);
+    card.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(12, 12, 12, 12);
     card.layoutMarginsRelativeArrangement = YES;
     card.backgroundColor = UIColor.ppSurface;
-    card.layer.cornerRadius = 23;
+    card.layer.cornerRadius = 24;
     card.layer.cornerCurve = kCACornerCurveContinuous;
 
-    NSLayoutConstraint *artWidth = [art.widthAnchor constraintEqualToConstant:90];
+    NSLayoutConstraint *artWidth = [art.widthAnchor constraintEqualToConstant:94];
     artWidth.priority = UILayoutPriorityDefaultHigh;
+    [art setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [NSLayoutConstraint activateConstraints:@[
         artWidth,
         [art.widthAnchor constraintLessThanOrEqualToAnchor:card.widthAnchor multiplier:0.26],
         [art.heightAnchor constraintEqualToAnchor:art.widthAnchor multiplier:90.0 / 94.0]
     ]];
-
-    self.queueSummary = DLabel(DL(@"Driver_Loading"), 16, NO, UIColor.ppTextSecondary);
-    self.queueSummary.accessibilityIdentifier = @"driver.queue.summary";
-    UIStackView *caption = DStack(@[self.queueSummary], 0);
-    caption.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 18, 0, 18);
-    caption.layoutMarginsRelativeArrangement = YES;
 
     UIStackView *lanes = [UIStackView new];
     lanes.spacing = 3;
@@ -746,8 +750,7 @@ static NSString *DAction(NSString *action) {
     }
     [self updateLaneButtonAppearancesAnimated:NO];
 
-    UIStackView *group = DStack(@[card, caption, lanes], 12);
-    [group setCustomSpacing:16 afterView:caption];
+    UIStackView *group = DStack(@[card, lanes], 12);
     group.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 4, 0, 4);
     group.layoutMarginsRelativeArrangement = YES;
     return group;

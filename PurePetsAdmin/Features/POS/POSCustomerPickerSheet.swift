@@ -1530,14 +1530,19 @@ private struct POSCustomerIdentityCell: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            selectionButton
+            HStack(spacing: 0) {
+                selectionButton
+                if onEdit != nil && !typeSize.isAccessibilitySize {
+                    editButton.padding(.trailing, AdminSpacing.sm)
+                }
+            }
             if let credit = creditSummary, credit.shouldDisplayCreditView {
                 remainingCreditBadge(credit)
                     .padding(.leading, typeSize.isAccessibilitySize ? AdminSpacing.base : 72)
                     .padding(.trailing, AdminSpacing.base)
                     .padding(.vertical, AdminSpacing.sm)
             }
-            if showsCreditAction || onEdit != nil {
+            if showsCreditAction || (onEdit != nil && typeSize.isAccessibilitySize) {
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
                     : AnyLayout(HStackLayout(alignment: .center, spacing: AdminSpacing.base))
@@ -1545,7 +1550,7 @@ private struct POSCustomerIdentityCell: View {
                     if showsCreditAction, let branchID = creditBranchID {
                         POSCreditAccountLink(customerID: customer.id, branchID: branchID, compact: true, opensCollection: true)
                     }
-                    if onEdit != nil { editButton }
+                    if onEdit != nil && typeSize.isAccessibilitySize { editButton }
                 }
                 .padding(.leading, typeSize.isAccessibilitySize ? AdminSpacing.base : 72)
                 .padding(.trailing, AdminSpacing.base)
@@ -1605,8 +1610,8 @@ private struct POSCustomerIdentityCell: View {
                 }
             }
             .padding(.horizontal, AdminSpacing.base)
-            .padding(.top, AdminSpacing.base)
-            .padding(.bottom, (creditSummary?.shouldDisplayCreditView == true) || showsCreditAction || onEdit != nil ? AdminSpacing.xs : AdminSpacing.base)
+            .padding(.top, AdminSpacing.sm)
+            .padding(.bottom, (creditSummary?.shouldDisplayCreditView == true) || showsCreditAction || (onEdit != nil && typeSize.isAccessibilitySize) ? AdminSpacing.xs : AdminSpacing.sm)
             .frame(maxWidth: .infinity, minHeight: AdminTouchTarget.minimum, alignment: .leading)
             .contentShape(Rectangle())
         }
@@ -1667,8 +1672,15 @@ private struct POSCustomerIdentityCell: View {
 
     private var editButton: some View {
         Button { onEdit?() } label: {
-            Label(Language.get("POS_Customer_EditButton", alter: nil), systemImage: "pencil.line")
-                .font(AdminType.footnoteBold)
+            Group {
+                if typeSize.isAccessibilitySize {
+                    Label(Language.get("POS_Customer_EditButton", alter: nil), systemImage: "pencil.line")
+                } else {
+                    Image(systemName: "pencil.line")
+                        .frame(width: AdminTouchTarget.minimum, height: AdminTouchTarget.minimum)
+                }
+            }
+                .font(AdminType.bodyBold)
                 .foregroundStyle(AdminSurface.secondaryText)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -2233,13 +2245,15 @@ private struct iPhoneCustomerSensoryDeck: View {
 
     private var iPhoneSearchChamber: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: AdminSpacing.lg) {
+            VStack(alignment: .leading, spacing: AdminSpacing.md) {
                 VStack(alignment: .leading, spacing: AdminSpacing.md) {
-                    Text(purpose.subtitle(canCreate: canCreateCustomer))
-                        .font(AdminType.subheadline)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if purpose.isManagingCustomers {
+                        Text(purpose.subtitle(canCreate: canCreateCustomer))
+                            .font(AdminType.subheadline)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     searchField
                     if canCreateCustomer || canAttachAppUser { directoryActions }
                 }
@@ -2440,7 +2454,7 @@ private struct iPhoneCustomerSensoryDeck: View {
     }
 
     private var recentCustomers: some View {
-        VStack(alignment: .leading, spacing: AdminSpacing.md) {
+        VStack(alignment: .leading, spacing: AdminSpacing.sm) {
             Text(text("POS_Customer_RecentWalkIns"))
                 .font(AdminType.headlineBold)
                 .foregroundStyle(AdminSurface.primaryText)
@@ -2485,7 +2499,7 @@ private struct iPhoneCustomerSensoryDeck: View {
                     Text(customer.initials)
                         .font(PPBrandFont.bold(16, relativeTo: .subheadline))
                         .foregroundStyle(AdminSurface.primary)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 30, height: 30)
                         .background(AdminSurface.surface, in: Circle())
                         .accessibilityHidden(true)
                 }
@@ -2523,7 +2537,7 @@ private struct iPhoneCustomerSensoryDeck: View {
             .padding(.vertical, 8)
             .frame(
                 maxWidth: typeSize.isAccessibilitySize ? .infinity : nil,
-                minHeight: 64,
+                minHeight: 52,
                 alignment: .leading
             )
             .background(AdminSurface.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))

@@ -241,7 +241,11 @@ struct POSCompletedReceiptSheet: View {
     let receipt: POSCompletedReceipt
     let notice: String?
 
-    init(receipt: POSCompletedReceipt, notice: String? = nil) {
+    private let fromQuickSale: Bool
+    @Environment(\.dynamicTypeSize) private var receiptTypeSize
+
+    init(receipt: POSCompletedReceipt, notice: String? = nil, fromQuickSale: Bool = false) {
+        self.fromQuickSale = fromQuickSale
         self.receipt = receipt
         self.notice = notice
     }
@@ -367,12 +371,15 @@ struct POSCompletedReceiptSheet: View {
     }
 
     private var receiptPaper: some View {
-        VStack(spacing: 16) {
-            VStack(spacing: 7) {
+        VStack(spacing: fromQuickSale ? 12 : 16) {
+            let heading = fromQuickSale && !receipt.isRefunded && receiptTypeSize < .xxLarge
+                ? AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+                : AnyLayout(VStackLayout(spacing: 7))
+            heading {
                 Image("LogoV5")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 68, height: 68)
+                    .frame(width: fromQuickSale ? 40 : 68, height: fromQuickSale ? 40 : 68)
                     .accessibilityHidden(true)
 
                 Text(Language.isRTL() ? "بيور بتس" : "PURE PETS")
@@ -456,7 +463,7 @@ struct POSCompletedReceiptSheet: View {
             .padding(.top, 2)
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 22)
+        .padding(.vertical, fromQuickSale ? 14 : 22)
         .frame(maxWidth: 520)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
@@ -844,7 +851,7 @@ struct POSCompletedReceiptSheet: View {
             Button {
                 dismiss()
             } label: {
-                Text(Language.get("POS_Receipt_Done", alter: "تم"))
+                Text(Language.get(fromQuickSale ? "POS_Receipt_NextSale" : "POS_Receipt_Done", alter: nil))
                     .font(Font.custom("Beiruti-Bold", size: 16, relativeTo: .callout))
                     .foregroundColor(AdminSurface.primaryText)
                     .frame(maxWidth: .infinity, minHeight: 44)

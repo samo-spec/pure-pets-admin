@@ -1095,7 +1095,6 @@ private struct AdminDeckSectionHeader: View {
     }
 }
 
-/// The caption sits outside the button so a workload number never looks like a route.
 @MainActor
 private struct AdminTabHero: View {
     enum Artwork {
@@ -1127,156 +1126,156 @@ private struct AdminTabHero: View {
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.colorSchemeContrast) private var contrast
 
+    @Environment(\.colorScheme) private var scheme
+
     private var accent: Color {
-        contrast == .increased ? AdminSurface.primaryText : Color(uiColor: .ppAccentText)
+        if contrast == .increased { return AdminSurface.primaryText }
+        return scheme == .dark ? Color(uiColor: .ppAccentText) : AdminSurface.primaryPressed
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) {
-                if wholeCard, let primary {
-                    Button(action: primary.perform) {
-                        content
-                            .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 4) {
+            if wholeCard, let primary {
+                Button(action: primary.perform) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        header
+                        actionLabel(primary.title)
                     }
-                    .buttonStyle(NextGenTactileCardButtonStyle())
-                    .accessibilityElement(children: .combine)
-                } else {
-                    content
+                    .contentShape(Rectangle())
                 }
-
-                if let secondary {
-                    Divider().padding(.horizontal, 18)
-                    Button(action: secondary.perform) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "location.north.line")
-                                .accessibilityHidden(true)
-                            Text(secondary.title)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 4)
-                            Image(systemName: "chevron.forward")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(AdminSurface.secondaryText)
-                                .accessibilityHidden(true)
-                        }
-                        .font(AdminType.headlineBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 12)
-                        .frame(minHeight: 54)
-                        .contentShape(Rectangle())
+                .buttonStyle(NextGenTactileCardButtonStyle())
+                .accessibilityElement(children: .combine)
+            } else {
+                header
+                if let primary {
+                    Button(action: primary.perform) {
+                        actionLabel(primary.title)
                     }
                     .buttonStyle(V6CardButtonStyle())
                 }
             }
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
 
+            if let secondary {
+                Button(action: secondary.perform) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "location.north.line")
+                            .accessibilityHidden(true)
+                        Text(secondary.title)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward")
+                            .font(.footnote.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                    .font(AdminType.headlineBold)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(V6CardButtonStyle())
+            }
+        }
+        .padding(12)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .multilineTextAlignment(.leading)
+    }
+
+    private var header: some View {
+        Group {
+            switch artwork {
+            case .illustration(let name):
+                HStack(spacing: 12) {
+                    copy
+                    if !typeSize.isAccessibilitySize {
+                        Image(name)
+                            .renderingMode(.original)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: typeSize >= .xxLarge ? 68 : (widthClass == .regular ? 106 : 92))
+                            .accessibilityHidden(true)
+                    }
+                }
+            case .initials(let letters):
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(spacing: 14))
+                layout {
+                    Text(verbatim: letters)
+                        .font(AdminType.title3Bold)
+                        .foregroundStyle(accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: 62, height: 62)
+                        .background(AdminSurface.primarySoft, in: Circle())
+                        .accessibilityHidden(true)
+                    copy
+                }
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.top, 5)
+        .padding(.bottom, primary == nil ? 6 : 12)
+    }
+
+    private var copy: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.custom("Beiruti-Bold", size: 28, relativeTo: .title))
+                .foregroundStyle(AdminSurface.primaryText)
+                .accessibilityAddTraits(.isHeader)
+            Text(detail)
+                .font(AdminType.calloutBold)
+                .foregroundStyle(AdminSurface.secondaryText)
+            if let email, !email.isEmpty {
+                Text(verbatim: email)
+                    .font(AdminType.subheadline)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .textSelection(.enabled)
+                    .environment(\.layoutDirection, .leftToRight)
+            }
             if let metric, metric.count != nil || metric.loading {
                 let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                    : AnyLayout(HStackLayout(spacing: 7))
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
                 layout {
                     if let count = metric.count {
                         Text(count, format: .number.locale(Locale(identifier: Language.currentLanguageCode())))
                             .font(AdminType.headlineBold)
                             .monospacedDigit()
-                            .foregroundStyle(AdminSurface.primaryText)
-                            .layoutPriority(1)
+                            .foregroundStyle(accent)
                     } else {
-                        ProgressView().controlSize(.small)
+                        ProgressView().controlSize(.small).accessibilityHidden(true)
                     }
                     Text(metric.title)
-                        .font(AdminType.calloutBold)
+                        .font(AdminType.subheadline)
                         .foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 18)
+                .padding(.top, 3)
                 .accessibilityElement(children: .combine)
             }
         }
-        .multilineTextAlignment(.leading)
-    }
-
-    private var content: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                if typeSize.isAccessibilitySize, case .initials = artwork {
-                    artworkView.accessibilityHidden(true)
-                }
-                Text(title)
-                    .font(.custom("Beiruti-Bold", size: 28, relativeTo: .title))
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(detail)
-                    .font(AdminType.calloutBold)
-                    .foregroundStyle(AdminSurface.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let email, !email.isEmpty {
-                    Text(verbatim: email)
-                        .font(AdminType.subheadline)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .textSelection(.enabled)
-                        .environment(\.layoutDirection, .leftToRight)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if let primary {
-                    if wholeCard {
-                        actionLabel(primary.title)
-                    } else {
-                        Button(action: primary.perform) {
-                            actionLabel(primary.title)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(V6CardButtonStyle())
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if !typeSize.isAccessibilitySize {
-                artworkView
-                    .accessibilityHidden(true)
-                    .padding(.bottom, 12)
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 21)
-        .padding(.bottom, primary == nil ? 20 : 10)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func actionLabel(_ text: String) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Text(text)
                 .font(.custom("Beiruti-Bold", size: 18, relativeTo: .headline))
                 .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
             Image(systemName: "arrow.forward")
-                .font(.body.weight(.medium))
+                .font(.body.weight(.semibold))
                 .accessibilityHidden(true)
         }
         .foregroundStyle(accent)
-        .frame(minHeight: 44, alignment: .leading)
-        .padding(.top, 2)
-    }
-
-    @ViewBuilder private var artworkView: some View {
-        switch artwork {
-        case .illustration(let name):
-            Image(name)
-                .renderingMode(.original)
-                .resizable()
-                .scaledToFit()
-                .frame(minWidth: 62, idealWidth: 90, maxWidth: widthClass == .regular ? 108 : 90)
-        case .initials(let letters):
-            Text(verbatim: letters)
-                .font(AdminType.title3Bold)
-                .foregroundStyle(accent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .frame(width: 58, height: 58)
-                .background(AdminSurface.primarySoft, in: Circle())
-        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 10)
+        .frame(minHeight: 48)
+        .background(AdminSurface.primarySoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 
@@ -1577,14 +1576,7 @@ private struct AdminWorkDeckView: View {
                 triggerHaptic(.medium)
                 router.present(.pointOfSale, session: session)
             },
-            wholeCard: !isPadWide,
-            metric: .init(
-                count: commandState.snapshot?.operations.awaitingFulfillment,
-                title: commandState.snapshot == nil
-                    ? Language.get("AdminHero_POS_Loading", alter: "Loading…")
-                    : Language.get("AXO_Work_Metric", alter: "orders awaiting fulfillment"),
-                loading: commandState.isRefreshing && commandState.snapshot == nil
-            )
+            wholeCard: !isPadWide
         )
     }
 

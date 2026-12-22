@@ -1834,11 +1834,13 @@ final class POSFastSellViewModel: ObservableObject {
             .sink { [weak self] newBranch in
                 guard let self = self else { return }
                 let nextBranchID = PPBranchInventoryResolver.canonicalBranchID(newBranch?.branchID)
-                if let previous = self.lastObservedBranchID, previous != nextBranchID, !self.cartItems.isEmpty {
-                    self.cartItems.removeAll()
+                // Reloading the same branch must never discard a sale. A real
+                // change invalidates all branch-specific draft data together.
+                if self.lastObservedBranchID != nextBranchID {
+                    if self.lastObservedBranchID != nil { self.resetBranchDraft() }
+                    self.lastObservedBranchID = nextBranchID
+                    self.invalidateSubmissionCommand()
                 }
-                self.lastObservedBranchID = nextBranchID
-                self.invalidateSubmissionCommand()
                 self.invalidateCreditContext()
                 self.hideCreditReceiptOnSessionChange()
                 self.objectWillChange.send()
@@ -2871,6 +2873,27 @@ final class POSFastSellViewModel: ObservableObject {
             ])
             invalidateSubmissionCommand()
         }
+    }
+
+    var hasBranchDraft: Bool {
+        !cartItems.isEmpty || selectedCustomer != nil || appliedDiscount != nil ||
+        deliveryFee != 0 || attachedCheque != nil || selectedPaymentMethod != "cash" || salesChannel != .retail
+    }
+
+    private func resetBranchDraft() {
+        // Keep durable credit recovery, submission tokens and completed receipts intact.
+        cartItems = []
+        selectedCustomer = nil
+        appliedDiscount = nil
+        deliveryFee = 0
+        attachedCheque = nil
+        selectedPaymentMethod = "cash"
+        salesChannel = .retail
+        unsupportedWholesaleCartItems = []
+        showWholesaleReconciliationAlert = false
+        priceDiscrepancy = nil
+        catalogSearchText = ""
+        catalogFilter = .all
     }
 
     func clearCart() {
@@ -4211,7 +4234,6 @@ struct AdminPOSFastSellView: View {
     @ScaledMetric(relativeTo: .title2) private var commandEnglishTitleSize: CGFloat = 24
     @ScaledMetric(relativeTo: .body) private var commandEnglishSearchSize: CGFloat = 14
     @ScaledMetric(relativeTo: .caption) private var commandEnglishBranchSize: CGFloat = 12
-    @ScaledMetric(relativeTo: .subheadline) private var commandEnglishFilterSize: CGFloat = 13
     @FocusState private var isSearchFocused: Bool
     @StateObject private var viewModel = POSFastSellViewModel()
     @StateObject private var unitPicker = POSUnitPickerState()
@@ -4220,6 +4242,9 @@ struct AdminPOSFastSellView: View {
     @State private var pendingVariantHandoff: POSVariantPickerHandoff?
     @ObservedObject private var branchStore = BranchContextStore.shared
     @State private var isBranchPickerVisible = false
+    @State private var pendingBranchID: String?
+    @State private var confirmsBranchChange = false
+    @State private var branchSelectionFailed = false
     @State private var showsReservedLivePets = false
     @State private var showsDeepLogInspector = false
     @State private var showsWholesaleInbox = false
@@ -4264,18 +4289,32 @@ struct AdminPOSFastSellView: View {
     var body: some View {
         posContent
             .onChange(of: isSearchFocused) { focused in
-                if focused && isTransactionContextCollapsed {
-                    withAnimation(AdminAnimation.motion(.spring(response: 0.35, dampingFraction: 0.82), reduceMotion: reduceMotion)) {
-                        isTransactionContextCollapsed = false
-                    }
-                }
+                if !focused { isTransactionContextCollapsed = false }
             }
             .onChange(of: viewModel.catalogFilter) { _ in
-                if isTransactionContextCollapsed {
-                    withAnimation(AdminAnimation.motion(.spring(response: 0.35, dampingFraction: 0.82), reduceMotion: reduceMotion)) {
-                        isTransactionContextCollapsed = false
-                    }
-                }
+                isTransactionContextCollapsed = false
+            }
+            .sheet(isPresented: $isBranchPickerVisible, onDismiss: reviewPendingBranch) {
+                // Defer mutation until the picker has dismissed. Its active row
+                // stays in place and Cancel leaves the current sale untouched.
+                PPBranchSelectionGateView(allowGlobalAccess: false, onSelectBranch: { branch in
+                    pendingBranchID = branch.branchID
+                })
+            }
+            .alert(branchChangeTitle, isPresented: $confirmsBranchChange) {
+                Button(Language.get("Cancel", alter: nil), role: .cancel) { pendingBranchID = nil }
+                Button(Language.get("POS_Switch_Clear", alter: nil), role: .destructive) { applyPendingBranch() }
+            } message: {
+                Text(Language.get("POS_Switch_Warning", alter: nil))
+            }
+            .alert(Language.get("BranchContext_Selection_Failed", alter: nil), isPresented: $branchSelectionFailed) {
+                Button(Language.get("OK", alter: nil), role: .cancel) {}
+            }
+            .onChange(of: branchStore.activeBranch?.branchID) { _ in
+                scanAmbiguousMatches = []
+                lastScannedCode = nil
+                isTransactionContextCollapsed = false
+                flyPayload = nil
             }
             .enableSwipeToPop(isEnabled: !viewModel.isCheckoutBusy) {
                 dismissKeyboard()
@@ -4289,6 +4328,34 @@ struct AdminPOSFastSellView: View {
                     dismiss()
                 }
             }
+    }
+
+    private var branchChangeTitle: String {
+        let name = branchStore.availableBranches.first { $0.branchID == pendingBranchID }?.localizedName() ?? ""
+        return String(format: Language.get("POS_Switch_Title", alter: nil), name)
+    }
+
+    private func reviewPendingBranch() {
+        guard let id = pendingBranchID, id != branchStore.activeBranch?.branchID else {
+            pendingBranchID = nil
+            return
+        }
+        if viewModel.hasBranchDraft {
+            confirmsBranchChange = true
+        } else {
+            applyPendingBranch()
+        }
+    }
+
+    private func applyPendingBranch() {
+        defer { pendingBranchID = nil }
+        guard let id = pendingBranchID, id != branchStore.activeBranch?.branchID else { return }
+        guard !viewModel.isCheckoutBusy, viewModel.completedReceipt == nil,
+              let branch = branchStore.availableBranches.first(where: { $0.branchID == id }),
+              branchStore.selectBranch(branch) else {
+            branchSelectionFailed = true
+            return
+        }
     }
 
     private var posContent: some View {
@@ -4332,7 +4399,7 @@ struct AdminPOSFastSellView: View {
                     // `catalogGrid` owns its own empty presentation, and
                     // `commandStatusView` owns the loading/error banners, so the
                     // catalog has exactly one empty-state source of truth here.
-                    catalogGrid
+                    catalogGrid(width: catalogWidth)
 
                 }
 
@@ -4344,6 +4411,8 @@ struct AdminPOSFastSellView: View {
                         cartPulse: cartPulse,
                         availableHeight: max(160, geometry.size.height - topClearance),
                         isSidePanel: wideCounter,
+                        isSearching: isSearchFocused && !wideCounter,
+                        endSearch: dismissKeyboard,
                         onOpenUnitPicker: { openUnitPicker(for: $0) },
                         onOpenDiscount: {
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -4372,6 +4441,8 @@ struct AdminPOSFastSellView: View {
                     .layoutPriority(2)
                     .padding(.top, wideCounter ? 8 : 0)
                 }
+                .disabled(viewModel.isCheckoutBusy)
+                .accessibilityHidden(viewModel.isCheckoutBusy)
                 .padding(.top, topClearance)
                 .background(alignment: .top) {
                     commandPaper.frame(height: topClearance)
@@ -4384,6 +4455,9 @@ struct AdminPOSFastSellView: View {
             }
 
             if viewModel.isCheckoutBusy {
+                Color.black.opacity(colorScheme == .dark ? 0.25 : 0.08)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
                 // Two distinct phases: the callable is still in flight vs. the
                 // sale is committed and the authoritative receipt is being
                 // fetched. They are not interchangeable — the second is no
@@ -4394,6 +4468,8 @@ struct AdminPOSFastSellView: View {
                         : Language.get("POS_Submitting", alter: "جارٍ إتمام البيع...")
                 )
                 .ignoresSafeArea()
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.updatesFrequently)
             }
 
         }
@@ -4568,7 +4644,7 @@ struct AdminPOSFastSellView: View {
             get: { viewModel.completedReceipt },
             set: { if $0 == nil { viewModel.acknowledgeCompletedReceipt() } }
         )) { receipt in
-            POSCompletedReceiptSheet(receipt: receipt, notice: viewModel.receiptNotice)
+            POSCompletedReceiptSheet(receipt: receipt, notice: viewModel.receiptNotice, fromQuickSale: true)
         }
         .sheet(item: $viewModel.priceDiscrepancy) { discrepancy in
             let matchedItem = viewModel.cartItems.first(where: { $0.accessory.accessoryID == discrepancy.productID })
@@ -4829,18 +4905,17 @@ struct AdminPOSFastSellView: View {
         .disabled(viewModel.isCheckoutBusy)
     }
 
+    private var hidesContext: Bool { isTransactionContextCollapsed || isSearchFocused }
+
     private func commandDeckContent(availableWidth: CGFloat) -> some View {
         VStack(spacing: 0) {
-            commandHeaderView
-                .frame(maxWidth: .infinity)
-                .background(commandPaper)
-                .zIndex(2)
+            if !isSearchFocused {
+                commandHeaderView
+                    .frame(maxWidth: .infinity)
+                    .background(commandPaper)
+                    .zIndex(2)
+            }
             VStack(spacing: 0) {
-                if isBranchPickerVisible {
-                    PPAdminBranchSwitcherBar(style: .compact, horizontalPadding: 0)
-                        .padding(.bottom, AdminSpacing.sm)
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
-                }
                 transactionContextView(availableWidth: availableWidth - 32)
                     .fixedSize(horizontal: false, vertical: true)
                     .background {
@@ -4851,17 +4926,12 @@ struct AdminPOSFastSellView: View {
                             )
                         }
                     }
-                     .padding(.horizontal, 10)
-                    .background(commandSearchBackground, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(commandSeparator.opacity(0.8), lineWidth: 1))
-                    .opacity(isTransactionContextCollapsed ? 0 : 1)
-                    // Explicit measured endpoints interpolate continuously; an
-                    // intrinsic (nil) endpoint can snap during scroll relayout.
-                    .frame(height: isTransactionContextCollapsed ? 0 : transactionContextHeight, alignment: .top)
+                    .opacity(hidesContext ? 0 : 1)
+                    .frame(height: hidesContext ? 0 : transactionContextHeight, alignment: .top)
                     .clipped()
-                    .allowsHitTesting(!isTransactionContextCollapsed)
-                    .accessibilityHidden(isTransactionContextCollapsed)
-                    .padding(.bottom, isTransactionContextCollapsed ? 0 : 10)
+                    .allowsHitTesting(!hidesContext)
+                    .accessibilityHidden(hidesContext)
+                    .padding(.bottom, hidesContext ? 0 : 4)
                     .onPreferenceChange(POSTransactionContextHeightKey.self) { height in
                         guard height > 0, abs(height - (transactionContextHeight ?? 0)) > 0.5 else { return }
                         DispatchQueue.main.async {
@@ -4872,7 +4942,7 @@ struct AdminPOSFastSellView: View {
                     }
                     .zIndex(1)
                 omniSearchAndFilterBar
-                    .padding(.bottom, 10)
+                    .padding(.vertical, isSearchFocused ? 6 : 4)
                     .zIndex(1)
                 commandStatusView
             }
@@ -4896,7 +4966,7 @@ struct AdminPOSFastSellView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.bottom, 10)
+        .padding(.bottom, 2)
         .padding(.horizontal, 16)
     }
 
@@ -4929,13 +4999,12 @@ struct AdminPOSFastSellView: View {
         Button {
             dismissKeyboard()
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            withAnimation(reduceMotion ? nil : AdminAnimation.disclosure) {
-                isBranchPickerVisible.toggle()
-            }
+            pendingBranchID = nil
+            isBranchPickerVisible = true
         } label: {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(Language.get("POS_Header_Title", alter: nil))
-                    .font(PPBrandFont.bold(Language.isRTL() ? 29 : 24, relativeTo: .title2))
+                    .font(PPBrandFont.bold(Language.isRTL() ? 25 : 22, relativeTo: .title2))
                     .tracking(Language.isRTL() ? 0 : -0.5)
                     .foregroundStyle(commandInk)
                     .fixedSize(horizontal: false, vertical: true)
@@ -4957,8 +5026,9 @@ struct AdminPOSFastSellView: View {
                             .environment(\.layoutDirection, .leftToRight)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    POSHeaderIcon(.down, size: 12)
-                        .rotationEffect(.degrees(isBranchPickerVisible ? 180 : 0))
+                    if branchStore.canSwitchBranch {
+                        POSHeaderIcon(.down, size: 12)
+                    }
                 }
                 .foregroundStyle(commandMuted)
             }
@@ -4968,7 +5038,8 @@ struct AdminPOSFastSellView: View {
         .buttonStyle(POSVariantPressStyle())
         .accessibilityLabel("\(Language.get("POS_Header_Title", alter: nil)), \(Language.get("POS_Header_Branch", alter: nil))")
         .accessibilityValue(branchDisplayCode.isEmpty ? branchDisplayName : "\(branchDisplayName), \(branchDisplayCode)")
-        .accessibilityHint(Language.get("POS_Header_BranchHint", alter: nil))
+        .disabled(!branchStore.canSwitchBranch)
+        .accessibilityHint(Language.get(branchStore.canSwitchBranch ? "POS_Header_BranchHint" : "BranchContext_SingleBranch_Hint", alter: nil))
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("admin.pos.header.branch")
     }
@@ -4988,7 +5059,7 @@ struct AdminPOSFastSellView: View {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             showsReservedLivePets = true
         } label: {
-            VStack(spacing: 4) {
+            HStack(spacing: 5) {
                 POSHeaderIcon(.reservation, size: 20)
                     .environment(\.layoutDirection, .leftToRight)
                 Text(Language.get("POS_Header_Reservations", alter: nil))
@@ -4998,7 +5069,6 @@ struct AdminPOSFastSellView: View {
             .foregroundStyle(commandAccent)
             .padding(.horizontal, 8)
             .frame(minWidth: 60, minHeight: AdminTouchTarget.minimum)
-            .background(commandSearchBackground, in: RoundedRectangle(cornerRadius: 13))
             .contentShape(Rectangle())
         }
         .buttonStyle(POSVariantPressStyle())
@@ -5067,20 +5137,18 @@ struct AdminPOSFastSellView: View {
             }
         } label: {
             HStack(spacing: AdminSpacing.sm) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(Language.get("POS_Header_SaleType", alter: nil))
-                        .font(commandFieldLabelFont)
-                        .foregroundStyle(commandMuted)
-                    Text(viewModel.salesChannel.title)
-                        .font(commandFieldValueFont)
-                        .foregroundStyle(commandInk)
-                }
-                .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: viewModel.salesChannel.symbol)
+                    .foregroundStyle(commandMuted)
+                    .accessibilityHidden(true)
+                Text(viewModel.salesChannel.title)
+                    .font(commandFieldValueFont)
+                    .foregroundStyle(commandInk)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 5)
                 POSHeaderIcon(.down, size: 14)
                     .foregroundStyle(commandInk)
             }
-            .padding(.vertical, 10)
+            .padding(.vertical, 2)
             .frame(minWidth: AdminTouchTarget.minimum, minHeight: AdminTouchTarget.minimum, alignment: .leading)
             .contentShape(Rectangle())
         }
@@ -5099,21 +5167,17 @@ struct AdminPOSFastSellView: View {
                 showsCustomerPicker = true
             } label: {
                 HStack(spacing: AdminSpacing.sm) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Language.get("POS_Customer_BoundLabel", alter: nil))
-                            .font(commandFieldLabelFont)
-                            .foregroundStyle(commandMuted)
-                        Text(viewModel.selectedCustomer?.name ?? Language.get("POS_Header_AddCustomer", alter: nil))
-                            .font(commandFieldValueFont)
-                            .foregroundStyle(viewModel.selectedCustomer == nil ? commandAccent : Color(uiColor: .ppAccentText))
-                            .lineLimit(usesExpandedHeaderLayout ? nil : 2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    Image(systemName: viewModel.selectedCustomer == nil ? "person.badge.plus" : "person.crop.circle.fill")
+                        .foregroundStyle(commandAccent)
+                        .accessibilityHidden(true)
+                    Text(viewModel.selectedCustomer?.name ?? Language.get("POS_Header_AddCustomer", alter: nil))
+                        .font(commandFieldValueFont)
+                        .foregroundStyle(viewModel.selectedCustomer == nil ? commandAccent : commandInk)
+                        .lineLimit(usesExpandedHeaderLayout ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: AdminSpacing.xs)
-                    POSHeaderIcon(viewModel.selectedCustomer == nil ? .plus : .down, size: 14)
-                        .foregroundStyle(commandInk)
                 }
-                .padding(.vertical, 10)
+                .padding(.vertical, 2)
                 .frame(maxWidth: .infinity, minHeight: AdminTouchTarget.minimum, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -5582,8 +5646,8 @@ struct AdminPOSFastSellView: View {
         }
         .padding(.leading, 12)
         .padding(.trailing, (viewModel.catalogSearchText.isEmpty && !isSearchFocused) ? 12 : 4)
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, minHeight: 56)
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, minHeight: 48)
     }
 
     private var searchControlDivider: some View {
@@ -5604,7 +5668,7 @@ struct AdminPOSFastSellView: View {
             .foregroundStyle(commandAccent)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .frame(minWidth: 48, maxWidth: usesExpandedHeaderLayout ? .infinity : nil, minHeight: 56)
+            .frame(minWidth: 48, maxWidth: usesExpandedHeaderLayout ? .infinity : nil, minHeight: 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(POSVariantPressStyle())
@@ -5627,20 +5691,16 @@ struct AdminPOSFastSellView: View {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             showsCategoryLens = true
         } label: {
-            HStack(spacing: 7) {
-                POSHeaderIcon(.filter, size: 15)
-                Text(viewModel.catalogFilter == .all
-                     ? Language.get("POS_Header_AllProducts", alter: nil)
-                     : Language.get(viewModel.catalogFilter.titleKey, alter: viewModel.catalogFilter.fallbackTitle))
-                    .font(Language.isRTL() ? PPBrandFont.medium(15, relativeTo: .subheadline) : .system(size: commandEnglishFilterSize, weight: .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                POSHeaderIcon(.down, size: 12)
-            }
-            .foregroundStyle(commandInk)
-            .padding(.horizontal, 14)
-            .frame(minWidth: 64, minHeight: 56)
-            .contentShape(Rectangle())
+            POSHeaderIcon(.filter, size: 19)
+                .foregroundStyle(viewModel.catalogFilter == .all ? commandMuted : commandAccent)
+                .frame(minWidth: 46, minHeight: 48)
+                .overlay(alignment: .topTrailing) {
+                    if viewModel.catalogFilter != .all {
+                        Circle().fill(commandAccent).frame(width: 6, height: 6)
+                            .padding(7).accessibilityHidden(true)
+                    }
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(POSVariantPressStyle())
         .accessibilityLabel(Language.get("POS_FilterButton", alter: nil))
@@ -5820,9 +5880,14 @@ struct AdminPOSFastSellView: View {
     }
 
     @ViewBuilder
-    private var catalogGrid: some View {
+    private func catalogGrid(width: CGFloat) -> some View {
         let items = viewModel.catalogDisplayItems
-        if items.isEmpty {
+        if items.isEmpty && viewModel.allAccessories.isEmpty &&
+            (viewModel.isCatalogLoading || viewModel.catalogErrorMessage != nil) {
+            // The status row owns loading and retry. No empty results until a snapshot arrives.
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityHidden(true)
+        } else if items.isEmpty {
             let trimmed = trimmedCatalogQuery
             let counts = !trimmed.isEmpty ? viewModel.progressiveDisplayCounts(for: trimmed) : [:]
             let allCount = counts[.all, default: 0]
@@ -5892,7 +5957,7 @@ struct AdminPOSFastSellView: View {
         } else {
             ScrollView {
                 LazyVGrid(
-                    columns: catalogGridColumns,
+                    columns: catalogGridColumns(width: width),
                     spacing: 8
                 ) {
                     ForEach(items) { item in
@@ -5932,10 +5997,9 @@ struct AdminPOSFastSellView: View {
         }
     }
 
-    private var catalogGridColumns: [GridItem] {
-        // Keep the quick-sale catalog consistently three-up on standard text
-        // sizes. At accessibility sizes, return to a single readable column.
-        let count = dynamicTypeSize.isAccessibilitySize ? 1 : 3
+    private func catalogGridColumns(width: CGFloat) -> [GridItem] {
+        let count = dynamicTypeSize.isAccessibilitySize ? 1 :
+            (width < 360 || dynamicTypeSize >= .xxLarge ? 2 : 3)
         return Array(
             repeating: GridItem(.flexible(minimum: 0), spacing: 8),
             count: count
@@ -6157,13 +6221,15 @@ struct AdminPOSFastSellView: View {
         }
 
         flyProgress = 0
-        flyPayload = POSFlyPayload(accessory: accessory, start: rect, end: cartAnchor)
+        let flight = POSFlyPayload(accessory: accessory, start: rect, end: cartAnchor)
+        flyPayload = flight
 
         withAnimation(.timingCurve(0.22, 0.61, 0.36, 1, duration: 0.58)) {
             flyProgress = 1
         }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) {
+            guard flyPayload?.id == flight.id else { return }
             flyPayload = nil
             flyProgress = 0
             pulseCart()
@@ -6223,6 +6289,8 @@ private struct POSApexFlightDeck: View {
     let cartPulse: CGFloat
     let availableHeight: CGFloat
     var isSidePanel: Bool = false
+    let isSearching: Bool
+    let endSearch: () -> Void
     let onOpenUnitPicker: (PetAccessory) -> Void
     let onOpenDiscount: () -> Void
     let onOpenDeliveryFee: () -> Void
@@ -6280,14 +6348,20 @@ private struct POSApexFlightDeck: View {
         VStack(spacing: 0) {
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 6) {
-                    if hasItems {
-                        checkoutHeading
+                    if isSearching && hasItems {
+                        searchBasket
+                    } else if hasItems {
                         if isTrayExpanded {
+                            checkoutHeading
                             cartPeekDrawer
                             Rectangle().fill(AdminSurface.hairline).frame(height: 0.5).accessibilityHidden(true)
                             paymentMethodSelector
                             paymentDetail
+                        } else if isCash && tenderedAmount == nil && viewModel.deliveryFee == 0 &&
+                                    viewModel.appliedDiscount == nil && !dynamicTypeSize.isAccessibilitySize {
+                            quickCashSummary
                         } else {
+                            checkoutHeading
                             compactPaymentRow
                         }
                         if let message = viewModel.creditAccessMessage {
@@ -6300,7 +6374,7 @@ private struct POSApexFlightDeck: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.vertical, isTrayExpanded ? 10 : 5)
                 .background {
                     GeometryReader { geometry in
                         Color.clear.preference(key: POSCheckoutContentHeightKey.self, value: geometry.size.height)
@@ -6309,7 +6383,9 @@ private struct POSApexFlightDeck: View {
             }
             // Ordinary checkout keeps the action pinned. Accessibility text
             // and short windows scroll the complete surface without clipping.
-            .frame(height: min(contentHeight, maximumDetailsHeight))
+            .frame(height: !hasItems && !isSidePanel ? 0 : min(contentHeight, maximumDetailsHeight))
+            .clipped()
+            .accessibilityHidden(!hasItems && !isSidePanel)
             .onPreferenceChange(POSCheckoutContentHeightKey.self) { height in
                 if height > 0, abs(contentHeight - height) > 0.5 {
                     DispatchQueue.main.async {
@@ -6317,7 +6393,7 @@ private struct POSApexFlightDeck: View {
                     }
                 }
             }
-            if hasItems && !scrollsCompletion {
+            if hasItems && !scrollsCompletion && !isSearching {
                 completionControl
                     .padding(.horizontal, 12)
                     .padding(.bottom, 10)
@@ -6356,7 +6432,7 @@ private struct POSApexFlightDeck: View {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(AdminSurface.hairline.opacity(0.35), lineWidth: 1)
                     .allowsHitTesting(false)
-            } else {
+            } else if hasItems {
                 Rectangle().fill(AdminSurface.secondaryText.opacity(colorScheme == .dark ? 0.42 : 0.24))
                     .frame(height: 1 / UIScreen.main.scale)
                     .overlay(alignment: .top) {
@@ -6419,6 +6495,68 @@ private struct POSApexFlightDeck: View {
         // total changes; a shortage must never silently become exact payment.
     }
 
+    // Keep the tender and expanded state in the parent while the keyboard is up.
+    private var searchBasket: some View {
+        Button(action: endSearch) {
+            HStack(spacing: 8) {
+                Label(cartCountText, systemImage: "basket")
+                    .font(AdminType.subheadlineBold)
+                Spacer(minLength: 4)
+                Text(currency(viewModel.cartTotal))
+                    .font(AdminType.headlineBold)
+                    .monospacedDigit()
+                    .environment(\.layoutDirection, .leftToRight)
+                Image(systemName: "keyboard.chevron.compact.down")
+                    .foregroundStyle(accentInk)
+            }
+            .foregroundStyle(AdminSurface.primaryText)
+            .frame(minHeight: AdminTouchTarget.minimum)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Language.get("Dismiss_Keyboard", alter: nil))
+        .accessibilityIdentifier("pos.checkout.searchBasket")
+    }
+
+    // Standard exact-cash sales fit on one row. Reflow for long currency
+    // strings and translated labels instead of truncating an amount.
+    private var quickCashSummary: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                Button { showsCustomCashSheet = true } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 4) {
+                            Text(Language.get("POS_ExactCash", alter: nil))
+                            Image(systemName: "square.and.pencil")
+                        }
+                        .font(AdminType.captionBold)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        Text(currency(viewModel.cartTotal))
+                            .font(PPBrandFont.bold(24, relativeTo: .title3))
+                            .monospacedDigit()
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
+                    .fixedSize(horizontal: true, vertical: true)
+                    .frame(minHeight: AdminTouchTarget.minimum)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Language.get("POS_Checkout_AmountDue", alter: nil))
+                .accessibilityValue(currency(viewModel.cartTotal))
+                .accessibilityHint(Language.get("POS_Checkout_EditCashHint", alter: nil))
+                .accessibilityIdentifier("pos.checkout.exactCash")
+                Spacer(minLength: 0)
+                compactMethodMenu.fixedSize()
+                trayDisclosureButton.fixedSize()
+            }
+            VStack(spacing: 4) {
+                checkoutHeading
+                compactPaymentRow
+            }
+        }
+    }
+
     private var checkoutHeading: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 10) {
@@ -6446,15 +6584,14 @@ private struct POSApexFlightDeck: View {
                 }
             }
             Text(currency(viewModel.cartTotal))
-                .font(PPBrandFont.bold(32, relativeTo: .title2))
+                .font(PPBrandFont.bold(26, relativeTo: .title2))
                 .monospacedDigit()
                 .foregroundColor(AdminSurface.primaryText)
                 .environment(\.layoutDirection, .leftToRight)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(10)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -6479,9 +6616,8 @@ private struct POSApexFlightDeck: View {
                     .font(.system(size: 11, weight: .semibold))
             }
             .foregroundColor(AdminSurface.primaryText)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 6)
             .frame(minHeight: 44)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityValue(Language.get(isTrayExpanded ? "POS_Checkout_TrayExpanded" : "POS_Checkout_TrayCollapsed", alter: "Collapsed"))
@@ -6919,7 +7055,10 @@ private struct POSApexFlightDeck: View {
             } else if hasShortfall {
                 paymentNote(icon: "exclamationmark.circle", text: Language.get("POS_Checkout_ShortfallHint", alter: "Enter the remaining cash or choose another payment method."))
             }
-            if viewModel.selectedPaymentMethod == "credit" {
+            if viewModel.isCheckoutBusy {
+                // The blocking overlay is the only owner of processing feedback.
+                Color.clear.frame(height: 56).accessibilityHidden(true)
+            } else if viewModel.selectedPaymentMethod == "credit" {
                 let isApprovalRequired = viewModel.creditRecovery?.approvalRequestJSON != nil
                 let titleKey: String = {
                     if viewModel.creditRecovery != nil || viewModel.creditRecoveryError != nil {
@@ -7156,7 +7295,7 @@ private struct POSSlideToSaleButton: View {
             cancelButton: Language.get("Cancel", alter: "إلغاء"),
             icon: UIImage(systemName: "checkmark.seal.fill"),
             confirmBlock: { _, didConfirm in
-                guard didConfirm else {
+                guard didConfirm, self.confirmationIntent == intent else {
                     self.confirmationIntent = nil
                     return
                 }
@@ -7192,8 +7331,8 @@ private struct POSSlideToSaleButton: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, knobDiameter + inset * 2 + 10)
-                    .padding(.trailing, 18)
+                    .padding(.horizontal, knobDiameter + inset * 2 + 2)
+                    .opacity(reduceMotion || maxSlide == 0 ? 1 : max(0, 1 - Double(dragOffset / maxSlide) * 2.4))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityHidden(true)
 
@@ -7247,13 +7386,16 @@ private struct POSSlideToSaleButton: View {
                 // A native Button exposes the same guarded action to VoiceOver,
                 // Switch Control and AssistiveTouch without requiring a drag.
                 Button {
-                    commitSale(intent: currentIntent, completedOffset: maxSlide)
+                    guard canSubmit else { return }
+                    let intent = currentIntent
+                    confirmationIntent = intent
+                    promptAccessibilitySaleConfirmation(intent: intent)
                 } label: {
                     Text(canSubmit ? completeSaleText : statusText)
                 }
                 .accessibilityValue(hasItems ? totalAmountText : "")
                 .accessibilityHint(canSubmit
-                    ? Language.get("POS_SlideToSale_A11yHint", alter: "انقر مرتين لإتمام عملية البيع")
+                    ? Language.get("POS_ReviewSale_Hint", alter: nil)
                     : "")
                 .disabled(!canSubmit)
             }
@@ -8280,7 +8422,7 @@ private struct POSVariantPickerSheet: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var actionError: String?
-    @ScaledMetric(relativeTo: .body) private var optionHeightBudget: CGFloat = 166
+    @ScaledMetric(relativeTo: .body) private var optionHeightBudget: CGFloat = 122
 
     private var cartBaseUnits: [String: Int] {
         viewModel.cartItems.reduce(into: [:]) { totals, item in
@@ -8299,7 +8441,7 @@ private struct POSVariantPickerSheet: View {
             sheetHeader
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 12) {
                         if let primary = variantPicker.primaryAccessory {
                             productOverview(primary)
                         }
@@ -8389,14 +8531,14 @@ private struct POSVariantPickerSheet: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
         return layout {
             POSCatalogThumbnail(accessory: primary, contentMode: .fit)
-                .frame(width: 76, height: 86)
+                .frame(width: 64, height: 68)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .strokeBorder(AdminSurface.hairline, lineWidth: 0.75)
                 }
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(primary.name)
                     .font(PPBrandFont.bold(size: 18, relativeTo: .headline))
                     .foregroundStyle(AdminSurface.primaryText)
@@ -8529,7 +8671,7 @@ private struct POSVariantRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 6) {
             identity
             commerce
             if isCodeExpanded, let sku = productCode {
@@ -8546,7 +8688,8 @@ private struct POSVariantRow: View {
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
         .background(isScannedMatch ? matchInk.opacity(0.045) : Color.clear)
         .overlay(alignment: .leading) {
             if isScannedMatch {
@@ -8592,7 +8735,7 @@ private struct POSVariantRow: View {
                             .accessibilityHidden(true)
                     }
                     Text(member.pos_variantDisplayName)
-                        .font(PPBrandFont.bold(size: 21, relativeTo: .headline))
+                        .font(PPBrandFont.bold(size: 18, relativeTo: .headline))
                         .foregroundStyle(AdminSurface.primaryText)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
@@ -8606,7 +8749,7 @@ private struct POSVariantRow: View {
     private var priceSummary: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(currency(option.price))
-                .font(PPBrandFont.bold(size: 21, relativeTo: .title3))
+                .font(PPBrandFont.bold(size: 18, relativeTo: .title3))
                 .foregroundStyle(AdminSurface.primaryText)
                 .environment(\.layoutDirection, .leftToRight)
                 .fixedSize(horizontal: false, vertical: true)
@@ -9600,7 +9743,7 @@ private struct POSCatalogThumbnail: View {
             let w = max(1, geo.size.width)
             let h = max(1, geo.size.height)
             ZStack {
-                AdminSurface.primary.opacity(0.12)
+                AdminSurface.control
                 if let url = resolvedImageURL {
                     AdminRemoteImage(
                         url: url,
@@ -9635,9 +9778,9 @@ private struct POSCatalogThumbnail: View {
     }
 
     private var glyph: some View {
-        Image(systemName: accessory.isLivePet ? "pawprint.fill" : "bag.fill")
+        Image(systemName: accessory.isLivePet ? "pawprint" : "photo")
             .font(.system(size: 18, weight: .medium))
-            .foregroundColor(AdminSurface.primary)
+            .foregroundColor(AdminSurface.secondaryText.opacity(0.55))
     }
 }
 
@@ -9711,8 +9854,10 @@ private struct POSCatalogTile: View {
         }
     }
 
+    @ScaledMetric(relativeTo: .body) private var textBudget: CGFloat = 78
     private var tileHeight: CGFloat {
-        dynamicTypeSize.isAccessibilitySize ? 250 : 170
+        let media: CGFloat = dynamicTypeSize.isAccessibilitySize ? 112 : 96
+        return media + max(78, textBudget) * (dynamicTypeSize.isAccessibilitySize ? 1.45 : 1)
     }
 
     @MainActor
@@ -9746,7 +9891,7 @@ private struct POSCatalogTile: View {
     @MainActor
     private var stockTextColor: Color {
         if remainingStock <= 0 { return .red }
-        if remainingStock <= 3 { return .orange }
+        if remainingStock <= 3 { return AdminSurface.primaryText }
         return AdminSurface.secondaryText
     }
 
@@ -9756,18 +9901,21 @@ private struct POSCatalogTile: View {
                 onTap(geo.frame(in: .named(POSFastSellSpace.root)))
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
-                    // Top: Image thumbnail expands to fill all remaining vertical space safely
+                    // Give one-line names extra image space without cropping packaging.
                     ZStack(alignment: .topTrailing) {
-                        POSCatalogThumbnail(accessory: accessory)
+                        POSCatalogThumbnail(accessory: accessory, contentMode: accessory.isLivePet ? .fill : .fit)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                         if inCart > 0 {
                             Text("\(inCart)")
-                                .font(AdminType.caption2Bold)
+                                .font(AdminType.captionBold)
+                                .monospacedDigit()
                                 .foregroundColor(.white)
-                                .frame(minWidth: 18, minHeight: 18)
-                                .background(AdminSurface.primary, in: Circle())
+                                .padding(.horizontal, 5)
+                                .frame(minWidth: 22, minHeight: 22)
+                                .background(AdminSurface.primary, in: Capsule())
+                                .overlay(Capsule().strokeBorder(AdminSurface.surface, lineWidth: 1))
                                 .padding(3)
                         }
 
@@ -9848,18 +9996,12 @@ private struct POSCatalogTile: View {
                     VStack(alignment: .leading, spacing: 1.5) {
                         HStack(spacing: 2) {
                             Text(accessory.name)
-                                .font(geo.size.width < 132 ? AdminType.captionBold : AdminType.subheadlineBold)
+                                .font(PPBrandFont.medium(Language.isRTL() ? 15 : 13, relativeTo: .subheadline))
                                 .foregroundColor(AdminSurface.primaryText)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
                                 .multilineTextAlignment(.leading)
 
                             Spacer(minLength: 0)
-
-                            if item.isFamily {
-                                Image(systemName: item.dimensionIconName)
-                                    .font(.system(size: 9))
-                                    .foregroundColor(AdminSurface.primary)
-                            }
                         }
 
                         HStack(spacing: 2) {
@@ -9870,7 +10012,7 @@ private struct POSCatalogTile: View {
                                     .lineLimit(1)
                             } else {
                                 Text(priceDisplayString)
-                                    .font(geo.size.width < 132 ? AdminType.footnoteBold : AdminType.calloutBold)
+                                    .font(PPBrandFont.bold(Language.isRTL() ? 16 : 15, relativeTo: .callout))
                                     .foregroundColor(isWholesaleMode ? Color(uiColor: .systemTeal) : AdminSurface.primaryText)
                                     .lineLimit(2)
                                     .monospacedDigit()
@@ -9891,10 +10033,10 @@ private struct POSCatalogTile: View {
                                 .frame(width: 4, height: 4)
 
                             Text(stockText)
-                                .font(AdminType.caption2)
+                                .font(PPBrandFont.medium(12, relativeTo: .caption))
                                 .foregroundColor(stockTextColor)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.72)
+                                .minimumScaleFactor(0.9)
 
                             Spacer(minLength: 0)
                         }
@@ -9905,11 +10047,11 @@ private struct POSCatalogTile: View {
                 .allowsHitTesting(false)
                 .padding(8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(inCart > 0 ? AdminSurface.primarySoft : AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .opacity(isWholesaleMode && !accessory.pos_supportsWholesale && !item.isFamily ? 0.45 : 1.0)
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(inCart > 0 ? AdminSurface.primary.opacity(0.5) : AdminSurface.hairline.opacity(0.35), lineWidth: inCart > 0 ? 1.5 : 1)
+                        .strokeBorder(inCart > 0 ? AdminSurface.primary : AdminSurface.hairline.opacity(0.24), lineWidth: inCart > 0 ? 1.5 : 0.5)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
@@ -9917,6 +10059,8 @@ private struct POSCatalogTile: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .accessibilityLabel("\(accessory.name), \(priceDisplayString), \(stockText)")
+            .accessibilityValue(inCart > 0 ? String(format: Language.get("POS_Tile_InCart", alter: nil), inCart) : "")
+            .accessibilityAddTraits(inCart > 0 ? .isSelected : [])
             .accessibilityHint(
                 item.isFamily
                     ? item.dimension.selectionTitle

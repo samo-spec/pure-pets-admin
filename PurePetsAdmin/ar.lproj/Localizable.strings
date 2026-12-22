@@ -14689,3 +14689,10 @@
 "AdminHero_Driver_Refresh" = "تحديث المهام";
 "AdminHero_POS_Loading" = "جارٍ تحميل عدد الطلبات…";
 "AdminHero_Customers_Loading" = "جارٍ تحميل عدد الحسابات…";
+
+"POS_Switch_Title" = "التبديل إلى %@؟";
+"POS_Switch_Warning" = "سيؤدي تغيير الفرع إلى مسح السلة وإلغاء اختيار العميل وإعادة ضبط نوع البيع والخصم والتوصيل والدفع. للإبقاء على عملية البيع الحالية، اختر إلغاء.";
+"POS_Switch_Clear" = "مسح البيع وتبديل الفرع";
+"POS_Tile_InCart" = "في السلة: %ld";
+"POS_ReviewSale_Hint" = "انقر مرتين لمراجعة المبلغ وتأكيد البيع";
+"POS_Receipt_NextSale" = "بدء بيع جديد";

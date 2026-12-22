@@ -14660,3 +14660,10 @@
 "AdminHero_Driver_Refresh" = "Refresh tasks";
 "AdminHero_POS_Loading" = "Loading order count…";
 "AdminHero_Customers_Loading" = "Loading account count…";
+
+"POS_Switch_Title" = "Switch to %@?";
+"POS_Switch_Warning" = "Changing branches clears the cart and customer and resets the sale type, discount, delivery fee and payment details. Cancel to keep this sale.";
+"POS_Switch_Clear" = "Clear sale and switch";
+"POS_Tile_InCart" = "In cart: %ld";
+"POS_ReviewSale_Hint" = "Double-tap to review the amount and confirm the sale";
+"POS_Receipt_NextSale" = "Start next sale";
