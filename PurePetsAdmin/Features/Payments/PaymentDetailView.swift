@@ -364,7 +364,6 @@ struct AdminPaymentDetailView: View {
             .disabled(viewModel.isBusy)
             .accessibilityLabel(Language.get("PaymentDetail_Refresh", alter: "تحديث"))
         }
-        .background(AdminSurface.surface)
     }
 
     private func closeScreen() {
