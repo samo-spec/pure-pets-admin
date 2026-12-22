@@ -75,7 +75,7 @@ extension UIViewController {
                 return
             }
             PPAdminNavigationFallback.popOrDismiss(from: self)
-        })
+        }, respectsSafeArea: true)
     }
 }
 

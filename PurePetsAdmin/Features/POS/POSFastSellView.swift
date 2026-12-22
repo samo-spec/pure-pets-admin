@@ -2432,13 +2432,18 @@ final class POSFastSellViewModel: ObservableObject {
         variantMembers(for: product).count > 1
     }
 
-    func quantityInCart(for item: POSCatalogDisplayItem) -> Int {
-        switch item {
-        case .single(let accessory):
-            return quantityInCart(for: accessory.accessoryID)
-        case .family(_, let members, _):
-            return members.reduce(0) { $0 + quantityInCart(for: $1.accessoryID) }
+    /// Badges count sell units. Inventory is measured in individual pieces.
+    func catalogQuantities(for item: POSCatalogDisplayItem) -> (count: Int, baseUnits: Int) {
+        guard !cartItems.isEmpty else { return (0, 0) }
+        let members = item.members
+        var count = 0
+        var baseUnits = 0
+        for line in cartItems {
+            guard members.contains(where: { $0.accessoryID == line.accessory.accessoryID }) else { continue }
+            count += line.quantity
+            baseUnits += line.baseUnitQuantity
         }
+        return (count, baseUnits)
     }
 
     @MainActor
@@ -5480,8 +5485,9 @@ struct AdminPOSFastSellView: View {
     private func progressiveQuickHitPill(_ item: POSCatalogDisplayItem) -> some View {
         let accessory = item.primaryAccessory
         let priceLabel = viewModel.priceText(for: item, currency: { formatCurrency($0) })
-        let inCart = viewModel.quantityInCart(for: item)
-        let stock = max(0, item.totalBranchStock - inCart)
+        let quantities = viewModel.catalogQuantities(for: item)
+        let inCart = quantities.count
+        let stock = max(0, item.totalBranchStock - quantities.baseUnits)
 
         return Button {
             viewModel.recordSearchHistory(trimmedCatalogQuery)
@@ -5963,7 +5969,7 @@ struct AdminPOSFastSellView: View {
                     ForEach(items) { item in
                         POSCatalogTile(
                             item: item,
-                            inCart: viewModel.quantityInCart(for: item),
+                            quantities: viewModel.catalogQuantities(for: item),
                             salesChannel: viewModel.salesChannel,
                             currency: { formatCurrency($0) },
                             onTap: { rect in handleCatalogItemTap(item, from: rect) }
@@ -7100,7 +7106,8 @@ private struct POSApexFlightDeck: View {
         let lines = viewModel.cartItems.map { item in
             "\(item.id)|\(item.quantity)|\(item.quantityGroupID)|\(item.lineTotal)|\(item.unitIDs.joined(separator: ","))"
         }.joined(separator: ";")
-        return "\(viewModel.selectedPaymentMethod)|\(received)|\(lines)|\(isTrayExpanded)"
+        let customerID = viewModel.selectedCustomer?.id ?? ""
+        return "\(customerID)|\(viewModel.salesChannel.rawValue)|\(viewModel.selectedPaymentMethod)|\(received)|\(lines)|\(isTrayExpanded)"
     }
 
     private var emptyCheckout: some View {
@@ -9790,41 +9797,26 @@ private struct POSCatalogThumbnail: View {
 private struct POSCatalogTile: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let item: POSCatalogDisplayItem
-    let inCart: Int
-    var salesChannel: POSSalesChannel = .retail
+    let quantities: (count: Int, baseUnits: Int)
+    let salesChannel: POSSalesChannel
     let currency: (Double) -> String
     let onTap: (CGRect) -> Void
 
     init(
         item: POSCatalogDisplayItem,
-        inCart: Int,
-        salesChannel: POSSalesChannel = .retail,
+        quantities: (count: Int, baseUnits: Int),
+        salesChannel: POSSalesChannel,
         currency: @escaping (Double) -> String,
         onTap: @escaping (CGRect) -> Void
     ) {
         self.item = item
-        self.inCart = inCart
+        self.quantities = quantities
         self.salesChannel = salesChannel
         self.currency = currency
         self.onTap = onTap
     }
 
-    init(
-        accessory: PetAccessory,
-        inCart: Int,
-        salesChannel: POSSalesChannel = .retail,
-        currency: @escaping (Double) -> String,
-        onTap: @escaping (CGRect) -> Void
-    ) {
-        self.init(
-            item: .single(accessory),
-            inCart: inCart,
-            salesChannel: salesChannel,
-            currency: currency,
-            onTap: onTap
-        )
-    }
-
+    private var inCart: Int { quantities.count }
     private var accessory: PetAccessory { item.primaryAccessory }
     private var isWholesaleMode: Bool { salesChannel == .wholesale }
     private var isSellableInChannel: Bool {
@@ -9867,7 +9859,7 @@ private struct POSCatalogTile: View {
 
     @MainActor
     private var remainingStock: Int {
-        max(0, totalStock - inCart)
+        max(0, totalStock - quantities.baseUnits)
     }
 
     @MainActor

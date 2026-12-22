@@ -442,6 +442,13 @@ struct AdminAppRoot: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var hadAuthenticatedSession = false
 
+    // A notification can push an order before the Orders list is mounted.
+    private var rootIgnoredEdges: Edge.Set {
+        if sessionStore.state == .unauthenticated { return [] }
+        if case .paymentOrder(_)? = router.presentedRoute { return [] }
+        return .all
+    }
+
     var body: some View {
         Group {
             switch sessionStore.state {
@@ -461,7 +468,7 @@ struct AdminAppRoot: View {
         }
         .id(sessionStore.languageCode)
         // Login scrolls inside the keyboard and window safe areas.
-        .ignoresSafeArea(.all, edges: sessionStore.state == .unauthenticated ? [] : .all)
+        .ignoresSafeArea(.all, edges: rootIgnoredEdges)
         .environment(\.layoutDirection, sessionStore.languageCode == "ar" ? .rightToLeft : .leftToRight)
         .environment(\.locale, Locale(identifier: sessionStore.languageCode == "ar" ? "ar_QA" : "en_QA"))
         .onChange(of: sessionStore.languageCode) { _ in

@@ -1671,9 +1671,10 @@ struct AdminPaymentDetailView: View {
                     }
                 }
             }
-            .padding(.horizontal, AdminSpacing.md)
+            // Keep both RTL and LTR handles beyond the 28 pt back-swipe strip.
+            .padding(.horizontal, AdminSpacing.xl)
             .padding(.top, AdminSpacing.sm)
-            .padding(.bottom, AdminSpacing.sm)
+            .padding(.bottom, AdminSpacing.base)
             .frame(maxWidth: .infinity)
             .background {
                 AdminSurface.background
@@ -4027,7 +4028,9 @@ private struct OfficialReviewSheet: View {
                 return started
             }
         }
-        .padding().background(AdminSurface.surface)
+        .padding(.horizontal, AdminSpacing.xl)
+        .padding(.vertical, AdminSpacing.base)
+        .background(AdminSurface.surface)
     }
 }
 
