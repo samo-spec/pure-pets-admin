@@ -441,47 +441,31 @@ public final class PPAddBannerEditorViewModel: ObservableObject {
             child.tapCount = orig.tapCount
         }
 
-        // Save through PPBannersManager
-        if editMode == 4 { // Add to existing group
-            PPBannersManager.shared().addChildBanner(child, toGroup: groupModel.bannerViewID ?? groupModel.docID) { [weak self] error in
-                Task { @MainActor in
-                    guard let self = self else { return }
-                    self.isSubmitting = false
-                    if let error = error {
-                        self.errorMessage = error.localizedDescription
-                    } else {
-                        self.showSuccessToast = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                            self.onDismiss()
-                        }
-                    }
-                }
-            }
-        } else {
-            // Update group with child array
-            var updatedChildren = (groupModel.childBanners as? [PPBannerViewModel]) ?? []
-            if let orig = originalBanner {
-                if let idx = updatedChildren.firstIndex(where: { $0.bannerID == orig.bannerID }) {
-                    updatedChildren[idx] = child
-                } else {
-                    updatedChildren.append(child)
-                }
+        // Save through PPBannersManager (MainBannersViewsCol.{groupID}.ChildsPannersModels).
+        // Note: addChildBanner(_:toGroup:) writes to a legacy ChildBanners subcollection
+        // that neither Admin nor the consumer apps observe.
+        var updatedChildren = (groupModel.childBanners as? [PPBannerViewModel]) ?? []
+        if let orig = originalBanner {
+            if let idx = updatedChildren.firstIndex(where: { $0.bannerID == orig.bannerID }) {
+                updatedChildren[idx] = child
             } else {
                 updatedChildren.append(child)
             }
-            groupModel.childBanners = updatedChildren
+        } else {
+            updatedChildren.append(child)
+        }
+        groupModel.childBanners = updatedChildren
 
-            PPBannersManager.shared().updateBannerGroup(groupModel) { [weak self] error in
-                Task { @MainActor in
-                    guard let self = self else { return }
-                    self.isSubmitting = false
-                    if let error = error {
-                        self.errorMessage = error.localizedDescription
-                    } else {
-                        self.showSuccessToast = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                            self.onDismiss()
-                        }
+        PPBannersManager.shared().updateBannerGroup(groupModel) { [weak self] error in
+            Task { @MainActor in
+                guard let self = self else { return }
+                self.isSubmitting = false
+                if let error = error {
+                    self.errorMessage = error.localizedDescription
+                } else {
+                    self.showSuccessToast = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                        self.onDismiss()
                     }
                 }
             }

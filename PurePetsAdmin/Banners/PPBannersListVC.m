@@ -1159,14 +1159,27 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
 
 #pragma mark - Group Actions
 
+- (MainBannerModel *)canonicalGroupForGroup:(MainBannerModel *)group {
+    if (!group) return nil;
+    NSString *targetID = group.docID.length ? group.docID : group.bannerViewID;
+    if (targetID.length == 0) return group;
+    for (MainBannerModel *candidate in self.allGroups) {
+        NSString *candidateID = candidate.docID.length ? candidate.docID : candidate.bannerViewID;
+        if ([candidateID isEqualToString:targetID]) {
+            return candidate;
+        }
+    }
+    return group;
+}
+
 - (void)onAddBannerToGroupTapped:(UIButton *)sender {
-    MainBannerModel *group = self.filteredGroups[sender.tag];
+    MainBannerModel *group = [self canonicalGroupForGroup:self.filteredGroups[sender.tag]];
     PPAddBannerViewController *vc = [[PPAddBannerViewController alloc] initWithEditMode:PPEditModeAddBannerToGroup group:group banner:nil];
     [self.navigationController pushViewController:vc animated:YES];
 }
 
 - (void)onGroupMenuTapped:(UIButton *)sender {
-    MainBannerModel *group = self.filteredGroups[sender.tag];
+    MainBannerModel *group = [self canonicalGroupForGroup:self.filteredGroups[sender.tag]];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:kLang(@"Group Settings")
                                                                    message:[NSString stringWithFormat:@"%@ • %@", [self holderNameString:group.bannerViewHolder], [self positionNameString:group.bannerViewPosition]]
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
@@ -1250,6 +1263,7 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
 }
 
 - (void)confirmDeleteBanner:(PPBannerViewModel *)banner inGroup:(MainBannerModel *)group {
+    MainBannerModel *canonicalGroup = [self canonicalGroupForGroup:group];
     __weak typeof(self) weakSelf = self;
     [PPAlertHelper showConfirmationIn:self
                                 title:kLang(@"Banners_Confirm_Delete_Title")
@@ -1259,7 +1273,7 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
                          cancelButton:kLang(@"Common_Cancel")
                          confirmBlock:^{
         [PPHUD showIndeterminateIn:weakSelf.view title:kLang(@"Deleting") subtitle:nil];
-        [[PPBannersManager sharedManager] deleteChildBanner:banner inGroup:group completion:^(NSError * _Nullable error) {
+        [[PPBannersManager sharedManager] deleteChildBanner:banner inGroup:canonicalGroup completion:^(NSError * _Nullable error) {
             [PPHUD dismiss];
             if (error) {
                 [PPHUD showError:kLang(@"Error") subtitle:error.localizedDescription];
@@ -1272,6 +1286,7 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
 }
 
 - (void)duplicateBanner:(PPBannerViewModel *)banner inGroup:(MainBannerModel *)group {
+    MainBannerModel *canonicalGroup = [self canonicalGroupForGroup:group];
     [PPHUD showIndeterminateIn:self.view title:kLang(@"Saving") subtitle:nil];
     PPBannerViewModel *copy = [[PPBannerViewModel alloc] initWithTitleEn:[NSString stringWithFormat:@"%@ (Copy)", banner.titleTextEn ?: @""]
                                                                 titleAr:[NSString stringWithFormat:@"%@ (نسخة)", banner.titleTextAr ?: @""]
@@ -1286,7 +1301,7 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
                                                              onTapValue:banner.onTapValue
                                                                bannerID:[[NSUUID UUID] UUIDString]];
     __weak typeof(self) weakSelf = self;
-    [[PPBannersManager sharedManager] addChildBanner:copy toGroup:group.docID completion:^(NSError * _Nullable error) {
+    [[PPBannersManager sharedManager] addBanner:copy toGroup:canonicalGroup completion:^(NSError * _Nullable error) {
         [PPHUD dismiss];
         if (error) {
             [PPHUD showError:kLang(@"Error") subtitle:error.localizedDescription];
@@ -1298,8 +1313,9 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
 }
 
 - (void)openBannerEditorForBanner:(PPBannerViewModel *)banner inGroup:(MainBannerModel *)group {
+    MainBannerModel *canonicalGroup = [self canonicalGroupForGroup:group];
     PPAddBannerViewController *vc = [[PPAddBannerViewController alloc] initWithEditMode:PPEditModeBannerOnly
-                                                                                  group:group
+                                                                                  group:canonicalGroup
                                                                                  banner:banner];
     [self.navigationController pushViewController:vc animated:YES];
 }
