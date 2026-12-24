@@ -220,6 +220,12 @@ static NSDictionary<NSString *, NSNumber *> *PPBranchDefaultCapabilities(void) {
     return [NSString stringWithFormat:@"PP-BRCH-%@", token];
 }
 
++ (BOOL)isEmulatorFixtureBranchID:(nullable NSString *)branchID {
+    NSString *trimmed = [[PPSafeString(branchID) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    if (trimmed.length == 0) return NO;
+    return [trimmed hasPrefix:@"official-branch-"];
+}
+
 // ---------------------------------------------------------------------------
 // MARK: - Factory
 // ---------------------------------------------------------------------------
@@ -508,6 +514,19 @@ static NSDictionary<NSString *, NSNumber *> *PPBranchDefaultCapabilities(void) {
         return YES;
     }
     return NO;
+}
+
+- (BOOL)isEmulatorTestFixture {
+    if ([PPBranchModel isEmulatorFixtureBranchID:self.branchID]) return YES;
+    NSString *trimmedCode = [[PPSafeString(self.code) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] uppercaseString];
+    if ([trimmedCode hasPrefix:@"OFFICIAL-BRANCH-"]) return YES;
+    NSString *trimmedAddress = [[PPSafeString(self.address) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    if ([trimmedAddress isEqualToString:@"emulator test address"]) return YES;
+    return NO;
+}
+
+- (BOOL)isCanonicalAdminBranch {
+    return !self.isDeleted && !self.isPartnerOwned && !self.isEmulatorTestFixture;
 }
 
 - (NSString *)stockModeRawValue {

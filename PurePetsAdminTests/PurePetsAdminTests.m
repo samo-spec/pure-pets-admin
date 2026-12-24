@@ -459,6 +459,35 @@
     // Partial metadata readiness must be strictly below 100%
     PPBranchModel *partial = [PPBranchModel fromDictionary:@{@"nameEn": @"Partial Only", @"code": @"PP-BRCH-PARTIAL1"} withID:@"partial_1"];
     XCTAssertLessThan([partial metadataReadinessScore], 0.5);
+    XCTAssertTrue(partial.isCanonicalAdminBranch);
+
+    // Emulator test fixtures, partner branches, and soft-archived branches are never canonical Admin branches
+    PPBranchModel *emuFixture = [PPBranchModel fromDictionary:@{
+        @"code": @"OFFICIAL-BRANCH-A",
+        @"name": @{@"ar": @"official-branch-a", @"en": @"official-branch-a"},
+        @"address": @"Emulator test address",
+        @"isActive": @YES,
+        @"isDefault": @YES
+    } withID:@"official-branch-a"];
+    XCTAssertTrue(emuFixture.isEmulatorTestFixture);
+    XCTAssertFalse(emuFixture.isCanonicalAdminBranch);
+    XCTAssertTrue([PPBranchModel isEmulatorFixtureBranchID:@"official-branch-stock-a"]);
+    XCTAssertFalse([PPBranchModel isEmulatorFixtureBranchID:@"Sa75xrCKe7M7YMQjCfr1"]);
+
+    PPBranchModel *partnerBranch = [PPBranchModel fromDictionary:@{
+        @"nameEn": @"Partner Shop",
+        @"ownerType": @"partner",
+        @"providerId": @"provider_123"
+    } withID:@"partner_branch_1"];
+    XCTAssertTrue(partnerBranch.isPartnerOwned);
+    XCTAssertFalse(partnerBranch.isCanonicalAdminBranch);
+
+    PPBranchModel *deletedBranch = [PPBranchModel fromDictionary:@{
+        @"nameEn": @"Archived Branch",
+        @"isDeleted": @YES
+    } withID:@"archived_branch_1"];
+    XCTAssertTrue(deletedBranch.isDeleted);
+    XCTAssertFalse(deletedBranch.isCanonicalAdminBranch);
 
     NSDictionary *serialized = [model toDictionary];
     XCTAssertEqualObjects(serialized[@"code"], @"PP-BRCH-DOHA0001");

@@ -2,7 +2,8 @@
 //  PPAlertHelper.m
 //  PurePetsAdmin
 //
-//  Objective-C compatibility facade over the SwiftUI alert presentation owner.
+//  Objective-C compatibility facade over the window-hosted UIKit PPAlert owner
+//  (matching Pure Pets Users iOS PPAlert / PPAlertHelper).
 //
 
 #import "PPAlertHelper.h"
@@ -15,12 +16,15 @@ static NSString *PPAlertTrimmedText(NSString *value) {
         : @"";
 }
 
-typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
-    PPAlertActionStylePrimary = 0,
-    PPAlertActionStyleSecondary,
-    PPAlertActionStyleDestructive,
-    PPAlertActionStyleCancel
-};
+static NSString *PPAlertOKTitle(void) {
+    NSString *title = kLang(@"OK");
+    return title.length > 0 ? title : NSLocalizedString(@"OK", @"");
+}
+
+static NSString *PPAlertCancelTitle(void) {
+    NSString *title = kLang(@"Cancel");
+    return title.length > 0 ? title : NSLocalizedString(@"Cancel", @"");
+}
 
 // MARK: - Action Item Model
 
@@ -65,32 +69,38 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
 @property (nonatomic, copy, nullable) NSString *initialText;
 @property (nonatomic, assign) BOOL secureEntry;
 @property (nonatomic, assign) UIKeyboardType keyboardType;
+@property (nonatomic, assign) BOOL isVerificationCode;
+@property (nonatomic, assign) BOOL isSheet;
 @property (nonatomic, assign) BOOL shouldDismissOnBackgroundTap;
+@property (nonatomic, copy, nullable) PPAlertSimpleActionBlock presentationFailedBlock;
 
 - (instancetype)initWithType:(PPAlertType)type
                        title:(NSString *)title
-                    subtitle:(NSString *)subtitle
+                    subtitle:(NSString * _Nullable)subtitle
                         icon:(UIImage * _Nullable)icon
                      actions:(NSArray<PPAlertActionItem *> *)actions
                  placeholder:(NSString * _Nullable)placeholder
                  initialText:(NSString * _Nullable)initialText
                  secureEntry:(BOOL)secureEntry
                 keyboardType:(UIKeyboardType)keyboardType
- shouldDismissOnBackgroundTap:(BOOL)shouldDismissOnBackgroundTap;
+          isVerificationCode:(BOOL)isVerificationCode
+                     isSheet:(BOOL)isSheet
+ shouldDismissOnBackgroundTap:(BOOL)shouldDismissOnBackgroundTap
+          presentationFailed:(PPAlertSimpleActionBlock _Nullable)presentationFailed;
 @end
 
 @implementation PPAlert
 
 - (instancetype)initWithType:(PPAlertType)type
                        title:(NSString *)title
-                    subtitle:(NSString *)subtitle
-                        icon:(UIImage *)icon
+                    subtitle:(NSString * _Nullable)subtitle
+                        icon:(UIImage * _Nullable)icon
                 confirmTitle:(NSString * _Nullable)confirmTitle
                  cancelTitle:(NSString * _Nullable)cancelTitle
                confirmAction:(AlertCompletionBlock _Nullable)confirmAction
                 cancelAction:(void(^ _Nullable)(void))cancelAction {
     NSMutableArray<PPAlertActionItem *> *actions = [NSMutableArray array];
-    NSString *safeConfirmTitle = confirmTitle.length ? confirmTitle : kLang(@"OK");
+    NSString *safeConfirmTitle = confirmTitle.length ? confirmTitle : PPAlertOKTitle();
     if (cancelTitle.length > 0) {
         [actions addObject:[PPAlertActionItem itemWithTitle:cancelTitle
                                                       style:PPAlertActionStyleCancel
@@ -102,29 +112,35 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
                                              completion:confirmAction
                                        simpleCompletion:nil]];
     PPAlert *alert = [self initWithType:type
-                                 title:title
-                              subtitle:subtitle
-                                  icon:icon
-                               actions:actions
-                           placeholder:nil
-                           initialText:nil
-                           secureEntry:NO
-                          keyboardType:UIKeyboardTypeDefault
-          shouldDismissOnBackgroundTap:(cancelTitle.length > 0)];
-    alert.defaultActionIndex = (NSInteger)actions.count - 1;
+                                  title:title
+                               subtitle:subtitle
+                                   icon:icon
+                                actions:actions
+                            placeholder:nil
+                            initialText:nil
+                            secureEntry:NO
+                           keyboardType:UIKeyboardTypeDefault
+                     isVerificationCode:NO
+                                isSheet:NO
+           shouldDismissOnBackgroundTap:(cancelTitle.length > 0)
+                     presentationFailed:nil];
+    alert.defaultActionIndex = (type == PPAlertTypeError) ? NSNotFound : (NSInteger)actions.count - 1;
     return alert;
 }
 
 - (instancetype)initWithType:(PPAlertType)type
                        title:(NSString *)title
-                    subtitle:(NSString *)subtitle
+                    subtitle:(NSString * _Nullable)subtitle
                         icon:(UIImage * _Nullable)icon
                      actions:(NSArray<PPAlertActionItem *> *)actions
                  placeholder:(NSString * _Nullable)placeholder
                  initialText:(NSString * _Nullable)initialText
                  secureEntry:(BOOL)secureEntry
                 keyboardType:(UIKeyboardType)keyboardType
- shouldDismissOnBackgroundTap:(BOOL)shouldDismissOnBackgroundTap {
+          isVerificationCode:(BOOL)isVerificationCode
+                     isSheet:(BOOL)isSheet
+ shouldDismissOnBackgroundTap:(BOOL)shouldDismissOnBackgroundTap
+          presentationFailed:(PPAlertSimpleActionBlock _Nullable)presentationFailed {
     self = [super initWithFrame:CGRectZero];
     if (!self) return nil;
     _type = type;
@@ -133,17 +149,26 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
     _iconImage = icon;
     _actionItems = [actions copy] ?: @[];
     _defaultActionIndex = NSNotFound;
+    NSInteger primaryCount = 0;
+    NSInteger primaryIndex = NSNotFound;
     for (NSInteger index = 0; index < (NSInteger)_actionItems.count; index += 1) {
         if (_actionItems[index].style == PPAlertActionStylePrimary) {
-            _defaultActionIndex = index;
-            break;
+            primaryCount += 1;
+            primaryIndex = index;
         }
+    }
+    if (primaryCount == 1) {
+        _defaultActionIndex = primaryIndex;
     }
     _textPlaceholder = [placeholder copy];
     _initialText = [initialText copy];
     _secureEntry = secureEntry;
     _keyboardType = keyboardType;
+    _isVerificationCode = isVerificationCode;
+    _isSheet = isSheet;
+    _autoFocusTextField = isVerificationCode;
     _shouldDismissOnBackgroundTap = shouldDismissOnBackgroundTap;
+    _presentationFailedBlock = [presentationFailed copy];
     return self;
 }
 
@@ -162,20 +187,32 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
         [styles addObject:@(item.style)];
     }
 
+    BOOL canCoalesce = !self.isSheet
+        && self.type != PPAlertTypeConfirmation
+        && self.type != PPAlertTypeTextInput
+        && actions.count == 1
+        && actions.firstObject.completion == nil
+        && actions.firstObject.simpleCompletion == nil;
+
     [PPAlertSwiftUIPresenter showIn:vc
-                              type:self.type
-                             title:self.alertTitle
-                          subtitle:self.alertSubtitle
-                              icon:self.iconImage
-                      actionTitles:titles
-                      actionStyles:styles
-                defaultActionIndex:self.defaultActionIndex
-                       placeholder:self.textPlaceholder
-                       initialText:self.initialText
-                       secureEntry:self.secureEntry
-                      keyboardType:self.keyboardType
-                allowsCancellation:self.shouldDismissOnBackgroundTap
-                         selection:^(NSInteger index, NSString * _Nullable text) {
+                               type:self.type
+                              title:self.alertTitle
+                           subtitle:self.alertSubtitle
+                               icon:self.iconImage
+                       actionTitles:titles
+                       actionStyles:styles
+                 defaultActionIndex:self.defaultActionIndex
+                        placeholder:self.textPlaceholder
+                        initialText:self.initialText
+                        secureEntry:self.secureEntry
+                       keyboardType:self.keyboardType
+                 isVerificationCode:self.isVerificationCode
+                            isSheet:self.isSheet
+                 allowsCancellation:self.shouldDismissOnBackgroundTap
+                 autoFocusTextField:self.autoFocusTextField
+                        canCoalesce:canCoalesce
+                 presentationFailed:self.presentationFailedBlock
+                          selection:^(NSInteger index, NSString * _Nullable text) {
         if (index < 0 || index >= (NSInteger)actions.count) return;
         PPAlertActionItem *item = actions[index];
         if (item.completion) {
@@ -191,6 +228,38 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
 #pragma mark - PPAlertHelper Facade
 
 @implementation PPAlertHelper
+
++ (void)showStatus:(PPAlertType)type
+                in:(UIViewController * _Nullable)vc
+             title:(NSString *)title
+          subtitle:(NSString * _Nullable)subtitle
+        completion:(void (^ _Nullable)(void))completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self showStatus:type in:vc title:title subtitle:subtitle completion:completion];
+        });
+        return;
+    }
+
+    PPAlertActionItem *okItem = [PPAlertActionItem itemWithTitle:PPAlertOKTitle()
+                                                           style:PPAlertActionStylePrimary
+                                                      completion:nil
+                                                simpleCompletion:completion];
+    PPAlert *alert = [[PPAlert alloc] initWithType:type
+                                             title:title
+                                          subtitle:subtitle ?: @""
+                                              icon:nil
+                                           actions:@[okItem]
+                                       placeholder:nil
+                                       initialText:nil
+                                       secureEntry:NO
+                                      keyboardType:UIKeyboardTypeDefault
+                                isVerificationCode:NO
+                                           isSheet:NO
+                      shouldDismissOnBackgroundTap:NO
+                                presentationFailed:nil];
+    [alert showInViewController:vc];
+}
 
 + (void)showSuccessIn:(UIViewController *)vc
                 title:(NSString *)title
@@ -213,7 +282,7 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
                                              title:title
                                           subtitle:subtitle
                                               icon:nil
-                                      confirmTitle:kLang(@"OK") ?: @"OK"
+                                      confirmTitle:PPAlertOKTitle()
                                        cancelTitle:nil
                                      confirmAction:okAction
                                       cancelAction:nil];
@@ -224,7 +293,7 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
                 title:(NSString *)title
              subtitle:(NSString *)subtitle
         confirmAction:(AlertCompletionBlock _Nullable)confirmAction
-         cancelAction:(void (^)(void))cancelAction {
+         cancelAction:(void (^ _Nullable)(void))cancelAction {
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [self showSuccessIn:vc title:title subtitle:subtitle confirmAction:confirmAction cancelAction:cancelAction];
@@ -236,8 +305,8 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
                                              title:title
                                           subtitle:subtitle
                                               icon:nil
-                                      confirmTitle:kLang(@"OK") ?: @"OK"
-                                       cancelTitle:kLang(@"Cancel") ?: @"Cancel"
+                                      confirmTitle:PPAlertOKTitle()
+                                       cancelTitle:PPAlertCancelTitle()
                                      confirmAction:confirmAction
                                       cancelAction:cancelAction];
     [alert showInViewController:vc];
@@ -247,23 +316,7 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
              title:(NSString *)title
           subtitle:(NSString * _Nullable)subtitle
         completion:(void (^ _Nullable)(void))completion {
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self showFailIn:vc title:title subtitle:subtitle completion:completion];
-        });
-        return;
-    }
-
-    PPAlert *alert = [[PPAlert alloc] initWithType:PPAlertTypeError
-                                             title:title
-                                          subtitle:subtitle ?: @""
-                                              icon:nil
-                                      confirmTitle:kLang(@"OK") ?: @"OK"
-                                       cancelTitle:nil
-                                     confirmAction:^(__unused NSString * _Nullable text, __unused BOOL didConfirm) {
-        if (completion) completion();
-    } cancelAction:completion];
-    [alert showInViewController:vc];
+    [self showStatus:PPAlertTypeError in:vc title:title subtitle:subtitle completion:completion];
 }
 
 + (void)showErrorIn:(UIViewController *)vc
@@ -289,23 +342,7 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
                 title:(NSString *)title
              subtitle:(NSString * _Nullable)subtitle
            completion:(void (^ _Nullable)(void))completion {
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self showWarningIn:vc title:title subtitle:subtitle completion:completion];
-        });
-        return;
-    }
-
-    PPAlert *alert = [[PPAlert alloc] initWithType:PPAlertTypeWarning
-                                             title:title
-                                          subtitle:subtitle ?: @""
-                                              icon:nil
-                                      confirmTitle:kLang(@"OK") ?: @"OK"
-                                       cancelTitle:nil
-                                     confirmAction:^(__unused NSString * _Nullable text, __unused BOOL didConfirm) {
-        if (completion) completion();
-    } cancelAction:completion];
-    [alert showInViewController:vc];
+    [self showStatus:PPAlertTypeWarning in:vc title:title subtitle:subtitle completion:completion];
 }
 
 + (void)showInfoIn:(UIViewController *)vc
@@ -318,22 +355,40 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
              title:(NSString *)title
           subtitle:(NSString * _Nullable)subtitle
         completion:(void (^ _Nullable)(void))completion {
+    [self showStatus:PPAlertTypeInfo in:vc title:title subtitle:subtitle completion:completion];
+}
+
++ (void)showInfoIn:(UIViewController * _Nullable)vc
+             title:(NSString *)title
+          subtitle:(NSString * _Nullable)subtitle
+     primaryButton:(NSString *)primaryButton
+   secondaryButton:(NSString *)secondaryButton
+      primaryBlock:(PPAlertSimpleActionBlock _Nullable)primaryBlock
+    secondaryBlock:(PPAlertSimpleActionBlock _Nullable)secondaryBlock {
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            [self showInfoIn:vc title:title subtitle:subtitle completion:completion];
+            [self showInfoIn:vc title:title subtitle:subtitle primaryButton:primaryButton secondaryButton:secondaryButton primaryBlock:primaryBlock secondaryBlock:secondaryBlock];
         });
         return;
     }
 
+    NSArray<PPAlertActionItem *> *actions = @[
+        [PPAlertActionItem itemWithTitle:primaryButton style:PPAlertActionStylePrimary completion:nil simpleCompletion:primaryBlock],
+        [PPAlertActionItem itemWithTitle:secondaryButton style:PPAlertActionStyleSecondary completion:nil simpleCompletion:secondaryBlock]
+    ];
     PPAlert *alert = [[PPAlert alloc] initWithType:PPAlertTypeInfo
                                              title:title
                                           subtitle:subtitle ?: @""
                                               icon:nil
-                                      confirmTitle:kLang(@"OK") ?: @"OK"
-                                       cancelTitle:nil
-                                     confirmAction:^(__unused NSString * _Nullable text, __unused BOOL didConfirm) {
-        if (completion) completion();
-    } cancelAction:completion];
+                                           actions:actions
+                                       placeholder:nil
+                                       initialText:nil
+                                       secureEntry:NO
+                                      keyboardType:UIKeyboardTypeDefault
+                                isVerificationCode:NO
+                                           isSheet:NO
+                      shouldDismissOnBackgroundTap:NO
+                                presentationFailed:nil];
     [alert showInViewController:vc];
 }
 
@@ -401,8 +456,11 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
                                        initialText:nil
                                        secureEntry:NO
                                       keyboardType:UIKeyboardTypeDefault
-                      shouldDismissOnBackgroundTap:YES];
-    alert.defaultActionIndex = (NSInteger)actions.count - 1;
+                                isVerificationCode:NO
+                                           isSheet:NO
+                      shouldDismissOnBackgroundTap:YES
+                                presentationFailed:nil];
+    alert.defaultActionIndex = NSNotFound;
     [alert showInViewController:vc];
 }
 
@@ -411,7 +469,7 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
                   subtitle:(NSString *)subtitle
                placeholder:(NSString * _Nullable)placeholder
              confirmButton:(NSString *)confirmTitle
-              cancelButton:(NSString * _Nullable)cancelTitle
+              cancelButton:(NSString *)cancelTitle
               confirmBlock:(void(^_Nullable)(void))confirmBlock
                cancelBlock:(void(^_Nullable)(void))cancelBlock {
     [self showConfirmationIn:vc
@@ -430,7 +488,7 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
                   subtitle:(NSString *)subtitle
                placeholder:(NSString * _Nullable)placeholder
              confirmButton:(NSString *)confirmTitle
-              cancelButton:(NSString * _Nullable)cancelTitle
+              cancelButton:(NSString *)cancelTitle
                       icon:(UIImage * _Nullable)icon
               confirmBlock:(void(^_Nullable)(void))confirmBlock
                cancelBlock:(void(^_Nullable)(void))cancelBlock {
@@ -453,6 +511,82 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
     [alert showInViewController:vc];
 }
 
++ (void)showActionSheetIn:(UIViewController * _Nullable)vc
+                    title:(NSString *)title
+                 subtitle:(NSString * _Nullable)subtitle
+                  actions:(NSArray<NSString *> *)actions
+             actionStyles:(NSArray<NSNumber *> * _Nullable)actionStyles
+              cancelTitle:(NSString * _Nullable)cancelTitle
+               completion:(void (^ _Nullable)(NSInteger index))completion {
+    NSArray<NSString *> *copiedActions = [actions copy];
+    NSArray<NSNumber *> *copiedStyles = [actionStyles copy];
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self showActionSheetIn:vc title:title subtitle:subtitle actions:copiedActions actionStyles:copiedStyles cancelTitle:cancelTitle completion:completion];
+        });
+        return;
+    }
+
+    NSMutableArray<PPAlertActionItem *> *items = [NSMutableArray array];
+    [copiedActions enumerateObjectsUsingBlock:^(NSString *label, NSUInteger index, __unused BOOL *stop) {
+        if (![label isKindOfClass:NSString.class] || label.length == 0) return;
+        PPAlertActionStyle style = PPAlertActionStylePrimary;
+        if (index < copiedStyles.count) {
+            NSInteger raw = copiedStyles[index].integerValue;
+            if (raw >= PPAlertActionStylePrimary && raw <= PPAlertActionStyleCancel) {
+                style = (PPAlertActionStyle)raw;
+            }
+        }
+        [items addObject:[PPAlertActionItem itemWithTitle:label
+                                                    style:style
+                                               completion:nil
+                                         simpleCompletion:^{
+            if (completion) completion((NSInteger)index);
+        }]];
+    }];
+
+    // Match Users iOS: if multiple non-cancel choices are all .primary, demote them to .secondary.
+    NSMutableArray<PPAlertActionItem *> *nonCancel = [NSMutableArray array];
+    for (PPAlertActionItem *item in items) {
+        if (item.style != PPAlertActionStyleCancel) [nonCancel addObject:item];
+    }
+    if (nonCancel.count > 1) {
+        BOOL allPrimary = YES;
+        for (PPAlertActionItem *item in nonCancel) {
+            if (item.style != PPAlertActionStylePrimary) { allPrimary = NO; break; }
+        }
+        if (allPrimary) {
+            for (PPAlertActionItem *item in nonCancel) { item.style = PPAlertActionStyleSecondary; }
+        }
+    }
+
+    BOOL canCancel = cancelTitle.length > 0;
+    PPAlertSimpleActionBlock cancelBlock = ^{
+        if (completion) completion(-1);
+    };
+    if (canCancel) {
+        [items addObject:[PPAlertActionItem itemWithTitle:cancelTitle
+                                                    style:PPAlertActionStyleCancel
+                                               completion:nil
+                                         simpleCompletion:cancelBlock]];
+    }
+
+    PPAlert *alert = [[PPAlert alloc] initWithType:PPAlertTypeConfirmation
+                                             title:title
+                                          subtitle:subtitle ?: @""
+                                              icon:nil
+                                           actions:items
+                                       placeholder:nil
+                                       initialText:nil
+                                       secureEntry:NO
+                                      keyboardType:UIKeyboardTypeDefault
+                                isVerificationCode:NO
+                                           isSheet:YES
+                      shouldDismissOnBackgroundTap:canCancel
+                                presentationFailed:canCancel ? cancelBlock : nil];
+    [alert showInViewController:vc];
+}
+
 + (void)showOptionsIn:(UIViewController * _Nullable)vc
                 title:(NSString *)title
              subtitle:(NSString * _Nullable)subtitle
@@ -468,27 +602,30 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
     }
 
     NSMutableArray<PPAlertActionItem *> *actions = [NSMutableArray array];
-    [choices enumerateObjectsUsingBlock:^(NSString *choice, NSUInteger index, BOOL *stop) {
+    [choices enumerateObjectsUsingBlock:^(NSString *choice, NSUInteger index, __unused BOOL *stop) {
         if (![choice isKindOfClass:NSString.class] || !choice.length) return;
         [actions addObject:[PPAlertActionItem itemWithTitle:choice
-                                                   style:PPAlertActionStyleSecondary
-                                              completion:nil
-                                        simpleCompletion:^{ if (selection) selection(index); }]];
+                                                      style:PPAlertActionStyleSecondary
+                                                 completion:nil
+                                           simpleCompletion:^{ if (selection) selection(index); }]];
     }];
-    [actions addObject:[PPAlertActionItem itemWithTitle:cancelTitle.length ? cancelTitle : kLang(@"Cancel")
-                                               style:PPAlertActionStyleCancel
-                                          completion:nil
-                                    simpleCompletion:nil]];
+    [actions addObject:[PPAlertActionItem itemWithTitle:cancelTitle.length ? cancelTitle : PPAlertCancelTitle()
+                                                  style:PPAlertActionStyleCancel
+                                             completion:nil
+                                       simpleCompletion:nil]];
     PPAlert *alert = [[PPAlert alloc] initWithType:PPAlertTypeInfo
-                                           title:title
-                                        subtitle:subtitle ?: @""
-                                            icon:[UIImage systemImageNamed:@"list.bullet"]
-                                         actions:actions
-                                     placeholder:nil
-                                     initialText:nil
-                                     secureEntry:NO
-                                    keyboardType:UIKeyboardTypeDefault
-                    shouldDismissOnBackgroundTap:YES];
+                                             title:title
+                                          subtitle:subtitle ?: @""
+                                              icon:[UIImage systemImageNamed:@"list.bullet"]
+                                           actions:actions
+                                       placeholder:nil
+                                       initialText:nil
+                                       secureEntry:NO
+                                      keyboardType:UIKeyboardTypeDefault
+                                isVerificationCode:NO
+                                           isSheet:YES
+                      shouldDismissOnBackgroundTap:YES
+                                presentationFailed:nil];
     [alert showInViewController:vc];
 }
 
@@ -531,14 +668,16 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
     }
 
     if (actions.count == 0) {
-        [actions addObject:[PPAlertActionItem itemWithTitle:kLang(@"OK")
+        [actions addObject:[PPAlertActionItem itemWithTitle:PPAlertOKTitle()
                                                       style:PPAlertActionStylePrimary
                                                  completion:nil
                                            simpleCompletion:nil]];
     }
-    BOOL hasCancelAction = NO;
-    for (PPAlertActionItem *item in actions) {
-        if (item.style == PPAlertActionStyleCancel) { hasCancelAction = YES; break; }
+    BOOL allowsDismissal = (tertiaryStyle == UIAlertActionStyleCancel);
+    if (!allowsDismissal) {
+        for (PPAlertActionItem *item in actions) {
+            if (item.style == PPAlertActionStyleCancel) { allowsDismissal = YES; break; }
+        }
     }
     PPAlert *alert = [[PPAlert alloc] initWithType:PPAlertTypeConfirmation
                                              title:title
@@ -549,31 +688,126 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
                                        initialText:nil
                                        secureEntry:NO
                                       keyboardType:UIKeyboardTypeDefault
-                      shouldDismissOnBackgroundTap:hasCancelAction];
-    alert.defaultActionIndex = primaryTitle.length > 0 && primaryStyle != UIAlertActionStyleCancel ? 0 : NSNotFound;
+                                isVerificationCode:NO
+                                           isSheet:NO
+                      shouldDismissOnBackgroundTap:allowsDismissal
+                                presentationFailed:nil];
+    [alert showInViewController:vc];
+}
+
++ (void)showVerificationCodeIn:(UIViewController * _Nullable)vc
+                         title:(NSString *)title
+                      subtitle:(NSString * _Nullable)subtitle
+                   placeholder:(NSString *)placeholder
+                       confirm:(NSString *)confirm
+                        cancel:(NSString *)cancel
+                    completion:(void (^)(NSString * _Nullable code))completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self showVerificationCodeIn:vc title:title subtitle:subtitle placeholder:placeholder confirm:confirm cancel:cancel completion:completion];
+        });
+        return;
+    }
+
+    NSArray<PPAlertActionItem *> *actions = @[
+        [PPAlertActionItem itemWithTitle:confirm
+                                   style:PPAlertActionStylePrimary
+                              completion:^(NSString * _Nullable text, __unused BOOL didConfirm) {
+            if (completion) completion(text);
+        } simpleCompletion:nil],
+        [PPAlertActionItem itemWithTitle:cancel
+                                   style:PPAlertActionStyleCancel
+                              completion:nil
+                        simpleCompletion:^{
+            if (completion) completion(nil);
+        }]
+    ];
+    PPAlert *alert = [[PPAlert alloc] initWithType:PPAlertTypeTextInput
+                                             title:title
+                                          subtitle:subtitle ?: @""
+                                              icon:[UIImage systemImageNamed:@"shield.checkered"]
+                                           actions:actions
+                                       placeholder:placeholder
+                                       initialText:nil
+                                       secureEntry:NO
+                                      keyboardType:UIKeyboardTypeNumberPad
+                                isVerificationCode:YES
+                                           isSheet:NO
+                      shouldDismissOnBackgroundTap:NO
+                                presentationFailed:^{
+        if (completion) completion(nil);
+    }];
+    alert.autoFocusTextField = YES;
     [alert showInViewController:vc];
 }
 
 + (void)showTextFieldAlertIn:(UIViewController *)vc
-                   title:(NSString *)title
-                subtitle:(NSString * _Nullable)subtitle
-             placeholder:(NSString * _Nullable)placeholder
-             initialText:(NSString * _Nullable)initialText
-             confirmText:(NSString * _Nullable)confirmText
-              cancelText:(NSString * _Nullable)cancelText
-             completion:(AlertCompletionBlock)completion {
-    [self showTextPromptIn:vc
-                     title:title
-                  subtitle:subtitle
-               placeholder:placeholder
-               initialText:initialText
-               confirmText:confirmText
-                cancelText:cancelText
-               secureEntry:NO
-              keyboardType:UIKeyboardTypeDefault
-                completion:^(NSString * _Nullable text) {
-        if (completion) completion(text, (text != nil));
+                       title:(NSString *)title
+                    subtitle:(NSString * _Nullable)subtitle
+                 placeholder:(NSString * _Nullable)placeholder
+                 initialText:(NSString * _Nullable)initialText
+                 confirmText:(NSString * _Nullable)confirmText
+                  cancelText:(NSString * _Nullable)cancelText
+                  completion:(AlertCompletionBlock)completion {
+    [self showTextFieldAlertIn:vc
+                         title:title
+                      subtitle:subtitle
+                   placeholder:placeholder
+                   initialText:initialText
+                   confirmText:confirmText
+                    cancelText:cancelText
+                   destructive:NO
+                    completion:completion];
+}
+
++ (void)showTextFieldAlertIn:(UIViewController * _Nullable)vc
+                       title:(NSString *)title
+                    subtitle:(NSString * _Nullable)subtitle
+                 placeholder:(NSString * _Nullable)placeholder
+                 initialText:(NSString * _Nullable)initialText
+                 confirmText:(NSString * _Nullable)confirmText
+                  cancelText:(NSString * _Nullable)cancelText
+                 destructive:(BOOL)destructive
+                  completion:(AlertCompletionBlock)completion {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self showTextFieldAlertIn:vc title:title subtitle:subtitle placeholder:placeholder initialText:initialText confirmText:confirmText cancelText:cancelText destructive:destructive completion:completion];
+        });
+        return;
+    }
+
+    NSMutableArray<PPAlertActionItem *> *actions = [NSMutableArray array];
+    if (cancelText.length > 0) {
+        [actions addObject:[PPAlertActionItem itemWithTitle:cancelText
+                                                      style:PPAlertActionStyleCancel
+                                                 completion:nil
+                                           simpleCompletion:^{
+            if (completion) completion(nil, NO);
+        }]];
+    }
+    NSString *safeConfirmText = confirmText.length ? confirmText : PPAlertOKTitle();
+    [actions addObject:[PPAlertActionItem itemWithTitle:safeConfirmText
+                                                  style:(destructive ? PPAlertActionStyleDestructive : PPAlertActionStylePrimary)
+                                             completion:^(NSString * _Nullable text, __unused BOOL didConfirm) {
+        if (completion) completion(text, YES);
+    } simpleCompletion:nil]];
+
+    PPAlert *alert = [[PPAlert alloc] initWithType:PPAlertTypeTextInput
+                                             title:title
+                                          subtitle:subtitle ?: @""
+                                              icon:nil
+                                           actions:actions
+                                       placeholder:placeholder
+                                       initialText:initialText
+                                       secureEntry:NO
+                                      keyboardType:UIKeyboardTypeDefault
+                                isVerificationCode:NO
+                                           isSheet:NO
+                      shouldDismissOnBackgroundTap:(actions.count > 1)
+                                presentationFailed:^{
+        if (completion) completion(nil, NO);
     }];
+    [alert showInViewController:vc];
 }
 
 + (void)showTextPromptIn:(UIViewController *)vc
@@ -614,16 +848,16 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
     }
 
     NSMutableArray<PPAlertActionItem *> *actions = [NSMutableArray array];
-
     if (cancelText.length > 0) {
         [actions addObject:[PPAlertActionItem itemWithTitle:cancelText
                                                       style:PPAlertActionStyleCancel
-                                                 completion:^(__unused NSString * _Nullable text, __unused BOOL didConfirm) {
+                                                 completion:nil
+                                           simpleCompletion:^{
             if (completion) completion(nil);
-        } simpleCompletion:nil]];
+        }]];
     }
 
-    NSString *safeConfirmText = confirmText.length ? confirmText : (kLang(@"OK") ?: @"OK");
+    NSString *safeConfirmText = confirmText.length ? confirmText : PPAlertOKTitle();
     [actions addObject:[PPAlertActionItem itemWithTitle:safeConfirmText
                                                   style:PPAlertActionStylePrimary
                                              completion:^(NSString * _Nullable text, __unused BOOL didConfirm) {
@@ -639,7 +873,12 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
                                        initialText:initialText
                                        secureEntry:secureEntry
                                       keyboardType:keyboardType
-                      shouldDismissOnBackgroundTap:(cancelText.length > 0)];
+                                isVerificationCode:NO
+                                           isSheet:NO
+                      shouldDismissOnBackgroundTap:(cancelText.length > 0)
+                                presentationFailed:^{
+        if (completion) completion(nil);
+    }];
     [alert showInViewController:vc];
 }
 
@@ -665,9 +904,10 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
     if (cancelText.length > 0) {
         [actions addObject:[PPAlertActionItem itemWithTitle:cancelText
                                                       style:PPAlertActionStyleCancel
-                                                 completion:^(__unused NSString * _Nullable text, __unused BOOL didConfirm) {
+                                                 completion:nil
+                                           simpleCompletion:^{
             if (completion) completion(nil, NO);
-        } simpleCompletion:nil]];
+        }]];
     }
     NSString *safeConfirmText = confirmText.length ? confirmText : kLang(@"Delete");
     [actions addObject:[PPAlertActionItem itemWithTitle:safeConfirmText
@@ -684,8 +924,13 @@ typedef NS_ENUM(NSInteger, PPAlertActionStyle) {
                                        initialText:initialText
                                        secureEntry:NO
                                       keyboardType:UIKeyboardTypeDefault
-                      shouldDismissOnBackgroundTap:(cancelText.length > 0)];
-    alert.defaultActionIndex = (NSInteger)actions.count - 1;
+                                isVerificationCode:NO
+                                           isSheet:NO
+                      shouldDismissOnBackgroundTap:(cancelText.length > 0)
+                                presentationFailed:^{
+        if (completion) completion(nil, NO);
+    }];
+    alert.defaultActionIndex = NSNotFound;
     [alert showInViewController:vc];
 }
 

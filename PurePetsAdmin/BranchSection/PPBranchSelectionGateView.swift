@@ -220,7 +220,7 @@ public struct PPBranchSelectionGateView: View {
 
     private func branchRow(_ branch: PPBranchModel) -> some View {
         let selected = branch.branchID == chosenBranchID
-        let isDefault = branch.isDefault || branch.branchID == contextStore.currentStaff?.defaultBranchID
+        let isDefault = branch.isDefault || (!contextStore.isGlobalAccess && branch.branchID == contextStore.currentStaff?.defaultBranchID)
 
         return Button {
             select(branch)

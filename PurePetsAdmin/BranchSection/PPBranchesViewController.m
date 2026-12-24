@@ -775,7 +775,7 @@ static NSString *const kBranchCellID = @"PPBranchCell";
         NSMutableArray *items = [NSMutableArray array];
         for (FIRDocumentSnapshot *doc in snapshot.documents) {
             PPBranchModel *branch = [PPBranchModel fromDictionary:doc.data withID:doc.documentID];
-            if (branch && !branch.isDeleted && !branch.isPartnerOwned) [items addObject:branch];
+            if (branch && branch.isCanonicalAdminBranch) [items addObject:branch];
         }
         self.branches = items.copy;
         [self applyFilter];

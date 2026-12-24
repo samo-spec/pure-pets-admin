@@ -102,14 +102,29 @@ NSString * const PPLanguageDidChangeNotification = @"PPLanguageDidChangeNotifica
 + (void)userSelectedLanguage:(NSString *)selectedLanguage {
     DLog(@"[Language] userSelectedLanguage: %@", selectedLanguage);
 
-    // 1) Persist & load bundle, post notification
-    [self setLanguage:selectedLanguage];
+    NSString *norm = [self _normalize:selectedLanguage];
+    UISemanticContentAttribute attr = [norm isEqualToString:@"ar"]
+        ? UISemanticContentAttributeForceRightToLeft
+        : UISemanticContentAttributeForceLeftToRight;
 
-    // 2) Apply semantic direction globally (affects NEW views)
-    UISemanticContentAttribute attr = [self semanticAttributeForCurrentLanguage];
+    // 1) Apply semantic direction globally and on active windows BEFORE posting
+    //    LanguageDidChangeNotification so rebuilt UIKit/SwiftUI containers
+    //    (including NavigationView / UINavigationController) inherit the new direction immediately.
     [UIView appearance].semanticContentAttribute        = attr;
     [UINavigationBar appearance].semanticContentAttribute = attr;
+    if (@available(iOS 13.0, *)) {
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+            UIWindowScene *ws = (UIWindowScene *)scene;
+            for (UIWindow *w in ws.windows) {
+                w.semanticContentAttribute = attr;
+            }
+        }
+    }
     DLog(@"[Language] applied appearance semanticAttribute=%ld", (long)attr);
+
+    // 2) Persist & load bundle, post notification
+    [self setLanguage:norm];
 
     // 3) Reload all scenes so EXISTING UI rebuilds under new direction
     dispatch_async(dispatch_get_main_queue(), ^{

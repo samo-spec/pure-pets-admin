@@ -126,7 +126,8 @@ static NSString * const kPPKnownSystemDefaultBranchStoragePrefix = @"PPAdminLast
     NSUInteger generation = self.resolutionGeneration;
     __weak typeof(self) weakSelf = self;
     FIRFirestore *db = [FIRFirestore firestore];
-    self.branchesListener = [[db collectionWithPath:@"branches"] addSnapshotListener:^(FIRQuerySnapshot * _Nullable snapshot, NSError * _Nullable error) {
+    FIRQuery *query = [[db collectionWithPath:@"branches"] queryOrderedByField:@"createdAt" descending:YES];
+    self.branchesListener = [query addSnapshotListener:^(FIRQuerySnapshot * _Nullable snapshot, NSError * _Nullable error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf || strongSelf.resolutionGeneration != generation) return;
@@ -141,7 +142,8 @@ static NSString * const kPPKnownSystemDefaultBranchStoragePrefix = @"PPAdminLast
     NSMutableArray<PPBranchModel *> *loaded = [NSMutableArray array];
     for (FIRDocumentSnapshot *doc in snapshot.documents) {
         PPBranchModel *branch = [PPBranchModel fromDictionary:doc.data withID:doc.documentID];
-        if (branch.isDeleted || branch.isPartnerOwned) continue;
+        if (branch.isDeleted) continue;
+        if (!branch.isCanonicalAdminBranch) continue;
         [all addObject:branch];
         if (branch.isActive) {
             if (self.isGlobalAccess || [self.currentStaff hasAccessToBranch:branch.branchID]) {
@@ -168,8 +170,9 @@ static NSString * const kPPKnownSystemDefaultBranchStoragePrefix = @"PPAdminLast
     NSUInteger generation = self.resolutionGeneration;
     __weak typeof(self) weakSelf = self;
     FIRFirestore *db = [FIRFirestore firestore];
+    FIRQuery *query = [[db collectionWithPath:@"branches"] queryOrderedByField:@"createdAt" descending:YES];
 
-    [[db collectionWithPath:@"branches"] getDocumentsWithCompletion:^(FIRQuerySnapshot * _Nullable snapshot, NSError * _Nullable error) {
+    [query getDocumentsWithCompletion:^(FIRQuerySnapshot * _Nullable snapshot, NSError * _Nullable error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf) {
@@ -275,7 +278,8 @@ static NSString * const kPPKnownSystemDefaultBranchStoragePrefix = @"PPAdminLast
     }
 
     NSString *savedBranchID = [[NSUserDefaults standardUserDefaults] stringForKey:[self persistenceKeyForCurrentStaff]];
-    NSString *lastKnownDefaultID = [[NSUserDefaults standardUserDefaults] stringForKey:[self defaultTrackingKeyForCurrentStaff]];
+    NSString *rawLastKnownDefaultID = [[NSUserDefaults standardUserDefaults] stringForKey:[self defaultTrackingKeyForCurrentStaff]];
+    NSString *lastKnownDefaultID = [PPBranchModel isEmulatorFixtureBranchID:rawLastKnownDefaultID] ? nil : rawLastKnownDefaultID;
     PPBranchModel *systemDefault = [self systemDefaultBranch];
     PPBranchModel *candidate = nil;
 

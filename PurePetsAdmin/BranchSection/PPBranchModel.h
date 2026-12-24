@@ -49,6 +49,8 @@ extern NSString * const PPBranchCapabilityVet;
 @property (nonatomic, copy) NSString *providerId; ///< Owner UID ("PUIDPOFFICILAL20262214" for official platform)
 @property (nonatomic, copy) NSString *branchScope; ///< "platform_official" or "marketplace_provider"
 @property (nonatomic, assign, readonly) BOOL isPartnerOwned;
+@property (nonatomic, assign, readonly) BOOL isEmulatorTestFixture;
+@property (nonatomic, assign, readonly) BOOL isCanonicalAdminBranch;
 
 // ── Localized Name ────────────────────────────────────────────────────────
 @property (nonatomic, copy) NSString *nameAr;
@@ -116,6 +118,9 @@ extern NSString * const PPBranchCapabilityVet;
 
 /// Generates a canonical `PP-BRCH-XXXXXXXX` branch code.
 + (NSString *)canonicalBranchCodeForSeed:(nullable NSString *)seed;
+
+/// Returns YES if `branchID` matches known synthetic emulator test fixture identifiers.
++ (BOOL)isEmulatorFixtureBranchID:(nullable NSString *)branchID;
 
 /// Returns whether the given operational capability flag is enabled.
 - (BOOL)hasCapability:(NSString *)capabilityKey;

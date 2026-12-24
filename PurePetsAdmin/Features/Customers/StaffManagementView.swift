@@ -2098,7 +2098,7 @@ struct AdminStaffMemberEditorView: View {
     private func fetchBranches() {
         isLoadingBranches = true
         Firestore.firestore().collection(kPPBranchesCol)
-            .whereField("isActive", isEqualTo: true)
+            .order(by: "createdAt", descending: true)
             .getDocuments { snapshot, error in
                 DispatchQueue.main.async {
                     self.isLoadingBranches = false
@@ -2106,7 +2106,7 @@ struct AdminStaffMemberEditorView: View {
                     var list: [PPBranchModel] = []
                     for doc in docs {
                         let branch = PPBranchModel.fromDictionary(doc.data(), withID: doc.documentID)
-                        if !branch.isDeleted && !branch.isPartnerOwned {
+                        if branch.isActive && branch.isCanonicalAdminBranch {
                             list.append(branch)
                         }
                     }

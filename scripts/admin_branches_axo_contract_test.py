@@ -17,6 +17,10 @@ LEGACY_EDIT_M = (ADMIN_ROOT / "BranchSection/PPBranchEditorViewController.m").re
 BRANCHES_VIEW = (ADMIN_ROOT / "Features/Operations/BranchesView.swift").read_text(encoding="utf-8")
 BRANCH_EDITOR = (ADMIN_ROOT / "Features/Operations/PPBranchEditorView.swift").read_text(encoding="utf-8")
 LOCATION_PICKER = (ADMIN_ROOT / "Features/Operations/PPBranchLocationPicker.swift").read_text(encoding="utf-8")
+STAFF_MGMT_VIEW = (ADMIN_ROOT / "Features/Customers/StaffManagementView.swift").read_text(encoding="utf-8")
+POS_CUST_PICKER = (ADMIN_ROOT / "Features/POS/POSCustomerPickerSheet.swift").read_text(encoding="utf-8")
+INVENTORY_LIST = (ADMIN_ROOT / "AccessorySection/PPInventoryListView.swift").read_text(encoding="utf-8")
+AGENT_EDITOR_M = (ADMIN_ROOT / "AgentSection/PPAgentEditorViewController.m").read_text(encoding="utf-8")
 AR_STRINGS = (ADMIN_ROOT / "ar.lproj/Localizable.strings").read_text(encoding="utf-8")
 EN_STRINGS = (ADMIN_ROOT / "en.lproj/Localizable.strings").read_text(encoding="utf-8")
 INFRA_RULES = (INFRA_ROOT / "firestore.rules").read_text(encoding="utf-8")
@@ -93,8 +97,26 @@ class AdminBranchesAXOAndFirecoreTests(unittest.TestCase):
         self.assertIn("fabs(longitude) > 180.0", MODEL_M)
         self.assertIn('PP-BRCH-%@', MODEL_M)
         self.assertNotIn("[NSDate date]", MODEL_M, "Model must not stamp client clock updatedAt")
-        # Context manager filters soft-archived branches and fixes operator precedence
+        # Context manager filters soft-archived, partner, and emulator test fixture branches in query parity with BranchesView
         self.assertIn("if (branch.isDeleted) continue;", CONTEXT_M)
+        self.assertIn("if (!branch.isCanonicalAdminBranch) continue;", CONTEXT_M)
+        self.assertEqual(
+            CONTEXT_M.count('queryOrderedByField:@"createdAt" descending:YES'),
+            2,
+            "PPBranchContextManager listener and reload must both query createdAt-ordered canonical branches",
+        )
+        self.assertIn("isEmulatorTestFixture", MODEL_H)
+        self.assertIn("isCanonicalAdminBranch", MODEL_H)
+        self.assertIn("isEmulatorFixtureBranchID:", MODEL_H)
+        for surface_name, src in (
+            ("BranchesView.swift", BRANCHES_VIEW),
+            ("PPBranchesViewController.m", LEGACY_LIST_M),
+            ("PPAgentEditorViewController.m", AGENT_EDITOR_M),
+            ("StaffManagementView.swift", STAFF_MGMT_VIEW),
+            ("POSCustomerPickerSheet.swift", POS_CUST_PICKER),
+            ("PPInventoryListView.swift", INVENTORY_LIST),
+        ):
+            self.assertIn("isCanonicalAdminBranch", src, f"{surface_name} must enforce isCanonicalAdminBranch")
         self.assertIn('[fallback caseInsensitiveCompare:@"main store"] != NSOrderedSame', CONTEXT_M)
 
     def test_axo_editor_and_management_fixes_and_craft_invariants(self):

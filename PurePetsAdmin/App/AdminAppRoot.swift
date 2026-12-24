@@ -621,6 +621,25 @@ final class AdminAppRootHostingController: UIViewController {
         enqueueNotification(.supportThread(threadID), context: context)
     }
 
+    private static func applySemanticDirection(_ attr: UISemanticContentAttribute, to rootView: UIView) {
+        rootView.semanticContentAttribute = attr
+        for subview in rootView.subviews {
+            applySemanticDirection(attr, to: subview)
+        }
+    }
+
+    private static func applySemanticDirection(_ attr: UISemanticContentAttribute, to controller: UIViewController) {
+        if let loadedView = controller.viewIfLoaded {
+            applySemanticDirection(attr, to: loadedView)
+        }
+        if let nav = controller as? UINavigationController {
+            nav.navigationBar.semanticContentAttribute = attr
+        }
+        for child in controller.children {
+            applySemanticDirection(attr, to: child)
+        }
+    }
+
     func refreshForLanguageChange() {
         let isRTL = Language.isRTL()
         let attr: UISemanticContentAttribute = isRTL ? .forceRightToLeft : .forceLeftToRight
@@ -628,18 +647,18 @@ final class AdminAppRootHostingController: UIViewController {
         UIView.appearance().semanticContentAttribute = attr
         UINavigationBar.appearance().semanticContentAttribute = attr
         view.window?.semanticContentAttribute = attr
-        view.semanticContentAttribute = attr
+        Self.applySemanticDirection(attr, to: self)
 
         authenticationState?.refreshLanguage()
         sessionStore.updateLanguageCode(Language.currentLanguageCode())
 
         if let host = hostingController {
-            host.view.semanticContentAttribute = attr
             host.rootView = AdminAppRoot(
                 sessionStore: sessionStore,
                 authenticationState: authenticationState ?? AuthenticationState(service: authenticationService, onAuthenticated: { [weak sessionStore] in sessionStore?.restoreCurrentSession() }),
                 router: router
             )
+            Self.applySemanticDirection(attr, to: host)
             host.view.setNeedsLayout()
             host.view.layoutIfNeeded()
         }

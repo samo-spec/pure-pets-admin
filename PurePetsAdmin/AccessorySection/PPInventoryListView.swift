@@ -717,17 +717,14 @@ enum PPLivePetInventoryService {
     }
 
     static func listBranches() async throws -> [PPInventoryBranchOption] {
-        let snapshot = try await Firestore.firestore().collection("branches").getDocuments()
+        let snapshot = try await Firestore.firestore()
+            .collection("branches")
+            .order(by: "createdAt", descending: true)
+            .getDocuments()
         let branches = snapshot.documents.compactMap { document -> PPInventoryBranchOption? in
             let data = document.data()
-            if data["isActive"] as? Bool == false || data["isDeleted"] as? Bool == true { return nil }
-            let ownerType = (data["ownerType"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-            let branchScope = (data["branchScope"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let providerId = ((data["providerId"] as? String) ?? (data["ownerId"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if ownerType == "partner" || branchScope == "marketplace_provider" ||
-               (!providerId.isEmpty && providerId != "platform" && providerId != "PUIDPOFFICILAL20262214") {
-                return nil
-            }
+            let model = PPBranchModel.fromDictionary(data, withID: document.documentID)
+            guard model.isActive && model.isCanonicalAdminBranch else { return nil }
 
             var nameAr = string(data["nameAr"])
             var nameEn = string(data["nameEn"])
