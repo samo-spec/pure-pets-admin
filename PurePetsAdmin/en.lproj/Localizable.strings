@@ -14667,3 +14667,52 @@
 "POS_Tile_InCart" = "In cart: %ld";
 "POS_ReviewSale_Hint" = "Double-tap to review the amount and confirm the sale";
 "POS_Receipt_NextSale" = "Start next sale";
+
+/* Order Support Requests -> Customer In-App Chat */
+"OrderSupport_Requests_Title" = "Order Support Requests";
+"OrderSupport_OpenCount_Format" = "%d Open";
+"OrderSupport_AdminResponse_Fallback" = "Admin Response";
+"OrderSupport_ReviewAndResolve" = "Review & Resolve Request";
+"OrderSupport_StartInAppChat" = "In-App Chat with Customer";
+"OrderSupport_ViewInAppChat" = "View Customer Chat";
+"OrderSupport_StartInAppChat_Opening" = "Opening chat…";
+"OrderSupport_StartInAppChat_Hint" = "Opens an in-app support chat with the customer for this order";
+"OrderSupport_ViewInAppChat_Hint" = "Opens the existing customer support conversation in read-only mode";
+"OrderSupport_Chat_CustomerUnavailable" = "Cannot start chat because no customer account ID is linked to this order.";
+"OrderSupport_Chat_PermissionDenied" = "Your staff account does not have permission to access customer support chats.";
+"OrderSupport_Chat_RequiresManagePermission" = "No prior conversation exists for this customer. Starting a new chat requires support.manage permission.";
+"OrderSupport_Chat_OpenFailed" = "Could not open the customer chat. Check your connection and try again.";
+
+/* LUMA — Support Request Resolution Sheet */
+"PaymentMgmt_ResolveSheet_Title" = "Resolve Support Request";
+"PaymentMgmt_ResolveSheet_ClaimType" = "Claim type";
+"PaymentMgmt_ResolveSheet_PaymentState" = "Payment";
+"PaymentMgmt_ResolveSheet_OrderTotal" = "Order total";
+"PaymentMgmt_ResolveSheet_Refundable" = "Refundable";
+"PaymentMgmt_ResolveSheet_CustomerMessage" = "Customer message";
+"PaymentMgmt_ResolveSheet_Attachments" = "Attachments";
+"PaymentMgmt_ResolveSheet_VerdictHeader" = "1. Authorized Resolution Verdict";
+"PaymentMgmt_ResolveSheet_NeutralGate" = "Choose a verdict first — no default action is preselected";
+"PaymentMgmt_ResolveSheet_ImpactApprove" = "Approve claim & notify customer";
+"PaymentMgmt_ResolveSheet_ImpactComplete" = "Mark support resolution completed";
+"PaymentMgmt_ResolveSheet_ImpactRefund" = "Initiate full refund settlement";
+"PaymentMgmt_ResolveSheet_ImpactPartial" = "Initiate custom partial refund";
+"PaymentMgmt_ResolveSheet_ImpactReject" = "Decline request with explanation";
+"PaymentMgmt_ResolveSheet_ImpactClose" = "Close finalized support record";
+"PaymentMgmt_ResolveSheet_PartialHeader" = "Partial Settlement Amount";
+"PaymentMgmt_ResolveSheet_PartialRange_Format" = "Enter an amount between 0.01 and %@";
+"PaymentMgmt_ResolveSheet_PartialInvalid" = "Amount must be greater than 0 and below the refundable cap.";
+"PaymentMgmt_ResolveSheet_NoteHeader" = "2. Admin Response & Audit Note";
+"PaymentMgmt_ResolveSheet_NoteReady" = "Ready ✓";
+"PaymentMgmt_ResolveSheet_NoteMinChars" = "Min 3 chars";
+"PaymentMgmt_ResolveSheet_NotePlaceholder" = "Write a clear customer-facing explanation for this decision…";
+"PaymentMgmt_ResolveSheet_AuditFootnote" = "Saved permanently to the order audit trail and sent to the customer.";
+"PaymentMgmt_ResolveSheet_PromptSelectAction" = "Select a resolution verdict to continue";
+"PaymentMgmt_ResolveSheet_PromptEnterNote" = "Enter an admin response note (min 3 chars)";
+"PaymentMgmt_ResolveSheet_PromptValidAmount" = "Enter a valid partial refund amount";
+"PaymentMgmt_ResolveSheet_ConfirmAction_Format" = "Confirm %@";
+"PaymentMgmt_ResolveSheet_ConfirmAmount_Format" = "Confirm %@ · %@";
+"PaymentMgmt_ResolveSheet_AuditCode_Format" = "Audit: %@ · Instant customer notification";
+"PaymentMgmt_ResolveSheet_ErrorFallback" = "Could not resolve request. Check connection or permissions and try again.";
+"PaymentMgmt_ResolveSheet_UpdatedToast" = "Support request updated and customer notified.";
+"PaymentMgmt_ResolveSheet_DoneKeyboard" = "Done";

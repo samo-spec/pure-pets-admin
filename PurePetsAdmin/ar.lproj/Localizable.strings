@@ -14696,3 +14696,52 @@
 "POS_Tile_InCart" = "في السلة: %ld";
 "POS_ReviewSale_Hint" = "انقر مرتين لمراجعة المبلغ وتأكيد البيع";
 "POS_Receipt_NextSale" = "بدء بيع جديد";
+
+/* Order Support Requests -> Customer In-App Chat */
+"OrderSupport_Requests_Title" = "طلبات دعم الطلب";
+"OrderSupport_OpenCount_Format" = "%d مفتوح";
+"OrderSupport_AdminResponse_Fallback" = "رد الإدارة";
+"OrderSupport_ReviewAndResolve" = "مراجعة والرد على الطلب";
+"OrderSupport_StartInAppChat" = "محادثة العميل داخل التطبيق";
+"OrderSupport_ViewInAppChat" = "عرض محادثة العميل";
+"OrderSupport_StartInAppChat_Opening" = "جارٍ فتح المحادثة…";
+"OrderSupport_StartInAppChat_Hint" = "يفتح محادثة الدعم الفورية داخل التطبيق مع العميل حول هذا الطلب";
+"OrderSupport_ViewInAppChat_Hint" = "يعرض محادثة الدعم الحالية مع العميل بوضع القراءة فقط";
+"OrderSupport_Chat_CustomerUnavailable" = "يتعذر فتح المحادثة لعدم توفر معرّف حساب العميل في هذا الطلب.";
+"OrderSupport_Chat_PermissionDenied" = "لا يملك حساب الموظف صلاحية الوصول إلى محادثات دعم العملاء.";
+"OrderSupport_Chat_RequiresManagePermission" = "لا توجد محادثة سابقة لهذا العميل. بدء محادثة جديدة يتطلب صلاحية إدارة الدعم (support.manage).";
+"OrderSupport_Chat_OpenFailed" = "تعذر فتح المحادثة مع العميل. تحقق من الاتصال وحاول مرة أخرى.";
+
+/* LUMA — Support Request Resolution Sheet */
+"PaymentMgmt_ResolveSheet_Title" = "مراجعة طلب الدعم";
+"PaymentMgmt_ResolveSheet_ClaimType" = "نوع المطالبة";
+"PaymentMgmt_ResolveSheet_PaymentState" = "حالة الدفع";
+"PaymentMgmt_ResolveSheet_OrderTotal" = "إجمالي الطلب";
+"PaymentMgmt_ResolveSheet_Refundable" = "المتاح للاسترداد";
+"PaymentMgmt_ResolveSheet_CustomerMessage" = "رسالة العميل";
+"PaymentMgmt_ResolveSheet_Attachments" = "المرفقات";
+"PaymentMgmt_ResolveSheet_VerdictHeader" = "١. الإجراء الإداري المصرح به";
+"PaymentMgmt_ResolveSheet_NeutralGate" = "اختر القرار الإداري أولًا — لا يتم تحديد إجراء افتراضي تلقائيًا";
+"PaymentMgmt_ResolveSheet_ImpactApprove" = "اعتماد الطلب وإشعار العميل";
+"PaymentMgmt_ResolveSheet_ImpactComplete" = "إغلاق التنفيذ كطلب مكتمل";
+"PaymentMgmt_ResolveSheet_ImpactRefund" = "بدء تسوية استرداد كامل";
+"PaymentMgmt_ResolveSheet_ImpactPartial" = "بدء تسوية استرداد جزئي مخصص";
+"PaymentMgmt_ResolveSheet_ImpactReject" = "رفض الطلب مع إرسال التعليل";
+"PaymentMgmt_ResolveSheet_ImpactClose" = "أرشفة وإغلاق سجل الطلب";
+"PaymentMgmt_ResolveSheet_PartialHeader" = "مبلغ التسوية الجزئية";
+"PaymentMgmt_ResolveSheet_PartialRange_Format" = "أدخل مبلغًا بين 0.01 و %@";
+"PaymentMgmt_ResolveSheet_PartialInvalid" = "يجب أن يكون المبلغ أكبر من 0 وأقل من الحد المتاح.";
+"PaymentMgmt_ResolveSheet_NoteHeader" = "٢. رد الإدارة للعميل وسجل التدقيق";
+"PaymentMgmt_ResolveSheet_NoteReady" = "جاهز للإرسال ✓";
+"PaymentMgmt_ResolveSheet_NoteMinChars" = "٣ أحرف على الأقل";
+"PaymentMgmt_ResolveSheet_NotePlaceholder" = "اكتب ردًا واضحًا للعميل يوضح القرار المتخذ…";
+"PaymentMgmt_ResolveSheet_AuditFootnote" = "يُحفظ هذا الرد في سجل الطلب ويصل إشعار فوري للعميل.";
+"PaymentMgmt_ResolveSheet_PromptSelectAction" = "اختر الإجراء الإداري للمتابعة";
+"PaymentMgmt_ResolveSheet_PromptEnterNote" = "أدخل رد الإدارة (٣ أحرف على الأقل)";
+"PaymentMgmt_ResolveSheet_PromptValidAmount" = "أدخل مبلغ استرداد جزئي صحيح";
+"PaymentMgmt_ResolveSheet_ConfirmAction_Format" = "تأكيد %@";
+"PaymentMgmt_ResolveSheet_ConfirmAmount_Format" = "تأكيد %@ · %@";
+"PaymentMgmt_ResolveSheet_AuditCode_Format" = "سجل التدقيق: %@ · إشعار فوري للعميل";
+"PaymentMgmt_ResolveSheet_ErrorFallback" = "تعذر تنفيذ الإجراء. تحقق من الاتصال أو الصلاحيات وحاول مجددًا.";
+"PaymentMgmt_ResolveSheet_UpdatedToast" = "تم تحديث طلب الدعم وإشعار العميل.";
+"PaymentMgmt_ResolveSheet_DoneKeyboard" = "تم";

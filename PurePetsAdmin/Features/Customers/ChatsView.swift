@@ -346,6 +346,7 @@ struct SupportThread: Identifiable, Equatable, Sendable {
     let sourceEntityID: String
     let initialCustomerPhotoURL: String
     let assignedTo: String
+    let assignedAgentName: String
     let isPartnerSupport: Bool
     let providerID: String
     let partnerBusinessName: String
@@ -371,6 +372,7 @@ struct SupportThread: Identifiable, Equatable, Sendable {
         activeOrderCard = SupportOrderCard(data: data["activeOrderCard"])
         let rawAssignee = supportTrimmed(data["assignedTo"])
         assignedTo = rawAssignee == SupportContract.officialSupportUserID ? "" : rawAssignee
+        assignedAgentName = assignedTo.isEmpty ? "" : supportTrimmed(data["assignedAgentName"])
 
         let cid = SupportThread.resolveCustomerID(data: data, currentUID: currentUID)
         customerID = cid
@@ -504,6 +506,8 @@ struct SupportMessage: Identifiable, Equatable, Sendable {
     let fileSize: Int
     let waveform: [Double]
     let orderCard: SupportOrderCard?
+    let systemEvent: String
+    let systemAgentName: String
 
     static var unsentText: String {
         supportText("SupportChats_MessageUnsent", "تم سحب الرسالة")
@@ -545,13 +549,16 @@ struct SupportMessage: Identifiable, Equatable, Sendable {
             waveform = []
         }
         orderCard = withdrawn ? nil : SupportOrderCard(data: data["orderCard"])
+        systemEvent = supportTrimmed(data["systemEvent"])
+        systemAgentName = supportTrimmed(data["systemAgentName"])
         let rawPrimaryText = supportTrimmed(data["text"]).isEmpty ? supportTrimmed(data["message"]) : supportTrimmed(data["text"])
         captionText = withdrawn ? "" : rawPrimaryText
         text = withdrawn ? Self.unsentText : SupportMessage.displayText(data: data)
-        isOfficial = SupportThread.isOfficialSender(data: data)
+        isOfficial = rawType == 5 ? false : SupportThread.isOfficialSender(data: data)
         date = supportDate(data["timestamp"]) ?? supportDate(data["createdAt"])
     }
 
+    var isSystem: Bool { !isDeleted && messageType == 5 }
     var isImage: Bool { !isDeleted && messageType == 1 && (fileURL?.isEmpty == false) }
     var isAudio: Bool { !isDeleted && messageType == 2 && (fileURL?.isEmpty == false) }
     var isVideo: Bool { !isDeleted && messageType == 3 && (fileURL?.isEmpty == false) }
@@ -1381,6 +1388,9 @@ final class AdminSupportThreadViewModel: ObservableObject {
         lifecycleVersion = thread.lifecycleVersion
         title = thread.displayName
         assignedTo = thread.assignedTo
+        if !thread.assignedAgentName.isEmpty {
+            assignedAgentName = thread.assignedTo == currentUID ? (Language.isRTL() ? "أنت" : "You") : thread.assignedAgentName
+        }
         customerID = thread.customerID
         sourcePlatform = thread.sourcePlatform
         currentTopic = thread.supportTopic
@@ -1498,7 +1508,17 @@ final class AdminSupportThreadViewModel: ObservableObject {
                     self.lifecycleVersion = projected.lifecycleVersion
                     if self.assignedTo != projected.assignedTo {
                         self.assignedTo = projected.assignedTo
-                        self.resolveAssignedAgentName(projected.assignedTo)
+                        if projected.assignedTo.isEmpty {
+                            self.assignedAgentName = ""
+                        } else if projected.assignedTo == self.currentUID {
+                            self.assignedAgentName = Language.isRTL() ? "أنت" : "You"
+                        } else if !projected.assignedAgentName.isEmpty {
+                            self.assignedAgentName = projected.assignedAgentName
+                        } else {
+                            self.resolveAssignedAgentName(projected.assignedTo)
+                        }
+                    } else if !projected.assignedTo.isEmpty && projected.assignedTo != self.currentUID && !projected.assignedAgentName.isEmpty {
+                        self.assignedAgentName = projected.assignedAgentName
                     } else if !projected.assignedTo.isEmpty && self.assignedAgentName.isEmpty {
                         self.resolveAssignedAgentName(projected.assignedTo)
                     }
@@ -4339,29 +4359,71 @@ private struct SupportMessageBubble: View {
             : supportText("SupportChats_MessageCustomer", "العميل")
     }
 
-    var body: some View {
-        HStack {
-            if message.isOfficial { Spacer(minLength: 36) }
-
-            Group {
-                if message.isSticker {
-                    stickerBubble
-                } else if let orderCard = message.orderCard, !message.isDeleted {
-                    orderCardBubble(orderCard)
-                } else if message.isImage {
-                    imageBubble
-                } else if message.isVideo {
-                    videoBubble
-                } else if message.isAudio {
-                    audioBubble
-                } else if message.isFile {
-                    fileBubble
-                } else {
-                    textBubble
-                }
+    private var systemBannerText: String {
+        let isRTL = Language.isRTL()
+        let agent = message.systemAgentName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isolated = agent.isEmpty ? "" : "\u{2068}\(agent)\u{2069}"
+        switch message.systemEvent {
+        case "waiting":
+            return isRTL ? "بانتظار انضمام أحد موظفي الدعم." : "Waiting for a support agent to join."
+        case "agent_joined":
+            if !isolated.isEmpty {
+                return isRTL ? "انضم \(isolated) إلى المحادثة." : "\(isolated) has joined the conversation."
             }
+            return isRTL ? "انضم أحد موظفي الدعم إلى المحادثة." : "A support agent has joined the conversation."
+        case "agent_transferred":
+            if !isolated.isEmpty {
+                return isRTL ? "تم تحويل محادثتك إلى \(isolated)." : "Your conversation has been transferred to \(isolated)."
+            }
+            return isRTL ? "تم تحويل محادثتك إلى موظف دعم آخر." : "Your conversation has been transferred to another support agent."
+        case "agent_left":
+            if !isolated.isEmpty {
+                return isRTL ? "غادر \(isolated) المحادثة." : "\(isolated) has left the conversation."
+            }
+            return isRTL ? "غادر موظف الدعم المحادثة." : "The support agent has left the conversation."
+        default:
+            return message.text
+        }
+    }
 
-            if !message.isOfficial { Spacer(minLength: 36) }
+    var body: some View {
+        if message.isSystem {
+            HStack {
+                Spacer(minLength: 16)
+                Text(systemBannerText)
+                    .font(PPBeirutiFont.medium(12.5, relativeTo: .caption))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(Color(.secondarySystemFill), in: Capsule())
+                Spacer(minLength: 16)
+            }
+            .padding(.vertical, 4)
+        } else {
+            HStack {
+                if message.isOfficial { Spacer(minLength: 36) }
+
+                Group {
+                    if message.isSticker {
+                        stickerBubble
+                    } else if let orderCard = message.orderCard, !message.isDeleted {
+                        orderCardBubble(orderCard)
+                    } else if message.isImage {
+                        imageBubble
+                    } else if message.isVideo {
+                        videoBubble
+                    } else if message.isAudio {
+                        audioBubble
+                    } else if message.isFile {
+                        fileBubble
+                    } else {
+                        textBubble
+                    }
+                }
+
+                if !message.isOfficial { Spacer(minLength: 36) }
+            }
         }
     }
 
@@ -4862,5 +4924,323 @@ private struct SupportMessageBubble: View {
     private func formatSeconds(_ value: TimeInterval) -> String {
         let total = max(0, Int(value.rounded()))
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+// MARK: - Cross-Surface Staff -> Customer Support Chat Launcher
+
+@available(iOS 16.0, *)
+@MainActor
+enum AdminSupportChatLauncher {
+    struct Presentation: Identifiable, Equatable, Sendable {
+        var id: String { thread.id }
+        let thread: SupportThread
+        let currentUID: String
+        let canManage: Bool
+    }
+
+    private static let errorDomain = "PPAdminSupportChatLauncher"
+
+    nonisolated static func canonicalCustomerThreadID(customerUID: String) -> String {
+        let clean = customerUID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return "" }
+        return [clean, SupportContract.officialSupportUserID].sorted().joined(separator: "_")
+    }
+
+    static func currentStaffCapabilities() -> (canView: Bool, canManage: Bool, staffUID: String) {
+        guard let staff = PPStaffAuth.shared().cachedCurrentStaff,
+              staff.isActive() else {
+            return (false, false, "")
+        }
+        let isAdmin = staff.isAdmin()
+        let canManage = isAdmin || staff.hasPermission(kStaffPermSupportManage)
+        let canView = canManage || staff.hasAnyPermission([kStaffPermSupportView, kStaffPermSupportManage])
+        let authUID = Auth.auth().currentUser?.uid ?? ""
+        let resolvedUID = authUID.isEmpty ? staff.uid : authUID
+        return (canView && !resolvedUID.isEmpty, canManage && !resolvedUID.isEmpty, resolvedUID)
+    }
+
+    private nonisolated static func buildPresentation(
+        from rawData: [String: Any],
+        resolvedThreadID: String,
+        customerUID: String,
+        customerName: String,
+        customerPhotoURL: String,
+        orderID: String,
+        staffUID: String,
+        canManage: Bool
+    ) -> Presentation {
+        var merged = rawData
+        if supportTrimmed(merged["customerId"]).isEmpty {
+            merged["customerId"] = customerUID
+        }
+        if supportTrimmed(merged["conversationType"]).isEmpty {
+            merged["conversationType"] = "user_support"
+        }
+        if !customerName.isEmpty {
+            var memberNames = (merged["memberNames"] as? [String: Any]) ?? [:]
+            if supportTrimmed(memberNames[customerUID]).isEmpty {
+                memberNames[customerUID] = customerName
+            }
+            merged["memberNames"] = memberNames
+            if supportTrimmed(merged["customerName"]).isEmpty {
+                merged["customerName"] = customerName
+            }
+        }
+        if !customerPhotoURL.isEmpty, supportTrimmed(merged["customerPhotoURL"]).isEmpty {
+            merged["customerPhotoURL"] = customerPhotoURL
+        }
+        if !orderID.isEmpty, supportTrimmed(merged["orderId"]).isEmpty {
+            merged["orderId"] = orderID
+        }
+        let thread = SupportThread(data: merged, documentID: resolvedThreadID, currentUID: staffUID)
+        return Presentation(thread: thread, currentUID: staffUID, canManage: canManage)
+    }
+
+    private static func makeError(code: Int, key: String, fallback: String) -> NSError {
+        NSError(
+            domain: errorDomain,
+            code: code,
+            userInfo: [NSLocalizedDescriptionKey: Language.get(key, alter: fallback)]
+        )
+    }
+
+    static func openCustomerChat(
+        customerUID: String,
+        customerName: String?,
+        customerPhotoURL: String?,
+        orderID: String?,
+        requestID: String?,
+        completion: @escaping @MainActor (Result<Presentation, NSError>) -> Void
+    ) {
+        let cleanCustomerUID = customerUID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanCustomerUID.isEmpty,
+              cleanCustomerUID != SupportContract.officialSupportUserID else {
+            completion(.failure(makeError(
+                code: 400,
+                key: "OrderSupport_Chat_CustomerUnavailable",
+                fallback: Language.isRTL()
+                    ? "يتعذر فتح المحادثة لعدم توفر معرّف حساب العميل في هذا الطلب."
+                    : "Cannot start chat because no customer account ID is linked to this order."
+            )))
+            return
+        }
+
+        let cleanName = (customerName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanPhoto = (customerPhotoURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanOrderID = (orderID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanRequestID = (requestID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let proceedWithCapabilities: @MainActor (Bool, Bool, String) -> Void = { canView, canManage, staffUID in
+            guard canView, !staffUID.isEmpty else {
+                completion(.failure(makeError(
+                    code: 403,
+                    key: "OrderSupport_Chat_PermissionDenied",
+                    fallback: Language.isRTL()
+                        ? "لا يملك حساب الموظف صلاحية الوصول إلى محادثات دعم العملاء."
+                        : "Your staff account does not have permission to access customer support chats."
+                )))
+                return
+            }
+
+            let threadID = canonicalCustomerThreadID(customerUID: cleanCustomerUID)
+
+            func readExistingThreadOnly(requireManageHintWhenMissing: Bool, fallbackMessage: String? = nil, fallbackCode: Int = 404) {
+                Firestore.firestore()
+                    .collection(SupportContract.chatsCollection)
+                    .document(threadID)
+                    .getDocument { snapshot, readError in
+                        let presentation: Presentation? = {
+                            guard let snapshot, snapshot.exists else { return nil }
+                            return buildPresentation(
+                                from: snapshot.data() ?? [:],
+                                resolvedThreadID: threadID,
+                                customerUID: cleanCustomerUID,
+                                customerName: cleanName,
+                                customerPhotoURL: cleanPhoto,
+                                orderID: cleanOrderID,
+                                staffUID: staffUID,
+                                canManage: canManage
+                            )
+                        }()
+                        let readErrCode = (readError as NSError?)?.code
+                        let readErrText = readError?.localizedDescription
+                        Task { @MainActor in
+                            if let presentation {
+                                completion(.success(presentation))
+                            } else if let fallbackMessage, !fallbackMessage.isEmpty {
+                                completion(.failure(NSError(
+                                    domain: errorDomain,
+                                    code: fallbackCode,
+                                    userInfo: [NSLocalizedDescriptionKey: fallbackMessage]
+                                )))
+                            } else if requireManageHintWhenMissing {
+                                completion(.failure(makeError(
+                                    code: 403,
+                                    key: "OrderSupport_Chat_RequiresManagePermission",
+                                    fallback: Language.isRTL()
+                                        ? "لا توجد محادثة سابقة لهذا العميل. بدء محادثة جديدة يتطلب صلاحية إدارة الدعم (support.manage)."
+                                        : "No prior conversation exists for this customer. Starting a new chat requires support.manage permission."
+                                )))
+                            } else if let readErrText, !readErrText.isEmpty {
+                                completion(.failure(NSError(
+                                    domain: errorDomain,
+                                    code: readErrCode ?? 500,
+                                    userInfo: [NSLocalizedDescriptionKey: readErrText]
+                                )))
+                            } else {
+                                completion(.failure(makeError(
+                                    code: 404,
+                                    key: "OrderSupport_Chat_OpenFailed",
+                                    fallback: Language.isRTL()
+                                        ? "تعذر فتح المحادثة مع العميل. تحقق من الاتصال وحاول مرة أخرى."
+                                        : "Could not open the customer chat. Check your connection and try again."
+                                )))
+                            }
+                        }
+                    }
+            }
+
+            guard canManage else {
+                readExistingThreadOnly(requireManageHintWhenMissing: true)
+                return
+            }
+
+            var payload: [String: Any] = [
+                "action": "open_customer_thread",
+                "customerId": cleanCustomerUID,
+                "sourceApp": SupportContract.sourceApp,
+                "sourcePlatform": SupportContract.sourcePlatform,
+                "sourceScreen": cleanRequestID.isEmpty ? "order_details" : "order_support_request"
+            ]
+            if !cleanOrderID.isEmpty {
+                payload["orderId"] = cleanOrderID
+            }
+            if !cleanRequestID.isEmpty {
+                payload["requestId"] = cleanRequestID
+            }
+
+            let callable = Functions
+                .functions(region: SupportContract.callableRegion)
+                .httpsCallable(SupportContract.callableName)
+            callable.timeoutInterval = SupportContract.callableTimeout
+            callable.call(payload) { result, error in
+                if let error {
+                    let errCode = (error as NSError).code
+                    let errText = error.localizedDescription
+                    let unsupportedOnDeployedBackend = errText.lowercased().contains("unsupported support chat action")
+                    Task { @MainActor in
+                        let defaultText = Language.get(
+                            "OrderSupport_Chat_OpenFailed",
+                            alter: Language.isRTL()
+                                ? "تعذر فتح المحادثة مع العميل. تحقق من الاتصال وحاول مرة أخرى."
+                                : "Could not open the customer chat. Check your connection and try again."
+                        )
+                        let resolvedText = errText.isEmpty ? defaultText : errText
+                        if unsupportedOnDeployedBackend {
+                            readExistingThreadOnly(
+                                requireManageHintWhenMissing: false,
+                                fallbackMessage: defaultText,
+                                fallbackCode: errCode
+                            )
+                        } else {
+                            completion(.failure(NSError(
+                                domain: errorDomain,
+                                code: errCode,
+                                userInfo: [NSLocalizedDescriptionKey: resolvedText]
+                            )))
+                        }
+                    }
+                    return
+                }
+
+                let response = result?.data as? [String: Any] ?? [:]
+                let returnedThreadID = supportTrimmed(response["threadId"]).isEmpty
+                    ? threadID
+                    : supportTrimmed(response["threadId"])
+                let responseConversationType = supportTrimmed(response["conversationType"]).isEmpty
+                    ? "user_support"
+                    : supportTrimmed(response["conversationType"])
+                let responseStatus = supportTrimmed(response["supportStatus"]).isEmpty
+                    ? "active"
+                    : supportTrimmed(response["supportStatus"])
+                let responseVersion = (response["supportLifecycleVersion"] as? NSNumber)?.intValue ?? 1
+                let responseAssignedTo = supportTrimmed(response["assignedTo"])
+                let responseAssignedName = supportTrimmed(response["assignedAgentName"])
+                let responseCustomerName = supportTrimmed(response["customerName"])
+                var fallbackData: [String: Any] = [
+                    "customerId": cleanCustomerUID,
+                    "conversationType": responseConversationType,
+                    "supportStatus": responseStatus,
+                    "supportLifecycleVersion": responseVersion,
+                    "assignedTo": responseAssignedTo,
+                    "assignedAgentName": responseAssignedName
+                ]
+                if let orderCard = response["orderCard"] as? [String: Any] {
+                    fallbackData["activeOrderCard"] = orderCard
+                }
+                let fallbackPresentation = buildPresentation(
+                    from: fallbackData,
+                    resolvedThreadID: returnedThreadID,
+                    customerUID: cleanCustomerUID,
+                    customerName: responseCustomerName.isEmpty ? cleanName : responseCustomerName,
+                    customerPhotoURL: cleanPhoto,
+                    orderID: cleanOrderID,
+                    staffUID: staffUID,
+                    canManage: canManage
+                )
+
+                Firestore.firestore()
+                    .collection(SupportContract.chatsCollection)
+                    .document(returnedThreadID)
+                    .getDocument { snapshot, _ in
+                        let resolvedPresentation: Presentation = {
+                            guard let snapshot, snapshot.exists else { return fallbackPresentation }
+                            var combined = snapshot.data() ?? [:]
+                            combined["customerId"] = cleanCustomerUID
+                            combined["conversationType"] = responseConversationType
+                            combined["supportStatus"] = responseStatus
+                            combined["supportLifecycleVersion"] = responseVersion
+                            if !responseAssignedTo.isEmpty {
+                                combined["assignedTo"] = responseAssignedTo
+                            }
+                            if !responseAssignedName.isEmpty {
+                                combined["assignedAgentName"] = responseAssignedName
+                            }
+                            return buildPresentation(
+                                from: combined,
+                                resolvedThreadID: returnedThreadID,
+                                customerUID: cleanCustomerUID,
+                                customerName: responseCustomerName.isEmpty ? cleanName : responseCustomerName,
+                                customerPhotoURL: cleanPhoto,
+                                orderID: cleanOrderID,
+                                staffUID: staffUID,
+                                canManage: canManage
+                            )
+                        }()
+                        Task { @MainActor in
+                            completion(.success(resolvedPresentation))
+                        }
+                    }
+            }
+        }
+
+        let current = currentStaffCapabilities()
+        if !current.staffUID.isEmpty {
+            proceedWithCapabilities(current.canView, current.canManage, current.staffUID)
+            return
+        }
+
+        PPStaffAuth.shared().refreshCurrentStaff { doc, _ in
+            let isActive = doc?.isActive() ?? false
+            let isAdmin = doc?.isAdmin() ?? false
+            let canManage = isActive && (isAdmin || (doc?.hasPermission(kStaffPermSupportManage) ?? false))
+            let canView = isActive && (canManage || (doc?.hasAnyPermission([kStaffPermSupportView, kStaffPermSupportManage]) ?? false))
+            let authUID = Auth.auth().currentUser?.uid ?? ""
+            let uid = authUID.isEmpty ? (doc?.uid ?? "") : authUID
+            Task { @MainActor in
+                proceedWithCapabilities(canView, canManage, uid)
+            }
+        }
     }
 }
