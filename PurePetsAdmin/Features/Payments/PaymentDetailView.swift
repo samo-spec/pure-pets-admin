@@ -522,7 +522,9 @@ struct AdminPaymentDetailView: View {
 
             ForEach(Array(requests.enumerated()), id: \.offset) { index, req in
                 let availableActions = availableSupportResolutionActions(for: req, record: record)
-                let hasReviewCTA = canManagePayments && !availableActions.isEmpty
+                let normalizedStatus = req.status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let isApproved = normalizedStatus == "approved"
+                let hasReviewCTA = canManagePayments && (isApproved || !availableActions.isEmpty)
                 let chatAccess = supportChatAccess(for: record, request: req)
                 let chatToken = supportChatActionToken(for: req, index: index)
                 let isOpeningChat = openingSupportChatToken == chatToken
@@ -556,7 +558,7 @@ struct AdminPaymentDetailView: View {
                     return nil
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 8) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(typeTitle)
@@ -592,11 +594,11 @@ struct AdminPaymentDetailView: View {
                                         contentMode: .fill,
                                         targetSize: CGSize(width: 68, height: 68)
                                     ) {
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
                                             .fill(AdminSurface.control)
                                     }
                                     .frame(width: 68, height: 68)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 }
                             }
                         }
@@ -623,41 +625,55 @@ struct AdminPaymentDetailView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        .padding(10)
+                        .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(AdminSurface.emerald.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(AdminSurface.emerald.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
 
                     if hasReviewCTA || chatAccess.canOpen {
                         VStack(spacing: 8) {
                             if hasReviewCTA {
                                 Button {
+                                    guard !isApproved else { return }
                                     triggerHaptic()
                                     selectedSupportRequest = OrderSupportRequestSheetItem(
                                         id: req.requestId.isEmpty ? UUID().uuidString : req.requestId,
                                         request: req
                                     )
                                 } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: "checkmark.shield.fill")
+                                    HStack(spacing: 7) {
+                                        Image(systemName: isApproved ? "checkmark.seal.fill" : "checkmark.shield.fill")
                                             .font(.system(size: 13, weight: .bold))
                                             .accessibilityHidden(true)
-                                        Text(Language.get(
-                                            "OrderSupport_ReviewAndResolve",
-                                            alter: Language.isRTL() ? "مراجعة والرد على الطلب" : "Review & Resolve Request"
-                                        ))
+                                        Text(isApproved
+                                             ? statusTitle
+                                             : Language.get(
+                                                "OrderSupport_ReviewAndResolve",
+                                                alter: Language.isRTL() ? "مراجعة والرد على الطلب" : "Review & Resolve Request"
+                                             ))
                                             .font(AdminType.subheadlineBold)
                                             .multilineTextAlignment(.center)
                                             .fixedSize(horizontal: false, vertical: true)
                                     }
-                                    .frame(maxWidth: .infinity)
-                                    .frame(minHeight: AdminTouchTarget.minimum)
-                                    .padding(.horizontal, 12)
-                                    .foregroundStyle(.white)
-                                    .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                    .frame(maxWidth: .infinity, minHeight: AdminTouchTarget.comfortable)
+                                    .foregroundStyle(isApproved ? AdminSurface.emerald : .white)
+                                    .background(
+                                        isApproved ? AdminSurface.emerald.opacity(0.12) : AdminSurface.primary,
+                                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    )
+                                    .overlay {
+                                        if isApproved {
+                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                                .strokeBorder(AdminSurface.emerald.opacity(0.28), lineWidth: 1)
+                                        }
+                                    }
+                                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 }
                                 .buttonStyle(NextGenScaleButtonStyle())
-                                .disabled(viewModel.isBusy || openingSupportChatToken != nil)
+                                .disabled(isApproved || viewModel.isBusy || openingSupportChatToken != nil)
+                                .opacity(isApproved ? 0.78 : 1.0)
                                 .accessibilityIdentifier("orderDetails.supportRequest.resolve.\(chatToken)")
                             }
 
@@ -687,21 +703,20 @@ struct AdminPaymentDetailView: View {
                                             .multilineTextAlignment(.center)
                                             .fixedSize(horizontal: false, vertical: true)
                                     }
-                                    .frame(maxWidth: .infinity)
-                                    .frame(minHeight: AdminTouchTarget.minimum)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                    .frame(maxWidth: .infinity, minHeight: AdminTouchTarget.comfortable)
                                     .background(
                                         hasReviewCTA ? AdminSurface.primary.opacity(0.09) : AdminSurface.primary,
-                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                                     )
                                     .overlay {
                                         if hasReviewCTA {
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
                                                 .strokeBorder(AdminSurface.primary.opacity(0.28), lineWidth: 1)
                                         }
                                     }
-                                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 }
                                 .buttonStyle(NextGenScaleButtonStyle())
                                 .disabled(viewModel.isBusy || openingSupportChatToken != nil)
@@ -712,10 +727,10 @@ struct AdminPaymentDetailView: View {
                         }
                     }
                 }
-                .padding(12)
-                .background(AdminSurface.control.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(14)
+                .background(AdminSurface.control.opacity(0.55), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .strokeBorder(
                             req.isOpen() ? AdminSurface.amber.opacity(0.45) : AdminSurface.hairline.opacity(0.7),
                             lineWidth: 1
@@ -724,9 +739,9 @@ struct AdminPaymentDetailView: View {
             }
         }
         .padding(14)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(AdminSurface.hairline.opacity(0.75), lineWidth: 0.8)
         )
     }

@@ -96,12 +96,14 @@ struct AdminContentItem: Identifiable, Hashable, Sendable {
         case petAd = "pet_ads"
         case adoption = "adopt_pets"
         case service = "serviceOffers"
+        case accessory = "petAccessories"
 
         var label: String {
             switch self {
             case .petAd: return Language.get("Moderation_Source_PetAd", alter: "إعلان حيوان")
             case .adoption: return Language.get("Moderation_Source_Adoption", alter: "طلب تبني")
             case .service: return Language.get("Moderation_Source_Service", alter: "عرض خدمة")
+            case .accessory: return Language.get("Moderation_Source_Accessory", alter: "منتج / مستلزم")
             }
         }
 
@@ -110,6 +112,7 @@ struct AdminContentItem: Identifiable, Hashable, Sendable {
             case .petAd: return "pawprint.fill"
             case .adoption: return "heart.fill"
             case .service: return "cross.case.fill"
+            case .accessory: return "bag.fill"
             }
         }
 
@@ -118,6 +121,7 @@ struct AdminContentItem: Identifiable, Hashable, Sendable {
             case .petAd: return Color(uiColor: .ppPrimary)
             case .adoption: return Color(uiColor: .ppSuccess)
             case .service: return Color(uiColor: .ppWarning)
+            case .accessory: return Color.indigo
             }
         }
     }
@@ -131,12 +135,13 @@ struct AdminContentItem: Identifiable, Hashable, Sendable {
     let ownerID: String
     let status: String
     let reportReason: String?
+    let reportCount: Int
     let imageURL: String?
     let images: [String]
     let createdAt: Date
 
     var isFlagged: Bool {
-        status == "flagged" || status == "reported" || (reportReason != nil && !reportReason!.isEmpty)
+        status == "flagged" || status == "reported" || reportCount > 0 || (reportReason != nil && !reportReason!.isEmpty)
     }
 
     var statusColor: Color {
@@ -170,6 +175,7 @@ struct AdminContentItem: Identifiable, Hashable, Sendable {
             ?? ""
         let status = (data["status"] as? String) ?? "pending_review"
         let reason = (data["reportReason"] as? String) ?? (data["rejectionReason"] as? String)
+        let reportCount = (data["reportCount"] as? NSNumber)?.intValue ?? 0
 
         var imageList: [String] = []
         if let arr = data["images"] as? [String] {
@@ -215,6 +221,7 @@ struct AdminContentItem: Identifiable, Hashable, Sendable {
             ownerID: owner,
             status: status,
             reportReason: reason,
+            reportCount: reportCount,
             imageURL: firstImg,
             images: imageList,
             createdAt: date
@@ -320,11 +327,15 @@ final class AdminModerationViewModel: ObservableObject {
     @Published var isErrorToast: Bool = false
 
     private nonisolated(unsafe) var petAdsListener: (any ListenerRegistration)?
+    private nonisolated(unsafe) var reportedPetAdsListener: (any ListenerRegistration)?
+    private nonisolated(unsafe) var contentReportsListener: (any ListenerRegistration)?
     private nonisolated(unsafe) var adoptPetsListener: (any ListenerRegistration)?
     private nonisolated(unsafe) var serviceOffersListener: (any ListenerRegistration)?
     private nonisolated(unsafe) var chatReportsListener: (any ListenerRegistration)?
 
     private var rawPetAds: [AdminContentItem] = []
+    private var rawReportedPetAds: [AdminContentItem] = []
+    private var rawContentReports: [AdminContentItem] = []
     private var rawAdopts: [AdminContentItem] = []
     private var rawServices: [AdminContentItem] = []
 
@@ -334,6 +345,8 @@ final class AdminModerationViewModel: ObservableObject {
 
     deinit {
         petAdsListener?.remove()
+        reportedPetAdsListener?.remove()
+        contentReportsListener?.remove()
         adoptPetsListener?.remove()
         serviceOffersListener?.remove()
         chatReportsListener?.remove()
@@ -355,7 +368,7 @@ final class AdminModerationViewModel: ObservableObject {
         let db = Firestore.firestore()
         let activeStatuses = ["flagged", "pending_review", "reported"]
 
-        // 1. Pet Ads
+        // 1. Pet Ads (pending/flagged status)
         petAdsListener?.remove()
         petAdsListener = db.collection("pet_ads")
             .whereField("status", in: activeStatuses)
@@ -367,6 +380,109 @@ final class AdminModerationViewModel: ObservableObject {
                     } else {
                         self.rawPetAds = []
                     }
+                    self.recomputeMergedContent()
+                }
+            }
+
+        // 1b. Live Pet Ads with active user reports (submitContentReport increments reportCount without unpublishing)
+        reportedPetAdsListener?.remove()
+        reportedPetAdsListener = db.collection("pet_ads")
+            .whereField("reportCount", isGreaterThan: 0)
+            .addSnapshotListener { [weak self] snapshot, error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if let docs = snapshot?.documents {
+                        self.rawReportedPetAds = docs.compactMap { AdminContentItem.from(doc: $0, collectionName: "pet_ads") }
+                    } else {
+                        self.rawReportedPetAds = []
+                    }
+                    self.recomputeMergedContent()
+                }
+            }
+
+        // 1c. Pending Content Reports from dedicated `contentReports` collection (pet_ad, adopt_pet, service_offer, pet_accessory)
+        contentReportsListener?.remove()
+        contentReportsListener = db.collection("contentReports")
+            .whereField("status", isEqualTo: "pending")
+            .addSnapshotListener { [weak self] snapshot, error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if let error {
+                        NSLog("[AdminModeration] contentReports listener failed: %@", error.localizedDescription)
+                    }
+                    guard let docs = snapshot?.documents else {
+                        self.rawContentReports = []
+                        self.recomputeMergedContent()
+                        return
+                    }
+                    var aggregated: [String: AdminContentItem] = [:]
+                    for doc in docs {
+                        let data = doc.data()
+                        guard let contentId = data["contentId"] as? String, !contentId.isEmpty,
+                              let contentType = data["contentType"] as? String, !contentType.isEmpty else {
+                            continue
+                        }
+                        let col = (data["collection"] as? String) ?? {
+                            switch contentType {
+                            case "adopt_pet": return "adopt_pets"
+                            case "service_offer": return "serviceOffers"
+                            case "pet_accessory": return "petAccessories"
+                            default: return "pet_ads"
+                            }
+                        }()
+                        let kind: AdminContentItem.SourceKind = {
+                            if col == "adopt_pets" { return .adoption }
+                            if col == "serviceOffers" { return .service }
+                            if col == "petAccessories" || contentType == "pet_accessory" { return .accessory }
+                            return .petAd
+                        }()
+                        let reasonCode = (data["reasonCode"] as? String) ?? (data["reason"] as? String) ?? ""
+                        let localizedReason = Self.localizedReportReason(reasonCode)
+                        let details = (data["details"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        let combinedReason = details.isEmpty ? localizedReason : "\(localizedReason) — \(details)"
+                        let owner = (data["reportedOwnerUid"] as? String) ?? ""
+                        let date = (data["createdAt"] as? Timestamp)?.dateValue() ?? Date()
+                        let snap = data["contentSnapshot"] as? [String: Any]
+                        let snapTitle = (snap?["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let snapThumb = (snap?["thumbnailUrl"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let snapPrice = (snap?["price"] as? Double) ?? (snap?["price"] as? NSNumber)?.doubleValue
+                        let escalated = (data["escalated"] as? Bool) == true || ((data["severity"] as? String) == "high")
+                        let key = "\(col)/\(contentId)"
+                        if let existing = aggregated[key] {
+                            aggregated[key] = AdminContentItem(
+                                id: existing.id,
+                                collectionName: existing.collectionName,
+                                sourceKind: existing.sourceKind,
+                                title: existing.title,
+                                descriptionText: details.isEmpty ? existing.descriptionText : details,
+                                price: existing.price ?? snapPrice,
+                                ownerID: existing.ownerID.isEmpty ? owner : existing.ownerID,
+                                status: (existing.status == "flagged" || escalated) ? "flagged" : "reported",
+                                reportReason: combinedReason.isEmpty ? existing.reportReason : combinedReason,
+                                reportCount: existing.reportCount + 1,
+                                imageURL: existing.imageURL ?? snapThumb,
+                                images: existing.images.isEmpty ? (snapThumb.map { [$0] } ?? []) : existing.images,
+                                createdAt: max(existing.createdAt, date)
+                            )
+                        } else {
+                            aggregated[key] = AdminContentItem(
+                                id: contentId,
+                                collectionName: col,
+                                sourceKind: kind,
+                                title: (snapTitle?.isEmpty == false) ? snapTitle! : "\(kind.label) #\(contentId.prefix(8))",
+                                descriptionText: details,
+                                price: snapPrice,
+                                ownerID: owner,
+                                status: escalated ? "flagged" : "reported",
+                                reportReason: combinedReason,
+                                reportCount: 1,
+                                imageURL: snapThumb,
+                                images: snapThumb.map { [$0] } ?? [],
+                                createdAt: date
+                            )
+                        }
+                    }
+                    self.rawContentReports = Array(aggregated.values)
                     self.recomputeMergedContent()
                 }
             }
@@ -421,8 +537,39 @@ final class AdminModerationViewModel: ObservableObject {
     }
 
     private func recomputeMergedContent() {
-        var merged = rawPetAds + rawAdopts + rawServices
-        merged.sort { $0.createdAt > $1.createdAt }
+        var byKey: [String: AdminContentItem] = [:]
+        for item in (rawPetAds + rawReportedPetAds + rawAdopts + rawServices) {
+            byKey["\(item.collectionName)/\(item.id)"] = item
+        }
+        for report in rawContentReports {
+            let key = "\(report.collectionName)/\(report.id)"
+            if let existing = byKey[key] {
+                let mergedReason = (report.reportReason?.isEmpty == false) ? report.reportReason : existing.reportReason
+                byKey[key] = AdminContentItem(
+                    id: existing.id,
+                    collectionName: existing.collectionName,
+                    sourceKind: existing.sourceKind,
+                    title: existing.title,
+                    descriptionText: existing.descriptionText,
+                    price: existing.price,
+                    ownerID: existing.ownerID.isEmpty ? report.ownerID : existing.ownerID,
+                    status: existing.isFlagged ? existing.status : "reported",
+                    reportReason: mergedReason,
+                    reportCount: max(existing.reportCount, report.reportCount),
+                    imageURL: existing.imageURL,
+                    images: existing.images,
+                    createdAt: max(existing.createdAt, report.createdAt)
+                )
+            } else {
+                byKey[key] = report
+            }
+        }
+        var merged = Array(byKey.values)
+        merged.sort { lhs, rhs in
+            if lhs.reportCount != rhs.reportCount { return lhs.reportCount > rhs.reportCount }
+            if lhs.isFlagged != rhs.isFlagged { return lhs.isFlagged }
+            return lhs.createdAt > rhs.createdAt
+        }
         contentItems = merged
         isLoading = false
     }
@@ -430,6 +577,10 @@ final class AdminModerationViewModel: ObservableObject {
     func stopListening() {
         petAdsListener?.remove()
         petAdsListener = nil
+        reportedPetAdsListener?.remove()
+        reportedPetAdsListener = nil
+        contentReportsListener?.remove()
+        contentReportsListener = nil
         adoptPetsListener?.remove()
         adoptPetsListener = nil
         serviceOffersListener?.remove()
@@ -523,17 +674,43 @@ final class AdminModerationViewModel: ObservableObject {
         }
 
         isSubmitting = true
+
+        // Optimistic update in memory
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            contentItems.removeAll { $0.id == item.id }
+        }
+
+        if item.isFlagged || item.reportCount > 0 {
+            let contentType = Self.semanticContentType(for: item.collectionName)
+            let payload: [String: Any] = [
+                "mode": "moderate",
+                "action": "dismiss_report",
+                "contentId": item.id,
+                "contentType": contentType,
+                "note": "Dismissed via iOS Admin"
+            ]
+            Functions.functions(region: "us-central1").httpsCallable("submitContentReport").call(payload) { [weak self] _, error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.isSubmitting = false
+                    if let error {
+                        self.showToast(error.localizedDescription, isError: true)
+                        self.startListening()
+                    } else {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        self.showToast(Language.get("Moderation_ApproveSuccess", alter: "تم اعتماد المحتوى وإغلاق البلاغات ✓"), isError: false)
+                    }
+                }
+            }
+            return
+        }
+
         let callerUid = Auth.auth().currentUser?.uid ?? ""
         let patch: [String: Any] = [
             "status": "approved",
             "moderatedBy": callerUid,
             "moderatedAt": FieldValue.serverTimestamp()
         ]
-
-        // Optimistic update in memory
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            contentItems.removeAll { $0.id == item.id }
-        }
 
         Firestore.firestore().collection(item.collectionName).document(item.id).updateData(patch) { [weak self] error in
             DispatchQueue.main.async {
@@ -558,6 +735,37 @@ final class AdminModerationViewModel: ObservableObject {
         }
 
         isSubmitting = true
+
+        // Optimistic update in memory
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            contentItems.removeAll { $0.id == item.id }
+        }
+
+        if item.isFlagged || item.reportCount > 0 {
+            let contentType = Self.semanticContentType(for: item.collectionName)
+            let payload: [String: Any] = [
+                "mode": "moderate",
+                "action": "remove_listing",
+                "contentId": item.id,
+                "contentType": contentType,
+                "note": reason
+            ]
+            Functions.functions(region: "us-central1").httpsCallable("submitContentReport").call(payload) { [weak self] _, error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.isSubmitting = false
+                    if let error {
+                        self.showToast(error.localizedDescription, isError: true)
+                        self.startListening()
+                    } else {
+                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                        self.showToast(Language.get("Moderation_RejectSuccess", alter: "تم إزالة الإعلان وإغلاق البلاغات وتوثيق السبب"), isError: false)
+                    }
+                }
+            }
+            return
+        }
+
         let callerUid = Auth.auth().currentUser?.uid ?? ""
         let patch: [String: Any] = [
             "status": "rejected",
@@ -565,11 +773,6 @@ final class AdminModerationViewModel: ObservableObject {
             "moderatedBy": callerUid,
             "moderatedAt": FieldValue.serverTimestamp()
         ]
-
-        // Optimistic update in memory
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            contentItems.removeAll { $0.id == item.id }
-        }
 
         Firestore.firestore().collection(item.collectionName).document(item.id).updateData(patch) { [weak self] error in
             DispatchQueue.main.async {
@@ -584,6 +787,28 @@ final class AdminModerationViewModel: ObservableObject {
                     self.writeAuditLog(action: "moderation.reject", targetCol: item.collectionName, targetId: item.id, meta: ["reason": reason])
                 }
             }
+        }
+    }
+
+    private static func semanticContentType(for collectionName: String) -> String {
+        switch collectionName {
+        case "adopt_pets": return "adopt_pet"
+        case "serviceOffers": return "service_offer"
+        case "petAccessories": return "pet_accessory"
+        default: return "pet_ad"
+        }
+    }
+
+    private static func localizedReportReason(_ raw: String) -> String {
+        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let isArabic = Language.isRTL()
+        switch key {
+        case "scam_fraud": return isArabic ? "احتيال أو نصب" : "Scam / Fraud"
+        case "inappropriate_content": return isArabic ? "محتوى غير لائق" : "Inappropriate Content"
+        case "wrong_category": return isArabic ? "تصنيف خاطئ" : "Wrong Category"
+        case "spam": return isArabic ? "إعلان مزعج أو مكرر" : "Spam / Duplicate"
+        case "other": return isArabic ? "سبب آخر" : "Other"
+        default: return raw
         }
     }
 
