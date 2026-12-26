@@ -34,6 +34,7 @@
 		425C070B41FB46F2A28B098B /* PPPaymentManagementService.m in Sources */ = {isa = PBXBuildFile; fileRef = AFB8946774C24C23A585F8C5 /* PPPaymentManagementService.m */; };
 		46E5A999B95D4FD8BDD6A964 /* PPVetSubscriptionViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = EF6EFC6E14664F16AB54D315 /* PPVetSubscriptionViewController.m */; };
 		48ACE98451E14BD29F239486 /* Shared/Components/AdminSharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF6A30E2669147BEB8C4CBC6 /* Shared/Components/AdminSharedComponents.swift */; };
+		48ACE98451E14BD29F239487 /* Shared/Components/PPPeekabooLoading.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF6A30E2669147BEB8C4CBC7 /* Shared/Components/PPPeekabooLoading.swift */; };
 		4A10BD8B38924554A193EEA1 /* Features/More/NotificationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E7F8CC8A13C484C95016649 /* Features/More/NotificationSettingsView.swift */; };
 		533CBA5E149AA91874136710 /* QBImagePicker.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = F18B2ED8BBF11FC7A093DEDC /* QBImagePicker.storyboard */; };
 		55EFB874297048C0B9150FC2 /* Features/More/BannersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C189C4ACC16F404B80F3C3E4 /* Features/More/BannersView.swift */; };
@@ -663,6 +664,7 @@
 		D7000F122FA9000100D7001F /* POSMoneyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = POSMoneyTests.swift; sourceTree = "<group>"; };
 		DE14AC5B600617327E026CDA /* QBImagePickerController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QBImagePickerController.h; sourceTree = "<group>"; };
 		DF6A30E2669147BEB8C4CBC6 /* Shared/Components/AdminSharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Components/AdminSharedComponents.swift; sourceTree = "<group>"; };
+		DF6A30E2669147BEB8C4CBC7 /* Shared/Components/PPPeekabooLoading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Components/PPPeekabooLoading.swift; sourceTree = "<group>"; };
 		E052D77C53614E45BF9E1687 /* Features/More/SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/More/SettingsView.swift; sourceTree = "<group>"; };
 		E298C470F4454FD94A710943 /* Features/POS/ProformaInvoiceDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/POS/ProformaInvoiceDocument.swift; sourceTree = "<group>"; };
 		E3B58C28B4FC29BF66823B12 /* QBVideoIconView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QBVideoIconView.h; sourceTree = "<group>"; };
@@ -1570,6 +1572,7 @@
 				7871FA36A67146949629E864 /* Features/More/AccountView.swift */,
 				A4625C65E1CE495C9DE824C0 /* Features/More/NotificationsView.swift */,
 				DF6A30E2669147BEB8C4CBC6 /* Shared/Components/AdminSharedComponents.swift */,
+				DF6A30E2669147BEB8C4CBC7 /* Shared/Components/PPPeekabooLoading.swift */,
 				F2C71BA72F9741290071629F /* Shared/Components/PPTactileNumberPadSheet.swift */,
 				F2C71BA22F9741290071629A /* Shared/Components/UITextField+PPEnglishNumberKeyboard.h */,
 				F2C71BA32F9741290071629B /* Shared/Components/UITextField+PPEnglishNumberKeyboard.m */,
@@ -2949,6 +2952,7 @@
 				ABBBFA1F9BDC48678C2EAFA9 /* Features/More/AccountView.swift in Sources */,
 				1A501138C31C4AB198EC2143 /* Features/More/NotificationsView.swift in Sources */,
 				48ACE98451E14BD29F239486 /* Shared/Components/AdminSharedComponents.swift in Sources */,
+				48ACE98451E14BD29F239487 /* Shared/Components/PPPeekabooLoading.swift in Sources */,
 				F2C71BA62F9741290071629E /* Shared/Components/PPTactileNumberPadSheet.swift in Sources */,
 				F2C71BA42F9741290071629C /* Shared/Components/UITextField+PPEnglishNumberKeyboard.m in Sources */,
 				A7E000012FA9000100A7E001 /* Features/LivePetReturns/Domain/LivePetReturnState.swift in Sources */,

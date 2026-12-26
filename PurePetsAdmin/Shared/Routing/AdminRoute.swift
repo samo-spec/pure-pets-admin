@@ -43,6 +43,7 @@ enum AdminRoute: Hashable, Identifiable {
     case adoptionManager
     case homeControl
     case services
+    case serviceRequest(PPAdminNotificationContext)
     case veterinarians
     case categories
     case banners
@@ -95,6 +96,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .adoptionManager: return "adoptionManager"
         case .homeControl: return "homeControl"
         case .services: return "services"
+        case .serviceRequest: return "serviceRequest"
         case .veterinarians: return "vets"
         case .categories: return "categories"
         case .banners: return "banners"
@@ -107,6 +109,7 @@ enum AdminRoute: Hashable, Identifiable {
     var payload: String? {
         if case let .paymentOrder(orderID) = self { return orderID }
         if case let .orderSupportRequest(context) = self { return context.notificationID }
+        if case let .serviceRequest(context) = self { return context.notificationID }
         if case let .driverTask(task) = self { return task }
         if case let .providerApplication(applicationID) = self { return applicationID }
         if case let .deliveryAccessRequest(requestUID) = self { return requestUID }
@@ -152,6 +155,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .adoptionManager: return "Operations_AdoptionManager_Title"
         case .homeControl: return "HomeControl_Title"
         case .services: return "Service_Manage_Title"
+        case .serviceRequest: return "svc_detail"
         case .veterinarians: return "Vet_Section_Title"
         case .categories: return "Categories_Title"
         case .banners: return "Staff_Module_Banners"
@@ -172,7 +176,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .driverWorkspace, .driverTask:
             return "Driver_Title"
         case .delivery, .providerApplications, .providerApplication, .deliveryAccessRequest, .providerPlans, .providerFeatures, .providerAccounting,
-             .branches, .agents, .homeControl, .services, .veterinarians, .moderation, .community, .adoptionManager, .hotel, .pury:
+             .branches, .agents, .homeControl, .services, .serviceRequest, .veterinarians, .moderation, .community, .adoptionManager, .hotel, .pury:
             return "CommandCenter_Operations_Title"
         case .customerManagement, .users:
             return "CommandCenter_People_Title"
@@ -222,7 +226,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .community: return "pawprint.fill"
         case .adoptionManager: return "heart.fill"
         case .homeControl: return "switch.2"
-        case .services: return "cross.case"
+        case .services, .serviceRequest: return "cross.case"
         case .veterinarians: return "stethoscope"
         case .categories: return "square.grid.2x2"
         case .banners: return "square.3.layers.3d.middle.filled"
@@ -293,6 +297,7 @@ enum AdminRoute: Hashable, Identifiable {
                 "Adoption"
             ]
         case .services: return ["services.view", "services.manage", "providers.manage", "veterinarians.manage"]
+        case .serviceRequest: return ["services.manage"]
         case .veterinarians: return ["veterinarians.view", "veterinarians.manage", "providers.manage", "services.manage"]
         case .categories: return ["categories.view", "categories.manage"]
         case .banners: return ["banners.manage"]
@@ -304,12 +309,18 @@ enum AdminRoute: Hashable, Identifiable {
 
     var requiredAllPermissions: [String] {
         switch self {
+        case .serviceRequest: return ["services.manage", "notifications.view"]
         default:
             return []
         }
     }
 
     func isAuthorized(for session: AdminSession) -> Bool {
+        if case let .serviceRequest(context) = self {
+            return context.isServiceRequest && context.isCurrent && context.targetUID == session.uid &&
+                requiredAllPermissions.allSatisfy(session.permissions.contains) &&
+                PPServiceManager.shared().currentAdminCanReceiveServiceNotifications()
+        }
         if session.isAdmin || session.grantsAllPermissions {
             return true
         }

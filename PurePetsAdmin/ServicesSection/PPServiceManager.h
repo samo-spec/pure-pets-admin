@@ -37,6 +37,7 @@ typedef void (^PPServiceModelBlock)(PPServiceModel * _Nullable service, NSError 
 + (instancetype)sharedManager NS_SWIFT_NAME(shared());
 
 - (BOOL)currentAdminCanManageServices;
+- (BOOL)currentAdminCanReceiveServiceNotifications;
 - (BOOL)currentAdminCanReadServices;
 
 - (id<FIRListenerRegistration> _Nullable)observeAllServices:(PPServiceArrayBlock)onChange;
@@ -142,6 +143,10 @@ typedef void (^PPServiceModelBlock)(PPServiceModel * _Nullable service, NSError 
 - (nullable id<FIRListenerRegistration>)observeRequestLane:(NSString *)lane limit:(NSInteger)limit
     onChange:(void (^)(NSArray<NSDictionary<NSString *, id> *> * _Nullable, NSError * _Nullable))onChange
     NS_SWIFT_NAME(observeRequestLane(_:limit:onChange:));
+- (nullable id<FIRListenerRegistration>)observeRequestLane:(NSString *)lane limit:(NSInteger)limit
+    requestID:(nullable NSString *)requestID
+    onChange:(void (^)(NSArray<NSDictionary<NSString *, id> *> * _Nullable, NSError * _Nullable))onChange
+    NS_SWIFT_NAME(observeRequestLane(_:limit:requestID:onChange:));
 - (void)loadRequestHistory:(NSString *)requestID
     completion:(void (^)(NSArray<NSDictionary<NSString *, id> *> *, NSError * _Nullable))completion
     NS_SWIFT_NAME(loadRequestHistory(_:completion:));

@@ -863,7 +863,8 @@ private struct StaffMemberSovereignCard: View {
             AdminRemoteImage(
                 url: url,
                 contentMode: .fill,
-                targetSize: CGSize(width: 40, height: 40)
+                targetSize: CGSize(width: 40, height: 40),
+                loading: { PPPeekabooAvatar(name: member.displayName ?? "") }
             ) {
                 avatarFallback
             }
@@ -1204,7 +1205,12 @@ struct AdminStaffMemberEditorView: View {
                 // Avatar with Live Presence & Status Halo
                 ZStack(alignment: .bottomTrailing) {
                     if let photo = effectivePhotoURL, let url = URL(string: photo), !photo.isEmpty {
-                        AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 70, height: 70)) {
+                        AdminRemoteImage(
+                            url: url,
+                            contentMode: .fill,
+                            targetSize: CGSize(width: 70, height: 70),
+                            loading: { PPPeekabooAvatar(name: displayName) }
+                        ) {
                             monogramView
                         }
                         .frame(width: 70, height: 70)
@@ -3611,7 +3617,12 @@ struct AdminUserPickerSheet: View {
                 // Avatar
                 ZStack(alignment: .bottomTrailing) {
                     if let photo = user.photoURL, let url = URL(string: photo), !photo.isEmpty {
-                        AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 48, height: 48)) {
+                        AdminRemoteImage(
+                            url: url,
+                            contentMode: .fill,
+                            targetSize: CGSize(width: 48, height: 48),
+                            loading: { PPPeekabooAvatar(name: user.name) }
+                        ) {
                             pickerMonogram(user)
                         }
                         .frame(width: 48, height: 48)

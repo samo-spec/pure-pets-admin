@@ -8,6 +8,7 @@
 
 // NotificationModel.m
 #import "NotificationModel.h"
+#import "Language.h"
 @import Firebase;
 @import FirebaseAuth;
 @import FirebaseMessaging;
@@ -48,6 +49,13 @@ static NSString *PPNotificationMetadataString(id value)
         if (value.length > 0) normalizedMeta[key] = value;
     }
     m.meta = normalizedMeta.copy ?: @{};
+    if ([m.meta[@"eventType"] isEqual:@"staff.service.request"]) {
+        BOOL arabic = [Language isRTL];
+        NSString *title = PPNotificationMetadataString(m.meta[arabic ? @"titleAr" : @"titleEn"]);
+        NSString *body = PPNotificationMetadataString(m.meta[arabic ? @"bodyAr" : @"bodyEn"]);
+        if (title.length) m.title = title;
+        if (body.length) m.body = body;
+    }
     m.sourcePath = doc.reference.path ?: @"";
     id ts = d[@"createdAt"];
     if ([ts isKindOfClass:[FIRTimestamp class]]) m.createdAt = ((FIRTimestamp *)ts).dateValue;

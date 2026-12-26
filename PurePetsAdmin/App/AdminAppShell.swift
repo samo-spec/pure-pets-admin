@@ -255,8 +255,9 @@ struct AdminAppShell: View {
     @ViewBuilder
     private var routeDestination: some View {
         if let route = router.presentedRoute, router.canDisplayNotification(for: session) {
-            let isOrderDetail: Bool = {
+            let usesDetailSafeArea: Bool = {
                 if case .paymentOrder = route { return true }
+                if case .serviceRequest = route { return true }
                 return false
             }()
             AdminRouteDestinationView(route: route, session: session, router: router, notificationSessionStore: sessionStore)
@@ -267,7 +268,7 @@ struct AdminAppShell: View {
                 .toolbar(.hidden, for: .navigationBar)
                 // Inventory owns its edge behavior per lane: the pharmacy
                 // respects native insets; the existing lanes extend internally.
-                .ignoresSafeArea(edges: (isOrderDetail || [.delivery, .proformaInvoices, .customerManagement, .accessories, .food, .livePets, .pharmacy, .moderation].contains(route)) ? [] : .all)
+                .ignoresSafeArea(edges: (usesDetailSafeArea || [.delivery, .proformaInvoices, .customerManagement, .accessories, .food, .livePets, .pharmacy, .moderation].contains(route)) ? [] : .all)
         } else {
             EmptyView()
         }

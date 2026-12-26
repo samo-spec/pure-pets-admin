@@ -527,7 +527,8 @@ private struct PPAdminStickerPickerItem: View {
                 AdminRemoteImage(
                     urlString: sticker.downloadURLString,
                     contentMode: .fit,
-                    targetSize: CGSize(width: 80, height: 80)
+                    targetSize: CGSize(width: 80, height: 80),
+                    loading: { PPPeekabooMedia(kind: .sticker) }
                 ) {
                     Image(systemName: "photo")
                         .font(.system(size: 20, weight: .semibold))

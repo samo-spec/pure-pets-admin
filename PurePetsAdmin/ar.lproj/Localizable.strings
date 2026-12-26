@@ -14947,3 +14947,15 @@
 "svc_disputes" = "البلاغات";
 "svc_assigned" = "يتابع هذا الطلب موظف آخر.";
 "svc_first_party" = "بيور بتس";
+"svc_other_requests" = "بقية الطلبات";
+"svc_request_number" = "رقم الطلب";
+"svc_status_unavailable" = "الحالة غير متاحة";
+"svc_location" = "موقع الخدمة";
+"svc_request_history" = "سجل الطلب";
+"svc_no_history" = "لا توجد تحديثات في السجل بعد.";
+"svc_dispute_reason" = "سبب البلاغ";
+"svc_resolve" = "حسم الطلب";
+"svc_admin_resolve" = "حسم الطلب الإداري";
+"svc_resolution_note_required" = "ملاحظة القرار (مطلوبة)";
+"svc_resolution_limit" = "اكتب ملاحظة لا تتجاوز ٨٠٠ حرف.";
+"svc_confirm_resolution" = "تأكيد الحسم";

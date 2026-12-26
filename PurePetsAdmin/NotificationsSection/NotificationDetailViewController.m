@@ -64,7 +64,7 @@
     // A routed order is acknowledged after its authorized server read.
     PPAdminNotificationContext *context = [AppDelegate pp_notificationContextForInbox:self.model uid:self.uid];
     BOOL opensPayment = context.orderID.length && [self.model.meta[@"route"] isEqualToString:@"payments_order"];
-    if (context && !context.isOrderSupport && !opensPayment && !self.model.isRead) {
+    if (context && !context.isOrderSupport && !context.isServiceRequest && !opensPayment && !self.model.isRead) {
         self.model.isRead = YES;
         [[NotificationManager shared] markRead:self.model forUser:self.uid completion:nil];
     }
@@ -428,7 +428,7 @@
     NSString *supportThreadID = [AppDelegate pp_supportThreadIDFromNotificationPayload:meta];
     NSString *orderID = meta[@"orderId"] ?: meta[@"orderID"];
     
-    if (partnerApplicationID.length == 0 && accessRequestUID.length == 0 && supportThreadID.length == 0 && orderID.length == 0) return;
+    if (!context.isServiceRequest && partnerApplicationID.length == 0 && accessRequestUID.length == 0 && supportThreadID.length == 0 && orderID.length == 0) return;
     
     UIView *card = [self makeSectionCard];
     
@@ -436,7 +436,9 @@
     btn.translatesAutoresizingMaskIntoConstraints = NO;
     btn.backgroundColor = [UIColor ppPrimary];
     NSString *btnTitle;
-    if (context.isOrderSupport) {
+    if (context.isServiceRequest) {
+        btnTitle = kLang(@"svc_detail");
+    } else if (context.isOrderSupport) {
         btnTitle = kLang(@"OrderSupport_Title");
     } else if (partnerApplicationID.length > 0) {
         btnTitle = [Language isRTL]
@@ -478,6 +480,10 @@
     PPAdminNotificationContext *context = [AppDelegate pp_notificationContextForInbox:self.model uid:self.uid];
     if (!context) return;
     [PPFunc pp_playTapEffect];
+    if (context.isServiceRequest) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToServiceRequestNotification object:context];
+        return;
+    }
     if (context.isOrderSupport) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToOrderSupportRequestNotification
                                                             object:context];

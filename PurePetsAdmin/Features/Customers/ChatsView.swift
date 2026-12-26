@@ -2461,7 +2461,8 @@ private struct SupportThreadTopBar: View {
                         AdminRemoteImage(
                             urlString: viewModel.customerAvatarUrl,
                             contentMode: .fill,
-                            targetSize: CGSize(width: 42, height: 42)
+                            targetSize: CGSize(width: 42, height: 42),
+                            loading: { PPPeekabooAvatar(name: viewModel.customerName.isEmpty ? viewModel.title : viewModel.customerName) }
                         ) {
                             customerMonogram
                         }
@@ -2979,7 +2980,8 @@ private struct CustomerQuickDossierSheet: View {
                             AdminRemoteImage(
                                 urlString: viewModel.customerAvatarUrl,
                                 contentMode: .fill,
-                                targetSize: CGSize(width: 76, height: 76)
+                                targetSize: CGSize(width: 76, height: 76),
+                                loading: { PPPeekabooAvatar(name: viewModel.customerName.isEmpty ? viewModel.title : viewModel.customerName) }
                             ) {
                                 monogramLarge
                             }
@@ -3235,7 +3237,8 @@ private struct SupportContextDetailSheet: View {
                     AdminRemoteImage(
                         urlString: avatarUrl,
                         contentMode: .fill,
-                        targetSize: CGSize(width: 76, height: 76)
+                        targetSize: CGSize(width: 76, height: 76),
+                        loading: { PPPeekabooAvatar(name: viewModel?.customerName ?? "") }
                     ) {
                         Image(systemName: context.category.iconName)
                             .font(.system(size: 34, weight: .bold))
@@ -3832,8 +3835,14 @@ private struct SupportMediaPreviewSheet: View {
 
                 switch item.kind {
                 case .image(let url):
-                    AdminRemoteImage(url: url, contentMode: .fit) {
-                        ProgressView().tint(.white)
+                    AdminRemoteImage(
+                        url: url,
+                        contentMode: .fit,
+                        loading: { PPPeekabooMedia(kind: .photo) }
+                    ) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 36, weight: .regular))
+                            .foregroundColor(.white.opacity(0.6))
                     }
                     .scaleEffect(scale)
                     .gesture(
@@ -4577,12 +4586,15 @@ private struct SupportMessageBubble: View {
                     AdminRemoteImage(
                         urlString: urlString,
                         contentMode: .fill,
-                        targetSize: CGSize(width: 248, height: 220)
+                        targetSize: CGSize(width: 248, height: 220),
+                        loading: { PPPeekabooMedia(kind: .photo) }
                     ) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(AdminSurface.control)
-                            ProgressView().tint(AdminSurface.primary)
+                            Image(systemName: "photo")
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundColor(AdminSurface.secondaryText)
                         }
                     }
                     .frame(width: 236, height: 200)
@@ -4872,7 +4884,8 @@ private struct SupportMessageBubble: View {
                     AdminRemoteImage(
                         urlString: urlString,
                         contentMode: .fit,
-                        targetSize: CGSize(width: 136, height: 136)
+                        targetSize: CGSize(width: 136, height: 136),
+                        loading: { PPPeekabooMedia(kind: .sticker) }
                     ) {
                         VStack(spacing: 4) {
                             Image(systemName: "photo")

@@ -1013,8 +1013,11 @@ struct PPServiceArtwork: View {
         Group {
             if let url = URL(string: service.imageURL), url.scheme == "https" {
                 AsyncImage(url: url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else { placeholder }
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    case .empty: PPPeekabooMedia(kind: .photo)
+                    default: placeholder
+                    }
                 }
             } else { placeholder }
         }
@@ -1182,9 +1185,11 @@ private struct PPAdminServiceRequestItem: Identifiable {
     let id: String
     let serviceId: String
     let serviceTitle: String
+    let category: String
     let operatorUID: String
     let pet: String
     let notes: String
+    let location: String
     let price: String
     let preferred: Date?
     let customerName: String
@@ -1201,23 +1206,315 @@ private struct PPAdminServiceRequestItem: Identifiable {
         self.id = id
         self.serviceId = (dict["serviceId"] as? String) ?? ""
         self.serviceTitle = (dict["serviceTitle"] as? String) ?? ""
+        category = (dict["serviceCategory"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         operatorUID = dict["operatorUid"] as? String ?? ""
         pet = dict["petName"] as? String ?? ""
+        location = dict["locationText"] as? String ?? ""
         notes = dict["notes"] as? String ?? ""
         preferred = (dict["preferredDateMs"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
-        price = (dict["quotedPrice"] as? NSNumber).flatMap { $0.doubleValue > 0 ? $0.doubleValue.formatted(.currency(code: dict["currency"] as? String ?? "QAR")) : nil } ?? PPServiceText("svc_unknown")
+        if let amount = (dict["quotedPrice"] as? NSNumber)?.doubleValue, amount.isFinite, amount > 0 {
+            let currency = (dict["currency"] as? String ?? "QAR").uppercased()
+            price = currency == "QAR" ? PPServicePrice(amount) :
+                amount.formatted(.currency(code: currency).locale(Self.locale))
+        } else {
+            price = PPServiceText("svc_unknown")
+        }
         self.customerName = (dict["customerName"] as? String) ?? ""
         self.customerUid = (dict["customerUid"] as? String) ?? ""
         self.providerName = (dict["providerName"] as? String) ?? ""
         self.providerUid = (dict["providerUid"] as? String) ?? ""
-        self.status = (dict["status"] as? String) ?? "requested"
+        self.status = dict["status"] as? String ?? ""
         self.revision = (dict["revision"] as? NSNumber)?.intValue ?? 1
         self.disputeReason = (dict["disputeReason"] as? String) ?? ""
         self.resolutionNote = (dict["resolutionNote"] as? String) ?? ""
     }
 
+    static var locale: Locale { Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA") }
+    var reference: String { "#" + String(id.suffix(8)) }
+    var title: String {
+        if !serviceTitle.isEmpty { return serviceTitle }
+        return serviceId.isEmpty ? PPServiceText("Service_Type_Service") : serviceId
+    }
+    var customer: String { customerName.isEmpty ? PPServiceText("ppsvc_unspecified") : customerName }
+    var provider: String {
+        if !providerName.isEmpty { return providerName }
+        return PPServiceText(providerUid == PPServiceOfficialOwnerID ? "svc_first_party" : "ppsvc_unspecified")
+    }
+    var symbol: String {
+        if category == PPServiceText("Service_Type_Grooming") { return "scissors" }
+        if category == PPServiceText("Service_Type_Training") { return "graduationcap.fill" }
+        return PPServiceSpecialtyPreset.curated.first { preset in
+            [preset.id, preset.nameAr, preset.nameEn].contains { $0.caseInsensitiveCompare(category) == .orderedSame }
+        }?.iconName ?? "pawprint"
+    }
     var isTerminal: Bool {
         ["completed", "declined", "cancelled_by_customer", "cancelled_by_provider", "cancelled_by_admin"].contains(status)
+    }
+}
+
+// MARK: - Service request queue
+
+// Use darker text on the pale status fills and a lighter accent on dark cards.
+private enum PPRequestInk {
+    static func accent(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 1, green: 0.52, blue: 0.64) : AdminSurface.primaryPressed
+    }
+
+    static func destructive(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 1, green: 0.60, blue: 0.58) : Color(red: 0.69, green: 0.18, blue: 0.15)
+    }
+}
+
+private struct PPRequestStatus: View {
+    let status: String
+    var badge = false
+    @Environment(\.colorScheme) private var scheme
+
+    private var label: String {
+        switch status {
+        case "requested", "accepted", "in_progress", "completed", "disputed", "declined",
+             "cancelled_by_admin", "cancelled_by_customer", "cancelled_by_provider":
+            return PPServiceText("svc_" + status)
+        default:
+            return PPServiceText("svc_status_unavailable")
+        }
+    }
+
+    private var style: (symbol: String, ink: Color, fill: Color) {
+        let dark = scheme == .dark
+        switch status {
+        case "requested":
+            return ("clock", dark ? .yellow : Color(red: 0.61, green: 0.32, blue: 0), AdminSurface.amber)
+        case "accepted", "in_progress":
+            let ink = dark ? Color(red: 0.61, green: 0.77, blue: 1) : Color(red: 0.18, green: 0.34, blue: 0.70)
+            return (status == "accepted" ? "calendar" : "play.circle", ink, .blue)
+        case "completed":
+            return ("checkmark.circle", dark ? .mint : Color(red: 0.04, green: 0.46, blue: 0.32), AdminSurface.emerald)
+        case "disputed", "declined":
+            return (status == "disputed" ? "exclamationmark.bubble" : "xmark.circle",
+                    PPRequestInk.destructive(scheme), AdminSurface.danger)
+        default:
+            return ("minus.circle", AdminSurface.secondaryText, AdminSurface.secondaryText)
+        }
+    }
+
+    var body: some View {
+        let tone = style
+        HStack(spacing: 5) {
+            Image(systemName: tone.symbol).font(.caption).accessibilityHidden(true)
+            Text(label)
+                .font(badge ? AdminType.subheadlineBold : AdminType.footnoteBold)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(tone.ink)
+        .padding(.horizontal, badge ? 10 : 0).padding(.vertical, badge ? 5 : 0)
+        .background(tone.fill.opacity(badge ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 11))
+    }
+}
+
+private struct PPRequestReference: View {
+    let request: PPAdminServiceRequestItem
+
+    var body: some View {
+        Text(verbatim: "\u{2066}" + request.reference + "\u{2069}")
+            .font(.caption.monospaced().weight(.semibold))
+            .foregroundStyle(AdminSurface.secondaryText)
+            .accessibilityLabel(PPServiceText("svc_request_number") + " " + request.reference)
+    }
+}
+
+// Move the value below its label when a pair cannot fit at its natural width.
+private struct PPRequestPair<Leading: View, Trailing: View>: View {
+    @ViewBuilder let leading: () -> Leading
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                leading().fixedSize()
+                Spacer(minLength: 0)
+                trailing().fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                leading()
+                trailing()
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct PPRequestSummary: View {
+    let request: PPAdminServiceRequestItem
+
+    private var appointment: String {
+        let time = request.preferred?.formatted(.dateTime.day().month(.abbreviated).hour().minute()
+            .locale(PPAdminServiceRequestItem.locale))
+        return [request.pet, time ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                PPRequestPair {
+                    Text(request.title).font(AdminType.title3)
+                } trailing: {
+                    PPRequestReference(request: request)
+                }
+                PPRequestPair {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(PPServiceText("svc_customer")).font(AdminType.captionBold)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                        Text(request.customer).font(AdminType.subheadlineBold)
+                    }
+                } trailing: {
+                    Text(request.price).font(AdminType.subheadlineBold)
+                }
+                PPRequestPair {
+                    PPRequestStatus(status: request.status)
+                } trailing: {
+                    if !appointment.isEmpty {
+                        Label(appointment, systemImage: request.pet.isEmpty ? "calendar" : "pawprint")
+                            .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                    }
+                }
+            }
+            Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
+                .foregroundStyle(AdminSurface.secondaryText).accessibilityHidden(true)
+        }
+        .foregroundStyle(AdminSurface.primaryText)
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, 14)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct PPRequestCard<Actions: View>: View {
+    let request: PPAdminServiceRequestItem
+    let assignedElsewhere: Bool
+    let history: (() -> Void)?
+    @ViewBuilder let actions: () -> Actions
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 7) {
+                PPRequestPair {
+                    PPRequestStatus(status: request.status, badge: true)
+                } trailing: {
+                    PPRequestReference(request: request).textSelection(.enabled)
+                }
+                service
+            }
+            people
+            if hasFacts {
+                Divider()
+                facts
+            }
+            actions()
+        }
+        .font(AdminType.body).foregroundStyle(AdminSurface.primaryText)
+        .padding(17)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+    }
+
+    private var service: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: request.symbol)
+                    .font(.system(size: 25, weight: .medium))
+                    .foregroundStyle(PPRequestInk.accent(scheme))
+                    .frame(width: 54, height: 54)
+                    .background(AdminSurface.primarySoft.opacity(0.7), in: RoundedRectangle(cornerRadius: 17))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(request.title).font(AdminType.title2).accessibilityAddTraits(.isHeader)
+                Text(request.price).font(AdminType.headline)
+                    .accessibilityLabel(PPServiceText("svc_price") + " " + request.price)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let history {
+                Button(action: history) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "clock.arrow.circlepath").font(.footnote).accessibilityHidden(true)
+                        Text(PPServiceText("svc_history")).font(AdminType.subheadlineBold)
+                    }
+                    .foregroundStyle(PPRequestInk.accent(scheme))
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PPServicePressStyle()).layoutPriority(1)
+            }
+        }
+    }
+
+    private var people: some View {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                             : AnyLayout(HStackLayout(alignment: .top, spacing: 13))
+        return layout {
+            person("svc_customer", symbol: "person", name: request.customer)
+            if !stacked { Divider() }
+            person("svc_provider", symbol: "storefront", name: request.provider)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func person(_ key: String, symbol: String, name: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.footnote).accessibilityHidden(true)
+                Text(PPServiceText(key)).font(AdminType.footnote)
+            }.foregroundStyle(AdminSurface.secondaryText)
+            Text(name).font(AdminType.headline)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var hasFacts: Bool {
+        !request.location.isEmpty || !request.pet.isEmpty || request.preferred != nil ||
+        !request.notes.isEmpty || assignedElsewhere || !request.disputeReason.isEmpty || !request.resolutionNote.isEmpty
+    }
+
+    private var facts: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            fact("svc_location", "mappin.and.ellipse", request.location)
+            fact("svc_pet", "pawprint", request.pet)
+            if let date = request.preferred {
+                fact("svc_time", "calendar", date.formatted(.dateTime.day().month().year().hour().minute()
+                    .locale(PPAdminServiceRequestItem.locale)), showTitle: true)
+            }
+            fact("svc_notes", "note.text", request.notes)
+            if assignedElsewhere {
+                Label(PPServiceText("svc_assigned"), systemImage: "person.crop.circle")
+                    .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+            }
+            fact("svc_dispute_reason", "exclamationmark.bubble", request.disputeReason, showTitle: true)
+                .foregroundStyle(PPRequestInk.destructive(scheme))
+            fact("svc_decision", "checkmark.seal", request.resolutionNote, showTitle: true)
+        }
+    }
+
+    @ViewBuilder private func fact(_ key: String, _ symbol: String, _ value: String, showTitle: Bool = false) -> some View {
+        if !value.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: symbol).font(.subheadline).frame(width: 18)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                Text(showTitle ? PPServiceText(key) + " · " + value : value)
+                    .font(AdminType.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(PPServiceText(key) + " " + value)
+        }
     }
 }
 
@@ -1228,32 +1525,37 @@ private struct PPAdminRequestHistory: View {
         let status: String
         let date: Date
     }
-    @State private var expanded = false
     @State private var changes: [Change]?
     @State private var errorText: String?
     @State private var generation = UUID()
 
     var body: some View {
-        DisclosureGroup(PPServiceText("svc_history"), isExpanded: $expanded) {
+        VStack(alignment: .leading, spacing: 14) {
             if let errorText {
-                Text(errorText).foregroundStyle(AdminSurface.danger)
-                Button(PPServiceText("svc_retry")) { load() }.buttonStyle(.borderless)
+                Text(errorText).font(AdminType.body).foregroundStyle(AdminSurface.primaryText)
+                Button(PPServiceText("svc_retry")) { load() }.frame(minHeight: 44)
             } else if let changes {
-                if changes.isEmpty { Text(PPServiceText("svc_empty")) }
-                ForEach(changes) { change in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(PPServiceText("svc_" + change.status)).font(.subheadline.weight(.medium))
-                        Text(change.date.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
+                if changes.isEmpty {
+                    Text(PPServiceText("svc_no_history")).font(AdminType.body)
                 }
-            } else { ProgressView() }
+                ForEach(changes) { change in
+                    if change.id != changes.first?.id { Divider() }
+                    PPRequestPair {
+                        PPRequestStatus(status: change.status)
+                    } trailing: {
+                        Text(change.date, format: .dateTime.day().month().year().hour().minute())
+                            .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
         }
-        .onChange(of: expanded) { open in
-            if open { load() } else { generation = UUID(); changes = nil; errorText = nil }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(17).background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 23))
+        .onAppear { load() }
         .onDisappear { generation = UUID() }
-        .onAppear { if expanded { load() } }
     }
 
     private func load() {
@@ -1272,45 +1574,105 @@ private struct PPAdminRequestHistory: View {
     }
 }
 
-private struct PPAdminServiceRequestsSheet: View {
-    let canManage: Bool
-    @Environment(\.dismiss) private var dismiss
-    @State private var requests: [PPAdminServiceRequestItem] = []
-    @State private var registration: (any ListenerRegistration)? = nil
-    @State private var errorMessage: String? = nil
-    @State private var resolveTarget: PPAdminServiceRequestItem? = nil
-    @State private var resolutionStatus = ""
-    @State private var resolutionNote = ""
-    @State private var resolving = false
-    @State private var resolutionError: String?
-    @State private var operationError: String?
-    @State private var reviewerUID = ""
+struct PPAdminServiceRequestsSheet: View {
+    private struct Selection: Identifiable {
+        let id: String
+        let actorUID: String
+    }
 
-    @State private var lane = "care"
-    @State private var pageSize = 40
-    @State private var loading = true
-    @State private var generation = UUID()
-    @State private var pendingAction: String?
-    @State private var actionRequest: PPAdminServiceRequestItem?
+    private enum Panel {
+        case detail, history, confirm(String, Int), resolve(Int)
 
-    private func load() {
-        registration?.remove()
-        let token = UUID()
-        generation = token
-        requests = []
-        loading = true
-        errorMessage = nil
-        operationError = nil
-        registration = PPServiceManager.shared().observeRequestLane(lane, limit: pageSize) { items, error in
-            guard generation == token else { return }
-            loading = false
-            errorMessage = error?.localizedDescription
-            requests = (items ?? []).compactMap(PPAdminServiceRequestItem.init(dict:))
+        var title: String {
+            switch self {
+            case .detail: return PPServiceText("svc_detail")
+            case .history: return PPServiceText("svc_request_history")
+            case .confirm(let operation, _): return PPServiceText("svc_" + operation)
+            case .resolve: return PPServiceText("svc_admin_resolve")
+            }
+        }
+
+        var dismissTitle: String {
+            switch self {
+            case .confirm, .resolve: return PPServiceText("Cancel")
+            case .detail, .history: return PPServiceText("svc_done")
+            }
         }
     }
 
+    let canManage: Bool
+    let notification: PPAdminNotificationContext?
+    let onDone: (() -> Void)?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
+    @State private var requests: [PPAdminServiceRequestItem] = []
+    @State private var registration: (any ListenerRegistration)? = nil
+    @State private var errorMessage: String? = nil
+    @State private var lane = "care"
+    @State private var listeningUID: String?
+    @State private var pageSize = 40
+    @State private var loading = true
+    @State private var generation = UUID()
+    @State private var selected: Selection?
+    @State private var panel = Panel.detail
+    @State private var returnToDetail = false
+    @State private var resolutionStatus = ""
+    @State private var resolutionNote = ""
+    @State private var resolving = false
+    @State private var operationError: String?
+
+    init(canManage: Bool, notification: PPAdminNotificationContext? = nil, onDone: (() -> Void)? = nil) {
+        self.canManage = canManage
+        self.notification = notification
+        self.onDone = onDone
+        _lane = State(initialValue: notification == nil ? "care" : "detail")
+    }
+
+    private func load(keepingPage: Bool = false) {
+        registration?.remove()
+        let token = UUID()
+        generation = token
+        let uid = Auth.auth().currentUser?.uid
+        if !keepingPage || listeningUID != uid { requests = [] }
+        listeningUID = uid
+        loading = true
+        errorMessage = nil
+        operationError = nil
+        let requestID = lane == "detail" ? notification?.requestID : nil
+        registration = PPServiceManager.shared().observeRequestLane(lane, limit: pageSize, requestID: requestID) { items, error in
+            guard generation == token else { return }
+            loading = false
+            guard let uid, uid == Auth.auth().currentUser?.uid, notification?.isCurrent != false else {
+                requests = []
+                errorMessage = PPServiceText("Service_Error_NoPermission")
+                return
+            }
+            errorMessage = error?.localizedDescription
+            requests = (items ?? []).compactMap(PPAdminServiceRequestItem.init(dict:))
+            if let requestID, error == nil {
+                if requests.first?.id == requestID {
+                    notification?.acknowledgeIfCurrent()
+                } else {
+                    errorMessage = PPServiceText("svc_unavailable")
+                }
+            }
+        }
+    }
+
+    private func isCare(_ req: PPAdminServiceRequestItem) -> Bool {
+        lane == "care" || (lane == "detail" && req.providerUid == PPServiceOfficialOwnerID && req.status != "disputed")
+    }
+
+    private var managerUID: String? {
+        guard canManage, notification?.isCurrent != false,
+              let uid = listeningUID, !uid.isEmpty, uid == Auth.auth().currentUser?.uid,
+              PPServiceManager.shared().currentAdminCanManageServices() else { return nil }
+        return uid
+    }
+
     private func actions(_ req: PPAdminServiceRequestItem) -> [String] {
-        guard lane == "care", canManage, let uid = Auth.auth().currentUser?.uid,
+        guard isCare(req), let uid = managerUID,
               req.customerUid != uid, req.providerUid == PPServiceOfficialOwnerID,
               req.operatorUID.isEmpty || req.operatorUID == uid else { return [] }
         switch req.status {
@@ -1321,186 +1683,397 @@ private struct PPAdminServiceRequestsSheet: View {
         }
     }
 
-    private var isAr: Bool { Language.isRTL() }
+    private var accent: Color { PPRequestInk.accent(scheme) }
+    private var destructive: Color { PPRequestInk.destructive(scheme) }
+    private var lanes: [String] {
+        notification == nil ? ["care", "review", "all"] : ["detail", "care", "review", "all"]
+    }
+
+    // Only promote a reply the signed-in official operator may actually make.
+    // All other rows retain the manager's ordering, including the review lane.
+    private var lead: PPAdminServiceRequestItem? {
+        if lane == "care", let waiting = requests.first(where: {
+            $0.status == "requested" && actions($0).contains("accept")
+        }) { return waiting }
+        return requests.first
+    }
+
+    private func canResolve(_ req: PPAdminServiceRequestItem) -> Bool {
+        guard !isCare(req), let uid = managerUID,
+              ![req.operatorUID, req.providerUid, req.customerUid].contains(uid) else { return false }
+        return ["requested", "accepted", "in_progress", "disputed"].contains(req.status)
+    }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Picker(PPServiceText("svc_requests"), selection: $lane) {
-                    ForEach(["care","review","all"], id: \.self) { Text(PPServiceText("svc_" + $0)).tag($0) }
-                }.pickerStyle(.menu).disabled(resolving)
-                if let operationError {
-                    Text(operationError).foregroundStyle(AdminSurface.danger)
+        VStack(spacing: 0) {
+            header
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 15) {
+                    if typeSize.isAccessibilitySize {
+                        Text(PPServiceText("svc_requests")).font(AdminType.title2)
+                            .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
+                    }
+                    laneSelector
+                    queue
                 }
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(AdminType.callout)
-                        .foregroundStyle(AdminSurface.danger)
-                }
-                if loading { ProgressView() }
-                else if errorMessage != nil { Button(PPServiceText("svc_retry")) { load() } }
-                else if requests.isEmpty {
-                    Text(isAr ? "لا توجد طلبات خدمة حالياً" : "No service requests yet")
-                        .font(AdminType.body)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                } else {
-                    ForEach(requests) { req in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(req.serviceTitle.isEmpty ? req.serviceId : req.serviceTitle)
-                                    .font(AdminType.headline)
-                                Spacer()
-                                Text(PPServiceText("svc_" + req.status))
-                                    .font(AdminType.captionBold)
-                                    .foregroundStyle(req.status == "disputed" ? AdminSurface.danger : AdminSurface.primary)
-                            }
-                            Label(req.customerName.isEmpty ? PPServiceText("svc_customer") : req.customerName, systemImage: "person")
-                            if !req.providerName.isEmpty { Text(req.providerName).foregroundStyle(.secondary) }
-                            if !req.pet.isEmpty { Label(req.pet, systemImage: "pawprint") }
-                            if let date = req.preferred {
-                                Label(PPServiceText("svc_time") + " · " + date.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
-                            }
-                            if !req.price.isEmpty { Text(req.price).font(AdminType.headline) }
-                            Text("#" + String(req.id.suffix(8))).font(.caption.monospaced()).textSelection(.enabled)
-                            PPAdminRequestHistory(requestID: req.id).id(req.revision)
-                            if lane == "care", !req.operatorUID.isEmpty, req.operatorUID != Auth.auth().currentUser?.uid,
-                               !req.isTerminal {
-                                Text(PPServiceText("svc_assigned")).font(.footnote).foregroundStyle(.secondary)
-                            }
-                            if !req.notes.isEmpty { Text(req.notes).fixedSize(horizontal: false, vertical: true) }
-                            ForEach(actions(req), id: \.self) { op in
-                                Button {
-                                    actionRequest = req
-                                    pendingAction = op
-                                } label: {
-                                    Text(PPServiceText("svc_" + op)).frame(maxWidth: .infinity, minHeight: 44)
-                                }
-                                .buttonStyle(.bordered)
-                                .tint(["decline","cancel_by_provider"].contains(op) ? AdminSurface.danger : AdminSurface.primary)
-                                .disabled(resolving)
-                            }
-                            if !req.disputeReason.isEmpty {
-                                Text((isAr ? "سبب البلاغ: " : "Reason: ") + req.disputeReason)
-                                    .font(AdminType.footnote)
-                                    .foregroundStyle(AdminSurface.danger)
-                            }
-                            if !req.resolutionNote.isEmpty {
-                                Text((isAr ? "قرار الإدارة: " : "Resolution: ") + req.resolutionNote)
-                                    .font(AdminType.footnote)
-                                    .foregroundStyle(AdminSurface.emerald)
-                            }
-                            if lane != "care" && canManage && !req.isTerminal &&
-                                ![req.operatorUID,req.providerUid,req.customerUid].contains(Auth.auth().currentUser?.uid ?? "") {
-                                Button {
-                                    resolutionStatus = ""
-                                    resolutionNote = ""
-                                    reviewerUID = Auth.auth().currentUser?.uid ?? ""
-                                    resolutionError = nil
-                                    resolveTarget = req
-                                } label: {
-                                    Text(isAr ? "حسم الطلب" : "Resolve Request")
-                                        .font(AdminType.footnoteBold)
-                                        .frame(maxWidth: .infinity, minHeight: 44)
-                                        .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 12))
-                                        .foregroundStyle(.white)
-                                }
-                                .buttonStyle(.plain)
-                                .padding(.top, 4)
+                .padding(.horizontal, 17).padding(.top, 12).padding(.bottom, 24)
+                .frame(maxWidth: 680).frame(maxWidth: .infinity)
+            }
+            .id(lane)
+        }
+        .background(AdminSurface.background.ignoresSafeArea())
+        .foregroundStyle(AdminSurface.primaryText)
+        .tint(accent)
+        .sheet(item: $selected) { selection in
+            requestPanel(selection)
+        }
+        .presentationDragIndicator(.visible)
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .environment(\.locale, PPAdminServiceRequestItem.locale)
+        .onAppear { load() }
+        .onChange(of: lane) { _, _ in pageSize = 40; load() }
+        .onDisappear { generation = UUID(); registration?.remove(); registration = nil }
+    }
+
+    private var header: some View {
+        ZStack(alignment: .trailing) {
+            if !typeSize.isAccessibilitySize {
+                Text(PPServiceText("svc_requests")).font(AdminType.title3)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 72).frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Button {
+                if let onDone { onDone() } else { dismiss() }
+            } label: {
+                Text(PPServiceText("svc_done")).font(AdminType.headline).foregroundStyle(accent)
+                    .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
+                    .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 15))
+                    .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
+            }
+            .buttonStyle(PPServicePressStyle())
+        }
+        .padding(.horizontal, 17).padding(.top, onDone == nil ? 17 : 8)
+        .frame(maxWidth: 680, alignment: .trailing)
+    }
+
+    private var laneSelector: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 2))
+        return layout {
+            ForEach(lanes, id: \.self) { value in
+                let active = value == lane
+                Button {
+                    lane = value
+                } label: {
+                    Text(PPServiceText("svc_" + value))
+                        .font(AdminType.subheadlineBold)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 3)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(active ? accent : AdminSurface.secondaryText)
+                        .background {
+                            if active {
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(AdminSurface.card)
+                                    .shadow(color: .black.opacity(0.07), radius: 4, y: 1)
                             }
                         }
-                        .padding(.vertical, 4)
-                    }
+                        .contentShape(Rectangle())
                 }
-                if requests.count >= pageSize {
-                    Button(PPServiceText("svc_more")) { pageSize += 40; load() }
+                .buttonStyle(PPServicePressStyle())
+                .accessibilityAddTraits(active ? .isSelected : [])
+                .accessibilityIdentifier("admin.serviceRequests.lane." + value)
+            }
+        }
+        .padding(4)
+        .background(AdminSurface.secondaryText.opacity(0.055), in: RoundedRectangle(cornerRadius: 15))
+        .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(AdminSurface.hairline, lineWidth: 0.7))
+        .disabled(resolving)
+    }
+
+    @ViewBuilder private var queue: some View {
+        if loading && requests.isEmpty {
+            ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+        } else if let errorMessage {
+            VStack(spacing: 10) {
+                Label(errorMessage, systemImage: "exclamationmark.circle").font(AdminType.body)
+                Button(PPServiceText("svc_retry")) { load() }.font(AdminType.headline).frame(minHeight: 44)
+            }
+            .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 32)
+        } else if let lead {
+            card(lead).id(lead.id)
+            let others = requests.filter { $0.id != lead.id }
+            if !others.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(PPServiceText("svc_other_requests")).font(AdminType.title3)
+                        .padding(.horizontal, 3).accessibilityAddTraits(.isHeader)
+                    LazyVStack(spacing: 0) {
+                        ForEach(others) { req in
+                            if req.id != others.first?.id { Divider() }
+                            Button { present(.detail, for: req) } label: {
+                                PPRequestSummary(request: req)
+                            }
+                            .buttonStyle(PPServicePressStyle())
+                        }
+                    }
+                    .padding(.horizontal, 15)
+                    .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
                 }
             }
-            .navigationTitle(isAr ? "طلبات الخدمة" : "Service Requests")
+            if loading {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 48)
+            } else if requests.count >= pageSize {
+                Button {
+                    pageSize += 40
+                    load(keepingPage: true)
+                } label: {
+                    Text(PPServiceText("svc_more")).font(AdminType.headline)
+                        .foregroundStyle(accent).frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(PPServicePressStyle())
+            }
+        } else {
+            Label(PPServiceText("svc_empty"), systemImage: "tray")
+                .font(AdminType.body).foregroundStyle(AdminSurface.secondaryText)
+                .frame(maxWidth: .infinity, minHeight: 120)
+        }
+    }
+
+    private func card(_ req: PPAdminServiceRequestItem) -> some View {
+        let assigned = isCare(req) && !req.isTerminal && !req.operatorUID.isEmpty &&
+            req.operatorUID != Auth.auth().currentUser?.uid
+        return PPRequestCard(request: req, assignedElsewhere: assigned, history: { present(.history, for: req) }) {
+            let options = actions(req)
+            if !options.isEmpty {
+                actionLayout {
+                    ForEach(options, id: \.self) { op in
+                        let negative = isNegative(op)
+                        let symbol = op == "start" ? "play.fill" : "checkmark"
+                        actionButton(PPServiceText("svc_" + op), symbol: negative ? nil : symbol, secondary: negative) {
+                            present(.confirm(op, req.revision), for: req)
+                        }
+                    }
+                }
+            } else if canResolve(req) {
+                actionButton(PPServiceText("svc_resolve"), symbol: "checkmark.seal") {
+                    resolutionStatus = ""
+                    resolutionNote = ""
+                    present(.resolve(req.revision), for: req)
+                }
+            }
+        }
+    }
+
+    private var actionLayout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+    }
+
+    private func isNegative(_ operation: String) -> Bool {
+        ["decline", "cancel_by_provider"].contains(operation)
+    }
+
+    private func actionButton(_ title: String, symbol: String? = nil, secondary: Bool = false,
+                              destructiveAction: Bool = false, perform: @escaping () -> Void) -> some View {
+        let fill = scheme == .dark ? Color(red: 1, green: 0.58, blue: 0.69) : AdminSurface.primary
+        let ink = scheme == .dark ? Color(red: 0.16, green: 0.05, blue: 0.09) : Color.white
+        let subdued = AdminSurface.secondaryText.opacity(0.09)
+        return Button(role: destructiveAction ? .destructive : nil, action: perform) {
+            HStack(spacing: 7) {
+                if let symbol { Image(systemName: symbol).font(.footnote.bold()).accessibilityHidden(true) }
+                Text(title).font(AdminType.headline).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .frame(minWidth: 85, maxWidth: secondary && !typeSize.isAccessibilitySize ? nil : .infinity, minHeight: 48)
+            .foregroundStyle(secondary ? destructive : ink)
+            .background(secondary ? subdued : (destructiveAction ? destructive : fill),
+                        in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PPServicePressStyle())
+        .disabled(resolving)
+    }
+
+    // One sheet owns detail, history and confirmation. Never retarget a decision
+    // to a different row when the listener reorders the queue.
+    private func present(_ next: Panel, for req: PPAdminServiceRequestItem) {
+        guard !resolving, selected == nil || selected?.id == req.id else { return }
+        guard let uid = listeningUID, uid == Auth.auth().currentUser?.uid,
+              selected == nil || selected?.actorUID == uid,
+              PPServiceManager.shared().currentAdminCanReadServices(), notification?.isCurrent != false else {
+            generation = UUID()
+            registration?.remove()
+            registration = nil
+            loading = false
+            requests = []
+            errorMessage = PPServiceText("Service_Error_NoPermission")
+            return
+        }
+        returnToDetail = selected != nil
+        operationError = nil
+        panel = next
+        if selected == nil { selected = Selection(id: req.id, actorUID: uid) }
+    }
+
+    private func closePanel() {
+        guard !resolving else { return }
+        operationError = nil
+        if returnToDetail {
+            returnToDetail = false
+            panel = .detail
+        } else {
+            selected = nil
+        }
+    }
+
+    private func requestPanel(_ selection: Selection) -> some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if typeSize.isAccessibilitySize {
+                        Text(panel.title).font(AdminType.title2).accessibilityAddTraits(.isHeader)
+                    }
+                    if let errorMessage {
+                        Text(errorMessage).font(AdminType.body)
+                    } else if let req = requests.first(where: { $0.id == selection.id }),
+                              notification?.isCurrent != false, selection.actorUID == Auth.auth().currentUser?.uid {
+                        panelContent(req)
+                    } else {
+                        Text(PPServiceText("svc_stale")).font(AdminType.body)
+                    }
+                }
+                .padding(17).frame(maxWidth: 680).frame(maxWidth: .infinity, alignment: .center)
+            }
+            .id(panel.title)
+            .scrollDismissesKeyboard(.interactively)
+            .foregroundStyle(AdminSurface.primaryText)
+            .background(AdminSurface.background.ignoresSafeArea())
+            .navigationTitle(typeSize.isAccessibilitySize ? "" : panel.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(PPServiceText("Done")) { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(returnToDetail ? PPServiceText("svc_back") : panel.dismissTitle) { closePanel() }
+                        .disabled(resolving)
                 }
             }
-            .onAppear { load() }
-            .onChange(of: lane) { _ in pageSize = 40; load() }
-            .onDisappear { generation = UUID(); registration?.remove(); registration = nil }
-            .confirmationDialog(actionRequest?.serviceTitle ?? "", isPresented: Binding(
-                get: { pendingAction != nil }, set: { if !$0 { pendingAction = nil } }
-            ), titleVisibility: .visible, presenting: pendingAction) { op in
-                Button(PPServiceText("svc_" + op), role: ["decline","cancel_by_provider"].contains(op) ? .destructive : nil) {
-                    guard let req = actionRequest, !resolving else { return }
-                    guard actions(req).contains(op), requests.contains(where: { $0.id == req.id && $0.revision == req.revision }) else {
-                        operationError = PPServiceText("svc_stale")
-                        return
-                    }
-                    resolving = true
-                    PPServiceManager.shared().operateRequest(req.id, operation: op, revision: req.revision) { error in
-                        resolving = false
-                        operationError = error?.localizedDescription
+        }
+        .tint(accent)
+        .interactiveDismissDisabled(resolving)
+        .presentationDragIndicator(.visible)
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+    }
+
+    @ViewBuilder private func panelContent(_ req: PPAdminServiceRequestItem) -> some View {
+        switch panel {
+        case .detail:
+            card(req)
+        case .history:
+            PPRequestPair {
+                Text(req.title).font(AdminType.title3)
+            } trailing: {
+                PPRequestReference(request: req)
+            }
+            PPAdminRequestHistory(requestID: req.id).id(req.revision)
+        case .confirm(let op, let revision):
+            PPRequestCard(request: req, assignedElsewhere: false, history: nil) {
+                if resolving {
+                    progress
+                } else if req.revision != revision || !actions(req).contains(op) {
+                    stale
+                } else {
+                    if let operationError { failure(operationError) }
+                    actionButton(PPServiceText("svc_confirm"), destructiveAction: isNegative(op)) {
+                        submit(req.id, revision: revision, operation: op)
                     }
                 }
             }
-            .sheet(item: $resolveTarget) { req in
-                let current = canManage && !reviewerUID.isEmpty && reviewerUID == Auth.auth().currentUser?.uid &&
-                    requests.contains(where: { $0.id == req.id && $0.revision == req.revision && !$0.isTerminal })
-                NavigationStack {
-                    Form {
-                        Section {
-                            Text(req.serviceTitle.isEmpty ? req.id : req.serviceTitle).font(AdminType.headline)
-                            Picker(isAr ? "القرار" : "Outcome", selection: $resolutionStatus) {
-                                Text(PPServiceText("svc_choose")).tag("")
-                                Text(isAr ? "إكمال" : "Completed").tag("completed")
-                                Text(isAr ? "إلغاء إداري" : "Admin Cancelled").tag("cancelled_by_admin")
-                            }
-                            TextField(isAr ? "ملاحظة القرار (مطلوب)" : "Resolution note (required)", text: $resolutionNote)
-                        }
-                        Section {
-                            Button {
-                                guard !resolving, current, reviewerUID == Auth.auth().currentUser?.uid else { return }
-                                resolutionError = nil
-                                resolving = true
-                                PPServiceManager.shared().resolveServiceRequest(
-                                    id: req.id,
-                                    expectedRevision: req.revision,
-                                    resolutionStatus: resolutionStatus,
-                                    resolutionNote: resolutionNote
-                                ) { error in
-                                    resolving = false
-                                    if let error {
-                                        resolutionError = error.localizedDescription
-                                    } else {
-                                        resolveTarget = nil
-                                    }
-                                }
-                            } label: {
-                                HStack {
-                                    Spacer()
-                                    if resolving { ProgressView() }
-                                    else { Text(isAr ? "تأكيد الحسم" : "Confirm Resolution").font(AdminType.headline) }
-                                    Spacer()
-                                }
-                                .frame(minHeight: 44)
-                            }
-                            .disabled(!current || resolving || resolutionStatus.isEmpty || resolutionNote.utf16.count > 800 || resolutionNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        }
-                        if !current || resolutionError != nil {
-                            Text(!current ? PPServiceText("svc_stale") : (resolutionError ?? ""))
-                                .foregroundStyle(AdminSurface.danger)
-                        }
-                    }
-                    .disabled(resolving)
-                    .navigationTitle(isAr ? "حسم الطلب الإداري" : "Admin Resolve")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(PPServiceText("Cancel")) { resolveTarget = nil }.disabled(resolving)
-                        }
-                    }
-                }
-                .interactiveDismissDisabled(resolving)
-                .presentationDetents([.medium, .large])
+        case .resolve(let revision):
+            resolutionForm(req, revision: revision)
+        }
+    }
+
+    private var progress: some View {
+        ProgressView(PPServiceText("svc_pending")).frame(maxWidth: .infinity, minHeight: 48)
+    }
+
+    private var stale: some View { failure(PPServiceText("svc_stale")) }
+
+    private func failure(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.circle").font(AdminType.callout)
+            .foregroundStyle(destructive).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var validResolution: Bool {
+        ["completed", "cancelled_by_admin"].contains(resolutionStatus) &&
+        resolutionNote.utf16.count <= 800 &&
+        !resolutionNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func resolutionForm(_ req: PPAdminServiceRequestItem, revision: Int) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            PPRequestPair {
+                Text(req.title).font(AdminType.title3)
+            } trailing: {
+                PPRequestReference(request: req)
             }
+            if resolving {
+                progress
+            } else if req.revision != revision || !canResolve(req) {
+                stale
+            } else {
+                Picker(PPServiceText("svc_decision"), selection: $resolutionStatus) {
+                    Text(PPServiceText("svc_choose")).tag("")
+                    Text(PPServiceText("svc_completed")).tag("completed")
+                    Text(PPServiceText("svc_cancelled_by_admin")).tag("cancelled_by_admin")
+                }
+                .pickerStyle(.menu).frame(minHeight: 44)
+                TextField(PPServiceText("svc_resolution_note_required"), text: $resolutionNote, axis: .vertical)
+                    .lineLimit(2...6).font(AdminType.body).padding(12)
+                    .background(AdminSurface.background, in: RoundedRectangle(cornerRadius: 12))
+                if resolutionNote.utf16.count > 800 { failure(PPServiceText("svc_resolution_limit")) }
+                if let operationError { failure(operationError) }
+                actionButton(PPServiceText("svc_confirm_resolution"), destructiveAction: resolutionStatus == "cancelled_by_admin") {
+                    submit(req.id, revision: revision, operation: "admin_resolve")
+                }
+                .disabled(!validResolution)
+                .opacity(validResolution ? 1 : 0.5)
+            }
+        }
+        .padding(17)
+        .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 23))
+    }
+
+    private func submit(_ id: String, revision: Int, operation: String) {
+        guard !resolving else { return }
+        let review = operation == "admin_resolve"
+        guard let selected, selected.id == id, errorMessage == nil, notification?.isCurrent != false,
+              selected.actorUID == Auth.auth().currentUser?.uid,
+              let current = requests.first(where: { $0.id == id && $0.revision == revision }),
+              review ? (canResolve(current) && validResolution) : actions(current).contains(operation) else {
+            operationError = PPServiceText("svc_stale")
+            return
+        }
+        operationError = nil
+        resolving = true
+        if review {
+            PPServiceManager.shared().resolveServiceRequest(
+                id: id, expectedRevision: revision, resolutionStatus: resolutionStatus,
+                resolutionNote: resolutionNote
+            ) { error in finish(error) }
+        } else {
+            PPServiceManager.shared().operateRequest(id, operation: operation, revision: revision) { error in
+                finish(error)
+            }
+        }
+    }
+
+    private func finish(_ error: Error?) {
+        resolving = false
+        if let error {
+            operationError = error.localizedDescription
+        } else {
+            selected = nil
         }
     }
 }

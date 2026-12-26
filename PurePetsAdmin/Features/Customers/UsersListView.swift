@@ -1316,7 +1316,12 @@ private struct CustomerAccountCardView: View {
     private var avatarVitrine: some View {
         ZStack(alignment: .bottomTrailing) {
             if let photo = customer.photoURL, let url = URL(string: photo), !photo.isEmpty {
-                AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 52, height: 52)) {
+                AdminRemoteImage(
+                    url: url,
+                    contentMode: .fill,
+                    targetSize: CGSize(width: 52, height: 52),
+                    loading: { PPPeekabooAvatar(name: customer.name) }
+                ) {
                     monogramView
                 }
                 .frame(width: 52, height: 52)
@@ -1579,7 +1584,12 @@ struct AdminCustomerDossierView: View {
         VStack(spacing: 8) {
             ZStack(alignment: .bottomTrailing) {
                 if let photo = customer.photoURL, let url = URL(string: photo), !photo.isEmpty {
-                    AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 72, height: 72)) {
+                    AdminRemoteImage(
+                        url: url,
+                        contentMode: .fill,
+                        targetSize: CGSize(width: 72, height: 72),
+                        loading: { PPPeekabooAvatar(name: customer.name) }
+                    ) {
                         dossierMonogram
                     }
                     .frame(width: 72, height: 72)

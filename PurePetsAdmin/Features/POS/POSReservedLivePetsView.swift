@@ -1236,7 +1236,12 @@ private struct PetAvatarView: View {
     var body: some View {
         ZStack {
             if let imageURL = URL(string: url), !url.isEmpty {
-                AdminRemoteImage(url: imageURL, contentMode: .fill, targetSize: CGSize(width: size, height: size)) {
+                AdminRemoteImage(
+                    url: imageURL,
+                    contentMode: .fill,
+                    targetSize: CGSize(width: size, height: size),
+                    loading: { PPPeekabooPet() }
+                ) {
                     placeholderView
                 }
             } else {

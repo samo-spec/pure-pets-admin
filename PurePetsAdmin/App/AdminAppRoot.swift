@@ -442,10 +442,11 @@ struct AdminAppRoot: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var hadAuthenticatedSession = false
 
-    // A notification can push an order before the Orders list is mounted.
+    // Notification details can open before their parent list is mounted.
     private var rootIgnoredEdges: Edge.Set {
         if sessionStore.state == .unauthenticated { return [] }
         if case .paymentOrder(_)? = router.presentedRoute { return [] }
+        if case .serviceRequest(_)? = router.presentedRoute { return [] }
         return .all
     }
 
@@ -589,6 +590,13 @@ final class AdminAppRootHostingController: UIViewController {
         guard AdminRouter.validDocumentID(taskID, maximum: 128),
               ["FULFILLMENT_V1", "COMPANY_DELIVERY_REQUEST"].contains(authority) else { return }
         enqueueNotification(.driverTask(authority + ":" + taskID), context: context)
+    }
+
+    @objc(routeToServiceRequest:)
+    func routeToServiceRequest(_ context: PPAdminNotificationContext) {
+        guard context.isServiceRequest, AdminRouter.validDocumentID(context.requestID, maximum: 128),
+              AdminRouter.validDocumentID(context.notificationID, maximum: 500) else { return }
+        enqueueNotification(.serviceRequest(context), context: context)
     }
 
     @objc(routeToOrderSupportRequest:)

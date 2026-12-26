@@ -14918,3 +14918,15 @@
 "svc_disputes" = "Disputes";
 "svc_assigned" = "Another operator is handling this request.";
 "svc_first_party" = "Pure Pets";
+"svc_other_requests" = "Other requests";
+"svc_request_number" = "Request number";
+"svc_status_unavailable" = "Status unavailable";
+"svc_location" = "Service location";
+"svc_request_history" = "Request history";
+"svc_no_history" = "No updates in the history yet.";
+"svc_dispute_reason" = "Reason for report";
+"svc_resolve" = "Resolve request";
+"svc_admin_resolve" = "Resolve request as admin";
+"svc_resolution_note_required" = "Resolution note (required)";
+"svc_resolution_limit" = "Keep the note to 800 characters or fewer.";
+"svc_confirm_resolution" = "Confirm resolution";

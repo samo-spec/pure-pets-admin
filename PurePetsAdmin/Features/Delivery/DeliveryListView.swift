@@ -1586,7 +1586,7 @@ struct AdminDeliveryListView: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .top, spacing: 12) {
-                        driverAvatar(member)
+                        driverAvatar(member, name: driver.displayName)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(driver.displayName)
                             .font(AdminType.title3)
@@ -1644,11 +1644,16 @@ struct AdminDeliveryListView: View {
     }
 
     @ViewBuilder
-    private func driverAvatar(_ member: PPDeliveryCompanyMemberRecord?) -> some View {
+    private func driverAvatar(_ member: PPDeliveryCompanyMemberRecord?, name: String) -> some View {
         if let rawURL = member?.photoURL,
            let url = URL(string: rawURL),
            !rawURL.isEmpty {
-            AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 48, height: 48)) {
+            AdminRemoteImage(
+                url: url,
+                contentMode: .fill,
+                targetSize: CGSize(width: 48, height: 48),
+                loading: { PPPeekabooAvatar(name: name) }
+            ) {
                 Image(systemName: "person.crop.circle.fill")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundColor(AdminSurface.primary)
@@ -3890,7 +3895,12 @@ private struct DeliveryDriverDetailSheet: View {
         if let rawURL = member?.photoURL,
            let url = URL(string: rawURL),
            !rawURL.isEmpty {
-            AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 84, height: 84)) {
+            AdminRemoteImage(
+                url: url,
+                contentMode: .fill,
+                targetSize: CGSize(width: 84, height: 84),
+                loading: { PPPeekabooAvatar(name: effectiveDriver.displayName) }
+            ) {
                 Image(systemName: "person.crop.circle.fill")
                     .font(.system(size: 38, weight: .semibold))
                     .foregroundColor(AdminSurface.primary)

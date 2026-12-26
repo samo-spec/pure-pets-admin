@@ -536,7 +536,12 @@ struct AdminAccountView: View {
                         .frame(width: 96, height: 96)
 
                     if let url = viewModel.avatarURL {
-                        AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 90, height: 90)) {
+                        AdminRemoteImage(
+                            url: url,
+                            contentMode: .fill,
+                            targetSize: CGSize(width: 90, height: 90),
+                            loading: { PPPeekabooAvatar(name: viewModel.name) }
+                        ) {
                             defaultMonogramAvatar
                         }
                         .frame(width: 90, height: 90)
@@ -2350,7 +2355,12 @@ struct AdminAvatarStudioSheetView: View {
                         .frame(width: 140, height: 140)
 
                     if let url = viewModel.avatarURL {
-                        AdminRemoteImage(url: url, contentMode: .fill, targetSize: CGSize(width: 130, height: 130)) {
+                        AdminRemoteImage(
+                            url: url,
+                            contentMode: .fill,
+                            targetSize: CGSize(width: 130, height: 130),
+                            loading: { PPPeekabooAvatar(name: viewModel.name) }
+                        ) {
                             defaultMonogram
                         }
                         .frame(width: 130, height: 130)

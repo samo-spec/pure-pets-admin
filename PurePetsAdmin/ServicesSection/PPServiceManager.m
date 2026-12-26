@@ -54,6 +54,17 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
     return staff.isAdmin || (staff.hasGlobalScope && [staff.explicitPermissions containsObject:kStaffPermServicesManage]);
 }
 
+- (BOOL)currentAdminCanReceiveServiceNotifications {
+    PPStaffDoc *staff = PPStaffAuth.shared.cachedCurrentStaff;
+    if (![self currentAdminCanManageServices] ||
+        ![staff.explicitPermissions containsObject:kStaffPermNotificationsView] ||
+        ![staff.explicitPermissions containsObject:kStaffPermServicesManage]) return NO;
+    if ([staff.authorizationMode isEqualToString:@"enforced"]) {
+        return [staff.authorizationGlobalPermissions containsObject:kStaffPermNotificationsView];
+    }
+    return staff.hasGlobalScope;
+}
+
 - (BOOL)currentAdminCanReadServices {
     PPStaffDoc *staff = PPStaffAuth.shared.cachedCurrentStaff;
     return staff.isActive && [staff.uid isEqualToString:FIRAuth.auth.currentUser.uid] &&
@@ -605,8 +616,16 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
 
 - (id<FIRListenerRegistration>)observeRequestLane:(NSString *)lane limit:(NSInteger)limit
     onChange:(void (^)(NSArray<NSDictionary<NSString *, id> *> *, NSError *))onChange {
+    return [self observeRequestLane:lane limit:limit requestID:nil onChange:onChange];
+}
+
+- (id<FIRListenerRegistration>)observeRequestLane:(NSString *)lane limit:(NSInteger)limit
+    requestID:(NSString *)requestID
+    onChange:(void (^)(NSArray<NSDictionary<NSString *, id> *> *, NSError *))onChange {
     NSString *actor = FIRAuth.auth.currentUser.uid;
-    if (![self currentAdminCanReadServices]) {
+    BOOL focused = [lane isEqualToString:@"detail"];
+    if (![self currentAdminCanReadServices] || (focused && (![self currentAdminCanReceiveServiceNotifications] ||
+        !requestID.length || requestID.length > 128 || [requestID containsString:@"/"]))) {
         NSError *err = [self error:403 key:@"Service_Error_NoPermission"];
         dispatch_async(dispatch_get_main_queue(), ^{ if (onChange) onChange(nil, err); });
         return nil;
@@ -614,9 +633,11 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
     FIRQuery *query = [self.db collectionWithPath:@"serviceRequests"];
     if ([lane isEqualToString:@"care"]) query = [query queryWhereField:@"providerUid" isEqualTo:PPServiceOfficialOwnerID];
     if ([lane isEqualToString:@"review"]) query = [query queryWhereField:@"status" isEqualTo:@"disputed"];
-    query = [[query queryOrderedByField:@"updatedAt" descending:YES] queryLimitedTo:MAX(1,limit)];
-    return [query addSnapshotListener:^(FIRQuerySnapshot * _Nullable snapshot, NSError * _Nullable error) {
-        if (![actor isEqualToString:FIRAuth.auth.currentUser.uid] || ![self currentAdminCanReadServices]) {
+    query = focused ? [[query queryWhereFieldPath:[FIRFieldPath documentID] in:@[requestID]] queryLimitedTo:1]
+                    : [[query queryOrderedByField:@"updatedAt" descending:YES] queryLimitedTo:MAX(1,limit)];
+    return [query addSnapshotListenerWithIncludeMetadataChanges:focused listener:^(FIRQuerySnapshot * _Nullable snapshot, NSError * _Nullable error) {
+        if (![actor isEqualToString:FIRAuth.auth.currentUser.uid] || ![self currentAdminCanReadServices] ||
+            (focused && ![self currentAdminCanReceiveServiceNotifications])) {
             NSError *err = [self error:403 key:@"Service_Error_NoPermission"];
             dispatch_async(dispatch_get_main_queue(), ^{ if (onChange) onChange(nil, err); });
             return;
@@ -626,9 +647,15 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
             dispatch_async(dispatch_get_main_queue(), ^{ if (onChange) onChange(nil, localized); });
             return;
         }
+        if (focused && (snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites)) {
+            NSError *cached = [self error:299 key:@"Service_Workspace_CachedData"];
+            dispatch_async(dispatch_get_main_queue(), ^{ if (onChange) onChange(nil, cached); });
+            return;
+        }
         NSMutableArray<NSDictionary<NSString *, id> *> *items = [NSMutableArray array];
         for (FIRQueryDocumentSnapshot *doc in snapshot.documents) {
             NSDictionary *d = doc.data ?: @{};
+            if (focused && (![doc.documentID isEqualToString:requestID] || ![d[@"requestId"] isEqual:requestID])) continue;
             double updatedMs = 0;
             id rawUpdated = d[@"updatedAt"] ?: d[@"createdAt"];
             if ([rawUpdated isKindOfClass:FIRTimestamp.class]) {
@@ -640,8 +667,10 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
                 @"requestId": [d[@"requestId"] isKindOfClass:NSString.class] ? d[@"requestId"] : doc.documentID,
                 @"serviceId": [d[@"serviceId"] isKindOfClass:NSString.class] ? d[@"serviceId"] : @"",
                 @"serviceTitle": [d[@"serviceTitle"] isKindOfClass:NSString.class] ? d[@"serviceTitle"] : @"",
+                @"serviceCategory": [d[@"serviceCategory"] isKindOfClass:NSString.class] ? d[@"serviceCategory"] : @"",
                 @"customerUid": [d[@"customerUid"] isKindOfClass:NSString.class] ? d[@"customerUid"] : @"",
                 @"operatorUid": d[@"operatorUid"] ?: @"",
+                @"locationText": [d[@"locationText"] isKindOfClass:NSString.class] ? d[@"locationText"] : @"",
                 @"preferredDateMs": d[@"preferredDateMs"] ?: NSNull.null,
                 @"quotedPrice": d[@"quotedPrice"] ?: NSNull.null,
                 @"currency": d[@"currency"] ?: @"QAR",
@@ -650,7 +679,7 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
                 @"providerName": [d[@"providerName"] isKindOfClass:NSString.class] ? d[@"providerName"] : @"",
                 @"petName": [d[@"petName"] isKindOfClass:NSString.class] ? d[@"petName"] : @"",
                 @"notes": [d[@"notes"] isKindOfClass:NSString.class] ? d[@"notes"] : @"",
-                @"status": [d[@"status"] isKindOfClass:NSString.class] ? d[@"status"] : @"requested",
+                @"status": [d[@"status"] isKindOfClass:NSString.class] ? d[@"status"] : @"",
                 @"revision": [d[@"revision"] isKindOfClass:NSNumber.class] ? d[@"revision"] : @1,
                 @"statusReason": [d[@"statusReason"] isKindOfClass:NSString.class] ? d[@"statusReason"] : @"",
                 @"disputeReason": [d[@"disputeReason"] isKindOfClass:NSString.class] ? d[@"disputeReason"] : @"",

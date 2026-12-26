@@ -145,6 +145,10 @@ struct AdminRouteDestinationView: View {
             WantedPetsHomeView(onDismiss: {
                 router.presentedRoute = nil
             })
+        case .serviceRequest(let context):
+            PPAdminServiceRequestsSheet(canManage: PPServiceManager.shared().currentAdminCanManageServices(),
+                                        notification: context, onDone: { router.presentedRoute = nil })
+                .id(context)
         case .providerApplications:
             AdminProvidersView(initialTab: .applications) {
                 router.presentedRoute = nil

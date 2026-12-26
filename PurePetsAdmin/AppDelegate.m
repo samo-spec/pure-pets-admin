@@ -11,6 +11,7 @@
 #import "PPDriverWorkspaceViewController.h"
 #import "Development/PPLocalCreditEmulator.h"
 #import "SceneDelegate.h"
+#import "ServicesSection/PPServiceManager.h"
 #import <sys/utsname.h>
 #import <CommonCrypto/CommonDigest.h>
 #import "FirebaseInstallations/FIRInstallations.h"
@@ -217,6 +218,7 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
 @property (nonatomic, copy, readwrite) NSString *orderID;
 @property (nonatomic, copy, readwrite) NSString *requestID;
 @property (nonatomic, assign, readwrite) BOOL isOrderSupport;
+@property (nonatomic, assign, readwrite) BOOL isServiceRequest;
 @property (nonatomic, assign, readwrite) BOOL prefersSupport;
 @property (nonatomic, assign, readwrite) BOOL fromInbox;
 @property (nonatomic, assign) BOOL acknowledgmentSent;
@@ -277,6 +279,27 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
     context.notificationID = PPAdminRouteTrimmedString(payload[@"notificationId"] ?: meta[@"notificationId"]);
     context.orderID = PPAdminRouteTrimmedString(payload[@"orderId"] ?: meta[@"orderId"] ?: payload[@"orderID"] ?: meta[@"orderID"]);
     context.requestID = PPAdminRouteTrimmedString(payload[@"requestId"] ?: meta[@"requestId"]);
+    NSString *route = PPAdminRouteTrimmedString(payload[@"route"] ?: meta[@"route"]);
+    NSString *eventType = PPAdminRouteTrimmedString(payload[@"eventType"] ?: meta[@"eventType"]);
+    NSString *scope = PPAdminRouteTrimmedString(payload[@"scope"] ?: meta[@"scope"]);
+    if ([route isEqualToString:@"service_request"] || [scope isEqualToString:@"staff.services"] ||
+        [eventType isEqualToString:@"staff.service.request"]) {
+        NSString *requestID = context.requestID;
+        if (![schema isEqualToString:@"2"] || ![route isEqualToString:@"service_request"] ||
+            ![eventType isEqualToString:@"staff.service.request"] || ![scope isEqualToString:@"staff.services"] ||
+            ![PPAdminRouteTrimmedString(payload[@"targetApp"]) isEqualToString:PPAdminNotificationV2AppID] ||
+            ![PPAdminRouteTrimmedString(payload[@"environment"] ?: meta[@"environment"]) isEqualToString:PPAdminNotificationEnvironment()] ||
+            ![PPAdminRouteTrimmedString(payload[@"targetActorKey"] ?: meta[@"targetActorKey"]) isEqualToString:[@"staff:" stringByAppendingString:uid]] ||
+            ![PPAdminRouteTrimmedString(payload[@"contextType"] ?: meta[@"contextType"]) isEqualToString:@"service_request"] ||
+            ![PPAdminRouteTrimmedString(payload[@"contextId"] ?: meta[@"contextId"]) isEqualToString:requestID] ||
+            PPAdminRouteTrimmedString(payload[@"providerId"] ?: meta[@"providerId"]).length ||
+            !context.notificationID.length || context.notificationID.length > 500 || [context.notificationID containsString:@"/"] ||
+            !requestID.length || requestID.length > 128 || [requestID containsString:@"/"] ||
+            [requestID isEqualToString:@"."] || [requestID isEqualToString:@".."] ||
+            ([requestID hasPrefix:@"__"] && [requestID hasSuffix:@"__"])) return nil;
+        context.isServiceRequest = YES;
+        return context;
+    }
     context.prefersSupport = [PPAdminRouteTrimmedString(payload[@"route"] ?: meta[@"route"]) isEqualToString:@"order_support_request"];
     context.isOrderSupport = context.prefersSupport ||
         [PPAdminRouteTrimmedString(payload[@"contextType"] ?: meta[@"contextType"]) isEqualToString:@"order_support_request"] ||
@@ -310,9 +333,15 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
     if (!uid.length || !model.nid.length || [model.nid containsString:@"/"] ||
         ![model.sourcePath isEqualToString:path] ||
         (model.targetUserID.length && ![model.targetUserID isEqualToString:uid])) return nil;
-    PPAdminNotificationContext *context = [self pp_contextForPayload:@{
-        @"targetUid": uid, @"notificationId": model.nid, @"meta": model.meta ?: @{}
-    } allowRestoring:NO];
+    NSMutableDictionary *payload = [@{@"targetUid": uid, @"notificationId": model.nid,
+                                       @"meta": model.meta ?: @{}} mutableCopy];
+    if ([model.meta[@"route"] isEqual:@"service_request"]) {
+        NSArray *apps = model.meta[@"targetApps"];
+        if (![apps isKindOfClass:NSArray.class] || ![apps containsObject:PPAdminNotificationV2AppID] ||
+            ![model.meta[@"notificationId"] isEqual:model.nid] || ![model.targetUserID isEqual:uid]) return nil;
+        payload[@"targetApp"] = PPAdminNotificationV2AppID;
+    }
+    PPAdminNotificationContext *context = [self pp_contextForPayload:payload allowRestoring:NO];
     context.fromInbox = YES;
     return context.isCurrent ? context : nil;
 }
@@ -1041,6 +1070,9 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
                             [notificationScopes addObject:@"staff.delivery"];
                         }
                         if (hasSupport) [notificationScopes addObject:@"staff.support"];
+                        if ([[PPServiceManager sharedManager] currentAdminCanReceiveServiceNotifications]) {
+                            [notificationScopes addObject:@"staff.services"];
+                        }
                         if (hasModeration) [notificationScopes addObject:@"staff.moderation"];
                         if ([staffSession hasPermission:kStaffPermNotificationsSend]) [notificationScopes addObject:@"staff.manual"];
                         BOOL isSuperAdminReviewer = [staffSession.roleIdentifier isEqualToString:@"super_admin"] &&
@@ -1262,6 +1294,11 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     }
     if ([PPNewOrderAlertRepeat isReminderRequest:response.notification.request] && context.isCurrent) {
         [PPNewOrderAlertRepeat acknowledgeOpen];
+    }
+    if (context.isServiceRequest) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToServiceRequestNotification object:context];
+        if (completionHandler) completionHandler();
+        return;
     }
     if (context.isOrderSupport) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToOrderSupportRequestNotification

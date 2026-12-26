@@ -62,6 +62,8 @@ struct AdminRemoteImage<Placeholder: View>: View {
     let contentMode: SwiftUI.ContentMode
     let targetSize: CGSize?
     private let placeholder: Placeholder
+    private let loadingPlaceholder: AnyView
+    @State private var failedURL: URL?
 
     init(
         url: URL?,
@@ -73,6 +75,21 @@ struct AdminRemoteImage<Placeholder: View>: View {
         self.contentMode = contentMode
         self.targetSize = targetSize
         self.placeholder = placeholder()
+        self.loadingPlaceholder = AnyView(PPPeekabooMedia(kind: .photo))
+    }
+
+    init<Loading: View>(
+        url: URL?,
+        contentMode: SwiftUI.ContentMode = .fill,
+        targetSize: CGSize? = nil,
+        @ViewBuilder loading: () -> Loading,
+        @ViewBuilder placeholder: () -> Placeholder
+    ) {
+        self.url = AdminRemoteImageCache.sanitizeURL(from: url)
+        self.contentMode = contentMode
+        self.targetSize = targetSize
+        self.placeholder = placeholder()
+        self.loadingPlaceholder = AnyView(loading())
     }
 
     init(
@@ -85,16 +102,33 @@ struct AdminRemoteImage<Placeholder: View>: View {
         self.contentMode = contentMode
         self.targetSize = targetSize
         self.placeholder = placeholder()
+        self.loadingPlaceholder = AnyView(PPPeekabooMedia(kind: .photo))
+    }
+
+    init<Loading: View>(
+        urlString: String?,
+        contentMode: SwiftUI.ContentMode = .fill,
+        targetSize: CGSize? = nil,
+        @ViewBuilder loading: () -> Loading,
+        @ViewBuilder placeholder: () -> Placeholder
+    ) {
+        self.url = AdminRemoteImageCache.sanitizeURL(from: urlString)
+        self.contentMode = contentMode
+        self.targetSize = targetSize
+        self.placeholder = placeholder()
+        self.loadingPlaceholder = AnyView(loading())
     }
 
     var body: some View {
         Group {
-            if let url {
+            if let url, failedURL != url {
                 let scale = UIScreen.main.scale
                 if let targetSize {
                     let pixelSize = CGSize(width: max(targetSize.width * scale, 1), height: max(targetSize.height * scale, 1))
                     KFImage(url)
-                        .placeholder { placeholder }
+                        .placeholder { loadingPlaceholder }
+                        .onFailure { _ in failedURL = url }
+                        .onSuccess { _ in if failedURL == url { failedURL = nil } }
                         .targetCache(AdminRemoteImageCache.cache)
                         .setProcessor(DownsamplingImageProcessor(size: pixelSize))
                         .scaleFactor(scale)
@@ -105,7 +139,9 @@ struct AdminRemoteImage<Placeholder: View>: View {
                         .aspectRatio(contentMode: contentMode)
                 } else {
                     KFImage(url)
-                        .placeholder { placeholder }
+                        .placeholder { loadingPlaceholder }
+                        .onFailure { _ in failedURL = url }
+                        .onSuccess { _ in if failedURL == url { failedURL = nil } }
                         .targetCache(AdminRemoteImageCache.cache)
                         .scaleFactor(scale)
                         .cacheOriginalImage()
@@ -173,22 +209,31 @@ final class PPAdminImageLoader: NSObject {
         placeholder: UIImage?,
         completion: ((UIImage?) -> Void)?
     ) {
+        PPPeekabooOverlay.hide(from: imageView)
         guard let url = AdminRemoteImageCache.sanitizeURL(from: urlString) else {
             imageView.image = placeholder
             completion?(placeholder)
             return
         }
 
+        if AdminRemoteImageCache.cache.retrieveImageInMemoryCache(forKey: url.absoluteString) == nil {
+            PPPeekabooOverlay.showPhoto(on: imageView)
+        }
         let box = SendableClosureBox(closure: completion)
         imageView.kf.setImage(
             with: url,
-            placeholder: placeholder,
+            placeholder: nil,
             options: AdminRemoteImageCache.options
-        ) { result in
+        ) { [weak imageView] result in
             DispatchQueue.main.async {
+                if let imageView {
+                    PPPeekabooOverlay.hide(from: imageView)
+                }
                 switch result {
                 case .success(let value): box.closure?(value.image)
-                case .failure: box.closure?(placeholder)
+                case .failure:
+                    imageView?.image = placeholder
+                    box.closure?(placeholder)
                 }
             }
         }
@@ -218,6 +263,7 @@ final class PPAdminImageLoader: NSObject {
     @objc(cancelLoadForImageView:)
     class func cancelLoad(for imageView: UIImageView) {
         imageView.kf.cancelDownloadTask()
+        PPPeekabooOverlay.hide(from: imageView)
     }
 
     @objc(cachedImageForURLString:)
