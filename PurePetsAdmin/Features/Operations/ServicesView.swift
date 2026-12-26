@@ -282,7 +282,7 @@ final class AdminServicesViewModel: ObservableObject {
 
     private func authorizeAndListen() {
         let actorUID = Auth.auth().currentUser?.uid
-        if catalogActor != actorUID { revokeAccess(message: nil) }
+        if let catalogActor, catalogActor != actorUID { revokeAccess(message: nil) }
         generation += 1
         let requestGeneration = generation
         isLoading = true
@@ -428,11 +428,20 @@ final class AdminServicesViewModel: ObservableObject {
         searchQuery = ""; primaryFilter = .all; secondaryFilter = .any; sortOption = .updatedDesc; category = ""
     }
 
+    private var mayManageCatalog: Bool {
+        active && canManage && mutationID == nil && catalogActor != nil && catalogActor == Auth.auth().currentUser?.uid
+    }
+
+    private func mayManage(_ service: PPServiceModel) -> Bool {
+        mayManageCatalog && scope == service.catalogScope && allServices.contains {
+            $0.serviceID == service.serviceID && $0.serviceOwnerID == service.serviceOwnerID
+        }
+    }
+
     func present(_ sheet: AdminServiceActiveSheet) {
-        guard canManage, mutationID == nil else { return }
         switch sheet {
         case .add:
-            guard scope == .official else { return }
+            guard mayManageCatalog, scope == .official else { return }
             if let onAddService {
                 onAddService()
                 return
@@ -441,7 +450,7 @@ final class AdminServicesViewModel: ObservableObject {
             controller.hidesBottomBarWhenPushed = true
             PPAdminNavigationFallback.presentOrPush(controller)
         case .edit(let service):
-            guard scope == service.catalogScope else { return }
+            guard mayManage(service) else { return }
             if let onEditService {
                 onEditService(service)
                 return
@@ -450,7 +459,7 @@ final class AdminServicesViewModel: ObservableObject {
             controller.hidesBottomBarWhenPushed = true
             PPAdminNavigationFallback.presentOrPush(controller)
         case .moderate(let service):
-            guard scope == service.catalogScope else { return }
+            guard mayManage(service) else { return }
             if let onModerateService {
                 onModerateService(service)
                 return
@@ -492,7 +501,7 @@ final class AdminServicesViewModel: ObservableObject {
     }
 
     func deletePermanently(service: PPServiceModel) {
-        guard canManage, mutationID == nil else { return }
+        guard mayManage(service) else { return }
         mutationID = service.serviceID
         errorMessage = nil; successMessage = nil
         PPServiceManager.shared().deleteServicePermanently(service.serviceID, expectedService: service, auditNote: nil) { [weak self] error in
@@ -510,7 +519,7 @@ final class AdminServicesViewModel: ObservableObject {
 
     private func perform(service: PPServiceModel, expected: @escaping @Sendable (PPServiceModel) -> Bool,
                          message: String, operation: (@escaping PPServiceVoidBlock) -> Void) {
-        guard canManage, mutationID == nil else { return }
+        guard mayManage(service) else { return }
         mutationID = service.serviceID
         errorMessage = nil; successMessage = nil
         operation { [weak self] error in

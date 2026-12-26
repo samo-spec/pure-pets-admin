@@ -160,11 +160,16 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
         }
         NSDictionary *projections = PPSafeDict(data[@"domainProjections"]);
         NSDictionary *publicProfile = PPSafeDict(projections[@"public"]);
-        for (id value in @[publicProfile[@"businessTradeName"] ?: @"", data[@"businessTradeName"] ?: @"",
-                           data[@"tradeName"] ?: @"", data[@"businessName"] ?: @"", data[@"companyName"] ?: @""]) {
+        NSDictionary *domains = PPSafeDict(data[@"profileDomains"]);
+        NSDictionary *legacyPublic = PPSafeDict(domains[@"public"]);
+        NSDictionary *form = PPSafeDict(data[@"form"]);
+        for (id value in @[publicProfile[@"businessTradeName"] ?: @"", legacyPublic[@"businessTradeName"] ?: @"",
+                           data[@"businessTradeName"] ?: @"", data[@"tradeName"] ?: @"",
+                           data[@"businessName"] ?: @"", data[@"companyName"] ?: @"",
+                           form[@"tradeName"] ?: @"", form[@"businessName"] ?: @"", form[@"companyName"] ?: @""]) {
             if (![value isKindOfClass:NSString.class]) continue;
             NSString *name = [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            if (name.length) { completion(name); return; }
+            if (name.length && name.length <= 160) { completion(name); return; }
         }
         completion(nil);
     }];
