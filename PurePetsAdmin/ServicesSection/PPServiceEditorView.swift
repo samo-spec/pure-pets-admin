@@ -1297,6 +1297,7 @@ public struct PPServiceTypeDial: View {
 
 public struct PPServiceCorePropositionCard: View {
     @ObservedObject var viewModel: PPServiceEditorViewModel
+    @StateObject private var directory = PPServiceBusinessDirectory()
     @State private var isGeneratingDesc: Bool = false
 
     public var body: some View {
@@ -1318,6 +1319,10 @@ public struct PPServiceCorePropositionCard: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
                     .background(AdminSurface.primary.opacity(0.09), in: Capsule())
+            }
+
+            if let service = viewModel.originalService {
+                PPServiceOwnerLabel(service: service, directory: directory)
             }
 
             // 1. Service Title Input

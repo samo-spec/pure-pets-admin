@@ -178,6 +178,7 @@ final class AdminServicesViewModel: ObservableObject {
     private var cursor: DocumentSnapshot?
     private var generation = 0
     private var active = false
+    private var catalogActor: String?
     private var cachedDataNoticeTask: Task<Void, Never>?
 
     init(
@@ -218,10 +219,11 @@ final class AdminServicesViewModel: ObservableObject {
 
     func selectScope(_ next: PPServiceCatalogScope) {
         guard active, canRead, mutationID == nil, scope != next else { return }
+        invalidateListener()
         clearCatalog()
         scope = next
         resetFilters()
-        refreshTriggered()
+        authorizeAndListen()
     }
 
     private func clearCatalog() {
@@ -232,6 +234,10 @@ final class AdminServicesViewModel: ObservableObject {
         successMessage = nil
         hasLoaded = false
         lastReceivedAt = nil
+        resetPages()
+    }
+
+    private func resetPages() {
         firstPage = []
         additional = [:]
         cursor = nil
@@ -241,17 +247,23 @@ final class AdminServicesViewModel: ObservableObject {
     }
 
     private func revokeAccess(message: String?) {
-        stopListening()
-        active = true // Keep the visible workspace retryable after an access error.
+        invalidateListener()
         canManage = false
         canRead = false
         clearCatalog()
+        scope = .official
+        resetFilters()
+        catalogActor = nil
         directory = PPServiceBusinessDirectory()
         errorMessage = message
     }
 
     func stopListening() {
         active = false
+        invalidateListener()
+    }
+
+    private func invalidateListener() {
         generation += 1
         cachedDataNoticeTask?.cancel()
         cachedDataNoticeTask = nil
@@ -263,25 +275,16 @@ final class AdminServicesViewModel: ObservableObject {
 
     func refreshTriggered() {
         guard active, mutationID == nil else { return }
-        generation += 1
-        cachedDataNoticeTask?.cancel()
-        cachedDataNoticeTask = nil
-        errorMessage = nil
-        lifetime.registration?.remove()
-        lifetime.registration = nil
-        firstPage = []
-        additional = [:]
-        cursor = nil
-        hasMore = false
-        isLoadingMore = false
-        hasAdditionalPages = false
+        invalidateListener()
+        resetPages()
         authorizeAndListen()
     }
 
     private func authorizeAndListen() {
+        let actorUID = Auth.auth().currentUser?.uid
+        if catalogActor != actorUID { revokeAccess(message: nil) }
         generation += 1
         let requestGeneration = generation
-        let actorUID = Auth.auth().currentUser?.uid
         isLoading = true
         errorMessage = nil
         PPStaffAuth.shared().refreshCurrentStaff { [weak self] staff, error in
@@ -299,6 +302,7 @@ final class AdminServicesViewModel: ObservableObject {
                     self.revokeAccess(message: error.map { _ in PPServiceText("Service_Workspace_AuthorizationError") })
                     return
                 }
+                self.catalogActor = uid
                 self.directory = PPServiceBusinessDirectory()
                 self.lifetime.registration = PPServiceManager.shared().observeServicePage(scope: self.scope, limit: self.pageSize) { [weak self] services, cursor, error in
                     Task { @MainActor [weak self] in
@@ -313,7 +317,8 @@ final class AdminServicesViewModel: ObservableObject {
                             }
                             return
                         }
-                        self.firstPage = services ?? []
+                        let items = services ?? []
+                        self.firstPage = items.filter { $0.catalogScope == self.scope }
                         self.hasLoaded = true
                         self.lastReceivedAt = Date()
                         if let nsError = error as NSError?, nsError.code == 299 {
@@ -331,7 +336,8 @@ final class AdminServicesViewModel: ObservableObject {
                         }
                         if !self.hasAdditionalPages {
                             self.cursor = cursor
-                            self.hasMore = self.firstPage.count == self.pageSize
+                            // Use the raw page size even if no legacy rows matched.
+                            self.hasMore = items.count == self.pageSize
                         }
                         self.mergePages()
                     }
@@ -354,10 +360,10 @@ final class AdminServicesViewModel: ObservableObject {
                     return
                 }
                 let items = services ?? []
-                for item in items { self.additional[item.serviceID] = item }
+                for item in items where item.catalogScope == self.scope { self.additional[item.serviceID] = item }
                 self.cursor = nextCursor
                 self.hasMore = items.count == self.pageSize
-                self.hasAdditionalPages = !self.additional.isEmpty
+                self.hasAdditionalPages = self.hasAdditionalPages || !items.isEmpty
                 self.mergePages()
             }
         }
@@ -856,15 +862,14 @@ public struct AdminServicesView: View {
                 actionTitle: PPServiceText("Service_Workspace_Reset"), action: model.resetFilters)
         } else if model.hasMore {
             PPServiceBlankState(symbol: "doc.text.magnifyingglass", title: model.scope.title,
-                message: PPServiceText("Service_Catalog_NoLoadedMatches"), actionTitle: nil, action: {})
+                message: PPServiceText("Service_Catalog_NoLoadedMatches"))
         } else if model.scope == .official {
             PPServiceBlankState(symbol: "pawprint", title: model.scope.title,
                 message: PPServiceText("Service_Catalog_NoOfficial"),
                 actionTitle: model.canManage ? PPServiceText("Service_Workspace_Add") : nil, action: { model.present(.add) })
         } else {
             PPServiceBlankState(symbol: "tray", title: model.scope.title,
-                message: PPServiceText(model.scope == .partners ? "Service_Catalog_NoPartners" : "Service_Catalog_NoUnassigned"),
-                actionTitle: nil, action: {})
+                message: PPServiceText(model.scope == .partners ? "Service_Catalog_NoPartners" : "Service_Catalog_NoUnassigned"))
         }
     }
 }
