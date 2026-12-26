@@ -215,6 +215,10 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
 
 - (void)updateAdministrativeStateForService:(PPServiceModel *)service auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
     if (![self requireManage:completion]) return;
+    if (service.updatedAt != nil) {
+        [self updateAdministrativeStateForService:service expectedService:service auditNote:auditNote completion:completion];
+        return;
+    }
     [self fetchServiceByID:service.serviceID completion:^(PPServiceModel *expected, NSError *error) {
         if (error) { [self completeVoid:error completion:completion]; return; }
         [self updateAdministrativeStateForService:service expectedService:expected auditNote:auditNote completion:completion];
@@ -242,29 +246,52 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
 }
 
 - (void)setDisabled:(BOOL)disabled forServiceID:(NSString *)serviceID auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
-    [self changeState:@{@"isDisabled": @(disabled)} serviceID:serviceID auditNote:auditNote completion:completion];
+    [self setDisabled:disabled forServiceID:serviceID expectedService:nil auditNote:auditNote completion:completion];
+}
+- (void)setDisabled:(BOOL)disabled forServiceID:(NSString *)serviceID expectedService:(nullable PPServiceModel *)expected auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
+    [self changeState:@{@"isDisabled": @(disabled)} serviceID:serviceID expectedService:expected auditNote:auditNote completion:completion];
 }
 - (void)setBlocked:(BOOL)blocked forServiceID:(NSString *)serviceID auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
-    [self changeState:@{@"isBlocked": @(blocked)} serviceID:serviceID auditNote:auditNote completion:completion];
+    [self setBlocked:blocked forServiceID:serviceID expectedService:nil auditNote:auditNote completion:completion];
+}
+- (void)setBlocked:(BOOL)blocked forServiceID:(NSString *)serviceID expectedService:(nullable PPServiceModel *)expected auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
+    [self changeState:@{@"isBlocked": @(blocked)} serviceID:serviceID expectedService:expected auditNote:auditNote completion:completion];
 }
 - (void)archiveServiceID:(NSString *)serviceID auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
-    [self changeState:@{@"isDeleted": @YES} serviceID:serviceID auditNote:auditNote completion:completion];
+    [self archiveServiceID:serviceID expectedService:nil auditNote:auditNote completion:completion];
+}
+- (void)archiveServiceID:(NSString *)serviceID expectedService:(nullable PPServiceModel *)expected auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
+    [self changeState:@{@"isDeleted": @YES} serviceID:serviceID expectedService:expected auditNote:auditNote completion:completion];
 }
 - (void)restoreServiceID:(NSString *)serviceID auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
-    [self changeState:@{@"isDeleted": @NO} serviceID:serviceID auditNote:auditNote completion:completion];
+    [self restoreServiceID:serviceID expectedService:nil auditNote:auditNote completion:completion];
 }
-- (void)changeState:(NSDictionary *)payload serviceID:(NSString *)serviceID auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
+- (void)restoreServiceID:(NSString *)serviceID expectedService:(nullable PPServiceModel *)expected auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
+    [self changeState:@{@"isDeleted": @NO} serviceID:serviceID expectedService:expected auditNote:auditNote completion:completion];
+}
+- (void)changeState:(NSDictionary *)payload serviceID:(NSString *)serviceID expectedService:(nullable PPServiceModel *)expected auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
     if (![self requireManage:completion]) return;
-    [self fetchServiceByID:serviceID completion:^(PPServiceModel *expected, NSError *error) {
-        if (error) { [self completeVoid:error completion:completion]; return; }
+    if (expected != nil) {
         [self execute:@"state" serviceID:serviceID payload:payload expected:expected auditNote:auditNote completion:completion];
+        return;
+    }
+    [self fetchServiceByID:serviceID completion:^(PPServiceModel *fetched, NSError *error) {
+        if (error) { [self completeVoid:error completion:completion]; return; }
+        [self execute:@"state" serviceID:serviceID payload:payload expected:fetched auditNote:auditNote completion:completion];
     }];
 }
 - (void)deleteServicePermanently:(NSString *)serviceID auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
+    [self deleteServicePermanently:serviceID expectedService:nil auditNote:auditNote completion:completion];
+}
+- (void)deleteServicePermanently:(NSString *)serviceID expectedService:(nullable PPServiceModel *)expected auditNote:(NSString *)auditNote completion:(PPServiceVoidBlock)completion {
     if (![self requireManage:completion]) return;
-    [self fetchServiceByID:serviceID completion:^(PPServiceModel *expected, NSError *error) {
-        if (error) { [self completeVoid:error completion:completion]; return; }
+    if (expected != nil) {
         [self execute:@"delete" serviceID:serviceID payload:@{} expected:expected auditNote:auditNote completion:completion];
+        return;
+    }
+    [self fetchServiceByID:serviceID completion:^(PPServiceModel *fetched, NSError *error) {
+        if (error) { [self completeVoid:error completion:completion]; return; }
+        [self execute:@"delete" serviceID:serviceID payload:@{} expected:fetched auditNote:auditNote completion:completion];
     }];
 }
 
@@ -502,6 +529,119 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
 - (void)completeModel:(PPServiceModel *)service error:(NSError *)error completion:(PPServiceModelBlock)completion {
     if (!completion) return;
     if (NSThread.isMainThread) completion(service, error); else dispatch_async(dispatch_get_main_queue(), ^{ completion(service, error); });
+}
+
+#pragma mark - Service Requests & Dispute Resolution
+
+- (id<FIRListenerRegistration> _Nullable)observeServiceRequests:(void (^)(NSArray<NSDictionary<NSString *, id> *> * _Nullable requests, NSError * _Nullable error))onChange {
+    if (![self currentAdminCanReadServices]) {
+        NSError *err = [self error:403 key:@"Service_Error_NoPermission"];
+        dispatch_async(dispatch_get_main_queue(), ^{ if (onChange) onChange(nil, err); });
+        return nil;
+    }
+    FIRQuery *query = [[self.db collectionWithPath:@"serviceRequests"] queryLimitedTo:100];
+    return [query addSnapshotListener:^(FIRQuerySnapshot * _Nullable snapshot, NSError * _Nullable error) {
+        if (![self currentAdminCanReadServices]) {
+            NSError *err = [self error:403 key:@"Service_Error_NoPermission"];
+            dispatch_async(dispatch_get_main_queue(), ^{ if (onChange) onChange(nil, err); });
+            return;
+        }
+        if (error) {
+            NSError *localized = [self localizedReadError:error];
+            dispatch_async(dispatch_get_main_queue(), ^{ if (onChange) onChange(nil, localized); });
+            return;
+        }
+        NSMutableArray<NSDictionary<NSString *, id> *> *items = [NSMutableArray array];
+        for (FIRQueryDocumentSnapshot *doc in snapshot.documents) {
+            NSDictionary *d = doc.data ?: @{};
+            double updatedMs = 0;
+            id rawUpdated = d[@"updatedAt"] ?: d[@"createdAt"];
+            if ([rawUpdated isKindOfClass:FIRTimestamp.class]) {
+                updatedMs = [(FIRTimestamp *)rawUpdated dateValue].timeIntervalSince1970 * 1000.0;
+            } else if ([rawUpdated isKindOfClass:NSNumber.class]) {
+                updatedMs = [(NSNumber *)rawUpdated doubleValue];
+            }
+            [items addObject:@{
+                @"requestId": [d[@"requestId"] isKindOfClass:NSString.class] ? d[@"requestId"] : doc.documentID,
+                @"serviceId": [d[@"serviceId"] isKindOfClass:NSString.class] ? d[@"serviceId"] : @"",
+                @"serviceTitle": [d[@"serviceTitle"] isKindOfClass:NSString.class] ? d[@"serviceTitle"] : @"",
+                @"customerUid": [d[@"customerUid"] isKindOfClass:NSString.class] ? d[@"customerUid"] : @"",
+                @"customerName": [d[@"customerName"] isKindOfClass:NSString.class] ? d[@"customerName"] : @"",
+                @"providerUid": [d[@"providerUid"] isKindOfClass:NSString.class] ? d[@"providerUid"] : @"",
+                @"providerName": [d[@"providerName"] isKindOfClass:NSString.class] ? d[@"providerName"] : @"",
+                @"petName": [d[@"petName"] isKindOfClass:NSString.class] ? d[@"petName"] : @"",
+                @"notes": [d[@"notes"] isKindOfClass:NSString.class] ? d[@"notes"] : @"",
+                @"status": [d[@"status"] isKindOfClass:NSString.class] ? d[@"status"] : @"requested",
+                @"revision": [d[@"revision"] isKindOfClass:NSNumber.class] ? d[@"revision"] : @1,
+                @"statusReason": [d[@"statusReason"] isKindOfClass:NSString.class] ? d[@"statusReason"] : @"",
+                @"disputeReason": [d[@"disputeReason"] isKindOfClass:NSString.class] ? d[@"disputeReason"] : @"",
+                @"resolutionNote": [d[@"resolutionNote"] isKindOfClass:NSString.class] ? d[@"resolutionNote"] : @"",
+                @"updatedAtMs": @(updatedMs)
+            }];
+        }
+        [items sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+            BOOL aDisputed = [a[@"status"] isEqualToString:@"disputed"];
+            BOOL bDisputed = [b[@"status"] isEqualToString:@"disputed"];
+            if (aDisputed != bDisputed) return aDisputed ? NSOrderedAscending : NSOrderedDescending;
+            return [(NSNumber *)b[@"updatedAtMs"] compare:(NSNumber *)a[@"updatedAtMs"]];
+        }];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (onChange) onChange(items.copy, nil);
+        });
+    }];
+}
+
+- (void)resolveServiceRequestID:(NSString *)requestID
+               expectedRevision:(NSInteger)expectedRevision
+               resolutionStatus:(NSString *)resolutionStatus
+                 resolutionNote:(NSString *)resolutionNote
+                     completion:(PPServiceVoidBlock)completion {
+    if (![self requireManage:completion]) return;
+    NSString *actorUID = [FIRAuth.auth.currentUser.uid copy] ?: @"";
+    NSString *trimmedNote = [resolutionNote stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
+    BOOL validStatus = [resolutionStatus isEqualToString:@"completed"] || [resolutionStatus isEqualToString:@"cancelled_by_admin"];
+    if (![self validID:requestID] || !validStatus || trimmedNote.length == 0) {
+        [self completeVoid:[self error:400 key:@"Service_Error_CommandInvalid"] completion:completion];
+        return;
+    }
+    NSDictionary *envelope = @{
+        @"operation": @"admin_resolve",
+        @"requestId": requestID,
+        @"expectedRevision": @(expectedRevision),
+        @"payload": @{
+            @"resolutionStatus": resolutionStatus,
+            @"resolutionNote": trimmedNote
+        }
+    };
+    NSError *jsonError = nil;
+    NSData *data = [NSJSONSerialization dataWithJSONObject:envelope options:NSJSONWritingSortedKeys error:&jsonError];
+    if (!data) {
+        [self completeVoid:[self error:400 key:@"Service_Error_CommandInvalid"] completion:completion];
+        return;
+    }
+    NSMutableData *identity = [NSMutableData dataWithData:[actorUID dataUsingEncoding:NSUTF8StringEncoding]];
+    [identity appendData:data];
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(identity.bytes, (CC_LONG)identity.length, digest);
+    NSMutableString *commandID = [NSMutableString new];
+    for (NSUInteger i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [commandID appendFormat:@"%02x", digest[i]];
+
+    NSMutableDictionary *request = [envelope mutableCopy];
+    request[@"commandID"] = commandID;
+    FIRHTTPSCallable *callable = [[FIRFunctions functionsForRegion:@"us-central1"] HTTPSCallableWithName:@"serviceRequestCommand"];
+    [callable callWithObject:request completion:^(FIRHTTPSCallableResult * _Nullable result, NSError * _Nullable error) {
+        if (![actorUID isEqualToString:FIRAuth.auth.currentUser.uid] || ![self currentAdminCanManageServices]) {
+            [self completeVoid:[self error:403 key:@"Service_Error_NoPermission"] completion:completion];
+            return;
+        }
+        if (error) {
+            [self completeVoid:[self localizedCommandError:error] completion:completion];
+            return;
+        }
+        NSDictionary *receipt = [result.data isKindOfClass:NSDictionary.class] ? result.data : @{};
+        BOOL ok = [receipt[@"ok"] isKindOfClass:NSNumber.class] && [receipt[@"ok"] boolValue];
+        [self completeVoid:(ok ? nil : [self error:500 key:@"Service_Error_CommandFailed"]) completion:completion];
+    }];
 }
 
 @end

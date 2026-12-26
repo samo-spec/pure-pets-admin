@@ -584,7 +584,7 @@ extension UIViewController {
             } else {
                 PPAdminNavigationFallback.popOrDismiss(from: self)
             }
-        })
+        }, respectsSafeArea: true)
     }
 
     public override func viewWillAppear(_ animated: Bool) {
@@ -607,7 +607,7 @@ extension UIViewController {
             } else {
                 PPAdminNavigationFallback.popOrDismiss()
             }
-        }.ignoresSafeArea())
+        })
         host.view.backgroundColor = .ppBackground
         host.extendedLayoutIncludesOpaqueBars = true
         host.edgesForExtendedLayout = .all

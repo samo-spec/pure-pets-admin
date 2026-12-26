@@ -267,7 +267,7 @@ struct AdminAppShell: View {
                 .toolbar(.hidden, for: .navigationBar)
                 // Inventory owns its edge behavior per lane: the pharmacy
                 // respects native insets; the existing lanes extend internally.
-                .ignoresSafeArea(edges: (isOrderDetail || [.delivery, .proformaInvoices, .customerManagement, .accessories, .food, .livePets, .pharmacy].contains(route)) ? [] : .all)
+                .ignoresSafeArea(edges: (isOrderDetail || [.delivery, .proformaInvoices, .customerManagement, .accessories, .food, .livePets, .pharmacy, .moderation].contains(route)) ? [] : .all)
         } else {
             EmptyView()
         }
@@ -674,15 +674,13 @@ private final class AdminCommandOrbitNavigationController: UINavigationControlle
     }
 }
 
-// MARK: - NextGen V6 Floating Morphic Command Dock
+// MARK: - Admin workspace tabs
 
 private enum AdminShellMetric {
     static let pageMargin: CGFloat = 20
     static let groupRadius: CGFloat = 22
     static let compactRadius: CGFloat = 16
     static let rowMinimumHeight: CGFloat = 68
-    static let dockCornerRadius: CGFloat = 28
-    static let dockItemRadius: CGFloat = 20
 }
 
 // SOV11 — workspace rail. Keep the existing shell binding as the only selection owner.
@@ -705,658 +703,226 @@ private extension EnvironmentValues {
 }
 
 struct V6GlobalTabBar: View {
-    // AION — Workspace Dock: Kinetic Collar Notched Split-Stage with dedicated Admin Home Seal.
+    // AION — Workspace Dock. All authorized destinations share the same fixed baseline.
     @Binding var selectedTab: AdminTab
-    var tabs: [AdminTab] = AdminTab.allCases
-    var session: AdminSession? = nil
-    var languageCode: String? = nil
-    var availableWidth: CGFloat
-    var bottomSafeAreaInset: CGFloat
+    let tabs: [AdminTab]
+    let session: AdminSession
+    let languageCode: String
+    let availableWidth: CGFloat
+    let bottomSafeAreaInset: CGFloat
 
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.layoutDirection) private var layoutDirection
-
-    private var effectiveLayoutDirection: LayoutDirection {
-        if let languageCode {
-            return languageCode.lowercased().hasPrefix("ar") ? .rightToLeft : .leftToRight
-        }
-        return layoutDirection
-    }
+    @Environment(\.displayScale) private var displayScale
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     private var wide: Bool {
-        AIONDockLayout.usesWideLayout(isPad: isPad, width: availableWidth,
-                                      accessibility: dynamicTypeSize.isAccessibilitySize)
+        isPad && availableWidth >= 880 && !dynamicTypeSize.isAccessibilitySize
     }
 
-    /// Separates `.command` (Admin Home / Overview) into the sculpted leading Tag Seal socket
-    /// (Right in Arabic RTL, Left in English LTR) whenever authorized alongside operational lanes.
-    private var hasHomeSeal: Bool {
-        tabs.contains(.command) && tabs.count > 1
-    }
-
-    private var runwayTabs: [AdminTab] {
-        hasHomeSeal ? tabs.filter { $0 != .command } : tabs
-    }
-
-    private var sealSocketWidth: CGFloat {
-        dynamicTypeSize.isAccessibilitySize ? 82 : 74
-    }
-
-    private var stageHorizontalMargin: CGFloat {
-        wide ? 20 : 12
-    }
-
-    private var stageVerticalPadding: CGFloat {
-        dynamicTypeSize.isAccessibilitySize ? 6 : 7
-    }
-
-    private var stageMinHeight: CGFloat {
-        dynamicTypeSize.isAccessibilitySize ? 84 : 62
-    }
-
-    private var stageStrokeColor: Color {
-        let opacity: Double = contrast == .increased ? 1.0 : 0.85
-        return AdminSurface.hairline.opacity(opacity)
-    }
-
-    private var stageStrokeWidth: CGFloat {
-        contrast == .increased ? 1.5 : 1.15
-    }
-
-    private var stageShadowColor: Color {
-        let opacity: Double = colorScheme == .dark ? 0.34 : 0.09
-        return Color.black.opacity(opacity)
-    }
-
-    private var stageSelectionAnimation: Animation? {
-        reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86)
-    }
-
-    private var bottomScrimGradient: LinearGradient {
-        let midOpacity: Double = colorScheme == .dark ? 0.72 : 0.64
-        let endOpacity: Double = colorScheme == .dark ? 0.94 : 0.90
-        return LinearGradient(
-            colors: [
-                AdminSurface.background.opacity(0.0),
-                AdminSurface.background.opacity(midOpacity),
-                AdminSurface.background.opacity(endOpacity)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+    // Keep Overview leading even when a delivery workspace is also available.
+    private var orderedTabs: [AdminTab] {
+        guard tabs.contains(.command) else { return tabs }
+        return [.command] + tabs.filter { $0 != .command }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            dockMainContent
-                .padding(.top, 4)
-                .padding(.bottom, 4)
-
-            // The shell owns the actual window inset. Avoid stacking two insets.
-            Color.clear.frame(height: max(10, bottomSafeAreaInset))
+            if wide {
+                HStack(spacing: 14) {
+                    SovereignDockContext(session: session, isOperator: false)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    rail(width: min(760, availableWidth - 364))
+                    SovereignDockContext(session: session, isOperator: true)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .padding(.horizontal, 20)
+            } else {
+                if isPad {
+                    HStack(spacing: 8) {
+                        SovereignDockContext(session: session, isOperator: false)
+                        Spacer(minLength: 8)
+                        SovereignDockContext(session: session, isOperator: true)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                }
+                rail(width: max(0, availableWidth - 14))
+            }
         }
+        .padding(.bottom, max(10, bottomSafeAreaInset))
         .frame(maxWidth: .infinity)
-        .background(alignment: .bottom) {
-            bottomScrimGradient
+        .background(alignment: .top) {
+            Rectangle()
+                .fill(contrast == .increased ? AdminSurface.secondaryText : AdminSurface.hairline)
+                .frame(height: contrast == .increased || reduceTransparency ? 1 : 1 / displayScale)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+        .background(AdminSurface.surface)
         .background {
             GeometryReader { geometry in
                 Color.clear.preference(key: SovereignDockHeightKey.self, value: geometry.size.height)
             }
         }
-        .environment(\.layoutDirection, effectiveLayoutDirection)
+        .environment(\.layoutDirection, languageCode.lowercased().hasPrefix("ar") ? .rightToLeft : .leftToRight)
         .ignoresSafeArea(.container, edges: .bottom)
     }
 
-    @ViewBuilder
-    private var dockMainContent: some View {
-        if wide {
-            wideDockRow
-        } else {
-            compactDockStack
-        }
-    }
-
-    private var wideDockRow: some View {
-        let computedStageWidth = min(760, max(240, availableWidth - 364))
-        return HStack(spacing: 14) {
-            SovereignDockContext(session: session, isOperator: false)
-                .frame(width: 148, alignment: .leading)
-            collarStage(stageWidth: computedStageWidth, horizontal: true)
-                .frame(maxWidth: 760)
-                .frame(maxWidth: .infinity)
-            SovereignDockContext(session: session, isOperator: true)
-                .frame(width: 148, alignment: .trailing)
-        }
-        .padding(.horizontal, stageHorizontalMargin)
-    }
-
-    private var compactDockStack: some View {
-        let computedStageWidth = max(220, availableWidth - stageHorizontalMargin * 2)
-        return VStack(spacing: 0) {
-            compactContextHeader
-            collarStage(stageWidth: computedStageWidth, horizontal: false)
-                .padding(.horizontal, stageHorizontalMargin)
-        }
-    }
-
-    @ViewBuilder
-    private var compactContextHeader: some View {
-        if isPad {
-            HStack(spacing: 8) {
-                SovereignDockContext(session: session, isOperator: false)
-                Spacer(minLength: 8)
-                SovereignDockContext(session: session, isOperator: true)
-            }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 6)
-        }
-    }
-
-    private func collarStage(stageWidth: CGFloat, horizontal: Bool) -> some View {
-        let usesNotch = hasHomeSeal && !dynamicTypeSize.isAccessibilitySize
-        let sealOnRightEdge = effectiveLayoutDirection == .rightToLeft
-        let sealWidth: CGFloat = hasHomeSeal ? sealSocketWidth : 0
-        let runwayWidth = max(120, stageWidth - sealWidth)
-        let stageShape = PPKineticCollarStageShape(
-            hasSealSocket: usesNotch,
-            sealOnRightEdge: sealOnRightEdge,
-            cornerRadius: 28,
-            sealSocketWidth: sealSocketWidth,
-            notchDepth: 6.5
+    private func rail(width: CGFloat) -> some View {
+        SovereignCommandRail(
+            selectedTab: $selectedTab,
+            tabs: orderedTabs,
+            availableWidth: width,
+            showsShortcuts: wide
         )
-
-        return collarStageRow(runwayWidth: runwayWidth, horizontal: horizontal)
-            .padding(.vertical, stageVerticalPadding)
-            .frame(maxWidth: .infinity, minHeight: stageMinHeight)
-            .background { stageBackground(for: stageShape) }
-            .overlay { stageBorderOverlay(for: stageShape) }
-            .overlay { stageGrooveOverlay(usesNotch: usesNotch, sealOnRightEdge: sealOnRightEdge) }
-            .shadow(color: stageShadowColor, radius: 16, x: 0, y: 8)
-            .animation(stageSelectionAnimation, value: selectedTab)
-    }
-
-    private func collarStageRow(runwayWidth: CGFloat, horizontal: Bool) -> some View {
-        HStack(spacing: 0) {
-            if hasHomeSeal {
-                AdminHomeCollarSeal(
-                    selectedTab: $selectedTab,
-                    tab: .command,
-                    socketWidth: sealSocketWidth
-                )
-                accessibilitySealDivider
-            }
-
-            SovereignCommandRail(
-                selectedTab: $selectedTab,
-                tabs: runwayTabs,
-                availableWidth: max(0, runwayWidth - 12),
-                horizontal: horizontal
-            )
-            .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    @ViewBuilder
-    private var accessibilitySealDivider: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            let dividerOpacity: Double = contrast == .increased ? 1.0 : 0.75
-            Rectangle()
-                .fill(AdminSurface.hairline.opacity(dividerOpacity))
-                .frame(width: 1, height: 56)
-                .accessibilityHidden(true)
-        }
-    }
-
-    @ViewBuilder
-    private func stageBackground(for stageShape: PPKineticCollarStageShape) -> some View {
-        if reduceTransparency || contrast == .increased {
-            stageShape.fill(AdminSurface.surface)
-        } else {
-            let tintOpacity: Double = colorScheme == .dark ? 0.90 : 0.96
-            stageShape
-                .fill(.regularMaterial)
-                .overlay(stageShape.fill(AdminSurface.surface.opacity(tintOpacity)))
-        }
-    }
-
-    private func stageBorderOverlay(for stageShape: PPKineticCollarStageShape) -> some View {
-        stageShape
-            .stroke(stageStrokeColor, lineWidth: stageStrokeWidth)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private func stageGrooveOverlay(usesNotch: Bool, sealOnRightEdge: Bool) -> some View {
-        if usesNotch {
-            let grooveOpacity: Double = contrast == .increased ? 1.0 : 0.80
-            PPKineticCollarGrooveShape(
-                sealOnRightEdge: sealOnRightEdge,
-                sealSocketWidth: sealSocketWidth,
-                notchDepth: 6.5
-            )
-            .stroke(
-                AdminSurface.hairline.opacity(grooveOpacity),
-                style: StrokeStyle(lineWidth: 1.1, lineCap: .round, dash: [2.5, 2.5])
-            )
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
+        .frame(width: width)
     }
 }
 
-/// Sculpted single-body Notched Split-Stage silhouette pinching smoothly at the waist
-/// between the dedicated Admin Home Seal socket (Right in Arabic RTL, Left in English LTR)
-/// and the operational workspace runway. Uses `.fixed` layoutDirectionBehavior so screen-space
-/// X coordinates never double-mirror or lag during live Arabic <-> English language toggles.
-private struct PPKineticCollarStageShape: Shape {
-    var hasSealSocket: Bool
-    var sealOnRightEdge: Bool
-    var cornerRadius: CGFloat = 28
-    var sealSocketWidth: CGFloat = 74
-    var notchDepth: CGFloat = 6.5
-
-    var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
-
-    func path(in rect: CGRect) -> Path {
-        let w = rect.width
-        let h = rect.height
-        let r = min(cornerRadius, min(w, h) * 0.5)
-
-        guard hasSealSocket, w > sealSocketWidth + r * 2 + 28 else {
-            return Path(roundedRect: rect, cornerRadius: r, style: .continuous)
-        }
-
-        let rawNotchX = sealOnRightEdge ? (w - sealSocketWidth) : sealSocketWidth
-        let nw: CGFloat = 11.5
-        let nx = min(max(rawNotchX, r + nw + 4), w - r - nw - 4)
-        let nd = min(notchDepth, h * 0.22)
-
-        var p = Path()
-        p.move(to: CGPoint(x: r, y: 0))
-        p.addLine(to: CGPoint(x: nx - nw, y: 0))
-        p.addCurve(
-            to: CGPoint(x: nx, y: nd),
-            control1: CGPoint(x: nx - nw * 0.45, y: 0),
-            control2: CGPoint(x: nx - nw * 0.35, y: nd)
-        )
-        p.addCurve(
-            to: CGPoint(x: nx + nw, y: 0),
-            control1: CGPoint(x: nx + nw * 0.35, y: nd),
-            control2: CGPoint(x: nx + nw * 0.45, y: 0)
-        )
-        p.addLine(to: CGPoint(x: w - r, y: 0))
-        p.addArc(
-            center: CGPoint(x: w - r, y: r),
-            radius: r,
-            startAngle: .degrees(-90),
-            endAngle: .degrees(0),
-            clockwise: false
-        )
-        p.addLine(to: CGPoint(x: w, y: h - r))
-        p.addArc(
-            center: CGPoint(x: w - r, y: h - r),
-            radius: r,
-            startAngle: .degrees(0),
-            endAngle: .degrees(90),
-            clockwise: false
-        )
-        p.addLine(to: CGPoint(x: nx + nw, y: h))
-        p.addCurve(
-            to: CGPoint(x: nx, y: h - nd),
-            control1: CGPoint(x: nx + nw * 0.45, y: h),
-            control2: CGPoint(x: nx + nw * 0.35, y: h - nd)
-        )
-        p.addCurve(
-            to: CGPoint(x: nx - nw, y: h),
-            control1: CGPoint(x: nx - nw * 0.35, y: h - nd),
-            control2: CGPoint(x: nx - nw * 0.45, y: h)
-        )
-        p.addLine(to: CGPoint(x: r, y: h))
-        p.addArc(
-            center: CGPoint(x: r, y: h - r),
-            radius: r,
-            startAngle: .degrees(90),
-            endAngle: .degrees(180),
-            clockwise: false
-        )
-        p.addLine(to: CGPoint(x: 0, y: r))
-        p.addArc(
-            center: CGPoint(x: r, y: r),
-            radius: r,
-            startAngle: .degrees(180),
-            endAngle: .degrees(270),
-            clockwise: false
-        )
-        p.closeSubpath()
-        return p
-    }
-}
-
-private struct PPKineticCollarGrooveShape: Shape {
-    var sealOnRightEdge: Bool
-    var sealSocketWidth: CGFloat = 74
-    var notchDepth: CGFloat = 6.5
-
-    var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
-
-    func path(in rect: CGRect) -> Path {
-        let nx = sealOnRightEdge ? (rect.width - sealSocketWidth) : sealSocketWidth
-        var p = Path()
-        let topY = notchDepth + 7
-        let bottomY = max(topY, rect.height - notchDepth - 7)
-        p.move(to: CGPoint(x: nx, y: topY))
-        p.addLine(to: CGPoint(x: nx, y: bottomY))
-        return p
-    }
-}
-
-/// Dedicated leading Tag Seal socket (Right in Arabic RTL, Left in English LTR) housing
-/// the Admin Home (`.command`) button separated from workspaces by the machined saddle notch.
-private struct AdminHomeCollarSeal: View {
-    @Binding var selectedTab: AdminTab
-    let tab: AdminTab
-    let socketWidth: CGFloat
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var isSelected: Bool {
-        selectedTab == tab
-    }
-
-    private var sealTitle: String {
-        Language.get(tab.titleKey, alter: nil)
-    }
-
-    private var symbolName: String {
-        isSelected ? tab.selectedSymbol : tab.symbol
-    }
-
-    private var iconFont: Font {
-        let size: CGFloat = dynamicTypeSize.isAccessibilitySize ? 21 : 17.5
-        let weight: Font.Weight = isSelected ? .bold : .semibold
-        return .system(size: size, weight: weight)
-    }
-
-    private var titleFont: Font {
-        let fontName = isSelected ? "Beiruti-Bold" : "Beiruti-Medium"
-        let size: CGFloat = dynamicTypeSize.isAccessibilitySize ? 12 : 10
-        return .custom(fontName, size: size, relativeTo: .caption2)
-    }
-
-    private var titleLineLimit: Int {
-        dynamicTypeSize.isAccessibilitySize ? 2 : 1
-    }
-
-    private var medallionWidth: CGFloat {
-        max(54, socketWidth - 16)
-    }
-
-    private var medallionMinHeight: CGFloat {
-        dynamicTypeSize.isAccessibilitySize ? 70 : 48
-    }
-
-    private var borderLineWidth: CGFloat {
-        isSelected ? 1.2 : 1.1
-    }
-
-    private var sealShadowColor: Color {
-        guard isSelected else { return Color.clear }
-        let opacity: Double = colorScheme == .dark ? 0.36 : 0.24
-        return AdminSurface.primary.opacity(opacity)
-    }
-
-    private var selectionAnimation: Animation? {
-        reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)
-    }
-
-    var body: some View {
-        let title = sealTitle
-        Button(action: selectHomeTab) {
-            sealHitTarget
-        }
-        .buttonStyle(SovereignDockPressStyle())
-        .keyboardShortcut(tab.keyEquivalent, modifiers: .command)
-        .hoverEffect(.highlight)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier("admin.dock.\(tab.rawValue)")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .animation(selectionAnimation, value: isSelected)
-    }
-
-    private func selectHomeTab() {
-        guard selectedTab != tab else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
-        selectedTab = tab
-    }
-
-    private var sealHitTarget: some View {
-        sealMedallion
-            .shadow(color: sealShadowColor, radius: 8, x: 0, y: 4)
-            .frame(width: socketWidth)
-            .frame(minHeight: 48)
-            .contentShape(Rectangle())
-    }
-
-    private var sealMedallion: some View {
-        sealInnerContent
-            .padding(.horizontal, 5)
-            .padding(.vertical, 4)
-            .frame(width: medallionWidth)
-            .frame(minHeight: medallionMinHeight)
-            .background {
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
-                    .fill(sealBackground)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
-                    .strokeBorder(sealBorder, lineWidth: borderLineWidth)
-                    .allowsHitTesting(false)
-            }
-    }
-
-    private var sealInnerContent: some View {
-        VStack(spacing: 2) {
-            Image(systemName: symbolName)
-                .font(iconFont)
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(sealForegroundIcon)
-                .accessibilityHidden(true)
-
-            Text(sealTitle)
-                .font(titleFont)
-                .foregroundStyle(sealForegroundText)
-                .lineLimit(titleLineLimit)
-                .minimumScaleFactor(0.76)
-                .multilineTextAlignment(.center)
-        }
-    }
-
-    private var sealBackground: Color {
-        if isSelected {
-            return AdminSurface.primary
-        }
-        return colorScheme == .dark
-            ? AdminSurface.primary.opacity(0.16)
-            : AdminSurface.primarySoft
-    }
-
-    private var sealBorder: Color {
-        if isSelected {
-            return contrast == .increased ? AdminSurface.primaryText : Color.white.opacity(0.28)
-        }
-        return AdminSurface.primary.opacity(contrast == .increased ? 0.75 : 0.30)
-    }
-
-    private var sealForegroundIcon: Color {
-        isSelected ? Color.white : AdminSurface.primary
-    }
-
-    private var sealForegroundText: Color {
-        isSelected ? Color.white : AdminSurface.primaryText
-    }
-}
-
+@MainActor
 private enum AIONDockLayout {
-    static func usesWideLayout(isPad: Bool, width: CGFloat, accessibility: Bool) -> Bool {
-        isPad && width >= 880 && !accessibility
-    }
-
-    static func needsScrolling(width: CGFloat, count: Int, horizontal: Bool, accessibility: Bool) -> Bool {
-        guard count > 0 else { return false }
-        return accessibility || width < CGFloat(count) * (horizontal ? 104 : 56) + CGFloat(max(0, count - 1)) * 4
+    // Measure both weights so a change of selection cannot change the layout mode.
+    static func minimumWidth(titles: [String], fontSize: CGFloat) -> CGFloat {
+        let medium = UIFont(name: "Beiruti-Medium", size: fontSize)
+            ?? UIFont.systemFont(ofSize: fontSize, weight: .medium)
+        let bold = UIFont(name: "Beiruti-Bold", size: fontSize)
+            ?? UIFont.systemFont(ofSize: fontSize, weight: .bold)
+        let widest = titles.reduce(CGFloat.zero) { width, title in
+            let text = title as NSString
+            return max(width, text.size(withAttributes: [.font: medium]).width,
+                       text.size(withAttributes: [.font: bold]).width)
+        }
+        return max(48, ceil(widest) + 6)
     }
 }
 
-// Selection stays in the shell; motion is restricted to the selection plate.
 private struct SovereignCommandRail: View {
     @Binding var selectedTab: AdminTab
     let tabs: [AdminTab]
     let availableWidth: CGFloat
-    let horizontal: Bool
+    let showsShortcuts: Bool
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.layoutDirection) private var layoutDirection
-    @ScaledMetric(relativeTo: .caption) private var iconSize: CGFloat = 19
-    @ScaledMetric(relativeTo: .caption) private var accessibilityItemWidth: CGFloat = 104
+    @ScaledMetric(relativeTo: .caption) private var iconSize: CGFloat = 21
+    @ScaledMetric(relativeTo: .caption) private var titleSize: CGFloat = 13
     @Namespace private var selectionNamespace
-    @State private var measuredRunwayWidth: CGFloat = 0
 
-    private var needsScrolling: Bool {
-        AIONDockLayout.needsScrolling(width: availableWidth, count: tabs.count,
-                                      horizontal: horizontal, accessibility: dynamicTypeSize.isAccessibilitySize)
-    }
-
-    private var railSelectionAnimation: Animation? {
-        reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86)
-    }
-
-    private var scrollItemMinWidth: CGFloat {
-        if dynamicTypeSize.isAccessibilitySize {
-            return accessibilityItemWidth
-        }
-        return horizontal ? 108 : 76
-    }
+    private var accent: Color { Color(uiColor: .ppAccentText) }
 
     var body: some View {
-        railBodyContent
-            .animation(railSelectionAnimation, value: selectedTab)
-    }
+        let labels: [String] = tabs.map { Language.get($0.titleKey, alter: nil) }
+        let fontSize = showsShortcuts ? titleSize + 3 : titleSize
+        let minimum = AIONDockLayout.minimumWidth(titles: labels, fontSize: fontSize)
+        let slot = availableWidth / CGFloat(max(1, tabs.count))
+        let requiredWidth = max(minimum, iconSize + (showsShortcuts ? 44 : 8))
+        let scrollingWidth = max(requiredWidth, dynamicTypeSize.isAccessibilitySize ? 114 : 76)
+        let scrolls = tabs.count > 1 && slot < (dynamicTypeSize.isAccessibilitySize ? scrollingWidth : requiredWidth)
 
-    @ViewBuilder
-    private var railBodyContent: some View {
-        if needsScrolling {
-            scrollingRail
-        } else {
-            interactiveRunwayRail
+        Group {
+            if scrolls {
+                scrollingRail(itemWidth: scrollingWidth, fontSize: fontSize)
+            } else {
+                items(width: slot, fontSize: fontSize, scrolling: false)
+                    .simultaneousGesture(scrubGesture)
+            }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selectedTab)
     }
 
-    private var scrollingRail: some View {
+    private func scrollingRail(itemWidth: CGFloat, fontSize: CGFloat) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(tabs) { tab in
-                        tabItem(tab)
-                            .frame(minWidth: scrollItemMinWidth)
-                            .id(tab)
-                    }
-                }
-                .padding(.horizontal, 2)
+                items(width: itemWidth, fontSize: fontSize, scrolling: true)
             }
             .fixedSize(horizontal: false, vertical: true)
             .onAppear { proxy.scrollTo(selectedTab, anchor: .center) }
             .onChange(of: selectedTab) { _, tab in
-                if reduceMotion {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.20)) {
                     proxy.scrollTo(tab, anchor: .center)
-                } else {
-                    withAnimation(.easeOut(duration: 0.20)) {
-                        proxy.scrollTo(tab, anchor: .center)
+                }
+            }
+            .onChange(of: tabs) { _, _ in proxy.scrollTo(selectedTab, anchor: .center) }
+            .onChange(of: availableWidth) { _, _ in proxy.scrollTo(selectedTab, anchor: .center) }
+            .onChange(of: itemWidth) { _, _ in proxy.scrollTo(selectedTab, anchor: .center) }
+            .onChange(of: layoutDirection) { _, _ in proxy.scrollTo(selectedTab, anchor: .center) }
+        }
+    }
+
+    private func items(width: CGFloat, fontSize: CGFloat, scrolling: Bool) -> some View {
+        HStack(spacing: 0) {
+            ForEach(tabs) { tab in
+                tabItem(tab, width: width, fontSize: fontSize, scrolling: scrolling)
+                    .id(tab)
+            }
+        }
+    }
+
+    private var scrubGesture: some Gesture {
+        DragGesture(minimumDistance: 14, coordinateSpace: .local)
+            .onChanged { value in
+                guard tabs.count > 1, availableWidth > 0 else { return }
+                let fraction = min(max(0, value.location.x / availableWidth), 0.999)
+                let index = Int(fraction * CGFloat(tabs.count))
+                select(tabs[layoutDirection == .rightToLeft ? tabs.count - 1 - index : index])
+            }
+    }
+
+    private func select(_ tab: AdminTab) {
+        guard selectedTab != tab else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        selectedTab = tab
+    }
+
+    private func tabItem(_ tab: AdminTab, width: CGFloat, fontSize: CGFloat, scrolling: Bool) -> some View {
+        let isSelected = selectedTab == tab
+        let title = Language.get(tab.titleKey, alter: nil)
+        let inactive = contrast == .increased ? AdminSurface.primaryText : AdminSurface.secondaryText
+        let font = isSelected ? "Beiruti-Bold" : "Beiruti-Medium"
+
+        return Button {
+            select(tab)
+        } label: {
+            VStack(spacing: 3) {
+                HStack(spacing: 7) {
+                    Image(systemName: isSelected ? tab.selectedSymbol : tab.symbol)
+                        .font(.system(size: iconSize, weight: isSelected ? .semibold : .medium))
+                        .symbolRenderingMode(.monochrome)
+                        .frame(width: iconSize + 3, height: iconSize + 3)
+                    if showsShortcuts {
+                        Text(tab.shortcutBadge)
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(inactive)
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
+                }
+                .accessibilityHidden(true)
+
+                Text(title)
+                    .font(.custom(font, fixedSize: fontSize))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(isSelected ? accent : inactive)
+            .frame(minHeight: 48)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+            .frame(width: width)
+            .contentShape(Rectangle())
+            .overlay(alignment: .top) {
+                if isSelected {
+                    if reduceMotion || scrolling {
+                        selectionMarker
+                    } else {
+                        selectionMarker.matchedGeometryEffect(id: "active-workspace", in: selectionNamespace)
                     }
                 }
             }
-            .onChange(of: tabs) { _, _ in
-                proxy.scrollTo(selectedTab, anchor: .center)
-            }
-        }
-    }
-
-    private var interactiveRunwayRail: some View {
-        HStack(spacing: 4) {
-            ForEach(tabs) { tab in tabItem(tab) }
-        }
-        .background { runwayWidthReader }
-        .simultaneousGesture(runwayDragGesture)
-    }
-
-    private var runwayWidthReader: some View {
-        GeometryReader { proxy in
-            Color.clear
-                .allowsHitTesting(false)
-                .onAppear { measuredRunwayWidth = proxy.size.width }
-                .onChange(of: proxy.size.width) { _, width in
-                    measuredRunwayWidth = width
-                }
-        }
-    }
-
-    private var runwayDragGesture: some Gesture {
-        DragGesture(minimumDistance: 14, coordinateSpace: .local)
-            .onChanged { value in
-                handleRunwayScrub(atX: value.location.x)
-            }
-    }
-
-    private func handleRunwayScrub(atX locationX: CGFloat) {
-        let effectiveWidth = measuredRunwayWidth > 1 ? measuredRunwayWidth : availableWidth
-        guard tabs.count > 1, effectiveWidth > 0 else { return }
-        let clamped = min(max(0, locationX / effectiveWidth), 0.999)
-        let rawIndex = Int(clamped * CGFloat(tabs.count))
-        let maxIndex = tabs.count - 1
-        let resolvedIndex: Int
-        if layoutDirection == .rightToLeft {
-            resolvedIndex = max(0, min(maxIndex, maxIndex - rawIndex))
-        } else {
-            resolvedIndex = max(0, min(maxIndex, rawIndex))
-        }
-        let candidate = tabs[resolvedIndex]
-        guard selectedTab != candidate else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
-        selectedTab = candidate
-    }
-
-    private func tabItem(_ tab: AdminTab) -> some View {
-        let isSelected = selectedTab == tab
-        let title = Language.get(tab.titleKey, alter: nil)
-        let usesExpandedActiveLoupe = isSelected && !horizontal && !needsScrolling && !dynamicTypeSize.isAccessibilitySize
-        let itemMaxWidth: CGFloat? = usesExpandedActiveLoupe ? nil : .infinity
-        return Button {
-            guard selectedTab != tab else { return }
-            UISelectionFeedbackGenerator().selectionChanged()
-            // Never animate the actual workspace replacement.
-            selectedTab = tab
-        } label: {
-            tabLabelBody(
-                tab: tab,
-                title: title,
-                isSelected: isSelected,
-                usesExpandedActiveLoupe: usesExpandedActiveLoupe,
-                itemMaxWidth: itemMaxWidth
-            )
         }
         .buttonStyle(SovereignDockPressStyle())
         .keyboardShortcut(tab.keyEquivalent, modifiers: .command)
@@ -1366,134 +932,19 @@ private struct SovereignCommandRail: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func tabLabelBody(
-        tab: AdminTab,
-        title: String,
-        isSelected: Bool,
-        usesExpandedActiveLoupe: Bool,
-        itemMaxWidth: CGFloat?
-    ) -> some View {
-        tabContentLayout(
-            tab: tab,
-            title: title,
-            isSelected: isSelected,
-            usesExpandedActiveLoupe: usesExpandedActiveLoupe
-        )
-        .padding(.vertical, 6)
-        .frame(maxWidth: itemMaxWidth)
-        .fixedSize(horizontal: usesExpandedActiveLoupe, vertical: false)
-        .frame(minHeight: 48)
-        .background { tabSelectionBackground(isSelected: isSelected) }
-        .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-    }
-
-    @ViewBuilder
-    private func tabContentLayout(
-        tab: AdminTab,
-        title: String,
-        isSelected: Bool,
-        usesExpandedActiveLoupe: Bool
-    ) -> some View {
-        if horizontal {
-            HStack(spacing: 7) {
-                glyph(tab, selected: isSelected)
-                destinationTitle(title, selected: isSelected, singleLine: true)
-                Text(tab.shortcutBadge)
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(AdminSurface.secondaryText)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 10)
-        } else if usesExpandedActiveLoupe {
-            HStack(spacing: 6) {
-                glyph(tab, selected: true)
-                destinationTitle(title, selected: true, singleLine: true)
-            }
-            .padding(.horizontal, 12)
-        } else {
-            VStack(spacing: 2.5) {
-                glyph(tab, selected: isSelected)
-                destinationTitle(title, selected: isSelected, singleLine: false)
-            }
-            .padding(.horizontal, 3)
-        }
-    }
-
-    @ViewBuilder
-    private func tabSelectionBackground(isSelected: Bool) -> some View {
-        if isSelected {
-            if reduceMotion || needsScrolling {
-                AIONDockSelectionPlate()
-            } else {
-                AIONDockSelectionPlate()
-                    .matchedGeometryEffect(id: "active-workspace", in: selectionNamespace)
-            }
-        }
-    }
-
-    private func glyph(_ tab: AdminTab, selected: Bool) -> some View {
-        let name = selected ? tab.selectedSymbol : tab.symbol
-        let weight: Font.Weight = selected ? .semibold : .medium
-        let tint: Color = selected ? AdminSurface.primary : AdminSurface.secondaryText
-        return Image(systemName: name)
-            .font(.system(size: iconSize, weight: weight))
-            .symbolRenderingMode(.monochrome)
-            .foregroundStyle(tint)
-            .frame(minWidth: 22, minHeight: 22)
-            .accessibilityHidden(true)
-    }
-
-    private func destinationTitle(_ title: String, selected: Bool, singleLine: Bool) -> some View {
-        let fontName = selected ? "Beiruti-Bold" : "Beiruti-Medium"
-        let fontSize: CGFloat = selected ? 13 : 11.5
-        let tint: Color = selected ? AdminSurface.primaryText : AdminSurface.secondaryText
-        let limit: Int? = dynamicTypeSize.isAccessibilitySize ? nil : (singleLine ? 1 : 2)
-        return Text(title)
-            .font(.custom(fontName, size: fontSize, relativeTo: .caption))
-            .foregroundStyle(tint)
-            .multilineTextAlignment(.center)
-            .lineLimit(limit)
-            .fixedSize(horizontal: singleLine, vertical: true)
+    private var selectionMarker: some View {
+        AIONDockSelectionPlate(tint: accent, increasedContrast: contrast == .increased)
     }
 }
 
-// Sculpted active capsule/plate inside the Kinetic Collar runway.
-// The subtle top signature and filled icon communicate selection without relying on color alone.
 private struct AIONDockSelectionPlate: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    private var plateFill: Color {
-        let opacity: Double = colorScheme == .dark ? 0.22 : 0.11
-        return AdminSurface.primary.opacity(opacity)
-    }
-
-    private var topBarHeight: CGFloat {
-        contrast == .increased ? 3 : 2
-    }
-
-    private var borderStrokeColor: Color {
-        let opacity: Double = contrast == .increased ? 1.0 : 0.28
-        return AdminSurface.primary.opacity(opacity)
-    }
-
-    private var borderLineWidth: CGFloat {
-        contrast == .increased ? 1.5 : 1.0
-    }
+    let tint: Color
+    let increasedContrast: Bool
 
     var body: some View {
         RoundedRectangle(cornerRadius: 15, style: .continuous)
-            .fill(plateFill)
-            .overlay(alignment: .top) {
-                Capsule()
-                    .fill(AdminSurface.primary)
-                    .frame(width: 18, height: topBarHeight)
-                    .padding(.top, 2.5)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .strokeBorder(borderStrokeColor, lineWidth: borderLineWidth)
-            }
+            .fill(tint)
+            .frame(width: 31, height: increasedContrast ? 4 : 3)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

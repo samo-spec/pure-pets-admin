@@ -353,14 +353,14 @@ final class AdminServicesViewModel: ObservableObject {
     func toggleDisabled(service: PPServiceModel) {
         perform(service: service, expected: { $0.isDisabled == !service.isDisabled },
                 message: PPServiceText(service.isDisabled ? "Service_Enabled_Success" : "Service_Disabled_Success")) { completion in
-            PPServiceManager.shared().setDisabled(!service.isDisabled, forServiceID: service.serviceID, auditNote: nil, completion: completion)
+            PPServiceManager.shared().setDisabled(!service.isDisabled, forServiceID: service.serviceID, expectedService: service, auditNote: nil, completion: completion)
         }
     }
 
     func toggleBlocked(service: PPServiceModel) {
         perform(service: service, expected: { $0.isBlocked == !service.isBlocked },
                 message: PPServiceText(service.isBlocked ? "Service_Unblocked_Success" : "Service_Blocked_Success")) { completion in
-            PPServiceManager.shared().setBlocked(!service.isBlocked, forServiceID: service.serviceID, auditNote: nil, completion: completion)
+            PPServiceManager.shared().setBlocked(!service.isBlocked, forServiceID: service.serviceID, expectedService: service, auditNote: nil, completion: completion)
         }
     }
 
@@ -368,9 +368,9 @@ final class AdminServicesViewModel: ObservableObject {
         perform(service: service, expected: { $0.isDeleted == !service.isDeleted },
                 message: PPServiceText(service.isDeleted ? "Service_Restored_Success" : "Service_Archived_Success")) { completion in
             if service.isDeleted {
-                PPServiceManager.shared().restoreServiceID(service.serviceID, auditNote: nil, completion: completion)
+                PPServiceManager.shared().restoreServiceID(service.serviceID, expectedService: service, auditNote: nil, completion: completion)
             } else {
-                PPServiceManager.shared().archiveServiceID(service.serviceID, auditNote: nil, completion: completion)
+                PPServiceManager.shared().archiveServiceID(service.serviceID, expectedService: service, auditNote: nil, completion: completion)
             }
         }
     }
@@ -379,7 +379,7 @@ final class AdminServicesViewModel: ObservableObject {
         guard canManage, mutationID == nil else { return }
         mutationID = service.serviceID
         errorMessage = nil; successMessage = nil
-        PPServiceManager.shared().deleteServicePermanently(service.serviceID, auditNote: nil) { [weak self] error in
+        PPServiceManager.shared().deleteServicePermanently(service.serviceID, expectedService: service, auditNote: nil) { [weak self] error in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.mutationID = nil
@@ -432,6 +432,7 @@ public struct AdminServicesView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var language = Language.currentLanguageCode()
     @State private var showsRefinement = false
+    @State private var showsServiceRequests = false
     @State private var confirmation: PPServiceListConfirmation?
 
     public init(
@@ -494,6 +495,10 @@ public struct AdminServicesView: View {
             PPServiceRefinementSheet(model: model)
                 .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
+        .sheet(isPresented: $showsServiceRequests) {
+            PPAdminServiceRequestsSheet(canManage: model.canManage)
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        }
         .confirmationDialog(confirmation?.title ?? "", isPresented: Binding(
             get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }), titleVisibility: .visible) {
             if let action = confirmation {
@@ -518,7 +523,16 @@ public struct AdminServicesView: View {
                 Text(PPServiceText("Service_Workspace_Collection")).font(AdminType.footnote)
                     .foregroundStyle(AdminSurface.secondaryText)
             }.frame(maxWidth: .infinity, alignment: .leading)
+            Button { showsServiceRequests = true } label: {
+                Image(systemName: "doc.text.magnifyingglass")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .background(AdminSurface.card, in: Circle())
+            }
+            .buttonStyle(PPServicePressStyle())
+            .accessibilityLabel(language.hasPrefix("ar") ? "طلبات الخدمة والنزاعات" : "Service Requests & Disputes")
             Menu {
+                Button(language.hasPrefix("ar") ? "طلبات الخدمة والنزاعات" : "Service Requests & Disputes", systemImage: "doc.text.magnifyingglass") { showsServiceRequests = true }
                 Button(PPServiceText("Refresh"), systemImage: "arrow.clockwise") { model.refreshTriggered() }
                 Button(PPServiceText("Service_Workspace_Add"), systemImage: "plus") { model.present(.add) }.disabled(!model.canManage)
             } label: {
@@ -613,7 +627,7 @@ public struct AdminServicesView: View {
                     HStack(spacing: 8) {
                         Text(PPServiceText("Service_Workspace_ReviewNext")).font(AdminType.footnoteBold)
                         Image(systemName: "arrow.forward").font(.system(size: 11, weight: .bold))
-                    }.frame(minHeight: 36).padding(.horizontal, 16)
+                    }.frame(minHeight: 44).padding(.horizontal, 16)
                 }
                 .buttonStyle(PPServicePressStyle()).foregroundStyle(.white)
                 .background(AdminSurface.primary, in: Capsule()).disabled(model.mutationID != nil)
@@ -932,7 +946,8 @@ struct PPServiceNotice: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(AdminSurface.secondaryText)
-                            .frame(width: 28, height: 28)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(PPServiceText("Dismiss"))
@@ -989,4 +1004,180 @@ struct AdminServiceModerationSheetRepresentable: UIViewControllerRepresentable {
         return navigation
     }
     func updateUIViewController(_ uiViewController: UINavigationController, context: Context) {}
+}
+
+private struct PPAdminServiceRequestItem: Identifiable {
+    let id: String
+    let serviceId: String
+    let serviceTitle: String
+    let customerName: String
+    let customerUid: String
+    let providerName: String
+    let providerUid: String
+    let status: String
+    let revision: Int
+    let disputeReason: String
+    let resolutionNote: String
+
+    init?(dict: [String: Any]) {
+        guard let id = dict["requestId"] as? String, !id.isEmpty else { return nil }
+        self.id = id
+        self.serviceId = (dict["serviceId"] as? String) ?? ""
+        self.serviceTitle = (dict["serviceTitle"] as? String) ?? ""
+        self.customerName = (dict["customerName"] as? String) ?? ""
+        self.customerUid = (dict["customerUid"] as? String) ?? ""
+        self.providerName = (dict["providerName"] as? String) ?? ""
+        self.providerUid = (dict["providerUid"] as? String) ?? ""
+        self.status = (dict["status"] as? String) ?? "requested"
+        self.revision = (dict["revision"] as? NSNumber)?.intValue ?? 1
+        self.disputeReason = (dict["disputeReason"] as? String) ?? ""
+        self.resolutionNote = (dict["resolutionNote"] as? String) ?? ""
+    }
+
+    var isTerminal: Bool {
+        ["completed", "declined", "cancelled_by_customer", "cancelled_by_provider", "cancelled_by_admin"].contains(status)
+    }
+}
+
+private struct PPAdminServiceRequestsSheet: View {
+    let canManage: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var requests: [PPAdminServiceRequestItem] = []
+    @State private var registration: (any ListenerRegistration)? = nil
+    @State private var errorMessage: String? = nil
+    @State private var resolveTarget: PPAdminServiceRequestItem? = nil
+    @State private var resolutionStatus = "completed"
+    @State private var resolutionNote = ""
+    @State private var resolving = false
+
+    private var isAr: Bool { Language.isRTL() }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(AdminType.callout)
+                        .foregroundStyle(AdminSurface.danger)
+                }
+                if requests.isEmpty {
+                    Text(isAr ? "لا توجد طلبات خدمة حالياً" : "No service requests yet")
+                        .font(AdminType.body)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                } else {
+                    ForEach(requests) { req in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(req.serviceTitle.isEmpty ? req.serviceId : req.serviceTitle)
+                                    .font(AdminType.headline)
+                                Spacer()
+                                Text(req.status)
+                                    .font(AdminType.captionBold)
+                                    .foregroundStyle(req.status == "disputed" ? AdminSurface.danger : AdminSurface.primary)
+                            }
+                            Text(isAr
+                                 ? "العميل: \(req.customerName.isEmpty ? req.customerUid : req.customerName) • المزود: \(req.providerName.isEmpty ? req.providerUid : req.providerName)"
+                                 : "Customer: \(req.customerName.isEmpty ? req.customerUid : req.customerName) • Provider: \(req.providerName.isEmpty ? req.providerUid : req.providerName)")
+                                .font(AdminType.footnote)
+                                .foregroundStyle(AdminSurface.secondaryText)
+                            if !req.disputeReason.isEmpty {
+                                Text((isAr ? "سبب النزاع: " : "Dispute: ") + req.disputeReason)
+                                    .font(AdminType.footnote)
+                                    .foregroundStyle(AdminSurface.danger)
+                            }
+                            if !req.resolutionNote.isEmpty {
+                                Text((isAr ? "قرار الإدارة: " : "Resolution: ") + req.resolutionNote)
+                                    .font(AdminType.footnote)
+                                    .foregroundStyle(AdminSurface.emerald)
+                            }
+                            if canManage && !req.isTerminal {
+                                Button {
+                                    resolutionStatus = "completed"
+                                    resolutionNote = ""
+                                    resolveTarget = req
+                                } label: {
+                                    Text(isAr ? "حسم الطلب / النزاع" : "Resolve Request / Dispute")
+                                        .font(AdminType.footnoteBold)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 12))
+                                        .foregroundStyle(.white)
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.top, 4)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+            .navigationTitle(isAr ? "طلبات الخدمة والنزاعات" : "Service Requests & Disputes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(PPServiceText("Done")) { dismiss() }
+                }
+            }
+            .onAppear {
+                registration = PPServiceManager.shared().observeServiceRequests { rawItems, error in
+                    if let error { self.errorMessage = error.localizedDescription; return }
+                    self.errorMessage = nil
+                    self.requests = (rawItems ?? []).compactMap { PPAdminServiceRequestItem(dict: $0) }
+                }
+            }
+            .onDisappear {
+                registration?.remove()
+                registration = nil
+            }
+            .sheet(item: $resolveTarget) { req in
+                NavigationStack {
+                    Form {
+                        Section {
+                            Text(req.serviceTitle.isEmpty ? req.id : req.serviceTitle).font(AdminType.headline)
+                            Picker(isAr ? "القرار" : "Outcome", selection: $resolutionStatus) {
+                                Text(isAr ? "إكمال" : "Completed").tag("completed")
+                                Text(isAr ? "إلغاء إداري" : "Admin Cancelled").tag("cancelled_by_admin")
+                            }
+                            TextField(isAr ? "ملاحظة القرار (مطلوب)" : "Resolution note (required)", text: $resolutionNote)
+                        }
+                        Section {
+                            Button {
+                                guard !resolving else { return }
+                                resolving = true
+                                PPServiceManager.shared().resolveServiceRequest(
+                                    id: req.id,
+                                    expectedRevision: req.revision,
+                                    resolutionStatus: resolutionStatus,
+                                    resolutionNote: resolutionNote
+                                ) { error in
+                                    resolving = false
+                                    if let error {
+                                        errorMessage = error.localizedDescription
+                                    } else {
+                                        resolveTarget = nil
+                                    }
+                                }
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    if resolving { ProgressView() }
+                                    else { Text(isAr ? "تأكيد الحسم" : "Confirm Resolution").font(AdminType.headline) }
+                                    Spacer()
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .disabled(resolving || resolutionNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                    .navigationTitle(isAr ? "حسم الطلب الإداري" : "Admin Resolve")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(PPServiceText("Cancel")) { resolveTarget = nil }.disabled(resolving)
+                        }
+                    }
+                }
+                .presentationDetents([.medium])
+            }
+        }
+    }
 }

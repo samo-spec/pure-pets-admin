@@ -77,8 +77,20 @@ typedef void (^PPServiceModelBlock)(PPServiceModel * _Nullable service, NSError 
           auditNote:(nullable NSString *)auditNote
          completion:(PPServiceVoidBlock)completion;
 
+- (void)setDisabled:(BOOL)disabled
+       forServiceID:(NSString *)serviceID
+    expectedService:(nullable PPServiceModel *)expected
+          auditNote:(nullable NSString *)auditNote
+         completion:(PPServiceVoidBlock)completion;
+
 - (void)setBlocked:(BOOL)blocked
       forServiceID:(NSString *)serviceID
+         auditNote:(nullable NSString *)auditNote
+        completion:(PPServiceVoidBlock)completion;
+
+- (void)setBlocked:(BOOL)blocked
+      forServiceID:(NSString *)serviceID
+   expectedService:(nullable PPServiceModel *)expected
          auditNote:(nullable NSString *)auditNote
         completion:(PPServiceVoidBlock)completion;
 
@@ -86,13 +98,40 @@ typedef void (^PPServiceModelBlock)(PPServiceModel * _Nullable service, NSError 
                auditNote:(nullable NSString *)auditNote
               completion:(PPServiceVoidBlock)completion;
 
+- (void)archiveServiceID:(NSString *)serviceID
+         expectedService:(nullable PPServiceModel *)expected
+               auditNote:(nullable NSString *)auditNote
+              completion:(PPServiceVoidBlock)completion;
+
 - (void)restoreServiceID:(NSString *)serviceID
+               auditNote:(nullable NSString *)auditNote
+              completion:(PPServiceVoidBlock)completion;
+
+- (void)restoreServiceID:(NSString *)serviceID
+         expectedService:(nullable PPServiceModel *)expected
                auditNote:(nullable NSString *)auditNote
               completion:(PPServiceVoidBlock)completion;
 
 - (void)deleteServicePermanently:(NSString *)serviceID
                        auditNote:(nullable NSString *)auditNote
                       completion:(PPServiceVoidBlock)completion;
+
+- (void)deleteServicePermanently:(NSString *)serviceID
+                 expectedService:(nullable PPServiceModel *)expected
+                       auditNote:(nullable NSString *)auditNote
+                      completion:(PPServiceVoidBlock)completion;
+
+#pragma mark - Service Requests & Dispute Resolution
+
+- (id<FIRListenerRegistration> _Nullable)observeServiceRequests:(void (^)(NSArray<NSDictionary<NSString *, id> *> * _Nullable requests, NSError * _Nullable error))onChange
+    NS_SWIFT_NAME(observeServiceRequests(_:));
+
+- (void)resolveServiceRequestID:(NSString *)requestID
+               expectedRevision:(NSInteger)expectedRevision
+               resolutionStatus:(NSString *)resolutionStatus
+                 resolutionNote:(NSString *)resolutionNote
+                     completion:(PPServiceVoidBlock)completion
+    NS_SWIFT_NAME(resolveServiceRequest(id:expectedRevision:resolutionStatus:resolutionNote:completion:));
 
 @end
 
