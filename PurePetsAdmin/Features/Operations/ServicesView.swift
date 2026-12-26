@@ -655,9 +655,9 @@ public struct AdminServicesView: View {
                     .background(AdminSurface.card, in: Circle())
             }
             .buttonStyle(PPServicePressStyle())
-            .accessibilityLabel(language.hasPrefix("ar") ? "طلبات الخدمة والنزاعات" : "Service Requests & Disputes")
+            .accessibilityLabel(language.hasPrefix("ar") ? "طلبات الخدمة" : "Service Requests")
             Menu {
-                Button(language.hasPrefix("ar") ? "طلبات الخدمة والنزاعات" : "Service Requests & Disputes", systemImage: "doc.text.magnifyingglass") { showsServiceRequests = true }
+                Button(language.hasPrefix("ar") ? "طلبات الخدمة" : "Service Requests", systemImage: "doc.text.magnifyingglass") { showsServiceRequests = true }
                 Button(PPServiceText("Refresh"), systemImage: "arrow.clockwise") { model.refreshTriggered() }
                 if model.scope == .official {
                     Button(PPServiceText("Service_Workspace_Add"), systemImage: "plus") { model.present(.add) }
@@ -1380,7 +1380,7 @@ private struct PPAdminServiceRequestsSheet: View {
                                 .disabled(resolving)
                             }
                             if !req.disputeReason.isEmpty {
-                                Text((isAr ? "سبب النزاع: " : "Dispute: ") + req.disputeReason)
+                                Text((isAr ? "سبب البلاغ: " : "Reason: ") + req.disputeReason)
                                     .font(AdminType.footnote)
                                     .foregroundStyle(AdminSurface.danger)
                             }
@@ -1398,7 +1398,7 @@ private struct PPAdminServiceRequestsSheet: View {
                                     resolutionError = nil
                                     resolveTarget = req
                                 } label: {
-                                    Text(isAr ? "حسم الطلب / النزاع" : "Resolve Request / Dispute")
+                                    Text(isAr ? "حسم الطلب" : "Resolve Request")
                                         .font(AdminType.footnoteBold)
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                         .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 12))
@@ -1415,7 +1415,7 @@ private struct PPAdminServiceRequestsSheet: View {
                     Button(PPServiceText("svc_more")) { pageSize += 40; load() }
                 }
             }
-            .navigationTitle(isAr ? "طلبات الخدمة والنزاعات" : "Service Requests & Disputes")
+            .navigationTitle(isAr ? "طلبات الخدمة" : "Service Requests")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

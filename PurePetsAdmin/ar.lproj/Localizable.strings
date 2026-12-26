@@ -12193,7 +12193,7 @@
 "POS_CreditAccount_Credits" = "الإشعارات الدائنة";
 "POS_CreditAccount_RefundLiability" = "مبلغ مستحق رده للعميل";
 "POS_CreditAccount_AdjustBalance" = "تسوية الرصيد الآجل";
-"POS_CreditAccount_DisputeHold" = "يوجد نزاع مسجل يوقف التخصيصات والمبالغ المستردة التلقائية.";
+"POS_CreditAccount_DisputeHold" = "يوجد اعتراض مسجل يوقف التخصيصات والمبالغ المستردة التلقائية.";
 "POS_CreditAccount_AdjustmentNotice" = "تغير هذه الإجراءات الرصيد المالي. تتطلب مراجعة مستقلة وتحفظ البيع الأصلي وجميع القيود المحاسبية.";
 "POS_CreditAccount_Action" = "الإجراء";
 "POS_CreditAccount_SelectItems" = "إشعار دائن لأصناف محددة";
@@ -12209,8 +12209,8 @@
 "POS_CreditAccount_writeOff" = "شطب مديونية غير محصلة";
 "POS_CreditAccount_recoverWriteOff" = "عكس شطب المديونية";
 "POS_CreditAccount_recordDispute" = "تسجيل منازعة بنكية مؤكدة";
-"POS_CreditAccount_recoverDispute" = "تسجيل تحصيل مبلغ النزاع";
-"POS_CreditAccount_writeOffDispute" = "شطب رصيد النزاع المعلق";
+"POS_CreditAccount_recoverDispute" = "تسجيل تحصيل مبلغ الاعتراض";
+"POS_CreditAccount_writeOffDispute" = "شطب رصيد الاعتراض المعلق";
 "POS_CreditAccount_Reports" = "تقارير مطابقة الائتمان";
 "POS_CreditAccount_Cashflow" = "التدفق النقدي المُرحّل";
 "POS_CreditAccount_From" = "من";
@@ -12373,7 +12373,7 @@
 "POS_CreditAccount_CollectionChooseHelp" = "اختر فاتورة لعرض تفاصيل السداد، ثم حدّد المبلغ أو الأقساط المراد تحصيلها.";
 "POS_CreditAccount_CollectionMoreInvoices" = "توجد فواتير أخرى لهذا الحساب. حمّلها للوصول إلى الرصيد المطلوب تحصيله.";
 "POS_CreditAccount_CollectionNoAllocations" = "لا يوجد مبلغ متاح للتحصيل في الفواتير المحمّلة. راجع الدفعات المعلّقة أو قيود الحساب.";
-"POS_CreditAccount_CollectionDisputeHelp" = "تبقى الفواتير المتنازع عليها في الحساب. يجب تسوية النزاع قبل تحصيل مبالغ عليها.";
+"POS_CreditAccount_CollectionDisputeHelp" = "تبقى الفواتير قيد المراجعة في الحساب. يجب تسوية الاعتراض قبل تحصيل مبالغ عليها.";
 "POS_CreditAccount_CollectionSelectionLimit" = "يمكن تضمين ٢٠ فاتورة كحد أقصى في الدفعة الواحدة.";
 "POS_CreditAccount_CollectionLoadMore" = "تحميل فواتير أخرى";
 "POS_CreditAccount_CollectionAvailable" = "المتاح للتحصيل";
@@ -12938,7 +12938,7 @@
 "Medicine" = "صيدلية";
 "Microchipped" = "شريحة تعريف إلكترونية دولية (RFID)";
 "Moderation_AllClearChats" = "سجل أمان المحادثات خالٍ من البلاغات";
-"Moderation_AllClearChatsSub" = "لا توجد أي نزاعات أو شكاوى نشطة بحاجة إلى تدخل إداري";
+"Moderation_AllClearChatsSub" = "لا توجد أي شكاوى أو بلاغات نشطة بحاجة إلى تدخل إداري";
 "Moderation_AllClearContent" = "جميع الإعلانات والخدمات معتمدة بالكامل";
 "Moderation_AllClearContentSub" = "لا يوجد أي محتوى جديد بانتظار المراجعة • الرادار نشط ومستقر";
 "Moderation_ApproveSuccess" = "تم اعتماد المحتوى بنجاح ✓";
@@ -14944,6 +14944,6 @@
 "svc_check" = "التحقق من طلباتي";
 "svc_waiting" = "بانتظار الرد";
 "svc_choose_pet" = "اختر أليفًا";
-"svc_disputes" = "النزاعات";
+"svc_disputes" = "البلاغات";
 "svc_assigned" = "يتابع هذا الطلب موظف آخر.";
 "svc_first_party" = "بيور بتس";

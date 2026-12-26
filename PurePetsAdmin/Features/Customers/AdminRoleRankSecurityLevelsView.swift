@@ -288,7 +288,7 @@ public final class SecurityPermissionCatalog: @unchecked Sendable {
                 icon: "headphones",
                 permissions: [
                     SecurityPermissionItem(key: "support.view", titleAr: "عرض محادثات واستفسارات العملاء", titleEn: "View Support Inquiries", moduleKey: "support", isHighRisk: false),
-                    SecurityPermissionItem(key: "support.manage", titleAr: "الرد وحل النزاعات وإغلاق التذاكر", titleEn: "Reply & Resolve Tickets", moduleKey: "support", isHighRisk: false)
+                    SecurityPermissionItem(key: "support.manage", titleAr: "الرد ومعالجة وإغلاق التذاكر", titleEn: "Reply & Resolve Tickets", moduleKey: "support", isHighRisk: false)
                 ]
             ),
             SecurityPermissionModule(
