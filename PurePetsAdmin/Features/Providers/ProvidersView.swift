@@ -5027,6 +5027,7 @@ private struct ProviderReviewDecisionSheet: View {
     let application: PPProviderApplication
     @ObservedObject var viewModel: ProviderApplicationsViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     @State private var selectedDecision: String = "approved"
     @State private var notesText: String = ""
@@ -5036,10 +5037,16 @@ private struct ProviderReviewDecisionSheet: View {
     @State private var isSubmitting = false
     
     var body: some View {
-        NavigationView {
-            ZStack {
-                AdminSurface.background.ignoresSafeArea()
-                
+        ZStack {
+            AdminSurface.background.ignoresSafeArea()
+            VStack(spacing: 0) {
+                AdminSovereignNavigationBar(
+                    title: Language.get("Providers_Decision_NavTitle", alter: nil),
+                    isModal: true,
+                    showsTopFade: false,
+                    onBack: { dismiss() }
+                ) { EmptyView() }
+
                 ScrollView {
                     VStack(spacing: 20) {
                         // Header Guidance
@@ -5047,6 +5054,8 @@ private struct ProviderReviewDecisionSheet: View {
                             Text(Language.get("Providers_Decision_Title", alter: "إصدار القرار الإداري"))
                                 .font(AdminType.title2)
                                 .foregroundStyle(AdminSurface.primaryText)
+                                .multilineTextAlignment(.center)
+                                .accessibilityAddTraits(.isHeader)
                             
                             Text(Language.get("Providers_Decision_Subtitle", alter: "اختر حالة الاعتماد وأدخل الملاحظات التي ستسجل في سجل التدقيق السحابي."))
                                 .font(AdminType.caption1)
@@ -5177,15 +5186,19 @@ private struct ProviderReviewDecisionSheet: View {
                             
                             TextEditor(text: $notesText)
                                 .font(AdminType.callout)
+                                .foregroundStyle(AdminSurface.primaryText)
+                                .multilineTextAlignment(.leading)
+                                .scrollContentBackground(.hidden)
+                                .accessibilityLabel(Language.get("ReviewNotes", alter: nil))
                                 .frame(minHeight: 100)
                                 .padding(8)
                                 .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                                         .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.6), lineWidth: 0.75)
-                                // Submit Button
                                 )
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         
                         // Submit Button
                         Button {
@@ -5213,25 +5226,18 @@ private struct ProviderReviewDecisionSheet: View {
                     }
                     .padding(20)
                 }
-            }
-            .navigationTitle(Language.get("Providers_Decision_NavTitle", alter: "القرار الإداري"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(Language.get("Cancel", alter: "إلغاء")) {
-                        dismiss()
-                    }
-                }
+                .scrollDismissesKeyboard(.interactively)
             }
         }
-        .navigationViewStyle(.stack)
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .environment(\.locale, Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA"))
     }
     
     private func decisionOptionTile(id: String, title: String, subtitle: String, color: Color, icon: String) -> some View {
         let isSelected = selectedDecision == id
         return Button {
             UISelectionFeedbackGenerator().selectionChanged()
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8)) {
                 selectedDecision = id
             }
         } label: {
@@ -5252,14 +5258,15 @@ private struct ProviderReviewDecisionSheet: View {
                     Text(subtitle)
                         .font(AdminType.caption2)
                         .foregroundStyle(AdminCommandInk.secondary)
-                        .lineLimit(2)
                 }
-                
-                Spacer()
-                
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(isSelected ? color : AdminCommandInk.tertiary)
+                    .accessibilityHidden(true)
             }
             .padding(14)
             .background(
@@ -5272,6 +5279,7 @@ private struct ProviderReviewDecisionSheet: View {
             )
         }
         .buttonStyle(ProviderPressStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
     
     private var decisionButtonColor: Color {

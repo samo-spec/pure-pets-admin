@@ -5024,6 +5024,7 @@ enum AdminSupportChatLauncher {
         customerPhotoURL: String?,
         orderID: String?,
         requestID: String?,
+        sourceScreen: String? = nil,
         completion: @escaping @MainActor (Result<Presentation, NSError>) -> Void
     ) {
         let cleanCustomerUID = customerUID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -5124,7 +5125,7 @@ enum AdminSupportChatLauncher {
                 "customerId": cleanCustomerUID,
                 "sourceApp": SupportContract.sourceApp,
                 "sourcePlatform": SupportContract.sourcePlatform,
-                "sourceScreen": cleanRequestID.isEmpty ? "order_details" : "order_support_request"
+                "sourceScreen": sourceScreen ?? (cleanRequestID.isEmpty ? "order_details" : "order_support_request")
             ]
             if !cleanOrderID.isEmpty {
                 payload["orderId"] = cleanOrderID

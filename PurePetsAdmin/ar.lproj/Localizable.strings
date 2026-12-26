@@ -14948,6 +14948,14 @@
 "svc_assigned" = "يتابع هذا الطلب موظف آخر.";
 "svc_first_party" = "بيور بتس";
 "svc_other_requests" = "بقية الطلبات";
+"svc_request_list" = "قائمة الطلبات";
+"svc_select_request_hint" = "يعرض تفاصيل الطلب وإجراءاته في أعلى القائمة.";
+"svc_request_actions" = "إجراءات الطلب الأخرى";
+"svc_request_created" = "تاريخ الطلب";
+"svc_status_reason" = "السبب";
+"svc_chat_customer" = "مراسلة العميل";
+"svc_chat_opening" = "جارٍ فتح المحادثة…";
+"svc_chat_failed" = "تعذّر فتح محادثة العميل. اضغط على زر المحادثة للمحاولة مجددًا.";
 "svc_request_number" = "رقم الطلب";
 "svc_status_unavailable" = "الحالة غير متاحة";
 "svc_location" = "موقع الخدمة";

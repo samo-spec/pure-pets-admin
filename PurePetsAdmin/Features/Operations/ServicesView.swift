@@ -1009,26 +1009,36 @@ private struct PPServiceCollectionRecord: View {
 struct PPServiceArtwork: View {
     let service: PPServiceModel
     var size: CGFloat = 64
+
+    var body: some View {
+        PPServiceThumbnail(imageURL: service.imageURL, size: size) {
+            Image(systemName: service.type == .grooming ? "scissors" : "pawprint")
+                .font(.system(size: size * 0.36, weight: .light)).foregroundStyle(AdminSurface.primary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+private struct PPServiceThumbnail<Placeholder: View>: View {
+    let imageURL: String
+    let size: CGFloat
+    @ViewBuilder let placeholder: () -> Placeholder
+
     var body: some View {
         Group {
-            if let url = URL(string: service.imageURL), url.scheme == "https" {
+            if let url = URL(string: imageURL), url.scheme == "https", url.host != nil {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image): image.resizable().scaledToFill()
                     case .empty: PPPeekabooMedia(kind: .photo)
-                    default: placeholder
+                    default: placeholder()
                     }
                 }
-            } else { placeholder }
+            } else { placeholder() }
         }
         .frame(width: size, height: size).clipped()
         .background(AdminSurface.primarySoft.opacity(0.3), in: RoundedRectangle(cornerRadius: size * 0.25))
         .clipShape(RoundedRectangle(cornerRadius: size * 0.25)).accessibilityHidden(true)
-    }
-    private var placeholder: some View {
-        Image(systemName: service.type == .grooming ? "scissors" : "pawprint")
-            .font(.system(size: size * 0.36, weight: .light)).foregroundStyle(AdminSurface.primary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -1186,11 +1196,13 @@ private struct PPAdminServiceRequestItem: Identifiable {
     let serviceId: String
     let serviceTitle: String
     let category: String
+    let imageURL: String
     let operatorUID: String
     let pet: String
     let notes: String
     let location: String
     let price: String
+    let createdAt: Date?
     let preferred: Date?
     let customerName: String
     let customerUid: String
@@ -1198,6 +1210,7 @@ private struct PPAdminServiceRequestItem: Identifiable {
     let providerUid: String
     let status: String
     let revision: Int
+    let statusReason: String
     let disputeReason: String
     let resolutionNote: String
 
@@ -1207,10 +1220,12 @@ private struct PPAdminServiceRequestItem: Identifiable {
         self.serviceId = (dict["serviceId"] as? String) ?? ""
         self.serviceTitle = (dict["serviceTitle"] as? String) ?? ""
         category = (dict["serviceCategory"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        imageURL = dict["serviceImageUrl"] as? String ?? ""
         operatorUID = dict["operatorUid"] as? String ?? ""
         pet = dict["petName"] as? String ?? ""
         location = dict["locationText"] as? String ?? ""
         notes = dict["notes"] as? String ?? ""
+        createdAt = dict["createdAt"] as? Date
         preferred = (dict["preferredDateMs"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
         if let amount = (dict["quotedPrice"] as? NSNumber)?.doubleValue, amount.isFinite, amount > 0 {
             let currency = (dict["currency"] as? String ?? "QAR").uppercased()
@@ -1227,6 +1242,8 @@ private struct PPAdminServiceRequestItem: Identifiable {
         self.revision = (dict["revision"] as? NSNumber)?.intValue ?? 1
         self.disputeReason = (dict["disputeReason"] as? String) ?? ""
         self.resolutionNote = (dict["resolutionNote"] as? String) ?? ""
+        let reason = dict["statusReason"] as? String ?? ""
+        statusReason = reason == disputeReason || reason == resolutionNote ? "" : reason
     }
 
     static var locale: Locale { Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA") }
@@ -1347,6 +1364,8 @@ private struct PPRequestPair<Leading: View, Trailing: View>: View {
 
 private struct PPRequestSummary: View {
     let request: PPAdminServiceRequestItem
+    let isSelected: Bool
+    @Environment(\.colorScheme) private var scheme
 
     private var appointment: String {
         let time = request.preferred?.formatted(.dateTime.day().month(.abbreviated).hour().minute()
@@ -1380,12 +1399,22 @@ private struct PPRequestSummary: View {
                     }
                 }
             }
-            Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
-                .foregroundStyle(AdminSurface.secondaryText).accessibilityHidden(true)
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "chevron.forward")
+                .font(isSelected ? .body : .caption.weight(.semibold))
+                .foregroundStyle(isSelected ? PPRequestInk.accent(scheme) : AdminSurface.secondaryText)
+                .frame(width: 20).accessibilityHidden(true)
         }
         .foregroundStyle(AdminSurface.primaryText)
         .multilineTextAlignment(.leading)
-        .padding(.vertical, 14)
+        .padding(.vertical, 14).padding(.horizontal, 13)
+        .background {
+            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                .fill(AdminSurface.primarySoft.opacity(isSelected ? 0.55 : 0))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                        .strokeBorder(PPRequestInk.accent(scheme).opacity(isSelected ? 0.46 : 0), lineWidth: 1.25)
+                }
+        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -1395,6 +1424,9 @@ private struct PPRequestCard<Actions: View>: View {
     let request: PPAdminServiceRequestItem
     let assignedElsewhere: Bool
     let history: (() -> Void)?
+    var chat: (() -> Void)? = nil
+    var openingChat = false
+    var chatFailed = false
     @ViewBuilder let actions: () -> Actions
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
@@ -1410,6 +1442,11 @@ private struct PPRequestCard<Actions: View>: View {
                 service
             }
             people
+            if chatFailed {
+                Label(PPServiceText("svc_chat_failed"), systemImage: "exclamationmark.circle")
+                    .font(AdminType.footnote).foregroundStyle(PPRequestInk.destructive(scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if hasFacts {
                 Divider()
                 facts
@@ -1428,14 +1465,19 @@ private struct PPRequestCard<Actions: View>: View {
             : AnyLayout(HStackLayout(spacing: 10))
         return layout {
             if !typeSize.isAccessibilitySize {
-                Image(systemName: request.symbol)
-                    .font(.system(size: 25, weight: .medium))
-                    .foregroundStyle(PPRequestInk.accent(scheme))
-                    .frame(width: 54, height: 54)
-                    .background(AdminSurface.primarySoft.opacity(0.7), in: RoundedRectangle(cornerRadius: 17))
-                    .accessibilityHidden(true)
+                PPServiceThumbnail(imageURL: request.imageURL, size: 54) {
+                    Image(systemName: request.symbol)
+                        .font(.system(size: 25, weight: .medium))
+                        .foregroundStyle(PPRequestInk.accent(scheme))
+                        .frame(width: 54, height: 54)
+                        .background(AdminSurface.primarySoft.opacity(0.7), in: RoundedRectangle(cornerRadius: 17))
+                }
             }
             VStack(alignment: .leading, spacing: 4) {
+                if !request.category.isEmpty, request.category != request.title {
+                    Text(request.category).font(AdminType.footnote)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
                 Text(request.title).font(AdminType.title2).accessibilityAddTraits(.isHeader)
                 Text(request.price).font(AdminType.headline)
                     .accessibilityLabel(PPServiceText("svc_price") + " " + request.price)
@@ -1457,11 +1499,32 @@ private struct PPRequestCard<Actions: View>: View {
     }
 
     private var people: some View {
-        let stacked = typeSize.isAccessibilitySize
+        let stacked = typeSize >= .xxLarge
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                              : AnyLayout(HStackLayout(alignment: .top, spacing: 13))
         return layout {
-            person("svc_customer", symbol: "person", name: request.customer)
+            HStack(spacing: 6) {
+                person("svc_customer", symbol: "person", name: request.customer)
+                if let chat {
+                    Button(action: chat) {
+                        ZStack {
+                            if openingChat {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "bubble.left.and.bubble.right.fill")
+                                    .font(.body).foregroundStyle(PPRequestInk.accent(scheme))
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                        .background(AdminSurface.primarySoft.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(PPServicePressStyle())
+                    .accessibilityLabel(PPServiceText(openingChat ? "svc_chat_opening" : "svc_chat_customer"))
+                    .accessibilityValue(request.customer)
+                    .accessibilityIdentifier("admin.serviceRequests.customerChat")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if !stacked { Divider() }
             person("svc_provider", symbol: "storefront", name: request.provider)
         }
@@ -1481,6 +1544,7 @@ private struct PPRequestCard<Actions: View>: View {
     }
 
     private var hasFacts: Bool {
+        request.createdAt != nil || !request.statusReason.isEmpty ||
         !request.location.isEmpty || !request.pet.isEmpty || request.preferred != nil ||
         !request.notes.isEmpty || assignedElsewhere || !request.disputeReason.isEmpty || !request.resolutionNote.isEmpty
     }
@@ -1494,10 +1558,15 @@ private struct PPRequestCard<Actions: View>: View {
                     .locale(PPAdminServiceRequestItem.locale)), showTitle: true)
             }
             fact("svc_notes", "note.text", request.notes)
+            if let created = request.createdAt {
+                fact("svc_request_created", "clock", created.formatted(.dateTime.day().month().year().hour().minute()
+                    .locale(PPAdminServiceRequestItem.locale)), showTitle: true)
+            }
             if assignedElsewhere {
                 Label(PPServiceText("svc_assigned"), systemImage: "person.crop.circle")
                     .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
             }
+            fact("svc_status_reason", "info.circle", request.statusReason, showTitle: true)
             fact("svc_dispute_reason", "exclamationmark.bubble", request.disputeReason, showTitle: true)
                 .foregroundStyle(PPRequestInk.destructive(scheme))
             fact("svc_decision", "checkmark.seal", request.resolutionNote, showTitle: true)
@@ -1575,17 +1644,19 @@ private struct PPAdminRequestHistory: View {
 }
 
 struct PPAdminServiceRequestsSheet: View {
-    private struct Selection: Identifiable {
+    private enum QueueAnchor: Hashable { case hero }
+
+    private struct PanelTarget: Identifiable {
         let id: String
         let actorUID: String
+        let panel: Panel
     }
 
     private enum Panel {
-        case detail, history, confirm(String, Int), resolve(Int)
+        case history, confirm(String, Int), resolve(Int)
 
         var title: String {
             switch self {
-            case .detail: return PPServiceText("svc_detail")
             case .history: return PPServiceText("svc_request_history")
             case .confirm(let operation, _): return PPServiceText("svc_" + operation)
             case .resolve: return PPServiceText("svc_admin_resolve")
@@ -1595,7 +1666,7 @@ struct PPAdminServiceRequestsSheet: View {
         var dismissTitle: String {
             switch self {
             case .confirm, .resolve: return PPServiceText("Cancel")
-            case .detail, .history: return PPServiceText("svc_done")
+            case .history: return PPServiceText("svc_done")
             }
         }
     }
@@ -1606,6 +1677,8 @@ struct PPAdminServiceRequestsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AccessibilityFocusState private var heroFocus: String?
     @State private var requests: [PPAdminServiceRequestItem] = []
     @State private var registration: (any ListenerRegistration)? = nil
     @State private var errorMessage: String? = nil
@@ -1614,9 +1687,11 @@ struct PPAdminServiceRequestsSheet: View {
     @State private var pageSize = 40
     @State private var loading = true
     @State private var generation = UUID()
-    @State private var selected: Selection?
-    @State private var panel = Panel.detail
-    @State private var returnToDetail = false
+    @State private var heroRequestID: String?
+    @State private var panelTarget: PanelTarget?
+    @State private var openingChat: UUID?
+    @State private var chatFailed = false
+    @State private var activeChat: AdminSupportChatLauncher.Presentation?
     @State private var resolutionStatus = ""
     @State private var resolutionNote = ""
     @State private var resolving = false
@@ -1634,7 +1709,10 @@ struct PPAdminServiceRequestsSheet: View {
         let token = UUID()
         generation = token
         let uid = Auth.auth().currentUser?.uid
-        if !keepingPage || listeningUID != uid { requests = [] }
+        if !keepingPage || listeningUID != uid {
+            requests = []
+            resetFocus()
+        }
         listeningUID = uid
         loading = true
         errorMessage = nil
@@ -1645,11 +1723,15 @@ struct PPAdminServiceRequestsSheet: View {
             loading = false
             guard let uid, uid == Auth.auth().currentUser?.uid, notification?.isCurrent != false else {
                 requests = []
+                resetFocus()
                 errorMessage = PPServiceText("Service_Error_NoPermission")
                 return
             }
             errorMessage = error?.localizedDescription
             requests = (items ?? []).compactMap(PPAdminServiceRequestItem.init(dict:))
+            if let heroRequestID, !requests.contains(where: { $0.id == heroRequestID }) {
+                resetFocus()
+            }
             if let requestID, error == nil {
                 if requests.first?.id == requestID {
                     notification?.acknowledgeIfCurrent()
@@ -1676,9 +1758,9 @@ struct PPAdminServiceRequestsSheet: View {
               req.customerUid != uid, req.providerUid == PPServiceOfficialOwnerID,
               req.operatorUID.isEmpty || req.operatorUID == uid else { return [] }
         switch req.status {
-        case "requested": return ["accept","decline"]
-        case "accepted": return ["start","cancel_by_provider"]
-        case "in_progress": return ["complete","cancel_by_provider"]
+        case "requested": return ["accept", "decline", "cancel_by_provider"]
+        case "accepted": return ["start", "complete", "cancel_by_provider"]
+        case "in_progress": return ["complete", "cancel_by_provider"]
         default: return []
         }
     }
@@ -1689,9 +1771,12 @@ struct PPAdminServiceRequestsSheet: View {
         notification == nil ? ["care", "review", "all"] : ["detail", "care", "review", "all"]
     }
 
-    // Only promote a reply the signed-in official operator may actually make.
-    // All other rows retain the manager's ordering, including the review lane.
+    // A tap takes priority over automatic promotion. Always resolve the ID
+    // against the current snapshot so status and permissions stay fresh.
     private var lead: PPAdminServiceRequestItem? {
+        if let heroRequestID, let focused = requests.first(where: { $0.id == heroRequestID }) {
+            return focused
+        }
         if lane == "care", let waiting = requests.first(where: {
             $0.status == "requested" && actions($0).contains("accept")
         }) { return waiting }
@@ -1707,32 +1792,62 @@ struct PPAdminServiceRequestsSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 15) {
-                    if typeSize.isAccessibilitySize {
-                        Text(PPServiceText("svc_requests")).font(AdminType.title2)
-                            .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 15) {
+                        if typeSize.isAccessibilitySize {
+                            Text(PPServiceText("svc_requests")).font(AdminType.title2)
+                                .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
+                        }
+                        laneSelector
+                        queue(proxy)
                     }
-                    laneSelector
-                    queue
+                    .padding(.horizontal, 17).padding(.top, 12).padding(.bottom, 24)
+                    .frame(maxWidth: 680).frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 17).padding(.top, 12).padding(.bottom, 24)
-                .frame(maxWidth: 680).frame(maxWidth: .infinity)
+                .id(lane)
             }
-            .id(lane)
         }
         .background(AdminSurface.background.ignoresSafeArea())
         .foregroundStyle(AdminSurface.primaryText)
         .tint(accent)
-        .sheet(item: $selected) { selection in
-            requestPanel(selection)
+        .sheet(item: $panelTarget) { requestPanel($0) }
+        .fullScreenCover(item: $activeChat) { chat in
+            SupportThreadView(thread: chat.thread, currentUID: chat.currentUID, canManage: chat.canManage)
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+                .navigationBarHidden(true)
         }
         .presentationDragIndicator(.visible)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .environment(\.locale, PPAdminServiceRequestItem.locale)
-        .onAppear { load() }
+        .onAppear { if registration == nil { load(keepingPage: true) } }
         .onChange(of: lane) { _, _ in pageSize = 40; load() }
-        .onDisappear { generation = UUID(); registration?.remove(); registration = nil }
+        .onDisappear {
+            openingChat = nil
+            generation = UUID()
+            registration?.remove()
+            registration = nil
+        }
+    }
+
+    private func resetFocus() {
+        heroRequestID = nil
+        heroFocus = nil
+        openingChat = nil
+        chatFailed = false
+    }
+
+    private func focus(_ id: String, in proxy: ScrollViewProxy) {
+        guard panelTarget == nil, requests.contains(where: { $0.id == id }) else { return }
+        if heroRequestID != id {
+            openingChat = nil
+            chatFailed = false
+        }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            heroRequestID = id
+            proxy.scrollTo(QueueAnchor.hero, anchor: .top)
+        }
+        heroFocus = id
     }
 
     private var header: some View {
@@ -1792,7 +1907,7 @@ struct PPAdminServiceRequestsSheet: View {
         .disabled(resolving)
     }
 
-    @ViewBuilder private var queue: some View {
+    @ViewBuilder private func queue(_ proxy: ScrollViewProxy) -> some View {
         if loading && requests.isEmpty {
             ProgressView().frame(maxWidth: .infinity, minHeight: 120)
         } else if let errorMessage {
@@ -1802,22 +1917,33 @@ struct PPAdminServiceRequestsSheet: View {
             }
             .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 32)
         } else if let lead {
-            card(lead).id(lead.id)
-            let others = requests.filter { $0.id != lead.id }
-            if !others.isEmpty {
+            ZStack(alignment: .top) {
+                card(lead)
+                    .id(lead.id)
+                    .transition(.opacity)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityFocused($heroFocus, equals: lead.id)
+            }
+            .id(QueueAnchor.hero)
+            if requests.count > 1 {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(PPServiceText("svc_other_requests")).font(AdminType.title3)
+                    Text(PPServiceText("svc_request_list")).font(AdminType.title3)
                         .padding(.horizontal, 3).accessibilityAddTraits(.isHeader)
                     LazyVStack(spacing: 0) {
-                        ForEach(others) { req in
-                            if req.id != others.first?.id { Divider() }
-                            Button { present(.detail, for: req) } label: {
-                                PPRequestSummary(request: req)
+                        ForEach(requests) { req in
+                            let active = req.id == lead.id
+                            Button { focus(req.id, in: proxy) } label: {
+                                PPRequestSummary(request: req, isSelected: active)
                             }
                             .buttonStyle(PPServicePressStyle())
+                            .accessibilityAddTraits(active ? .isSelected : [])
+                            .accessibilityHint(PPServiceText("svc_select_request_hint"))
+                            .overlay(alignment: .bottom) {
+                                if req.id != requests.last?.id && !active { Divider().padding(.horizontal, 13) }
+                            }
                         }
                     }
-                    .padding(.horizontal, 15)
+                    .padding(5)
                     .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
                 }
             }
@@ -1843,17 +1969,16 @@ struct PPAdminServiceRequestsSheet: View {
     private func card(_ req: PPAdminServiceRequestItem) -> some View {
         let assigned = isCare(req) && !req.isTerminal && !req.operatorUID.isEmpty &&
             req.operatorUID != Auth.auth().currentUser?.uid
-        return PPRequestCard(request: req, assignedElsewhere: assigned, history: { present(.history, for: req) }) {
-            let options = actions(req)
-            if !options.isEmpty {
-                actionLayout {
-                    ForEach(options, id: \.self) { op in
-                        let negative = isNegative(op)
-                        let symbol = op == "start" ? "play.fill" : "checkmark"
-                        actionButton(PPServiceText("svc_" + op), symbol: negative ? nil : symbol, secondary: negative) {
-                            present(.confirm(op, req.revision), for: req)
-                        }
+        let options = actions(req)
+        let chat: (() -> Void)? = canMessage(req) ? { openChat(for: req) } : nil
+        return PPRequestCard(request: req, assignedElsewhere: assigned, history: { present(.history, for: req) },
+                             chat: chat, openingChat: openingChat != nil, chatFailed: chatFailed && chat != nil) {
+            if let primary = options.first {
+                HStack(spacing: 10) {
+                    actionButton(PPServiceText("svc_" + primary), symbol: primary == "start" ? "play.fill" : "checkmark") {
+                        present(.confirm(primary, req.revision), for: req)
                     }
+                    if options.count > 1 { moreActions(Array(options.dropFirst()), for: req) }
                 }
             } else if canResolve(req) {
                 actionButton(PPServiceText("svc_resolve"), symbol: "checkmark.seal") {
@@ -1863,21 +1988,46 @@ struct PPAdminServiceRequestsSheet: View {
                 }
             }
         }
+        .disabled(openingChat != nil)
     }
 
-    private var actionLayout: AnyLayout {
-        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+    private func moreActions(_ operations: [String], for req: PPAdminServiceRequestItem) -> some View {
+        let items = operations.map { op in
+            PPMenuHelperItem(
+                id: op, title: PPServiceText("svc_" + op),
+                systemImage: op == "complete" ? "checkmark.circle" :
+                    (op == "decline" ? "xmark.circle" : "calendar.badge.minus"),
+                role: isNegative(op) ? .destructive : .standard
+            )
+        }
+        return PPMenuHelper(
+            title: req.reference,
+            items: items,
+            accessibilityLabel: PPServiceText("svc_request_actions"),
+            accessibilityValue: req.reference,
+            accessibilityIdentifier: "admin.serviceRequests.moreActions",
+            onSelect: { item in
+                guard operations.contains(item.id) else { return }
+                present(.confirm(item.id, req.revision), for: req)
+            }
+        ) {
+            Image(systemName: "ellipsis")
+                .font(.body.bold()).foregroundStyle(accent)
+                .frame(width: 54, height: 48)
+                .background(AdminSurface.primarySoft.opacity(0.65), in: RoundedRectangle(cornerRadius: 15))
+        }
+        .id(req.revision)
+        .disabled(resolving)
     }
 
     private func isNegative(_ operation: String) -> Bool {
         ["decline", "cancel_by_provider"].contains(operation)
     }
 
-    private func actionButton(_ title: String, symbol: String? = nil, secondary: Bool = false,
+    private func actionButton(_ title: String, symbol: String? = nil,
                               destructiveAction: Bool = false, perform: @escaping () -> Void) -> some View {
         let fill = scheme == .dark ? Color(red: 1, green: 0.58, blue: 0.69) : AdminSurface.primary
         let ink = scheme == .dark ? Color(red: 0.16, green: 0.05, blue: 0.09) : Color.white
-        let subdued = AdminSurface.secondaryText.opacity(0.09)
         return Button(role: destructiveAction ? .destructive : nil, action: perform) {
             HStack(spacing: 7) {
                 if let symbol { Image(systemName: symbol).font(.footnote.bold()).accessibilityHidden(true) }
@@ -1885,22 +2035,57 @@ struct PPAdminServiceRequestsSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
-            .frame(minWidth: 85, maxWidth: secondary && !typeSize.isAccessibilitySize ? nil : .infinity, minHeight: 48)
-            .foregroundStyle(secondary ? destructive : ink)
-            .background(secondary ? subdued : (destructiveAction ? destructive : fill),
-                        in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(ink)
+            .background(destructiveAction ? destructive : fill, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(PPServicePressStyle())
         .disabled(resolving)
     }
 
-    // One sheet owns detail, history and confirmation. Never retarget a decision
-    // to a different row when the listener reorders the queue.
+    // Service operators can only initiate official customer support for their own actionable work.
+    private func canMessage(_ req: PPAdminServiceRequestItem) -> Bool {
+        guard !actions(req).isEmpty, let uid = listeningUID,
+              !req.customerUid.isEmpty, req.customerUid != PPServiceOfficialOwnerID,
+              req.customerUid == req.customerUid.trimmingCharacters(in: .whitespacesAndNewlines),
+              !req.customerUid.contains("/"), PPServiceManager.shared().currentAdminCanReadServices()
+        else { return false }
+        let caps = AdminSupportChatLauncher.currentStaffCapabilities()
+        return caps.staffUID == uid && caps.canManage
+    }
+
+    private func openChat(for req: PPAdminServiceRequestItem) {
+        guard openingChat == nil, activeChat == nil, panelTarget == nil, !resolving,
+              let uid = listeningUID, let current = lead, current.id == req.id,
+              current.customerUid == req.customerUid, canMessage(current) else { return }
+        let token = UUID()
+        heroRequestID = current.id
+        openingChat = token
+        chatFailed = false
+        AdminSupportChatLauncher.openCustomerChat(
+            customerUID: current.customerUid, customerName: current.customerName, customerPhotoURL: nil,
+            orderID: nil, requestID: current.id, sourceScreen: "service_requests"
+        ) { result in
+            guard openingChat == token else { return }
+            openingChat = nil
+            guard let latest = lead, latest.id == current.id, latest.customerUid == current.customerUid,
+                  listeningUID == uid, canMessage(latest) else { return }
+            guard case .success(let chat) = result, chat.currentUID == uid, chat.canManage,
+                  !chat.thread.isPartnerSupport, chat.thread.customerID == latest.customerUid,
+                  chat.thread.id == AdminSupportChatLauncher.canonicalCustomerThreadID(customerUID: latest.customerUid)
+            else {
+                chatFailed = true
+                return
+            }
+            activeChat = chat
+        }
+    }
+
+    // The hero selection is independent of the request and revision being confirmed.
     private func present(_ next: Panel, for req: PPAdminServiceRequestItem) {
-        guard !resolving, selected == nil || selected?.id == req.id else { return }
+        guard !resolving, panelTarget == nil, openingChat == nil, lead?.id == req.id else { return }
         guard let uid = listeningUID, uid == Auth.auth().currentUser?.uid,
-              selected == nil || selected?.actorUID == uid,
               PPServiceManager.shared().currentAdminCanReadServices(), notification?.isCurrent != false else {
             generation = UUID()
             registration?.remove()
@@ -1910,25 +2095,20 @@ struct PPAdminServiceRequestsSheet: View {
             errorMessage = PPServiceText("Service_Error_NoPermission")
             return
         }
-        returnToDetail = selected != nil
+        heroRequestID = req.id
         operationError = nil
-        panel = next
-        if selected == nil { selected = Selection(id: req.id, actorUID: uid) }
+        panelTarget = PanelTarget(id: req.id, actorUID: uid, panel: next)
     }
 
     private func closePanel() {
         guard !resolving else { return }
         operationError = nil
-        if returnToDetail {
-            returnToDetail = false
-            panel = .detail
-        } else {
-            selected = nil
-        }
+        panelTarget = nil
     }
 
-    private func requestPanel(_ selection: Selection) -> some View {
-        NavigationStack {
+    private func requestPanel(_ selection: PanelTarget) -> some View {
+        let panel = selection.panel
+        return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if typeSize.isAccessibilitySize {
@@ -1938,7 +2118,7 @@ struct PPAdminServiceRequestsSheet: View {
                         Text(errorMessage).font(AdminType.body)
                     } else if let req = requests.first(where: { $0.id == selection.id }),
                               notification?.isCurrent != false, selection.actorUID == Auth.auth().currentUser?.uid {
-                        panelContent(req)
+                        panelContent(req, panel: panel)
                     } else {
                         Text(PPServiceText("svc_stale")).font(AdminType.body)
                     }
@@ -1953,7 +2133,7 @@ struct PPAdminServiceRequestsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(returnToDetail ? PPServiceText("svc_back") : panel.dismissTitle) { closePanel() }
+                    Button(panel.dismissTitle) { closePanel() }
                         .disabled(resolving)
                 }
             }
@@ -1964,10 +2144,8 @@ struct PPAdminServiceRequestsSheet: View {
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
     }
 
-    @ViewBuilder private func panelContent(_ req: PPAdminServiceRequestItem) -> some View {
+    @ViewBuilder private func panelContent(_ req: PPAdminServiceRequestItem, panel: Panel) -> some View {
         switch panel {
-        case .detail:
-            card(req)
         case .history:
             PPRequestPair {
                 Text(req.title).font(AdminType.title3)
@@ -2047,8 +2225,8 @@ struct PPAdminServiceRequestsSheet: View {
     private func submit(_ id: String, revision: Int, operation: String) {
         guard !resolving else { return }
         let review = operation == "admin_resolve"
-        guard let selected, selected.id == id, errorMessage == nil, notification?.isCurrent != false,
-              selected.actorUID == Auth.auth().currentUser?.uid,
+        guard let panelTarget, panelTarget.id == id, errorMessage == nil, notification?.isCurrent != false,
+              panelTarget.actorUID == Auth.auth().currentUser?.uid,
               let current = requests.first(where: { $0.id == id && $0.revision == revision }),
               review ? (canResolve(current) && validResolution) : actions(current).contains(operation) else {
             operationError = PPServiceText("svc_stale")
@@ -2073,7 +2251,7 @@ struct PPAdminServiceRequestsSheet: View {
         if let error {
             operationError = error.localizedDescription
         } else {
-            selected = nil
+            panelTarget = nil
         }
     }
 }
