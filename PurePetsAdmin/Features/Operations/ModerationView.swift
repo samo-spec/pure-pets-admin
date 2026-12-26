@@ -804,7 +804,7 @@ struct AdminModerationView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                AdminSovereignNavigationBar(title: mc("Inbox"), statusDotColor: nil, onBack: {
+                AdminSovereignNavigationBar(title: mc("Inbox"), statusDotColor: nil, customTopSpacing: 0, onBack: {
                     if let onDismiss { onDismiss() } else { dismiss() }
                 }) {
                     HStack(spacing: 6) {
@@ -1085,7 +1085,7 @@ private struct AdminChatReportDossierSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AdminSovereignNavigationBar(title: mc("ChatCase"), statusDotColor: nil, onBack: { viewModel.file = nil }) {
+            AdminSovereignNavigationBar(title: mc("ChatCase"), statusDotColor: nil, customTopSpacing: 0, onBack: { viewModel.file = nil }) {
                 AdminSquircleActionButton(systemImage: "book.closed", accessibilityLabel: mc("Guidelines")) {
                     viewModel.showStandardsSheet = true
                 }
@@ -1157,7 +1157,7 @@ private struct AdminChatReportDossierSheet: View {
             Text(label).font(AdminType.footnoteBold).foregroundStyle(AdminSurface.secondaryText)
             HStack {
                 Text(value.isEmpty ? mc("Unknown") : value)
-                    .font(.footnote.monospaced()).textSelection(.enabled)
+                    .font(AdminType.footnote.monospacedDigit()).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !value.isEmpty {
@@ -1404,7 +1404,7 @@ private struct AdminModerationDossierSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AdminSovereignNavigationBar(title: mc(isReport ? "ListingCase" : "Publication"), statusDotColor: nil, onBack: onBack) {
+            AdminSovereignNavigationBar(title: mc(isReport ? "ListingCase" : "Publication"), statusDotColor: nil, customTopSpacing: 0, onBack: onBack) {
                 AdminSquircleActionButton(systemImage: "book.closed", accessibilityLabel: mc("Guidelines")) {
                     viewModel.showStandardsSheet = true
                 }
@@ -1713,7 +1713,7 @@ private struct AdminModerationDossierSheet: View {
                 icon: "doc.text.magnifyingglass",
                 label: mc("DocumentID"),
                 value: item.id,
-                isMonospace: true,
+                isTechnicalIdentifier: true,
                 copyable: true
             )
 
@@ -1724,7 +1724,7 @@ private struct AdminModerationDossierSheet: View {
                 icon: "tray.full.fill",
                 label: mc("Collection"),
                 value: item.collectionName,
-                isMonospace: true,
+                isTechnicalIdentifier: true,
                 copyable: false
             )
 
@@ -1735,20 +1735,21 @@ private struct AdminModerationDossierSheet: View {
                 icon: "person.text.rectangle.fill",
                 label: mc("OwnerID"),
                 value: item.ownerID.isEmpty ? mc("Unknown") : item.ownerID,
-                isMonospace: !item.ownerID.isEmpty,
+                isTechnicalIdentifier: !item.ownerID.isEmpty,
                 copyable: !item.ownerID.isEmpty
             )
 
-            forensicDivider
-
-            forensicRow(
-                id: "createdAt",
-                icon: "calendar.badge.clock",
-                label: mc("CreatedAt"),
-                value: caseDate(item.createdAt),
-                isMonospace: false,
-                copyable: false
-            )
+            if item.createdAt != .distantPast {
+                forensicDivider
+                forensicRow(
+                    id: "createdAt",
+                    icon: "calendar.badge.clock",
+                    label: mc("CreatedAt"),
+                    value: caseDate(item.createdAt),
+                    isTechnicalIdentifier: false,
+                    copyable: false
+                )
+            }
         }
     }
 
@@ -1763,14 +1764,15 @@ private struct AdminModerationDossierSheet: View {
         icon: String,
         label: String,
         value: String,
-        isMonospace: Bool,
+        isTechnicalIdentifier: Bool,
         copyable: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(label, systemImage: icon).font(AdminType.footnoteBold).foregroundStyle(AdminSurface.secondaryText)
             HStack {
                 Text(verbatim: value)
-                    .font(isMonospace ? .footnote.monospaced() : AdminType.callout)
+                    .font(isTechnicalIdentifier ? AdminType.footnote.monospacedDigit() : AdminType.callout)
+                    .environment(\.layoutDirection, isTechnicalIdentifier ? .leftToRight : (Language.isRTL() ? .rightToLeft : .leftToRight))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)

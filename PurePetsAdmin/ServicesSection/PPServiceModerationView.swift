@@ -214,6 +214,7 @@ final class PPServiceModerationHostingController: UIViewController {
 
 private struct PPServiceModerationScreen: View {
     @ObservedObject var draft: PPServiceModerationDraft
+    @StateObject private var directory = PPServiceBusinessDirectory()
     let close: () -> Void
     let reload: () -> Void
     let save: (PPServiceModel, PPServiceModel, String) -> Void
@@ -317,6 +318,7 @@ private struct PPServiceModerationScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(service.category.isEmpty ? service.localizedTypeName() : service.category).font(AdminType.captionBold).foregroundStyle(AdminSurface.primary)
                 Text(service.title).font(AdminType.title).fixedSize(horizontal: false, vertical: true)
+                PPServiceOwnerLabel(service: service, directory: directory)
                 Text(PPServicePrice(service.price)).font(AdminType.headline).environment(\.layoutDirection, .leftToRight)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.padding(.vertical, 4)

@@ -309,14 +309,14 @@ public final class PPServiceEditorViewModel: ObservableObject {
             self.creationDate = s.timestamp ?? s.createdAt ?? Date()
             self.existingImageURL = s.imageURL
             self.blurHash = s.blurHash
-            self.ownerID = !s.serviceOwnerID.isEmpty ? s.serviceOwnerID : (Auth.auth().currentUser?.uid ?? "")
+            self.ownerID = s.serviceOwnerID
             var extras = s.extraFields
             if let details = extras.removeValue(forKey: PPServiceDetailsDraft.key) as? [String: Any] {
                 self.customerDetails = PPServiceDetailsDraft(details)
             }
             self.extraJSONText = PPServiceEditorViewModel.prettyJSON(from: extras)
         } else {
-            self.ownerID = Auth.auth().currentUser?.uid ?? ""
+            self.ownerID = PPServiceOfficialOwnerID
             self.creationDate = Date()
             self.isAllCategories = true
             self.selectedSpeciesIDs = []
@@ -2247,6 +2247,7 @@ public struct PPServiceGovernanceCard: View {
                             .foregroundColor(AdminSurface.secondaryText)
 
                         TextField(Language.get("Service_Field_OwnerID", alter: "Owner UID"), text: $viewModel.ownerID)
+                            .disabled(!(viewModel.originalService?.serviceOwnerID ?? "").isEmpty)
                             .font(AdminType.caption1.monospaced())
                             .foregroundColor(AdminSurface.primaryText)
                             .padding(.horizontal, 12)

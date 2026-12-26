@@ -63,6 +63,7 @@ final class PPServiceDetailHostingController: UIViewController {
 
 private struct PPServiceDetailScreen: View {
     @ObservedObject var state: PPServiceDetailState
+    @StateObject private var directory = PPServiceBusinessDirectory()
     let action: (PPServiceDetailAction) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -220,6 +221,7 @@ private struct PPServiceDetailScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
                 .accessibilityAddTraits(.isHeader)
+            PPServiceOwnerLabel(service: service, directory: directory)
         }
     }
 

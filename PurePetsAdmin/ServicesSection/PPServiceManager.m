@@ -11,6 +11,7 @@
 @import FirebaseStorage;
 
 static NSString * const kPPServicesCollection = @"serviceOffers";
+NSString * const PPServiceOfficialOwnerID = @"PUIDPOFFICILAL20262214";
 NSString * const PPServiceManagerErrorDomain = @"pp.service.manager";
 NSInteger const PPServiceCommandAwaitingConfirmationCode = 202;
 NSString * const PPServiceCommandIDKey = @"pp.service.commandID";
@@ -71,41 +72,101 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
     return items.copy;
 }
 
-- (id<FIRListenerRegistration>)observeQuery:(FIRQuery *)query reportsCacheState:(BOOL)reportsCacheState onChange:(PPServiceArrayBlock)onChange {
+- (id<FIRListenerRegistration>)observeQuery:(FIRQuery *)query reportsCacheState:(BOOL)reportsCacheState onChange:(PPServicePageBlock)onChange {
+    NSString *actor = FIRAuth.auth.currentUser.uid;
     if (![self currentAdminCanReadServices]) {
-        [self completeArray:nil error:[self error:403 key:@"Service_Error_NoPermission"] completion:onChange];
+        onChange(nil, nil, [self error:403 key:@"Service_Error_NoPermission"]);
         return nil;
     }
     return [query addSnapshotListenerWithIncludeMetadataChanges:reportsCacheState listener:^(FIRQuerySnapshot *snapshot, NSError *error) {
-        if (![self currentAdminCanReadServices]) {
-            [self completeArray:nil error:[self error:403 key:@"Service_Error_NoPermission"] completion:onChange];
+        if (![actor isEqualToString:FIRAuth.auth.currentUser.uid] || ![self currentAdminCanReadServices]) {
+            onChange(nil, nil, [self error:403 key:@"Service_Error_NoPermission"]);
             return;
         }
         NSError *stateError = [self localizedReadError:error];
         if (reportsCacheState && !error && (snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites)) {
             stateError = [self error:299 key:@"Service_Workspace_CachedData"];
         }
-        [self completeArray:(snapshot ? [self models:snapshot.documents] : nil) error:stateError completion:onChange];
+        onChange(snapshot ? [self models:snapshot.documents] : nil, snapshot.documents.lastObject, stateError);
     }];
 }
 
 - (id<FIRListenerRegistration>)observeAllServices:(PPServiceArrayBlock)onChange {
-    return [self observeQuery:self.collection reportsCacheState:NO onChange:onChange];
+    return [self observeQuery:self.collection reportsCacheState:NO onChange:^(NSArray *items, FIRDocumentSnapshot *cursor, NSError *error) {
+        [self completeArray:items error:error completion:onChange];
+    }];
 }
 
-- (id<FIRListenerRegistration>)observeServicePageWithLimit:(NSInteger)limit onChange:(PPServiceArrayBlock)onChange {
-    FIRQuery *query = [[self.collection queryOrderedByFieldPath:FIRFieldPath.documentID] queryLimitedTo:MAX(1, MIN(limit, 200))];
+- (FIRQuery *)catalogQueryForScope:(PPServiceCatalogScope)scope limit:(NSInteger)limit {
+    FIRQuery *query = self.collection;
+    switch (scope) {
+        case PPServiceCatalogScopeOfficial:
+            query = [query queryWhereField:@"serviceOwnerID" isEqualTo:PPServiceOfficialOwnerID];
+            break;
+        case PPServiceCatalogScopePartners:
+            query = [[query queryWhereField:@"serviceOwnerID" isNotEqualTo:PPServiceOfficialOwnerID]
+                     queryOrderedByField:@"serviceOwnerID"];
+            break;
+        case PPServiceCatalogScopeUnassigned:
+            // A field predicate would skip legacy documents with no owner field.
+            // Page in document order and let the workspace isolate unassigned rows.
+            break;
+    }
+    return [[query queryOrderedByFieldPath:FIRFieldPath.documentID] queryLimitedTo:MAX(1, MIN(limit, 200))];
+}
+
+- (id<FIRListenerRegistration>)observeServicePageForScope:(PPServiceCatalogScope)scope limit:(NSInteger)limit onChange:(PPServicePageBlock)onChange {
+    FIRQuery *query = [self catalogQueryForScope:scope limit:limit];
     return [self observeQuery:query reportsCacheState:YES onChange:onChange];
 }
 
-- (void)fetchServicePageAfterServiceID:(nullable NSString *)serviceID limit:(NSInteger)limit completion:(PPServiceArrayBlock)completion {
+- (void)fetchServicePageForScope:(PPServiceCatalogScope)scope afterDocument:(FIRDocumentSnapshot *)cursor
+                          limit:(NSInteger)limit completion:(PPServicePageBlock)completion {
+    NSString *actor = FIRAuth.auth.currentUser.uid;
     if (![self currentAdminCanReadServices]) {
-        [self completeArray:nil error:[self error:403 key:@"Service_Error_NoPermission"] completion:completion]; return;
+        completion(nil, nil, [self error:403 key:@"Service_Error_NoPermission"]); return;
     }
-    FIRQuery *query = [[self.collection queryOrderedByFieldPath:FIRFieldPath.documentID] queryLimitedTo:MAX(1, MIN(limit, 200))];
-    if (serviceID.length) query = [query queryStartingAfterValues:@[serviceID]];
+    FIRQuery *query = [[self catalogQueryForScope:scope limit:limit] queryStartingAfterDocument:cursor];
     [query getDocumentsWithSource:FIRFirestoreSourceServer completion:^(FIRQuerySnapshot *snapshot, NSError *error) {
-        [self completeArray:(error ? nil : [self models:snapshot.documents]) error:[self localizedReadError:error] completion:completion];
+        if (![actor isEqualToString:FIRAuth.auth.currentUser.uid] || ![self currentAdminCanReadServices]) {
+            completion(nil, nil, [self error:403 key:@"Service_Error_NoPermission"]); return;
+        }
+        completion(error ? nil : [self models:snapshot.documents], snapshot.documents.lastObject, [self localizedReadError:error]);
+    }];
+}
+
+- (BOOL)canReadServiceBusinessNames {
+    PPStaffDoc *staff = PPStaffAuth.shared.cachedCurrentStaff;
+    return [self currentAdminCanReadServices] && (staff.isAdmin || [staff hasPermission:kStaffPermProvidersView]);
+}
+
+- (void)fetchServiceBusinessNameForOwnerID:(NSString *)ownerID completion:(void (^)(NSString *))completion {
+    NSString *actor = FIRAuth.auth.currentUser.uid;
+    if (![self canReadServiceBusinessNames] || ![self validID:ownerID] ||
+        [ownerID isEqualToString:PPServiceOfficialOwnerID]) {
+        completion(nil);
+        return;
+    }
+    // The service company is distinct from both the personal profile and other
+    // businesses on this UID. Never substitute a contact or account name.
+    NSString *profileID = [ownerID stringByAppendingString:@"_service"];
+    FIRDocumentReference *profile = [[self.db collectionWithPath:@"providerProfiles"] documentWithPath:profileID];
+    [profile getDocumentWithSource:FIRFirestoreSourceServer completion:^(FIRDocumentSnapshot *snapshot, NSError *error) {
+        NSDictionary *data = snapshot.data;
+        if (error || ![actor isEqualToString:FIRAuth.auth.currentUser.uid] || ![self canReadServiceBusinessNames] ||
+            ![ownerID isEqual:data[@"userId"]] || (data[@"providerType"] && ![@"service" isEqual:data[@"providerType"]])) {
+            completion(nil);
+            return;
+        }
+        NSDictionary *projections = PPSafeDict(data[@"domainProjections"]);
+        NSDictionary *publicProfile = PPSafeDict(projections[@"public"]);
+        for (id value in @[publicProfile[@"businessTradeName"] ?: @"", data[@"businessTradeName"] ?: @"",
+                           data[@"tradeName"] ?: @"", data[@"businessName"] ?: @"", data[@"companyName"] ?: @""]) {
+            if (![value isKindOfClass:NSString.class]) continue;
+            NSString *name = [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (name.length) { completion(name); return; }
+        }
+        completion(nil);
     }];
 }
 
@@ -186,7 +247,7 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
     candidate.serviceID = service.serviceID.length ? service.serviceID : NSUUID.UUID.UUIDString;
     // Keep the ID stable for a repeat of the same editor submission.
     service.serviceID = candidate.serviceID;
-    if (!candidate.serviceOwnerID.length) candidate.serviceOwnerID = FIRAuth.auth.currentUser.uid ?: @"";
+    if (!candidate.serviceOwnerID.length) candidate.serviceOwnerID = PPServiceOfficialOwnerID;
     if (![self validateContent:candidate completion:completion]) return;
     [self resolveImage:image candidate:candidate completion:^(NSError *error) {
         if (error) { [self completeVoid:error completion:completion]; return; }
@@ -534,14 +595,23 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
 #pragma mark - Service Requests & Dispute Resolution
 
 - (id<FIRListenerRegistration> _Nullable)observeServiceRequests:(void (^)(NSArray<NSDictionary<NSString *, id> *> * _Nullable requests, NSError * _Nullable error))onChange {
+    return [self observeRequestLane:@"all" limit:100 onChange:onChange];
+}
+
+- (id<FIRListenerRegistration>)observeRequestLane:(NSString *)lane limit:(NSInteger)limit
+    onChange:(void (^)(NSArray<NSDictionary<NSString *, id> *> *, NSError *))onChange {
+    NSString *actor = FIRAuth.auth.currentUser.uid;
     if (![self currentAdminCanReadServices]) {
         NSError *err = [self error:403 key:@"Service_Error_NoPermission"];
         dispatch_async(dispatch_get_main_queue(), ^{ if (onChange) onChange(nil, err); });
         return nil;
     }
-    FIRQuery *query = [[self.db collectionWithPath:@"serviceRequests"] queryLimitedTo:100];
+    FIRQuery *query = [self.db collectionWithPath:@"serviceRequests"];
+    if ([lane isEqualToString:@"care"]) query = [query queryWhereField:@"providerUid" isEqualTo:PPServiceOfficialOwnerID];
+    if ([lane isEqualToString:@"review"]) query = [query queryWhereField:@"status" isEqualTo:@"disputed"];
+    query = [[query queryOrderedByField:@"updatedAt" descending:YES] queryLimitedTo:MAX(1,limit)];
     return [query addSnapshotListener:^(FIRQuerySnapshot * _Nullable snapshot, NSError * _Nullable error) {
-        if (![self currentAdminCanReadServices]) {
+        if (![actor isEqualToString:FIRAuth.auth.currentUser.uid] || ![self currentAdminCanReadServices]) {
             NSError *err = [self error:403 key:@"Service_Error_NoPermission"];
             dispatch_async(dispatch_get_main_queue(), ^{ if (onChange) onChange(nil, err); });
             return;
@@ -566,6 +636,10 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
                 @"serviceId": [d[@"serviceId"] isKindOfClass:NSString.class] ? d[@"serviceId"] : @"",
                 @"serviceTitle": [d[@"serviceTitle"] isKindOfClass:NSString.class] ? d[@"serviceTitle"] : @"",
                 @"customerUid": [d[@"customerUid"] isKindOfClass:NSString.class] ? d[@"customerUid"] : @"",
+                @"operatorUid": d[@"operatorUid"] ?: @"",
+                @"preferredDateMs": d[@"preferredDateMs"] ?: NSNull.null,
+                @"quotedPrice": d[@"quotedPrice"] ?: NSNull.null,
+                @"currency": d[@"currency"] ?: @"QAR",
                 @"customerName": [d[@"customerName"] isKindOfClass:NSString.class] ? d[@"customerName"] : @"",
                 @"providerUid": [d[@"providerUid"] isKindOfClass:NSString.class] ? d[@"providerUid"] : @"",
                 @"providerName": [d[@"providerName"] isKindOfClass:NSString.class] ? d[@"providerName"] : @"",
@@ -613,6 +687,49 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
             @"resolutionNote": trimmedNote
         }
     };
+    [self sendRequestEnvelope:envelope actor:actorUID completion:completion];
+}
+
+- (void)loadRequestHistory:(NSString *)requestID
+                completion:(void (^)(NSArray<NSDictionary<NSString *,id> *> *, NSError *))completion {
+    NSString *actor = FIRAuth.auth.currentUser.uid;
+    if (!actor.length || ![self currentAdminCanReadServices] || ![self validID:requestID]) {
+        completion(@[], [self error:403 key:@"Service_Error_NoPermission"]);
+        return;
+    }
+    FIRCollectionReference *events = [[[self.db collectionWithPath:@"serviceRequests"]
+        documentWithPath:requestID] collectionWithPath:@"events"];
+    [[events queryOrderedByField:@"createdAt" descending:YES] getDocumentsWithSource:FIRFirestoreSourceServer
+        completion:^(FIRQuerySnapshot *snapshot, NSError *error) {
+        if (![actor isEqualToString:FIRAuth.auth.currentUser.uid] || ![self currentAdminCanReadServices]) {
+            completion(@[], [self error:403 key:@"Service_Error_NoPermission"]);
+            return;
+        }
+        if (error) { completion(@[], [self localizedReadError:error]); return; }
+        NSMutableArray *changes = [NSMutableArray array];
+        for (FIRQueryDocumentSnapshot *doc in snapshot.documents) {
+            NSDictionary *event = doc.data;
+            if (![event[@"toStatus"] isKindOfClass:NSString.class] || ![event[@"createdAt"] isKindOfClass:FIRTimestamp.class]) continue;
+            [changes addObject:@{@"id":doc.documentID, @"status":event[@"toStatus"],
+                @"date":[(FIRTimestamp *)event[@"createdAt"] dateValue]}];
+        }
+        completion(changes.copy, nil);
+    }];
+}
+
+- (void)operateRequest:(NSString *)requestID operation:(NSString *)operation revision:(NSInteger)revision
+    completion:(PPServiceVoidBlock)completion {
+    if (![self requireManage:completion]) return;
+    [self sendRequestEnvelope:@{@"operation": operation, @"requestId": requestID,
+        @"expectedRevision": @(revision), @"asOfficialOperator": @YES, @"payload": @{}}
+        actor:FIRAuth.auth.currentUser.uid completion:completion];
+}
+
+- (void)sendRequestEnvelope:(NSDictionary *)envelope actor:(NSString *)actorUID completion:(PPServiceVoidBlock)completion {
+    if (!actorUID.length) {
+        [self completeVoid:[self error:403 key:@"Service_Error_NoPermission"] completion:completion];
+        return;
+    }
     NSError *jsonError = nil;
     NSData *data = [NSJSONSerialization dataWithJSONObject:envelope options:NSJSONWritingSortedKeys error:&jsonError];
     if (!data) {
@@ -639,7 +756,9 @@ NSString * const PPServiceCommandAcceptedKey = @"pp.service.commandAccepted";
             return;
         }
         NSDictionary *receipt = [result.data isKindOfClass:NSDictionary.class] ? result.data : @{};
-        BOOL ok = [receipt[@"ok"] isKindOfClass:NSNumber.class] && [receipt[@"ok"] boolValue];
+        BOOL ok = [receipt[@"ok"] isKindOfClass:NSNumber.class] && [receipt[@"ok"] boolValue] &&
+            [receipt[@"requestId"] isEqual:envelope[@"requestId"]] &&
+            [receipt[@"revision"] integerValue] == [envelope[@"expectedRevision"] integerValue] + 1;
         [self completeVoid:(ok ? nil : [self error:500 key:@"Service_Error_CommandFailed"]) completion:completion];
     }];
 }
