@@ -1102,6 +1102,10 @@ typedef NS_ENUM(NSInteger, PPAdminNotificationLens) {
     PPAdminNotificationContext *context = [AppDelegate pp_notificationContextForInbox:m uid:self.uid];
     if (!context) return;
     [PPFunc pp_playTapEffect];
+    if (context.adoptionCaseType.length) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToAdoptionCaseNotification object:context];
+        return;
+    }
     if (context.isServiceRequest) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToServiceRequestNotification object:context];
         return;

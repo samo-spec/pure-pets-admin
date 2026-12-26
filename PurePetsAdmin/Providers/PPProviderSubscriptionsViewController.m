@@ -6,6 +6,7 @@
 #import "PPStaffAuth.h"
 #import "PPAlertHelper.h"
 #import <math.h>
+#import <CommonCrypto/CommonDigest.h>
 #import "Language.h"
 #import "Styling.h"
 #import "PPFirebaseCompat.h"
@@ -961,6 +962,20 @@ static NSString *PPSSubCommandSymbol(NSString *action) {
     return symbols[action] ?: @"calendar";
 }
 
+// Rebuild the same organization intent after a lost response or relaunch.
+// Audit notes and raw command bodies stay out of preferences.
+static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payload) {
+    NSMutableDictionary *body = payload.mutableCopy;
+    [body removeObjectForKey:@"idempotencyKey"];
+    NSData *data = [NSJSONSerialization dataWithJSONObject:@[actor, body] options:NSJSONWritingSortedKeys error:nil];
+    if (!data.length) return nil;
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+    NSMutableString *key = [NSMutableString stringWithString:@"org-"];
+    for (NSUInteger i = 0; i < sizeof(digest); i++) [key appendFormat:@"%02x", (unsigned int)digest[i]];
+    return key.copy;
+}
+
 @implementation PPSSubscriptionDetailController
 - (NSString *)draftKey { return [NSString stringWithFormat:@"PPPartnerSub.Pending.%@.%@", self.actorUID, self.profileID]; }
 - (BOOL)canRead {
@@ -1131,6 +1146,12 @@ static NSString *PPSSubCommandSymbol(NSString *action) {
             }
             if (!requestedPlan) { [PPAlertHelper showWarningIn:self title:kLang(@"PartnerReq_Changed") subtitle:kLang(@"PartnerReq_RefreshBeforeReview")]; return; }
         }
+        if ([self.partner[@"providerType"] isEqual:@"organization"] &&
+            ([requestedAction isEqual:@"create"] && [action isEqual:@"approve_request"] &&
+             [self.partner[@"version"] integerValue] == 0 && ![requestedPlan[@"id"] isEqual:self.partner[@"planId"]])) {
+            [PPAlertHelper showWarningIn:self title:kLang(@"PartnerReq_Changed") subtitle:kLang(@"PartnerReq_RefreshBeforeReview")];
+            return;
+        }
         self.reviewingRequestID = PPSSubString(request[@"requestId"]);
         [self confirmAction:[action isEqualToString:@"reject_request"] ? @"reject_request" : requestedAction plan:requestedPlan];
         return;
@@ -1139,6 +1160,10 @@ static NSString *PPSSubCommandSymbol(NSString *action) {
         NSMutableArray<NSDictionary *> *choices = [NSMutableArray array];
         NSMutableArray<NSString *> *titles = [NSMutableArray array];
         for (NSDictionary *plan in self.plans) {
+            if ([self.partner[@"providerType"] isEqual:@"organization"] &&
+                (![plan[@"providerType"] isEqual:@"organization"] || ![plan[@"status"] isEqual:@"active"] ||
+                 PPSSubString(plan[@"planHash"]).length != 64 ||
+                 ([action isEqual:@"create"] && [self.partner[@"version"] integerValue] == 0 && ![plan[@"id"] isEqual:self.partner[@"planId"]]))) continue;
             if ([action isEqualToString:@"change_plan"] && [PPSSubString(plan[@"id"]) isEqualToString:PPSSubString(self.partner[@"planId"])]) continue;
             NSString *title = [NSString stringWithFormat:@"%@ · %@", PPProviderLocalizedText(PPSSubDict(plan[@"name"]), PPSSubString(plan[@"id"])), PPProviderLocalizedBillingInterval(plan[@"billingInterval"])];
             [choices addObject:[plan copy]]; [titles addObject:title];
@@ -1157,6 +1182,19 @@ static NSString *PPSSubCommandSymbol(NSString *action) {
 - (void)confirmAction:(NSString *)action plan:(NSDictionary *)plan {
     NSDictionary *reviewedPartner = [self.partner copy]; NSDictionary *reviewedPlan = [plan copy];
     NSString *reviewedProfileID = [self.profileID copy]; NSNumber *reviewedVersion = [reviewedPartner[@"version"] copy] ?: @0;
+    if ([reviewedPartner[@"providerType"] isEqual:@"organization"]) {
+        BOOL choosesPlan = [action isEqual:@"create"] || [action isEqual:@"change_plan"];
+        if (![reviewedPartner[@"version"] isKindOfClass:NSNumber.class] ||
+            ([action isEqual:@"create"] && [reviewedPartner[@"status"] isEqual:@"unmanaged"] &&
+             (reviewedVersion.integerValue != 0 || ![reviewedPlan[@"id"] isEqual:reviewedPartner[@"planId"]])) ||
+            (choosesPlan && (![reviewedPlan[@"providerType"] isEqual:@"organization"] ||
+                             ![reviewedPlan[@"status"] isEqual:@"active"] ||
+                             PPSSubString(reviewedPlan[@"planHash"]).length != 64))) {
+            self.reviewingRequestID = nil;
+            [self loadDossier];
+            return;
+        }
+    }
     NSString *reviewedRequestID = [self.reviewingRequestID copy]; self.reviewingRequestID = nil;
     PPSSubscriptionConfirmationController *form = [PPSSubscriptionConfirmationController new];
     form.partner = reviewedPartner; form.action = action; form.plan = reviewedPlan;
@@ -1167,7 +1205,14 @@ static NSString *PPSSubCommandSymbol(NSString *action) {
             @"reason":reason, @"idempotencyKey":NSUUID.UUID.UUIDString.lowercaseString} mutableCopy];
         if (reviewedPlan) { payload[@"planId"] = PPSSubString(reviewedPlan[@"id"]); payload[@"expectedPlanHash"] = PPSSubString(reviewedPlan[@"planHash"]); }
         if (reviewedRequestID.length) payload[@"requestId"] = reviewedRequestID;
-        self.pendingCommand = payload.copy; [[NSUserDefaults standardUserDefaults] setObject:self.pendingCommand forKey:self.draftKey];
+        BOOL organization = [reviewedPartner[@"providerType"] isEqual:@"organization"];
+        if (organization) {
+            NSString *intent = PPSOrganizationTermIntent(self.actorUID, payload);
+            if (!intent.length) { [self loadDossier]; return; }
+            payload[@"idempotencyKey"] = intent;
+        }
+        self.pendingCommand = payload.copy;
+        if (!organization) [[NSUserDefaults standardUserDefaults] setObject:self.pendingCommand forKey:self.draftKey];
         [self sendPending];
     };
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:form];

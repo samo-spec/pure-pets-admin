@@ -219,6 +219,8 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
 @property (nonatomic, copy, readwrite) NSString *requestID;
 @property (nonatomic, assign, readwrite) BOOL isOrderSupport;
 @property (nonatomic, assign, readwrite) BOOL isServiceRequest;
+@property (nonatomic, copy, readwrite) NSString *adoptionCaseType;
+@property (nonatomic, copy, readwrite) NSString *adoptionCaseID;
 @property (nonatomic, assign, readwrite) BOOL prefersSupport;
 @property (nonatomic, assign, readwrite) BOOL fromInbox;
 @property (nonatomic, assign) BOOL acknowledgmentSent;
@@ -275,6 +277,8 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
         (active.length && ![active isEqualToString:uid])) return nil;
     PPAdminNotificationContext *context = [PPAdminNotificationContext new];
     context.targetUID = uid;
+    context.adoptionCaseType = @"";
+    context.adoptionCaseID = @"";
     context.sessionEpoch = epoch;
     context.notificationID = PPAdminRouteTrimmedString(payload[@"notificationId"] ?: meta[@"notificationId"]);
     context.orderID = PPAdminRouteTrimmedString(payload[@"orderId"] ?: meta[@"orderId"] ?: payload[@"orderID"] ?: meta[@"orderID"]);
@@ -282,6 +286,38 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
     NSString *route = PPAdminRouteTrimmedString(payload[@"route"] ?: meta[@"route"]);
     NSString *eventType = PPAdminRouteTrimmedString(payload[@"eventType"] ?: meta[@"eventType"]);
     NSString *scope = PPAdminRouteTrimmedString(payload[@"scope"] ?: meta[@"scope"]);
+    if ([route isEqual:@"community/organization"] || [route isEqual:@"community/handover_issue"]) {
+        NSString *kind = [route isEqual:@"community/organization"] ? @"organization" : @"handover_issue";
+        NSString *key = [kind isEqual:@"organization"] ? @"organizationId" : @"applicationId";
+        NSDictionary *data = [payload[@"data"] isKindOfClass:NSDictionary.class] ? payload[@"data"]
+            : ([meta[@"data"] isKindOfClass:NSDictionary.class] ? meta[@"data"] : @{});
+        NSString *caseID = PPAdminRouteTrimmedString(payload[key] ?: meta[key] ?: data[key]);
+        if (![schema isEqual:@"2"] || ![scope isEqual:@"staff.community"] ||
+            ![eventType isEqual:@"staff.community.alert"] ||
+            ![PPAdminRouteTrimmedString([(payload[@"organizationProtocol"] ?: meta[@"organizationProtocol"] ?: data[@"organizationProtocol"]) description]) isEqual:@"1"] ||
+            ![PPAdminRouteTrimmedString(payload[@"contextId"] ?: meta[@"contextId"] ?: data[@"contextId"]) isEqual:caseID] ||
+            ![PPAdminRouteTrimmedString(payload[@"targetApp"]) isEqual:PPAdminNotificationV2AppID] ||
+            ![PPAdminRouteTrimmedString(payload[@"targetActorKey"] ?: meta[@"targetActorKey"]) isEqual:[@"staff:" stringByAppendingString:uid]] ||
+            ![PPAdminRouteTrimmedString(payload[@"environment"] ?: meta[@"environment"]) isEqual:PPAdminNotificationEnvironment()] ||
+            ![PPAdminRouteTrimmedString(payload[@"contextType"] ?: meta[@"contextType"] ?: data[@"contextType"]) isEqual:kind] ||
+            !caseID.length || !context.notificationID.length || [caseID containsString:@"/"]) return nil;
+        for (NSDictionary *part in @[payload, meta, data]) {
+            if ((part[key] && ![PPAdminRouteTrimmedString(part[key]) isEqual:caseID]) ||
+                (part[@"organizationProtocol"] && ![[part[@"organizationProtocol"] description] isEqual:@"1"]) ||
+                (part[@"route"] && ![PPAdminRouteTrimmedString(part[@"route"]) isEqual:route]) ||
+                (part[@"scope"] && ![PPAdminRouteTrimmedString(part[@"scope"]) isEqual:scope]) ||
+                (part[@"eventType"] && ![PPAdminRouteTrimmedString(part[@"eventType"]) isEqual:eventType]) ||
+                (part[@"targetApp"] && ![PPAdminRouteTrimmedString(part[@"targetApp"]) isEqual:PPAdminNotificationV2AppID]) ||
+                (part[@"targetActorKey"] && ![PPAdminRouteTrimmedString(part[@"targetActorKey"]) isEqual:[@"staff:" stringByAppendingString:uid]]) ||
+                (part[@"environment"] && ![PPAdminRouteTrimmedString(part[@"environment"]) isEqual:PPAdminNotificationEnvironment()]) ||
+                (part[@"contextId"] && ![PPAdminRouteTrimmedString(part[@"contextId"]) isEqual:caseID]) ||
+                (part[@"contextType"] && ![PPAdminRouteTrimmedString(part[@"contextType"]) isEqual:kind]) ||
+                PPAdminRouteTrimmedString(part[@"providerId"]).length) return nil;
+        }
+        context.adoptionCaseType = kind;
+        context.adoptionCaseID = caseID;
+        return context;
+    }
     if ([route isEqualToString:@"service_request"] || [scope isEqualToString:@"staff.services"] ||
         [eventType isEqualToString:@"staff.service.request"]) {
         NSString *requestID = context.requestID;
@@ -335,7 +371,9 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
         (model.targetUserID.length && ![model.targetUserID isEqualToString:uid])) return nil;
     NSMutableDictionary *payload = [@{@"targetUid": uid, @"notificationId": model.nid,
                                        @"meta": model.meta ?: @{}} mutableCopy];
-    if ([model.meta[@"route"] isEqual:@"service_request"]) {
+    if ([model.meta[@"route"] isEqual:@"service_request"] ||
+        [model.meta[@"route"] isEqual:@"community/organization"] ||
+        [model.meta[@"route"] isEqual:@"community/handover_issue"]) {
         NSArray *apps = model.meta[@"targetApps"];
         if (![apps isKindOfClass:NSArray.class] || ![apps containsObject:PPAdminNotificationV2AppID] ||
             ![model.meta[@"notificationId"] isEqual:model.nid] || ![model.targetUserID isEqual:uid]) return nil;
@@ -1074,6 +1112,10 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
                             [notificationScopes addObject:@"staff.services"];
                         }
                         if (hasModeration) [notificationScopes addObject:@"staff.moderation"];
+                        if ([staffSession hasGlobalScope] && [staffSession hasAnyPermission:@[
+                            @"providers.manage", @"community.organization.verify",
+                            @"community.organization.suspend", @"community.moderation.resolve"
+                        ]]) [notificationScopes addObject:@"staff.community"];
                         if ([staffSession hasPermission:kStaffPermNotificationsSend]) [notificationScopes addObject:@"staff.manual"];
                         BOOL isSuperAdminReviewer = [staffSession.roleIdentifier isEqualToString:@"super_admin"] &&
                             [staffSession hasPermission:@"iam.staff.create"];
@@ -1294,6 +1336,11 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     }
     if ([PPNewOrderAlertRepeat isReminderRequest:response.notification.request] && context.isCurrent) {
         [PPNewOrderAlertRepeat acknowledgeOpen];
+    }
+    if (context.adoptionCaseType.length) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToAdoptionCaseNotification object:context];
+        if (completionHandler) completionHandler();
+        return;
     }
     if (context.isServiceRequest) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToServiceRequestNotification object:context];

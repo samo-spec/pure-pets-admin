@@ -10,6 +10,7 @@
 
 import FirebaseAuth
 import FirebaseFunctions
+import ImageIO
 import MapKit
 import SwiftUI
 import UIKit
@@ -117,7 +118,16 @@ struct CommunityAdminRecord: Identifiable {
 
     var moderationStatus: String { string("moderationStatus").lowercased() }
 
+    var managedDestination: StaffAdoptionDestination? {
+        if source == .handoverIssues { return .handoverIssue(string("applicationId")) }
+        if source == .organizations, integer("organizationProtocol") == 1 || !string("providerApplicationId").isEmpty {
+            return .organization(id)
+        }
+        return nil
+    }
+
     var title: String {
+        if source == .handoverIssues { return orgText("issue") }
         let resolved = string(
             "pet.name", "pet.displayName", "petName", "name", "title", "organizationName",
             "moderationCaseId", "alertType", "type", "action"
@@ -126,6 +136,14 @@ struct CommunityAdminRecord: Identifiable {
     }
 
     var subtitle: String {
+        if source == .handoverIssues {
+            if status == "resolved" { return orgText("resolved") }
+            return orgText("state_open")
+        }
+        if source == .organizations {
+            return [string("publicArea.district"), string("publicArea.city"), string("publicArea.countryCode")]
+                .filter { !$0.isEmpty }.joined(separator: " · ")
+        }
         let area = [string("area.district"), string("area.city"), string("area.countryCode")]
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
@@ -135,6 +153,8 @@ struct CommunityAdminRecord: Identifiable {
     }
 
     var shortID: String {
+        if source == .handoverIssues { return orgText("issue") }
+        if source == .adoptionApplications, integer("organizationProtocol") == 1 { return orgText("adoption") }
         guard id.count > 14 else { return id }
         return "\(id.prefix(7))…\(id.suffix(5))"
     }
@@ -318,6 +338,7 @@ enum CommunityAdminLane: String, CaseIterable, Identifiable {
     case moderation
     case media
     case organizations
+    case handoverIssues
     case alerts
     case configuration
     case analytics
@@ -338,6 +359,7 @@ enum CommunityAdminLane: String, CaseIterable, Identifiable {
         case .moderation: return "Community_Admin_Moderation"
         case .media: return "Community_Admin_MediaReview"
         case .organizations: return "Community_Admin_Organizations"
+        case .handoverIssues: return "OrgReview_issues"
         case .alerts: return "Community_Admin_Alerts"
         case .configuration: return "Community_Admin_Configuration"
         case .analytics: return "Community_Admin_Analytics"
@@ -358,6 +380,7 @@ enum CommunityAdminLane: String, CaseIterable, Identifiable {
         case .moderation: return "الثقة والسلامة"
         case .media: return "مراجعة الوسائط"
         case .organizations: return "المنظمات"
+        case .handoverIssues: return "بلاغات التسليم"
         case .alerts: return "التنبيهات التشغيلية"
         case .configuration: return "الإعدادات"
         case .analytics: return "التحليلات"
@@ -378,6 +401,7 @@ enum CommunityAdminLane: String, CaseIterable, Identifiable {
         case .moderation: return "shield.lefthalf.filled"
         case .media: return "photo.stack.fill"
         case .organizations: return "building.2.fill"
+        case .handoverIssues: return "exclamationmark.shield"
         case .alerts: return "exclamationmark.triangle.fill"
         case .configuration: return "slider.horizontal.3"
         case .analytics: return "chart.xyaxis.line"
@@ -390,6 +414,7 @@ enum CommunityAdminLane: String, CaseIterable, Identifiable {
         case .overview, .adoptionListings, .missingCases, .foundReports, .organizations, .operationsMap:
             return "community.dashboard.view"
         case .adoptionApplications: return "community.application.view"
+        case .handoverIssues: return "community.moderation.resolve"
         case .sightings: return "community.sighting.review"
         case .matches: return "community.match.review"
         case .moderation, .media: return "community.moderation.review"
@@ -411,6 +436,7 @@ enum CommunityAdminLane: String, CaseIterable, Identifiable {
         case .moderation: return "moderation"
         case .media: return "media"
         case .organizations: return "organizations"
+        case .handoverIssues: return "handover_issues"
         case .alerts: return "alerts"
         case .configuration: return "configuration"
         case .analytics: return "analytics"
@@ -420,7 +446,7 @@ enum CommunityAdminLane: String, CaseIterable, Identifiable {
     }
 
     var supportsStatusFilter: Bool {
-        ![.overview, .operationsMap, .configuration, .analytics, .audit].contains(self)
+        ![.overview, .operationsMap, .configuration, .analytics, .audit, .handoverIssues].contains(self)
     }
 
     var accentColor: Color {
@@ -616,6 +642,12 @@ struct CommunityConfigurationDraft {
     var aiImageMatchingEnabled = false
     var organizationsEnabled = false
     var organizationVerificationEnabled = false
+    var managedOrganizationAdoptionEnabled = false
+    // The public configuration is a full snapshot. Keep moderation policies
+    // intact when saving the organization controls from this editor.
+    private var listingReviewRequired = false
+    private var missingCaseReviewRequired = false
+    private var imageModerationRequired = true
     var adminOperationsMapEnabled = false
     var supportedCountries = ""
     var enabledRegions = ""
@@ -663,6 +695,10 @@ struct CommunityConfigurationDraft {
         aiImageMatchingEnabled = bool("aiImageMatchingEnabled")
         organizationsEnabled = bool("organizationsEnabled")
         organizationVerificationEnabled = bool("organizationVerificationEnabled")
+        managedOrganizationAdoptionEnabled = bool("managedOrganizationAdoptionEnabled")
+        listingReviewRequired = bool("listingReviewRequired")
+        missingCaseReviewRequired = bool("missingCaseReviewRequired")
+        imageModerationRequired = (dictionary["imageModerationRequired"] as? Bool) ?? true
         adminOperationsMapEnabled = bool("adminOperationsMapEnabled")
         supportedCountries = (dictionary["supportedCountryCodes"] as? [String] ?? []).joined(separator: ", ")
         enabledRegions = (dictionary["enabledRegionCodes"] as? [String] ?? []).joined(separator: ", ")
@@ -708,7 +744,7 @@ struct CommunityConfigurationDraft {
     private func codeList(_ text: String, max limit: Int, uppercased: Bool = true) -> [String] {
         var seen = Set<String>()
         let items = text
-            .components(separatedBy: CharacterSet(charactersIn: ",\n;"))
+            .components(separatedBy: CharacterSet(charactersIn: ",،\n;؛"))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .map { uppercased ? $0.uppercased() : $0 }
@@ -717,6 +753,11 @@ struct CommunityConfigurationDraft {
     }
 
     func validationError() -> String? {
+        if managedOrganizationAdoptionEnabled &&
+            (!organizationsEnabled || !organizationVerificationEnabled || !adoptionEnabled ||
+             codeList(requiredOrganizationDocuments, max: 30, uppercased: false).isEmpty) {
+            return orgText("configRequired")
+        }
         let catalogs: [[CommunityConfigurationCatalogEntry]] = [species, breeds, colors, sizes, temperamentTags]
         if catalogs.contains(where: { $0.count > 500 || $0.contains(where: { $0.payload(includesSpecies: false) == nil }) }) {
             return Language.get("Community_Admin_Config_Error_Catalog", alter: "أكمل معرّفات وتسميات العربية والإنجليزية لكل عنصر تصنيف.")
@@ -771,6 +812,10 @@ struct CommunityConfigurationDraft {
             "aiImageMatchingEnabled": aiImageMatchingEnabled,
             "organizationsEnabled": organizationsEnabled,
             "organizationVerificationEnabled": organizationVerificationEnabled,
+            "managedOrganizationAdoptionEnabled": managedOrganizationAdoptionEnabled,
+            "listingReviewRequired": listingReviewRequired,
+            "missingCaseReviewRequired": missingCaseReviewRequired,
+            "imageModerationRequired": imageModerationRequired,
             "adminOperationsMapEnabled": adminOperationsMapEnabled,
             "supportedCountryCodes": codeList(supportedCountries, max: 30),
             "enabledRegionCodes": codeList(enabledRegions, max: 100),
@@ -950,7 +995,8 @@ final class AdminCommunityService {
         action: String,
         expectedVersion: Int,
         reason: String,
-        duplicateOfID: String = ""
+        duplicateOfID: String = "",
+        correction: String? = nil
     ) async throws -> [String: Any] {
         var payload: [String: Any] = [
             "targetType": targetType,
@@ -960,6 +1006,7 @@ final class AdminCommunityService {
             "reason": reason
         ]
         if !duplicateOfID.isEmpty { payload["duplicateOfId"] = duplicateOfID }
+        if targetType == "adoption_listing", action == "request_changes", let correction { payload["correction"] = correction }
         return try await mutation(name: "communityModerationCommand", action: "\(targetType):\(action)", payload: payload)
     }
 
@@ -1051,6 +1098,734 @@ final class AdminCommunityService {
     }
 }
 
+
+// MARK: - Managed organization dossiers and disputed handovers
+
+func orgText(_ key: String) -> String {
+    Language.get("OrgReview_" + key, alter: "—")
+}
+
+private extension AdminCommunityService {
+    func managedRead(_ action: String, id: String, reason: String = "", documentID: String? = nil) async throws -> [String: Any] {
+        var body: [String: Any] = ["action": action, "id": id]
+        if !reason.isEmpty { body["reason"] = reason }
+        if let documentID { body["documentId"] = documentID }
+        return try await call(name: "communityAdminRead", payload: body)
+    }
+
+    func managedDecision(_ action: String, target: String, id: String, version: Int,
+                         reason: String, correction: String) async throws {
+        if target == "provider" {
+            // Persist the actor-bound intent token only. Never store notes or evidence.
+            let signature = commandFingerprint(name: "reviewProviderApplication", action: action,
+                payload: ["applicationId": id, "expectedVersion": version, "reviewNotes": reason])
+            let key = "pp.organization.review." + signature
+            let token = commandStore.string(forKey: key) ?? UUID().uuidString.lowercased()
+            commandStore.set(token, forKey: key)
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                PPProviderService.shared().reviewApplication(
+                    id, status: action, notes: reason, rejectionCode: nil, reviewFindings: nil,
+                    expectedVersion: NSNumber(value: version), idempotencyKey: token
+                ) { result, error in
+                    if let error { continuation.resume(throwing: error) }
+                    else if result == nil { continuation.resume(throwing: AdminCommunityServiceError.invalidResponse) }
+                    else { continuation.resume() }
+                }
+            }
+            commandStore.removeObject(forKey: key)
+            return
+        }
+        var payload: [String: Any] = [
+            "targetType": target, "targetId": id, "action": action, "expectedVersion": version, "reason": reason
+        ]
+        if action == "verify" { payload["reviewedDocuments"] = true }
+        if action == "request_info" { payload["correction"] = correction }
+        _ = try await mutation(name: "communityModerationCommand", action: target + ":" + action, payload: payload)
+    }
+}
+
+private struct ManagedEvidenceDocument: Identifiable {
+    let id: String
+    let kind: String
+
+    init?(_ raw: [String: Any]) {
+        guard let id = raw["documentId"] as? String, !id.isEmpty,
+              let kind = raw["type"] as? String, !kind.isEmpty else { return nil }
+        self.id = id
+        self.kind = kind
+    }
+}
+
+@MainActor
+private final class StaffAdoptionReviewStore: ObservableObject {
+    @Published private(set) var item: [String: Any] = [:]
+    @Published private(set) var privateFields: [String: Any] = [:]
+    @Published private(set) var file: Data?
+    @Published private(set) var fileID: String?
+    @Published private(set) var isPDF = false
+    @Published private(set) var examined: Set<String> = []
+    @Published private(set) var busy = false
+    @Published private(set) var message: String?
+    @Published var accessReason = ""
+    @Published var action = ""
+    @Published var reason = ""
+    @Published var correction = ""
+    private var generation = UUID()
+    private let actor = Auth.auth().currentUser?.uid
+    let destination: StaffAdoptionDestination
+    let application: PPProviderApplication?
+    let notification: PPAdminNotificationContext?
+
+    init(_ destination: StaffAdoptionDestination, application: PPProviderApplication?, notification: PPAdminNotificationContext?) {
+        self.destination = destination
+        self.application = application
+        self.notification = notification
+    }
+
+    var isIssue: Bool {
+        if case .handoverIssue = destination { return true }
+        return false
+    }
+
+    var subject: String {
+        switch destination {
+        case .organization(let id), .handoverIssue(let id): return id
+        }
+    }
+
+    func permits(_ permission: String) -> Bool {
+        guard let actor, !actor.isEmpty, actor == Auth.auth().currentUser?.uid,
+              let staff = PPStaffAuth.shared().cachedCurrentStaff, staff.uid == actor,
+              staff.isActive(), staff.hasGlobalScope(),
+              notification == nil || (notification?.isCurrent == true && staff.hasPermission("notifications.view"))
+        else { return false }
+        return staff.hasPermission(permission)
+    }
+
+    var canRead: Bool {
+        if isIssue { return permits("community.moderation.resolve") }
+        return permits("providers.manage") || permits("community.organization.verify")
+            || permits("community.organization.suspend") || permits("community.dashboard.view")
+    }
+
+    func text(_ key: String) -> String { item[key] as? String ?? "" }
+    var documents: [ManagedEvidenceDocument] {
+        (privateFields["documents"] as? [[String: Any]] ?? []).compactMap(ManagedEvidenceDocument.init)
+    }
+    var hasReviewed: Bool {
+        let ids = Set(documents.map(\.id))
+        return !ids.isEmpty && ids == examined && ids.count == documents.count
+    }
+
+    var actions: [String] {
+        guard !item.isEmpty, canRead else { return [] }
+        if isIssue { return text("status") == "open" ? ["resolve_hold"] : [] }
+        var result: [String] = []
+        if let application, permits("providers.manage"),
+           text("applicationId") == application.applicationID, application.version == (item["applicationVersion"] as? Int),
+           application.status == "pending", text("providerStatus") == "pending",
+           ["pending", "active"].contains(text("organizationStatus")),
+           ["pending", "verified"].contains(text("verificationStatus")) {
+            result += ["approved", "rejected"]
+        }
+        if permits("community.organization.verify"),
+           text("organizationStatus") == "pending", text("providerStatus") != "rejected",
+           ["pending", "needs_information"].contains(text("verificationStatus")) {
+            if text("verificationStatus") == "pending" {
+                if hasReviewed { result.append("verify") }
+                result.append("request_info")
+            }
+            result.append("reject")
+        }
+        if permits("community.organization.suspend") {
+            switch text("organizationStatus") {
+            case "active": result += ["restrict", "suspend", "revoke"]
+            case "restricted": result += ["restore", "suspend", "revoke"]
+            case "suspended": result += ["restore", "revoke"]
+            case "revoked": result.append("restore")
+            default: break
+            }
+        }
+        return result
+    }
+
+    var validAccess: Bool { (3...500).contains(accessReason.trimmingCharacters(in: .whitespacesAndNewlines).count) }
+    var validDecision: Bool {
+        actions.contains(action) && (3...500).contains(reason.trimmingCharacters(in: .whitespacesAndNewlines).count)
+            && (action != "request_info" || (3...500).contains(correction.trimmingCharacters(in: .whitespacesAndNewlines).count))
+    }
+
+    func hidePrivate() {
+        privateFields = [:]
+        file = nil
+        fileID = nil
+        examined = []
+        accessReason = ""
+        if isIssue { item = [:] }
+        if action == "verify" || isIssue { action = "" }
+    }
+
+    func reset() {
+        generation = UUID()
+        hidePrivate()
+        item = [:]
+        action = ""
+        reason = ""
+        correction = ""
+        message = nil
+        busy = false
+    }
+
+    func didRender(_ document: String) {
+        if fileID == document { examined.insert(document) }
+    }
+
+    private func fail(_ error: Error) {
+        let native = error as NSError
+        switch error as? AdminCommunityServiceError {
+        case .permissionDenied?, .unauthenticated?:
+            reset()
+            message = orgText("denied")
+        case .stale?:
+            message = orgText("conflict")
+        default:
+            if native.domain == FunctionsErrorDomain && native.code == FunctionsErrorCode.aborted.rawValue {
+                message = orgText("conflict")
+            } else if native.domain == FunctionsErrorDomain && native.code == FunctionsErrorCode.permissionDenied.rawValue {
+                reset()
+                message = orgText("denied")
+            } else {
+                message = orgText("unavailable")
+            }
+        }
+    }
+
+    func load() async {
+        reset()
+        guard canRead else { message = orgText("denied"); return }
+        guard AdminRouter.validDocumentID(subject, maximum: isIssue ? 400 : 320) else { message = orgText("unavailable"); return }
+        if isIssue { return } // The issue body always requires a new, audited access reason.
+        let token = generation
+        busy = true
+        defer { if token == generation { busy = false } }
+        do {
+            let response = try await AdminCommunityService.shared.managedRead("organization_case", id: subject)
+            guard token == generation, canRead, !Task.isCancelled else { return }
+            guard let summary = response["item"] as? [String: Any], summary["organizationId"] as? String == subject,
+                  (summary["version"] as? Int ?? 0) > 0,
+                  let applicationID = summary["applicationId"] as? String, !applicationID.isEmpty,
+                  application == nil || (application?.applicationID == applicationID && application?.communityOrganizationId == subject)
+            else { throw AdminCommunityServiceError.invalidResponse }
+            item = summary
+            if let application, application.version != (summary["applicationVersion"] as? Int) {
+                message = orgText("conflict")
+            }
+            notification?.acknowledgeIfCurrent()
+        } catch {
+            if token == generation { fail(error) }
+        }
+    }
+
+    func reveal(document: String? = nil) async {
+        guard !busy, validAccess, canRead, isIssue || (permits("community.organization.verify") && !item.isEmpty),
+              document == nil || documents.contains(where: { $0.id == document }) else { return }
+        let token = generation
+        let audit = accessReason.trimmingCharacters(in: .whitespacesAndNewlines)
+        busy = true
+        message = nil
+        file = nil
+        fileID = nil
+        defer { if token == generation { busy = false } }
+        do {
+            let response = try await AdminCommunityService.shared.managedRead(
+                isIssue ? "handover_issue" : "organization_evidence", id: subject, reason: audit, documentID: document)
+            guard token == generation, !Task.isCancelled, canRead, isIssue || permits("community.organization.verify")
+            else { return }
+            if !isIssue {
+                let current = (item["documents"] as? [[String: Any]] ?? []).compactMap(ManagedEvidenceDocument.init)
+                let supplied = (response["documents"] as? [[String: Any]] ?? []).compactMap(ManagedEvidenceDocument.init)
+                guard !current.isEmpty, current.count == supplied.count,
+                      Set(current.map(\.id)) == Set(supplied.map(\.id)) else {
+                    throw AdminCommunityServiceError.stale
+                }
+            }
+            if isIssue {
+                guard let issue = response["item"] as? [String: Any], issue["applicationId"] as? String == subject,
+                      (issue["version"] as? Int ?? 0) > 0 else { throw AdminCommunityServiceError.invalidResponse }
+                item = issue
+                notification?.acknowledgeIfCurrent()
+            } else if let document {
+                guard let encoded = response["contentBase64"] as? String, encoded.utf8.count <= 2_800_000,
+                      let data = Data(base64Encoded: encoded), !data.isEmpty, data.count <= 2 * 1024 * 1024,
+                      let mime = response["contentType"] as? String,
+                      ["application/pdf", "image/jpeg", "image/png"].contains(mime)
+                else { throw AdminCommunityServiceError.invalidResponse }
+                fileID = document
+                isPDF = mime == "application/pdf"
+                file = data
+            } else {
+                privateFields = response.filter { ["privateAddress", "contactInfo", "documents"].contains($0.key) }
+            }
+        } catch {
+            if token == generation { hidePrivate(); fail(error) }
+        }
+    }
+
+    func submit() async {
+        guard !busy, validDecision else { return }
+        let selected = action
+        let isProvider = ["approved", "rejected"].contains(selected)
+        let versionKey = isProvider ? "applicationVersion" : "version"
+        guard let version = item[versionKey] as? Int, version > 0 else { message = orgText("conflict"); return }
+        let token = generation
+        let decisionReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let instructions = correction.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = isProvider ? "provider" : (isIssue ? "handover_issue" : "organization")
+        let id = isProvider ? text("applicationId") : subject
+        let issueAccess = accessReason
+        busy = true
+        message = nil
+        hidePrivate()
+        do {
+            try await AdminCommunityService.shared.managedDecision(selected, target: target, id: id, version: version,
+                reason: decisionReason, correction: instructions)
+            guard token == generation, canRead, !Task.isCancelled else { return }
+            if isIssue {
+                reset()
+                accessReason = issueAccess
+                await reveal()
+                if text("status") == "resolved" { message = orgText("resolved") }
+                else if message == nil { message = orgText("checking") }
+            } else {
+                await load()
+                if (item[versionKey] as? Int ?? 0) > version { message = orgText("updated") }
+                else if message == nil { message = orgText("checking") }
+            }
+        } catch {
+            guard token == generation else { return }
+            busy = false
+            // Never apply a prior decision to a new revision. A lost reply can be retried
+            // against the same version using the same command receipt.
+            if !isIssue { await load() }
+            if (item[versionKey] as? Int ?? 0) > version { message = orgText("conflict") }
+            else {
+                fail(error)
+                if actions.contains(selected) { action = selected; reason = decisionReason; correction = instructions }
+            }
+        }
+    }
+}
+
+@MainActor
+struct StaffAdoptionReviewSheet: View {
+    let destination: StaffAdoptionDestination
+    var notification: PPAdminNotificationContext? = nil
+    let close: () -> Void
+
+    private var title: String {
+        if case .handoverIssue = destination { return orgText("issue") }
+        return orgText("title")
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 16) {
+                Text(title).font(AdminType.headline).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button(Language.get("Done", alter: "تم"), action: close)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .padding(.horizontal, AdminSpacing.screenMargin)
+            .padding(.vertical, 8)
+            Divider()
+            ScrollView {
+                StaffAdoptionReviewSection(destination: destination, notification: notification)
+                    .padding(AdminSpacing.screenMargin)
+                    .frame(maxWidth: 700)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .background(AdminSurface.background)
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+    }
+}
+
+@MainActor
+struct StaffAdoptionReviewSection: View {
+    @StateObject private var store: StaffAdoptionReviewStore
+    private struct LinkedProvider: Identifiable { let id: String }
+    @State private var linkedProvider: LinkedProvider?
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(destination: StaffAdoptionDestination, application: PPProviderApplication? = nil,
+         notification: PPAdminNotificationContext? = nil) {
+        _store = StateObject(wrappedValue: StaffAdoptionReviewStore(
+            destination, application: application, notification: notification))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if store.busy { ProgressView(orgText("checking")) }
+            if let notice = store.message {
+                Text(notice).font(AdminType.calloutBold)
+                    .accessibilityAddTraits(.isStaticText)
+            }
+            if store.canRead, scenePhase == .active {
+                if store.isIssue { issue }
+                else if !store.item.isEmpty { organization }
+                if !store.actions.isEmpty { decision }
+            }
+            Button(orgText("refresh")) { Task { await store.load() } }
+                .frame(minHeight: 44)
+        }
+        .font(AdminType.body)
+        .foregroundStyle(AdminSurface.primaryText)
+        .tint(AdminSurface.primary)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .disabled(store.busy)
+        .privacySensitive()
+        .task { await store.load() }
+        .onDisappear { store.reset() }
+        .onChange(of: scenePhase) { _, phase in
+            store.reset()
+            if phase == .active { Task { await store.load() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("PPAdminCommandAuthorizationDidChangeNotification"))) { _ in
+            store.reset()
+            Task { await store.load() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("UserManagerAuthStateDidChangeNotification"))) { _ in
+            store.reset()
+        }
+        .sheet(item: $linkedProvider, onDismiss: { Task { await store.load() } }) { reference in
+            NavigationStack {
+                AdminProvidersView(initialTab: .applications, initialApplicationID: reference.id) {
+                    linkedProvider = nil
+                }
+                .navigationBarHidden(true)
+            }
+        }
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text).font(AdminType.headline).accessibilityAddTraits(.isHeader)
+    }
+
+    private func fact(_ title: String, _ value: String, ltr: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(orgText(title)).font(AdminType.callout).foregroundStyle(AdminSurface.secondaryText)
+            if ltr {
+                Text(verbatim: value).environment(\.layoutDirection, .leftToRight).multilineTextAlignment(.leading)
+            } else {
+                Text(verbatim: value.isEmpty ? "—" : value)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func state(_ value: String) -> String {
+        let known = ["pending", "pending_review", "approved", "rejected", "verified", "needs_information",
+                     "active", "unmanaged", "expired", "inactive", "paused", "suspended", "restricted",
+                     "revoked", "setup_required", "cancelled", "resubmitted", "under_review", "open",
+                     "resolved", "not_started", "missing", "changes_requested", "submitted", "ready",
+                     "shelter", "charity", "animal_rescue", "veterinary_partner", "foster_group"]
+        return orgText("state_" + (known.contains(value) ? value : "unknown"))
+    }
+
+    private func displayTimestamp(_ raw: String) -> String {
+        let instant = (try? Date(raw, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            ?? (try? Date(raw, strategy: .iso8601))
+        return instant?.formatted(date: .abbreviated, time: .shortened) ?? "—"
+    }
+
+    @ViewBuilder private var history: some View {
+        let supported = ["submit", "approved", "rejected", "verify", "request_info", "reject",
+                         "restrict", "suspend", "revoke", "restore"]
+        let events = (store.item["decisionHistory"] as? [[String: Any]] ?? []).filter {
+            supported.contains($0["action"] as? String ?? "")
+        }
+        if !events.isEmpty {
+            DisclosureGroup(orgText("history")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(events.indices, id: \.self) { index in
+                        let event = events[index]
+                        let action = event["action"] as? String ?? ""
+                        let when = displayTimestamp(event["createdAt"] as? String ?? "")
+                        let revision = (event["revision"] as? Int)?.formatted() ?? "—"
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(orgText("history_" + action)).font(AdminType.calloutBold)
+                            Text([when, orgText("revision") + " " + revision].joined(separator: " · "))
+                                .font(AdminType.callout)
+                                .foregroundStyle(AdminSurface.secondaryText)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(.top, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: 44)
+        }
+    }
+
+    private var organization: some View {
+        let profile = store.item["organization"] as? [String: Any] ?? [:]
+        let area = profile["publicArea"] as? [String: Any] ?? [:]
+        let locality = ["district", "city", "countryCode"].compactMap { area[$0] as? String }
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+        let gates = ["providerStatus", "verificationStatus", "organizationStatus", "termStatus", "operationalState"]
+        let attention = gates.filter { !["approved", "active", "verified"].contains(store.text($0)) }
+        let complete = gates.filter { !attention.contains($0) }
+        let count = (store.item["documents"] as? [[String: Any]])?.count ?? 0
+        return VStack(alignment: .leading, spacing: 16) {
+            Text(profile["name"] as? String ?? orgText("title"))
+                .font(AdminType.title2).accessibilityAddTraits(.isHeader)
+            Text([state(profile["type"] as? String ?? ""), locality].filter { !$0.isEmpty }.joined(separator: " · "))
+                .foregroundStyle(AdminSurface.secondaryText)
+            if !attention.isEmpty {
+                heading(orgText("attention"))
+                ForEach(attention, id: \.self) { key in fact(key, state(store.text(key))) }
+            }
+            if !complete.isEmpty {
+                heading(orgText("confirmed"))
+                ForEach(complete, id: \.self) { key in fact(key, state(store.text(key))) }
+            }
+            if store.text("nextAction") == "activate" { Text(orgText("ownerSetup")).font(AdminType.callout) }
+            if !store.text("correction").isEmpty { fact("correction", store.text("correction")) }
+            history
+            Divider()
+            if let description = profile["description"] as? String, !description.isEmpty { fact("public", description) }
+            if let site = profile["websiteURL"] as? String, !site.isEmpty { fact("website", site, ltr: true) }
+            if let provider = store.application {
+                let names = provider.planSnapshot["name"] as? [String: String] ?? [:]
+                fact("plan", names[Language.isRTL() ? "ar" : "en"] ?? names["ar"] ?? names["en"] ?? orgText("state_unknown"))
+                if let amount = (provider.planSnapshot["costValue"] ?? provider.planSnapshot["priceAmount"]) as? NSNumber,
+                   let interval = provider.planSnapshot["billingInterval"] as? String {
+                    let unit = provider.planSnapshot["costType"] as? String == "percentage"
+                        ? "%" : (provider.planSnapshot["currency"] as? String ?? "")
+                    let cycle = ["monthly", "yearly", "one_time"].contains(interval) ? orgText("state_" + interval) : orgText("state_unknown")
+                    fact("planCost", [amount.doubleValue.formatted() + " " + unit, cycle].joined(separator: " · "))
+                }
+                if let submitted = provider.submittedAt ?? provider.createdAt { fact("submitted", submitted.formatted()) }
+                if let reviewed = provider.reviewedAt { fact("reviewed", reviewed.formatted()) }
+            } else if store.permits("providers.manage") || store.permits("providers.view") {
+                Button(orgText("providerLink")) {
+                    store.hidePrivate()
+                    linkedProvider = LinkedProvider(id: store.text("applicationId"))
+                }.frame(minHeight: 44)
+            }
+            fact("documents", count.formatted())
+            if store.permits("community.organization.verify") {
+                if store.privateFields.isEmpty { access }
+                else { evidence }
+            }
+        }
+    }
+
+    private var issue: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            heading(orgText("issue"))
+            Text(orgText("holdHint")).font(AdminType.callout)
+            if store.item.isEmpty { access }
+            else {
+                fact("hold", state(store.text("status")))
+                ForEach(["createdAt", "releasedAt", "resolvedAt"], id: \.self) { field in
+                    if !store.text(field).isEmpty { fact(field, displayTimestamp(store.text(field))) }
+                }
+                if !store.text("reason").isEmpty { fact("report", store.text("reason")) }
+                Button(orgText("mask")) { store.hidePrivate() }.frame(minHeight: 44)
+            }
+        }
+    }
+
+    private var access: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            heading(orgText("private"))
+            Text(orgText("auditHint")).font(AdminType.callout).foregroundStyle(AdminSurface.secondaryText)
+            input("accessReason", $store.accessReason)
+            Button(orgText("reveal")) { Task { await store.reveal() } }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .disabled(!store.validAccess)
+        }
+    }
+
+    private var evidence: some View {
+        let contact = store.privateFields["contactInfo"] as? [String: Any] ?? [:]
+        let address = store.privateFields["privateAddress"] as? [String: Any] ?? [:]
+        let location = ["line1", "city"].compactMap { address[$0] as? String }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 12) {
+            heading(orgText("private"))
+            Button(orgText("mask")) { store.hidePrivate() }.frame(minHeight: 44)
+            if !location.isEmpty { fact("address", location) }
+            if let phone = contact["phone"] as? String, !phone.isEmpty { fact("phone", phone, ltr: true) }
+            if let email = contact["email"] as? String, !email.isEmpty { fact("email", email, ltr: true) }
+            Text(orgText("reviewHint")).font(AdminType.callout)
+            ForEach(store.documents) { document in
+                Button {
+                    Task { await store.reveal(document: document.id) }
+                } label: {
+                    Label(document.kind.replacingOccurrences(of: "_", with: " "),
+                          systemImage: store.examined.contains(document.id) ? "checkmark.circle" : "doc.text")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .accessibilityValue(store.examined.contains(document.id) ? orgText("opened") : "")
+            }
+            if let bytes = store.file, let document = store.fileID {
+                StaffEvidencePage(bytes: bytes, isPDF: store.isPDF) { store.didRender(document) }
+                    .id(document)
+            }
+        }
+        .privacySensitive()
+    }
+
+    private func input(_ key: String, _ value: Binding<String>) -> some View {
+        TextField(orgText(key), text: value, axis: .vertical)
+            .lineLimit(2...6)
+            .textFieldStyle(.roundedBorder)
+            .autocorrectionDisabled()
+            .accessibilityLabel(orgText(key))
+            .frame(minHeight: 44)
+    }
+
+    private var decision: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            heading(orgText("decision"))
+            Picker(orgText("decision"), selection: Binding(
+                get: { store.action },
+                set: { selected in
+                    guard selected != store.action else { return }
+                    store.reason = ""
+                    store.correction = ""
+                    store.action = selected
+                }
+            )) {
+                Text(orgText("choose")).tag("")
+                ForEach(store.actions, id: \.self) { action in
+                    Text(orgText("action_" + action)).tag(action)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(minHeight: 44)
+            if store.actions.contains(store.action) {
+                if store.action == "request_info" {
+                    fact("correction", orgText("correctionHint"))
+                    input("correction", $store.correction)
+                }
+                let noteKey = store.action == "rejected" ? "decline" : "reason"
+                Text(orgText(noteKey)).font(AdminType.calloutBold)
+                input(noteKey, $store.reason)
+                if store.action == "verify" { Text(orgText("attest")).font(AdminType.callout) }
+                Button(role: ["reject", "rejected", "restrict", "suspend", "revoke"].contains(store.action) ? .destructive : nil) {
+                    Task { await store.submit() }
+                } label: {
+                    Text(orgText("action_" + store.action))
+                        .font(AdminType.headline)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!store.validDecision)
+            }
+        }
+    }
+}
+
+// Evidence stays in memory. Rasterize one bounded page at a time, without URL
+// handlers, print, file exports, web views or persistent thumbnail caches.
+private struct StaffEvidencePage: View {
+    let bytes: Data
+    let isPDF: Bool
+    let onRead: () -> Void
+    @State private var page = 1
+    @State private var pages = 1
+    @State private var image: UIImage?
+    @State private var enlarged = false
+    @State private var renderedPages: Set<Int> = []
+    @State private var failed = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let image {
+                Button(orgText(enlarged ? "fitPage" : "fullSize")) {
+                    enlarged.toggle()
+                }.frame(minHeight: 44)
+                if enlarged {
+                    ScrollView([.horizontal, .vertical]) {
+                        Image(uiImage: image)
+                            .fixedSize()
+                            .accessibilityLabel(orgText("private"))
+                    }
+                    .environment(\.layoutDirection, .leftToRight)
+                    .frame(height: 420)
+                } else {
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .accessibilityLabel(orgText("private"))
+                }
+                if pages > 1 {
+                    HStack {
+                        Button(orgText("previous")) { page -= 1 }
+                            .frame(minWidth: 44, minHeight: 44)
+                            .disabled(page <= 1 || !renderedPages.contains(page))
+                        Spacer()
+                        Text("\(page) / \(pages)").monospacedDigit().environment(\.layoutDirection, .leftToRight)
+                        Spacer()
+                        Button(orgText("next")) { page += 1 }
+                            .frame(minWidth: 44, minHeight: 44)
+                            .disabled(page >= pages || !renderedPages.contains(page))
+                    }.frame(minHeight: 44)
+                }
+            } else if failed { Text(orgText("unavailable")) }
+            else { ProgressView() }
+        }
+        .task(id: page) {
+            let index = page
+            enlarged = false
+            image = nil
+            failed = false
+            let result = await Task.detached(priority: .userInitiated) { [bytes, isPDF] in
+                Self.render(bytes, pdf: isPDF, index: index)
+            }.value
+            guard !Task.isCancelled else { return }
+            guard let result else { failed = true; return }
+            image = result.0
+            pages = result.1
+            renderedPages.insert(index)
+            if renderedPages.count == pages { onRead() }
+        }
+    }
+
+    nonisolated private static func render(_ bytes: Data, pdf: Bool, index: Int) -> (UIImage, Int)? {
+        if !pdf {
+            guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true,
+                      kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceThumbnailMaxPixelSize: 1800
+                  ] as CFDictionary) else { return nil }
+            return (UIImage(cgImage: image), 1)
+        }
+        guard let provider = CGDataProvider(data: bytes as CFData), let document = CGPDFDocument(provider),
+              let sheet = document.page(at: index) else { return nil }
+        let bounds = sheet.getBoxRect(.mediaBox)
+        guard bounds.width > 0, bounds.height > 0, bounds.width.isFinite, bounds.height.isFinite else { return nil }
+        let scale = 1800 / max(bounds.width, bounds.height)
+        let frame = CGRect(x: 0, y: 0, width: floor(bounds.width * scale), height: floor(bounds.height * scale))
+        guard frame.width >= 1, frame.height >= 1, frame.width <= 1800, frame.height <= 1800,
+              let context = CGContext(data: nil, width: Int(frame.width), height: Int(frame.height),
+                  bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(frame)
+        context.concatenate(sheet.getDrawingTransform(.mediaBox, rect: frame, rotate: 0, preserveAspectRatio: true))
+        context.drawPDFPage(sheet)
+        guard let image = context.makeImage() else { return nil }
+        return (UIImage(cgImage: image), document.numberOfPages)
+    }
+}
+
 // MARK: - State owner
 
 @MainActor
@@ -1124,6 +1899,10 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
                                 session.hasPermission("listings.view") ||
                                 session.hasPermission("listings.manage") ||
                                 session.hasPermission("Adoption")
+        case .organizations:
+            hasLanePermission = session.hasAnyPermission([
+                "community.dashboard.view", "community.organization.verify", "community.organization.suspend", "providers.manage"
+            ])
         case .adoptionApplications:
             hasLanePermission = session.hasPermission("community.application.view") ||
                                 session.hasPermission("community.adoption.moderate") ||
@@ -1224,9 +2003,10 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
             errorMessage = privateAccessReasonRequiredMessage
             return
         }
+        guard let record = selectedRecord, record.source == .organizations, record.managedDestination == nil else { return }
         includePrivateOrganization = enabled
-        await load(reset: true)
-        refreshOpenDossierIfNeeded()
+        if !enabled { privateAccessReason = "" }
+        loadDossier(record)
     }
 
     func setSensitiveMatchEvidence(_ enabled: Bool) async {
@@ -1262,6 +2042,7 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
 
     func openDossier(_ record: CommunityAdminRecord) {
         selectedRecord = record
+        if record.managedDestination != nil { return }
         loadDossier(record)
     }
 
@@ -1298,6 +2079,10 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
     }
 
     func dismissDossier() {
+        if selectedLane == .organizations {
+            includePrivateOrganization = false
+            privateAccessReason = ""
+        }
         dossierGeneration = UUID()
         dossierRecord = nil
         dossierSections = []
@@ -1332,7 +2117,7 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
             if record.source == .alerts {
                 _ = try await service.updateAlert(record, action: action, reason: normalizedReason)
             } else if record.source == .adoptionApplications {
-                guard record.boolean("canReview") else {
+                guard record.integer("organizationProtocol") != 1, record.boolean("canReview") else {
                     throw AdminCommunityServiceError.permissionDenied
                 }
                 var payload = additionalPayload
@@ -1347,7 +2132,7 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
                     additionalPayload: payload
                 )
             } else if record.source == .adoptionListings && action == "complete_adoption" {
-                guard record.boolean("canReview") else {
+                guard record.integer("organizationProtocol") != 1, record.boolean("canReview") else {
                     throw AdminCommunityServiceError.permissionDenied
                 }
                 _ = try await service.transitionStaffAdoptionListing(
@@ -1366,7 +2151,8 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
                     action: action,
                     expectedVersion: record.version,
                     reason: normalizedReason,
-                    duplicateOfID: duplicateOfID.trimmingCharacters(in: .whitespacesAndNewlines)
+                    duplicateOfID: duplicateOfID.trimmingCharacters(in: .whitespacesAndNewlines),
+                    correction: additionalPayload["correction"] as? String
                 )
             }
             successMessage = Language.get("Community_Admin_Action_Succeeded", alter: "تم تنفيذ العملية وتسجيلها في سجل التدقيق.")
@@ -1504,12 +2290,14 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
                     status: statusFilter,
                     cursor: reset ? nil : nextCursor,
                     includePreciseLocation: includePreciseLocation,
-                    includePrivateOrganization: includePrivateOrganization,
+                    includePrivateOrganization: false,
                     includeSensitiveMatchEvidence: includeSensitiveMatchEvidence && selectedLane == .matches,
                     privateAccessReason: privateAccessReason.trimmingCharacters(in: .whitespacesAndNewlines)
                 )
                 guard generation == loadGeneration else { return }
-                let page = Self.recordArray(response["items"], source: selectedLane)
+                let page = Self.recordArray(response["items"], source: selectedLane).filter {
+                    $0.source != .adoptionApplications || $0.status != "draft"
+                }
                 records = reset ? page : Self.deduplicated(records + page)
                 nextCursor = response["nextCursor"] as? String
                 hasMore = (response["hasMore"] as? Bool) == true && nextCursor != nil
@@ -1661,8 +2449,9 @@ final class AdminCommunityWorkspaceStore: ObservableObject {
             } else {
                 dictionaries = []
             }
-            let evidence = dictionaries.compactMap {
-                CommunityAdminDossierEvidence(values: $0, sectionID: definition.0)
+            let evidence: [CommunityAdminDossierEvidence] = dictionaries.compactMap {
+                if definition.0 == "applications", $0["status"] as? String == "draft" { return nil }
+                return CommunityAdminDossierEvidence(values: $0, sectionID: definition.0)
             }
             guard !evidence.isEmpty else { return nil }
             return CommunityAdminDossierSection(
@@ -1716,13 +2505,15 @@ private enum CommunityAdminActionPolicy {
         let status = record.status
         switch record.source {
         case .adoptionListings where (session.isAdmin || session.grantsAllPermissions || session.hasPermission("community.adoption.moderate") || session.hasPermission("moderation.manage") || session.hasPermission("listings.moderate")):
+            if record.integer("organizationProtocol") == 1 && status == "match_in_progress" { return [] }
             if ["pending_review", "needs_changes"].contains(status) {
-                return [
+                let choices: [CommunityAdminActionDescriptor] = [
                     .init("approve", "Community_Admin_Action_Approve", "اعتماد", symbol: "checkmark.seal.fill"),
                     .init("request_changes", "Community_Admin_Action_RequestChanges", "طلب تعديلات", symbol: "pencil.and.list.clipboard", tone: .warning),
                     .init("reject", "Community_Admin_Action_Reject", "رفض", symbol: "xmark.octagon.fill", tone: .destructive),
                     .init("investigate", "Community_Admin_Action_Investigate", "فتح تحقيق", symbol: "magnifyingglass.circle.fill", tone: .warning)
                 ]
+                return choices.filter { $0.action != "request_changes" || status == "pending_review" }
             }
             if status == "published" {
                 var actions: [CommunityAdminActionDescriptor] = [
@@ -1750,7 +2541,7 @@ private enum CommunityAdminActionPolicy {
                     .init("investigate", "Community_Admin_Action_Investigate", "فتح تحقيق", symbol: "magnifyingglass.circle.fill", tone: .warning),
                     .init("remove", "Community_Admin_Action_Archive", "أرشفة", symbol: "archivebox.fill", tone: .destructive)
                 ]
-                if record.boolean("canReview") {
+                if record.boolean("canReview"), record.integer("organizationProtocol") != 1 {
                     actions.insert(
                         .init("complete_adoption", "Community_Admin_Application_CompleteAdoption", "تأكيد اكتمال التبني", symbol: "house.and.flag.fill"),
                         at: 0
@@ -1765,7 +2556,7 @@ private enum CommunityAdminActionPolicy {
                 ]
             }
         case .adoptionApplications where session.hasPermission("community.application.review"):
-            guard record.boolean("canReview") else { return [] }
+            guard record.boolean("canReview"), record.integer("organizationProtocol") != 1 else { return [] }
             switch status {
             case "submitted":
                 return [
@@ -2033,10 +2824,16 @@ struct AdminCommunityControlCenterView: View {
         .task { await store.start() }
         .sheet(item: $store.selectedRecord, onDismiss: {
             store.dismissDossier()
+            if [.organizations, .handoverIssues].contains(store.selectedLane) { Task { await store.refresh() } }
         }) { record in
-            AdminCommunityRecordDetailView(record: record, store: store)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
+            if let destination = record.managedDestination {
+                StaffAdoptionReviewSheet(destination: destination) { store.selectedRecord = nil }
+                    .presentationDetents([.large])
+            } else {
+                AdminCommunityRecordDetailView(record: record, store: store)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
         }
         .alert(
             Language.get("Community_Admin_Notice", alter: "تنبيه"),
@@ -2177,6 +2974,8 @@ struct AdminCommunityControlCenterView: View {
             return Language.get("Community_Admin_Matches_Subtitle_Short", alter: "المطابقات الذكية للمفقودات")
         case .moderation:
             return Language.get("Community_Admin_Moderation_Subtitle_Short", alter: "الثقة والسلامة وحماية المحتوى")
+        case .handoverIssues:
+            return orgText("holdHint")
         case .organizations:
             return Language.get("Community_Admin_Org_Subtitle_Short", alter: "توثيق واعتماد الملاجئ والجمعيات")
         case .alerts:
@@ -3393,24 +4192,6 @@ private struct AdminCommunityQueueView: View {
                     .accessibilityHint(Language.get("Community_Admin_Precise_Audit_Hint", alter: "تُسجل هذه القراءة في سجل التدقيق"))
                 }
 
-                if store.selectedLane == .organizations,
-                   store.session.hasPermission("community.organization.verify") {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        Task { await store.setPrivateOrganization(!store.includePrivateOrganization) }
-                    } label: {
-                        filterToggleChip(
-                            title: store.includePrivateOrganization
-                                ? Language.get("Community_Admin_Private_On", alter: "البيانات الخاصة ظاهرة")
-                                : Language.get("Community_Admin_Private_Off", alter: "إظهار بيانات التحقق"),
-                            symbol: store.includePrivateOrganization ? "lock.open.fill" : "lock.fill",
-                            isActive: store.includePrivateOrganization,
-                            activeColor: AdminSurface.emerald
-                        )
-                    }
-                    .accessibilityHint(Language.get("Community_Admin_Precise_Audit_Hint", alter: "تُسجل هذه القراءة في سجل التدقيق"))
-                }
-
                 if store.selectedLane == .matches, store.canViewSensitiveMatchEvidence {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -3433,7 +4214,6 @@ private struct AdminCommunityQueueView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if ([.missingCases, .foundReports, .sightings].contains(store.selectedLane) && store.canViewPreciseLocation) ||
-                (store.selectedLane == .organizations && store.session.hasPermission("community.organization.verify")) ||
                 (store.selectedLane == .matches && store.canViewSensitiveMatchEvidence) {
                 VStack(alignment: .leading, spacing: 7) {
                     Label(
@@ -4040,6 +4820,7 @@ private struct AdminCommunityConfigurationView: View {
             configToggle("Community_Admin_Config_AI", "مطابقة الصور الذكية", $store.configuration.aiImageMatchingEnabled)
             configToggle("Community_Admin_Config_Organizations", "المنظمات", $store.configuration.organizationsEnabled)
             configToggle("Community_Admin_Config_OrgVerification", "توثيق المنظمات", $store.configuration.organizationVerificationEnabled)
+            configToggle("OrgReview_config", "التبني عبر الجهات الموثقة", $store.configuration.managedOrganizationAdoptionEnabled)
             configToggle("Community_Admin_Config_Map", "خريطة عمليات الإدارة", $store.configuration.adminOperationsMapEnabled, showsDivider: false)
         }
     }
@@ -4429,14 +5210,33 @@ private struct AdminCommunityRecordDetailView: View {
                     } else if !store.dossierSections.isEmpty {
                         dossierEvidence
                     }
-                    if record.source == .adoptionApplications, !applicationAnswerRows.isEmpty {
+                    if record.source == .adoptionApplications, record.integer("organizationProtocol") != 1, !applicationAnswerRows.isEmpty {
                         applicationAnswersCard
                     }
                     if let coordinate = record.coordinate(prefersPrecise: store.includePreciseLocation) {
                         locationCard(coordinate)
                     }
+                    if record.source == .organizations, record.managedDestination == nil,
+                       store.session.hasGlobalScope, store.session.hasPermission("community.organization.verify") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            if !store.includePrivateOrganization {
+                                Text(orgText("auditHint")).font(AdminType.callout)
+                                TextField(orgText("accessReason"), text: $store.privateAccessReason, axis: .vertical)
+                                    .lineLimit(2...5)
+                                    .textFieldStyle(.roundedBorder)
+                                    .autocorrectionDisabled()
+                            }
+                            Button(orgText(store.includePrivateOrganization ? "mask" : "reveal")) {
+                                Task { await store.setPrivateOrganization(!store.includePrivateOrganization) }
+                            }
+                            .frame(minHeight: 44)
+                            .disabled(store.isLoadingDossier || (!store.includePrivateOrganization &&
+                                store.privateAccessReason.trimmingCharacters(in: .whitespacesAndNewlines).count < 3))
+                        }
+                        .privacySensitive()
+                    }
                     if let privateData = record.value("private") as? [String: Any], !privateData.isEmpty {
-                        privateDataCard(privateData)
+                        privateDataCard(privateData).privacySensitive()
                     }
                     if !actions.isEmpty {
                         actionsCard
@@ -4497,7 +5297,7 @@ private struct AdminCommunityRecordDetailView: View {
                     .font(AdminType.callout)
                     .foregroundStyle(AdminSurface.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(record.id)
+                Text(record.integer("organizationProtocol") == 1 ? orgText("adoption") : record.id)
                     .font(AdminType.caption2.monospaced())
                     .foregroundStyle(AdminSurface.secondaryText)
                     .textSelection(.enabled)
@@ -4689,10 +5489,15 @@ private struct AdminCommunityRecordDetailView: View {
         add("Community_Admin_Field_Pet", "الحيوان", record.string("pet.name", "pet.displayName"))
         add("Community_Admin_Field_Species", "النوع", record.string("appearance.speciesId", "pet.speciesId", "speciesId"))
         add("Community_Admin_Field_Breed", "السلالة", record.string("appearance.breed", "pet.breed", "breed"))
-        add("Community_Admin_Field_Owner", "المالك", record.string("ownerUid", "caseOwnerUid"))
-        add("Community_Admin_Field_Reporter", "المبلّغ", record.string("reporterUid"))
-        add("Community_Admin_Field_Applicant", "مقدم الطلب", record.string("applicantUid"))
-        add("Community_Admin_Field_Organization", "المنظمة", record.string("organizationId", "organizationName"))
+        if record.integer("organizationProtocol") == 1 {
+            add("Community_Admin_Field_Organization", "المنظمة", record.string("organization.name", "organizationName"))
+            add("OrgReview_listingCorrection", "التعديلات المطلوبة من الجهة", record.string("correction"))
+        } else {
+            add("Community_Admin_Field_Owner", "المالك", record.string("ownerUid", "caseOwnerUid"))
+            add("Community_Admin_Field_Reporter", "المبلّغ", record.string("reporterUid"))
+            add("Community_Admin_Field_Applicant", "مقدم الطلب", record.string("applicantUid"))
+            add("Community_Admin_Field_Organization", "المنظمة", record.string("organizationId", "organizationName"))
+        }
         add("Community_Admin_Field_Target", "المحتوى المستهدف", record.string("targetType") + (record.string("targetId").isEmpty ? "" : " · \(record.string("targetId"))"))
         add("Community_Admin_Field_Reason", "السبب", record.string("latestReason", "reason", "moderationReason"))
         add("Community_Admin_Field_Description", "الوصف", record.string("description", "notes", "message"))
@@ -4720,7 +5525,7 @@ private struct AdminCommunityRecordDetailView: View {
             add("Community_Admin_Field_Signals", "إشارات المطابقة", CommunityAdminValueFormatter.percentSummary(signals))
         }
         return facts.isEmpty
-            ? [(Language.get("Community_Admin_Field_ID", alter: "المعرّف"), record.id)]
+            ? [(Language.get("Community_Admin_Field_ID", alter: "المعرّف"), record.integer("organizationProtocol") == 1 ? orgText("adoption") : record.id)]
             : facts
     }
 
@@ -4993,6 +5798,12 @@ private struct AdminCommunityActionConfirmationView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var reason = ""
     @State private var canonicalCaseID = ""
+    @State private var listingCorrection = ""
+
+    private var needsListingCorrection: Bool {
+        record.source == .adoptionListings && record.integer("organizationProtocol") == 1 && action.action == "request_changes"
+    }
+
     @State private var meetingMode = "in_person"
     @State private var meetingDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date().addingTimeInterval(86_400)
     @State private var meetingLocation = ""
@@ -5021,10 +5832,14 @@ private struct AdminCommunityActionConfirmationView: View {
              homeCheckInstructions.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10 &&
              (homeCheckMode != "in_person" || !homeCheckLocation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
         return normalizedReason.count >= minimumReason && hasCanonicalCase &&
-            meetingValid && homeCheckValid && !store.isMutating
+            meetingValid && homeCheckValid && !store.isMutating &&
+            (!needsListingCorrection || (3...500).contains(listingCorrection.trimmingCharacters(in: .whitespacesAndNewlines).count))
     }
 
     private var additionalPayload: [String: Any] {
+        if needsListingCorrection {
+            return ["correction": listingCorrection.trimmingCharacters(in: .whitespacesAndNewlines)]
+        }
         let formatter = ISO8601DateFormatter()
         switch action.action {
         case "schedule_meet_and_greet":
@@ -5090,9 +5905,22 @@ private struct AdminCommunityActionConfirmationView: View {
                             .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AdminSurface.hairline, lineWidth: 0.8))
                             .accessibilityLabel(Language.get("Community_Admin_Action_Reason", alter: "سبب القرار"))
-                        Text(Language.get("Community_Admin_Action_Reason_Hint", alter: "اكتب مبررًا مهنيًا واضحًا؛ سيظهر في سجل التدقيق وقد يُستخدم في إشعار صاحب السجل."))
+                        Text(needsListingCorrection ? orgText("reason") :
+                            Language.get("Community_Admin_Action_Reason_Hint", alter: "اكتب مبررًا مهنيًا واضحًا؛ سيظهر في سجل التدقيق وقد يُستخدم في إشعار صاحب السجل."))
                             .font(AdminType.caption)
                             .foregroundStyle(AdminSurface.secondaryText)
+                    }
+
+                    if needsListingCorrection {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(orgText("listingCorrection")).font(AdminType.calloutBold)
+                            TextField(orgText("listingHint"), text: $listingCorrection, axis: .vertical)
+                                .lineLimit(3...6)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityLabel(orgText("listingCorrection"))
+                            Text(orgText("listingHint")).font(AdminType.caption)
+                                .foregroundStyle(AdminSurface.secondaryText)
+                        }
                     }
 
                     if action.action == "schedule_meet_and_greet" {
@@ -5494,7 +6322,7 @@ private enum CommunityAdminLocalization {
     static func statuses(for lane: CommunityAdminLane) -> [String] {
         switch lane {
         case .adoptionListings: return ["pending_review", "needs_changes", "published", "paused", "applications_closed", "match_in_progress", "rejected", "archived"]
-        case .adoptionApplications: return ["draft", "submitted", "under_review", "questions", "meet_and_greet", "home_check", "approved", "handover", "rejected", "withdrawn", "not_selected", "listing_closed", "completed"]
+        case .adoptionApplications: return ["submitted", "under_review", "questions", "meet_and_greet", "home_check", "approved", "handover", "rejected", "withdrawn", "not_selected", "listing_closed", "completed"]
         case .missingCases: return ["pending_review", "active", "searching", "sighting_received", "possibly_found", "reunited", "closed", "duplicate", "invalid"]
         case .foundReports: return ["pending_review", "active", "possible_match", "matched", "closed", "rejected", "withdrawn"]
         case .sightings: return ["pending", "verified", "rejected"]

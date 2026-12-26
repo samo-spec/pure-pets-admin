@@ -258,6 +258,7 @@ struct AdminAppShell: View {
             let usesDetailSafeArea: Bool = {
                 if case .paymentOrder = route { return true }
                 if case .serviceRequest = route { return true }
+                if case .adoptionCase = route { return true }
                 return false
             }()
             AdminRouteDestinationView(route: route, session: session, router: router, notificationSessionStore: sessionStore)

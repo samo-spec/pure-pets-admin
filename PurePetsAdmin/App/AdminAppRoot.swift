@@ -592,6 +592,19 @@ final class AdminAppRootHostingController: UIViewController {
         enqueueNotification(.driverTask(authority + ":" + taskID), context: context)
     }
 
+    @objc(routeToAdoptionCase:)
+    func routeToAdoptionCase(_ context: PPAdminNotificationContext) {
+        guard AdminRouter.validDocumentID(context.adoptionCaseID, maximum: context.adoptionCaseType == "handover_issue" ? 400 : 320),
+              AdminRouter.validDocumentID(context.notificationID, maximum: 500) else { return }
+        let destination: StaffAdoptionDestination
+        switch context.adoptionCaseType {
+        case "organization": destination = .organization(context.adoptionCaseID)
+        case "handover_issue": destination = .handoverIssue(context.adoptionCaseID)
+        default: return
+        }
+        enqueueNotification(.adoptionCase(destination), context: context)
+    }
+
     @objc(routeToServiceRequest:)
     func routeToServiceRequest(_ context: PPAdminNotificationContext) {
         guard context.isServiceRequest, AdminRouter.validDocumentID(context.requestID, maximum: 128),

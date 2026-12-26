@@ -108,6 +108,11 @@ struct AdminRouteDestinationView: View {
             AdminModerationView {
                 router.presentedRoute = nil
             }
+        case .adoptionCase(let destination):
+            StaffAdoptionReviewSheet(destination: destination, notification: router.activeNotification) {
+                router.presentedRoute = nil
+            }
+            .id(destination.id + "|" + (router.activeNotification?.notificationID ?? ""))
         case .community:
             AdminCommunityControlCenterView(session: session) {
                 router.presentedRoute = nil

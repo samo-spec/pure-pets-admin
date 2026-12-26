@@ -55,11 +55,13 @@ static NSError *PPProviderLedgerAccessError(void) {
         _status = [PPSafeString(safe[@"status"]) copy];
         _planId = [PPSafeString(safe[@"planId"]) copy];
         _profileId = [PPSafeString(safe[@"profileId"]) copy];
+        _communityOrganizationId = [PPSafeString(safe[@"communityOrganizationId"]) copy];
         _deliveryCompanyId = [PPSafeString(safe[@"deliveryCompanyId"]) copy];
         _form = [PPSafeDict(safe[@"form"]) copy];
         _planSnapshot = [PPSafeDict(safe[@"planSnapshot"]) copy];
         _userSummary = [PPSafeDict(safe[@"userSummary"]) copy];
         _submittedAt = PPProviderServiceDate(safe[@"submittedAt"]);
+        if (!_submittedAt && [_providerType isEqual:@"organization"]) _submittedAt = PPProviderServiceDate(safe[@"acceptedAt"]);
         _createdAt = PPProviderServiceDate(safe[@"createdAt"]);
         _updatedAt = PPProviderServiceDate(safe[@"updatedAt"]);
         _reviewedAt = PPProviderServiceDate(safe[@"reviewedAt"]);
@@ -86,6 +88,10 @@ static NSError *PPProviderLedgerAccessError(void) {
         _planID = docID ?: @"";
         _name = PPSafeDict(dict[@"name"]);
         _planDescription = PPSafeDict(dict[@"description"]);
+        _code = PPSafeString(dict[@"code"]);
+        _percentageBasis = PPSafeString(dict[@"percentageBasis"]);
+        _percentageCustomLabel = PPSafeString(dict[@"percentageCustomLabel"]);
+        _trialDays = PPSafeIntegerUniversal(dict[@"trialDays"]);
         _providerType = PPSafeString(dict[@"providerType"]);
         _costType = PPSafeString(dict[@"costType"]);
         _costValue = PPSafeDouble(dict[@"costValue"] ?: dict[@"priceAmount"] ?: dict[@"price"]);
@@ -238,7 +244,8 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
         @"service",
         @"marketplace",
         @"pharmacy",
-        @"vet"
+        @"vet",
+        @"organization"
     ]];
     [query getDocumentsWithCompletion:^(FIRQuerySnapshot *snapshot, NSError *error) {
         if (error) { if (completion) completion(@[], error); return; }
@@ -262,7 +269,8 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
         @"service",
         @"marketplace",
         @"pharmacy",
-        @"vet"
+        @"vet",
+        @"organization"
     ]];
     return [query addSnapshotListener:^(FIRQuerySnapshot * _Nullable snapshot, NSError * _Nullable error) {
         if (error) {
@@ -308,6 +316,7 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
                         return [PPSafeString(left[@"featureKey"]) compare:PPSafeString(right[@"featureKey"])];
                     }];
                     plan.featureDocuments = documents.copy;
+                    plan.featureDocumentsLoaded = YES;
                     plan.featureCount = documents.count;
                 }
                 dispatch_group_leave(group);

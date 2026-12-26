@@ -53,6 +53,8 @@ private enum ProviderTheme {
     
     static func localizedType(_ type: String) -> (text: String, icon: String) {
         switch type.lowercased() {
+        case "organization":
+            return (Language.get("Providers_Type_organization", alter: "جهة تبنٍّ"), "building.2")
         case "marketplace", "store":
             return (Language.get("Providers_Type_Marketplace", alter: "متجر تجاري"), "bag.fill")
         case "clinic", "vet", "veterinarian":
@@ -1545,6 +1547,7 @@ final class ProviderApplicationsViewModel: ObservableObject {
         case clinic = "clinic"
         case delivery = "delivery"
         case service = "service"
+        case organization = "organization"
         
         var localizedTitle: String {
             switch self {
@@ -1553,6 +1556,7 @@ final class ProviderApplicationsViewModel: ObservableObject {
             case .clinic: return Language.get("Providers_Filter_Clinic", alter: "عيادات وبيطرة")
             case .delivery: return Language.get("Providers_Filter_Delivery", alter: "شركات التوصيل")
             case .service: return Language.get("Providers_Filter_Service", alter: "خدمات ورعاية")
+            case .organization: return ProviderTheme.localizedType(rawValue).text
             }
         }
         
@@ -1563,6 +1567,7 @@ final class ProviderApplicationsViewModel: ObservableObject {
             case .clinic: return "cross.case.fill"
             case .delivery: return "shippingbox.fill"
             case .service: return "pawprint.fill"
+            case .organization: return "building.2"
             }
         }
     }
@@ -1604,6 +1609,11 @@ final class ProviderApplicationsViewModel: ObservableObject {
     // MARK: - Robust Merchant Display Name Resolver (Never Blank)
     static func resolveDisplayName(for application: PPProviderApplication) -> String {
         let form = application.form
+        if application.providerType == "organization" {
+            let name = (form["businessName"] as? String ?? form["name"] as? String ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? ProviderTheme.localizedType("organization").text : name
+        }
         let candidates: [Any?] = [
             form["businessName"],
             form["fullName"],
@@ -1687,6 +1697,8 @@ final class ProviderApplicationsViewModel: ObservableObject {
                 let t = $0.providerType.lowercased()
                 return t == "delivery" || t == "delivery_company"
             }
+        case .organization:
+            result = result.filter { $0.providerType == "organization" }
         case .service:
             result = result.filter {
                 let t = $0.providerType.lowercased()
@@ -1764,7 +1776,7 @@ final class ProviderApplicationsViewModel: ObservableObject {
         selectedFilter = .all
         selectedTypeFilter = .all
         selectedRiskFilter = .all
-        searchText = clean
+        searchText = ""
         pendingDeepLinkApplicationID = clean
         selectPendingDeepLinkApplicationIfAvailable()
         if selectedDetailApp == nil && listenerRegistration == nil {
@@ -1775,7 +1787,7 @@ final class ProviderApplicationsViewModel: ObservableObject {
     private func selectPendingDeepLinkApplicationIfAvailable() {
         guard let pending = pendingDeepLinkApplicationID else { return }
         guard let match = applications.first(where: {
-            $0.applicationID == pending || $0.userId == pending || $0.id == pending
+            $0.applicationID == pending
         }) else { return }
         selectedDetailApp = match
         pendingDeepLinkApplicationID = nil
@@ -2749,7 +2761,7 @@ private struct PPProviderApplicationCard: View {
                 }
                 
                 // Telemetry Badges (Tags, Reviewer, High Resubmissions)
-                if !application.tags.isEmpty || !application.reviewedBy.isEmpty || application.resubmissionCount > 1 {
+                if !isOrganization && (!application.tags.isEmpty || !application.reviewedBy.isEmpty || application.resubmissionCount > 1) {
                     HStack(spacing: 5) {
                         if application.resubmissionCount > 1 {
                             HStack(spacing: 3) {
@@ -2831,7 +2843,7 @@ private struct PPProviderApplicationCard: View {
         .buttonStyle(ProviderPressStyle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isBatchSelected ? .isSelected : [])
-        if isPending {
+        if isPending && application.providerType != "organization" {
             Button(action: { onReviewAction() }) {
                 Label(Language.get("Providers_Decide", alter: "اتخاذ القرار"), systemImage: "checkmark.seal")
                     .font(AdminType.captionBold)
@@ -2872,7 +2884,10 @@ private struct PPProviderApplicationCard: View {
         return formatter.string(from: date)
     }
     
+    private var isOrganization: Bool { application.providerType == "organization" }
+
     private var shortenedID: String {
+        if isOrganization { return ProviderTheme.localizedType("organization").text }
         let id = application.applicationID.isEmpty ? application.userId : application.applicationID
         if id.count > 16 {
             let prefix = id.prefix(6)
@@ -2916,6 +2931,7 @@ public struct AdminProviderApplicationDetailView: View {
     @State private var subscriptionError: String? = nil
     @State private var activeSubscriptionActionItem: SubscriptionActionItem? = nil
     @State private var showingAdvancedSubscriptionDossier: Bool = false
+    @State private var organizationTermRefresh = 0
     @State private var subscriptionSuccessBanner: String? = nil
     
     init(
@@ -2943,7 +2959,27 @@ public struct AdminProviderApplicationDetailView: View {
                     dossierHeaderNav
                     
                     ScrollView {
-                        if isRegular {
+                        if application.providerType == "organization" {
+                            VStack(alignment: .leading, spacing: 16) {
+                                StaffAdoptionReviewSection(
+                                    destination: .organization(application.communityOrganizationId),
+                                    application: application
+                                )
+                                .id(application.applicationID + "|" + String(application.version) + "|" + String(organizationTermRefresh))
+                                if application.status == "approved", !application.profileId.isEmpty {
+                                    Button {
+                                        showingAdvancedSubscriptionDossier = true
+                                    } label: {
+                                        Label(orgText("termAction"), systemImage: "calendar")
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                            }
+                            .padding(AdminSpacing.screenMargin)
+                            .frame(maxWidth: 700)
+                            .frame(maxWidth: .infinity)
+                        } else if isRegular {
                             // iPad 2-Column Asymmetric Flight Deck
                             ipadDossierLayout
                                 .padding(.horizontal, AdminSpacing.screenMargin)
@@ -2962,7 +2998,7 @@ public struct AdminProviderApplicationDetailView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isPending && !isRegular {
+                if isPending && !isRegular && application.providerType != "organization" {
                     decisionDock
                 }
             }
@@ -2995,7 +3031,9 @@ public struct AdminProviderApplicationDetailView: View {
                 }
             )
         }
-        .sheet(isPresented: $showingAdvancedSubscriptionDossier) {
+        .sheet(isPresented: $showingAdvancedSubscriptionDossier, onDismiss: {
+            if application.providerType == "organization" { organizationTermRefresh += 1 }
+        }) {
             let actorUid = PPStaffAuth.shared().cachedCurrentStaff?.uid ?? ""
             PPSSubscriptionDetailWrapper(profileId: resolvedProfileId, actorUid: actorUid) {
                 loadSubscription()
@@ -4262,6 +4300,8 @@ public struct AdminProviderApplicationDetailView: View {
     }
     
     private func loadSubscription() {
+        // The managed organization opens the existing, hash-bound term dossier.
+        guard application.providerType != "organization" else { return }
         let profileId = resolvedProfileId
         guard !profileId.isEmpty else { return }
         guard !isLoadingSubscription else { return }

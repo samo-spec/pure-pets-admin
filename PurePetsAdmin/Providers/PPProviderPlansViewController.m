@@ -2,6 +2,8 @@
 #import "PPProviderService.h"
 #import "PPProviderUI.h"
 #import "PPStaffAuth.h"
+#import "PPFirebaseCompat.h"
+#import <math.h>
 #import "Language.h"
 #import "PPAlertHelper.h"
 #import "PPFunc+Haptics.h"
@@ -40,6 +42,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     } else if ([type isEqualToString:@"service"]) {
         return @"cross.case.fill";
     }
+    if ([type isEqualToString:@"organization"]) return @"building.2";
     return @"sparkles.rectangle.stack.fill";
 }
 
@@ -48,11 +51,34 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 @class PPProviderPlanDetailViewController;
 @class PPProviderPlanEditViewController;
 
+static BOOL PPPlanMayManage(void) {
+    PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
+    return staff.isActive && staff.hasGlobalScope && [staff.uid isEqualToString:[FIRAuth auth].currentUser.uid]
+        && [staff hasPermission:kStaffPermProvidersManage];
+}
+
+// Decimal keyboards can emit Eastern Arabic or Persian digits. Reject an empty or
+// partial amount rather than letting doubleValue silently turn it into a free plan.
+static double PPPlanAmount(NSString *text) {
+    NSMutableString *value = [[text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] mutableCopy];
+    if (value.length == 0) return NAN;
+    for (NSUInteger i = 0; i < value.length; ++i) {
+        unichar c = [value characterAtIndex:i];
+        if (c == 0x066B) [value replaceCharactersInRange:NSMakeRange(i, 1) withString:@"."];
+        else if ((c >= 0x0660 && c <= 0x0669) || (c >= 0x06F0 && c <= 0x06F9)) {
+            [value replaceCharactersInRange:NSMakeRange(i, 1) withString:[NSString stringWithFormat:@"%d", (int)(c & 0x0F)]];
+        }
+    }
+    if ([value rangeOfString:@"^[0-9]+(\\.[0-9]+)?$" options:NSRegularExpressionSearch].location == NSNotFound) return NAN;
+    return value.doubleValue;
+}
+
 // MARK: - AION Plan Editing Studio (presentation only)
 @interface PPProviderPlanEditViewController : UIViewController <UITextFieldDelegate>
 @property (nonatomic, copy) NSString *providerType;
 @property (nonatomic, strong, nullable) PPProviderPlan *existingPlan;
-@property (nonatomic, copy) void (^onSave)(NSString *, NSString *, double, double);
+@property (nonatomic, copy) void (^onSave)(NSString *, NSString *, double, double, NSString *);
+@property (nonatomic, copy) NSString *billingInterval;
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, strong) UITextField *englishField;
 @property (nonatomic, strong) UITextField *arabicField;
@@ -150,22 +176,56 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 
     NSString *en = kLang(@"Providers_Plans_NameEn");
     NSString *ar = kLang(@"Providers_Plans_NameAr");
-    NSString *price = [NSString stringWithFormat:@"%@ (QAR)", kLang(@"Providers_Plans_Price")];
+    BOOL percentage = [self.existingPlan.costType isEqualToString:@"percentage"];
+    NSString *unit = percentage ? @"%" : (self.existingPlan.currency ?: @"QAR");
+    NSString *price = [NSString stringWithFormat:@"%@ (%@)", kLang(@"Providers_Plans_Price"), unit];
     NSString *commission = [NSString stringWithFormat:@"%@ (%%)", kLang(@"Providers_Plans_CommissionRate")];
     self.englishField = [self studioField:en value:PPSafeString(self.existingPlan.name[@"en"]) keyboard:UIKeyboardTypeDefault rtl:NO];
     self.arabicField = [self studioField:ar value:PPSafeString(self.existingPlan.name[@"ar"]) keyboard:UIKeyboardTypeDefault rtl:YES];
-    self.priceField = [self studioField:price value:self.existingPlan ? [NSString stringWithFormat:@"%.2f", self.existingPlan.costValue] : @"" keyboard:UIKeyboardTypeDecimalPad rtl:NO];
-    self.commissionField = [self studioField:commission value:self.existingPlan ? [NSString stringWithFormat:@"%.2f", self.existingPlan.commissionRate] : @"" keyboard:UIKeyboardTypeDecimalPad rtl:NO];
+    self.priceField = [self studioField:price value:self.existingPlan ? @(self.existingPlan.costValue).stringValue : @"" keyboard:UIKeyboardTypeDecimalPad rtl:NO];
+    self.commissionField = [self studioField:commission value:self.existingPlan ? @(self.existingPlan.commissionRate).stringValue : @"" keyboard:UIKeyboardTypeDecimalPad rtl:NO];
 
     UIView *enRow = [self studioRow:en field:self.englishField];
     UIView *arRow = [self studioRow:ar field:self.arabicField];
     UIView *priceRow = [self studioRow:price field:self.priceField];
     UIView *commissionRow = [self studioRow:commission field:self.commissionField];
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[header, enRow, arRow, priceRow, commissionRow]];
+    BOOL rtl = [Language isRTL];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[header, rtl ? arRow : enRow, rtl ? enRow : arRow, priceRow, commissionRow]];
+    self.billingInterval = self.existingPlan.billingInterval.length ? self.existingPlan.billingInterval : @"monthly";
+    if ([self.providerType isEqualToString:@"organization"]) {
+        UILabel *label = [self studioLabel:kLang(@"Providers_ApplicationDetail_Field_BillingInterval")
+                                     size:14 bold:YES style:UIFontTextStyleFootnote];
+        [stack addArrangedSubview:label];
+        UIButton *intervalButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        intervalButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        intervalButton.titleLabel.adjustsFontForContentSizeCategory = YES;
+        intervalButton.titleLabel.numberOfLines = 0;
+        intervalButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+        intervalButton.tintColor = PPProviderBrandColor();
+        intervalButton.showsMenuAsPrimaryAction = YES;
+        intervalButton.accessibilityLabel = label.text;
+        [intervalButton.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+        [intervalButton setTitle:PPProviderLocalizedBillingInterval(self.billingInterval) forState:UIControlStateNormal];
+        intervalButton.accessibilityValue = intervalButton.currentTitle;
+        NSMutableArray<UIAction *> *items = [NSMutableArray array];
+        __weak typeof(self) weakEditor = self;
+        __weak UIButton *weakButton = intervalButton;
+        for (NSString *value in @[@"monthly", @"yearly", @"one_time"]) {
+            UIAction *option = [UIAction actionWithTitle:PPProviderLocalizedBillingInterval(value) image:nil identifier:nil handler:^(UIAction *action) {
+                weakEditor.billingInterval = value;
+                [weakButton setTitle:action.title forState:UIControlStateNormal];
+                weakButton.accessibilityValue = action.title;
+            }];
+            if ([value isEqualToString:self.billingInterval]) option.state = UIMenuElementStateOn;
+            [items addObject:option];
+        }
+        intervalButton.menu = [UIMenu menuWithTitle:label.text image:nil identifier:nil options:UIMenuOptionsSingleSelection children:items];
+        [stack addArrangedSubview:intervalButton];
+    }
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 8;
     [stack setCustomSpacing:24 afterView:header];
-    [stack setCustomSpacing:20 afterView:arRow];
+    [stack setCustomSpacing:20 afterView:(rtl ? enRow : arRow)];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     [self.scrollView addSubview:stack];
 
@@ -248,9 +308,11 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     if (self.committing) return;
     NSString *nameEn = [self.englishField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
     NSString *nameAr = [self.arabicField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
-    double amount = self.priceField.text.doubleValue;
-    double commission = self.commissionField.text.doubleValue;
-    if (nameEn.length == 0 || nameAr.length == 0 || amount < 0.0 || commission < 0.0 || commission > 100.0) {
+    double amount = PPPlanAmount(self.priceField.text);
+    double commission = PPPlanAmount(self.commissionField.text);
+    if (nameEn.length == 0 || nameAr.length == 0 || !isfinite(amount) || !isfinite(commission) ||
+        amount < 0.0 || commission < 0.0 || commission > 100.0 ||
+        ([self.existingPlan.costType isEqualToString:@"percentage"] && amount > 100.0)) {
         [self endEditing];
         [PPAlertHelper showWarningIn:self title:kLang(@"Error_Title") subtitle:kLang(@"Providers_Plans_Invalid_Form")];
         return;
@@ -261,9 +323,10 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     self.modalInPresentation = YES;
     self.navigationController.modalInPresentation = YES;
     [self endEditing];
-    void (^callback)(NSString *, NSString *, double, double) = self.onSave;
+    NSString *interval = self.billingInterval;
+    void (^callback)(NSString *, NSString *, double, double, NSString *) = self.onSave;
     [self dismissViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled() completion:^{
-        if (callback) callback(nameEn, nameAr, amount, commission);
+        if (callback) callback(nameEn, nameAr, amount, commission, interval);
     }];
 }
 @end
@@ -667,7 +730,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 - (void)pp_evaluatePermissions {
     PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
     BOOL canView = [staff hasPermission:kStaffPermProvidersView];
-    self.canManage = [staff hasPermission:kStaffPermProvidersManage];
+    self.canManage = PPPlanMayManage();
     if (!canView && !self.canManage) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (self.navigationController) {
@@ -1123,6 +1186,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
         @{@"key": @"pharmacy", @"title": kLang(@"Providers_Plans_Filter_Pharmacy")},
         @{@"key": @"vet", @"title": kLang(@"Providers_Plans_Filter_Vet")},
         @{@"key": @"service", @"title": kLang(@"Providers_Plans_Filter_Service")},
+        @{@"key": @"organization", @"title": PPProviderLocalizedType(@"organization")},
     ];
 
     for (NSDictionary *filter in filters) {
@@ -1165,6 +1229,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
         @{@"key": @"pharmacy"},
         @{@"key": @"vet"},
         @{@"key": @"service"},
+        @{@"key": @"organization"},
     ];
     if (sender.tag < (NSInteger)filters.count) {
         NSString *key = filters[sender.tag][@"key"];
@@ -1352,25 +1417,39 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     }];
 }
 
+// The callable accepts the existing document as "id" and rewrites the feature
+// collection. Never re-save a partial feature read, even for a status change.
+- (NSMutableDictionary *)pp_editablePlanPayload:(PPProviderPlan *)plan {
+    if (!PPPlanMayManage()) return nil;
+    if (!plan) return [NSMutableDictionary dictionary];
+    if (!plan.planID.length || !plan.featureDocumentsLoaded || plan.featureDocuments.count < plan.features.count) {
+        [PPAlertHelper showWarningIn:self title:kLang(@"Providers_Plans_LoadFailed") subtitle:kLang(@"Providers_Load_Error_Subtitle")];
+        return nil;
+    }
+    NSMutableArray *features = [NSMutableArray array];
+    NSArray *keys = @[@"featureId", @"featureKey", @"title", @"description", @"enabled", @"sortOrder", @"limitValue"];
+    for (NSDictionary *source in plan.featureDocuments) {
+        NSMutableDictionary *feature = [NSMutableDictionary dictionary];
+        for (NSString *key in keys) if (source[key]) feature[key] = source[key];
+        [features addObject:feature];
+    }
+    return [@{ @"id": plan.planID, @"providerType": plan.providerType, @"status": plan.status,
+        @"name": plan.name, @"description": plan.planDescription, @"code": plan.code,
+        @"costType": plan.costType, @"costValue": @(plan.costValue), @"priceAmount": @(plan.costValue),
+        @"currency": plan.currency, @"billingInterval": plan.billingInterval,
+        @"percentageBasis": plan.percentageBasis, @"percentageCustomLabel": plan.percentageCustomLabel,
+        @"platformCommissionRate": @(plan.commissionRate), @"trialDays": @(plan.trialDays),
+        @"rank": @(plan.rank), @"recommended": @(plan.isRecommended), @"features": features
+    } mutableCopy];
+}
+
 - (void)pp_togglePlanStatus:(PPProviderPlan *)plan {
     BOOL isActive = [plan.status.lowercaseString isEqualToString:@"active"];
     NSString *newStatus = isActive ? @"inactive" : @"active";
 
-    NSMutableDictionary *payload = [NSMutableDictionary dictionary];
-    payload[@"planId"] = plan.planID;
-    payload[@"providerType"] = plan.providerType ?: @"";
+    NSMutableDictionary *payload = [self pp_editablePlanPayload:plan];
+    if (!payload) return;
     payload[@"status"] = newStatus;
-    payload[@"name"] = plan.name ?: @{};
-    payload[@"description"] = plan.planDescription ?: @{};
-    payload[@"costType"] = plan.costType ?: @"price";
-    payload[@"costValue"] = @(plan.costValue);
-    payload[@"priceAmount"] = @(plan.costValue);
-    payload[@"currency"] = plan.currency ?: @"QAR";
-    payload[@"billingInterval"] = plan.billingInterval ?: @"monthly";
-    payload[@"percentageBasis"] = @"item";
-    payload[@"platformCommissionRate"] = @(plan.commissionRate);
-    payload[@"recommended"] = @(plan.isRecommended);
-
     [self pp_savePlanPayload:payload];
 }
 
@@ -1378,6 +1457,11 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     [PPFunc pp_playSelectionEffect];
     if (!self.canManage || self.isMutating) return;
 
+    if (!PPPlanMayManage()) return;
+    if (self.allPlans.count >= 5) {
+        [PPAlertHelper showWarningIn:self title:kLang(@"Providers_Limit_Title") subtitle:kLang(@"Providers_Plans_CatalogFull")];
+        return;
+    }
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:kLang(@"Providers_Plans_SelectType")
                                                                     message:kLang(@"Providers_Plans_SelectType_Subtitle")
                                                              preferredStyle:UIAlertControllerStyleActionSheet];
@@ -1388,6 +1472,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
         @{@"value": @"marketplace", @"title": PPProviderLocalizedType(@"marketplace")},
         @{@"value": @"pharmacy", @"title": PPProviderLocalizedType(@"pharmacy")},
         @{@"value": @"vet", @"title": PPProviderLocalizedType(@"vet")},
+        @{@"value": @"organization", @"title": PPProviderLocalizedType(@"organization")},
     ];
 
     for (NSDictionary *opt in typeOptions) {
@@ -1415,28 +1500,21 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
     editor.providerType = providerType;
     editor.existingPlan = existingPlan;
     __weak typeof(self) weakSelf = self;
-    editor.onSave = ^(NSString *nameEn, NSString *nameAr, double amount, double commission) {
+    editor.onSave = ^(NSString *nameEn, NSString *nameAr, double amount, double commission, NSString *interval) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self || !self.canManage || self.isMutating) return;
-        NSMutableDictionary *payload = [NSMutableDictionary dictionary];
-        if (existingPlan.planID.length > 0) payload[@"planId"] = existingPlan.planID;
-        payload[@"providerType"] = providerType;
-        payload[@"status"] = existingPlan ? (existingPlan.status ?: @"active") : @"active";
+        NSMutableDictionary *payload = [self pp_editablePlanPayload:existingPlan];
+        if (!payload) return;
+        if (!existingPlan) {
+            [payload addEntriesFromDictionary:@{@"providerType": providerType, @"status": @"active",
+                @"description": @{@"en": @"", @"ar": @""}, @"costType": @"price",
+                @"currency": @"QAR", @"rank": @(self.allPlans.count), @"features": @[]}];
+        }
         payload[@"name"] = @{@"en": nameEn, @"ar": nameAr};
-        payload[@"description"] = @{@"en": @"", @"ar": @""};
-        payload[@"costType"] = @"price";
         payload[@"costValue"] = @(amount);
         payload[@"priceAmount"] = @(amount);
-        payload[@"currency"] = @"QAR";
-        payload[@"billingInterval"] = existingPlan.billingInterval ?: @"monthly";
-        payload[@"percentageBasis"] = @"item";
-        payload[@"percentageCustomLabel"] = @"";
+        payload[@"billingInterval"] = interval;
         payload[@"platformCommissionRate"] = @(commission);
-        payload[@"trialDays"] = @0;
-        payload[@"rank"] = existingPlan ? @(existingPlan.rank) : @(self.allPlans.count);
-        payload[@"recommended"] = @(existingPlan ? existingPlan.isRecommended : NO);
-        payload[@"features"] = existingPlan.features ?: @[];
-
         [self pp_savePlanPayload:payload];
     };
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:editor];
@@ -1447,6 +1525,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 }
 
 - (void)pp_savePlanPayload:(NSDictionary *)payload {
+    if (!PPPlanMayManage() || self.isMutating) return;
     self.isMutating = YES;
     __weak typeof(self) weakSelf = self;
     [[PPProviderService shared] savePlan:payload completion:^(NSString *planID, NSError *error) {
@@ -1478,6 +1557,7 @@ static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
 }
 
 - (void)pp_deletePlan:(PPProviderPlan *)plan {
+    if (!PPPlanMayManage() || self.isMutating) return;
     self.isMutating = YES;
     __weak typeof(self) weakSelf = self;
     [[PPProviderService shared] deletePlan:plan.planID completion:^(NSError *error) {

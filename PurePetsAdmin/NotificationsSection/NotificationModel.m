@@ -41,15 +41,23 @@ static NSString *PPNotificationMetadataString(id value)
         @"type", @"orderId", @"orderID", @"orderReference", @"threadId",
         @"conversationId", @"conversationThreadID", @"route", @"targetApp",
         @"targetAppId", @"appId", @"taskId", @"authority", @"requestId", @"contextId", @"sourceApp",
-        @"contextType", @"eventType", @"requestType", @"requestStatus", @"schemaVersion", @"targetUid"
+        @"contextType", @"eventType", @"requestType", @"requestStatus", @"schemaVersion", @"targetUid",
+        @"organizationId", @"applicationId", @"organizationProtocol", @"notificationId", @"scope", @"environment", @"targetActorKey"
     ];
     for (NSString *key in metadataKeys) {
         NSString *value = PPNotificationMetadataString(normalizedMeta[key]);
         if (value.length == 0) value = PPNotificationMetadataString(d[key]);
         if (value.length > 0) normalizedMeta[key] = value;
     }
+    if (!normalizedMeta[@"targetApps"] && [d[@"targetApps"] isKindOfClass:NSArray.class]) {
+        normalizedMeta[@"targetApps"] = d[@"targetApps"];
+    }
+    if (!normalizedMeta[@"data"] && [d[@"data"] isKindOfClass:NSDictionary.class]) {
+        normalizedMeta[@"data"] = d[@"data"];
+    }
     m.meta = normalizedMeta.copy ?: @{};
-    if ([m.meta[@"eventType"] isEqual:@"staff.service.request"]) {
+    if ([m.meta[@"eventType"] isEqual:@"staff.service.request"] ||
+        [m.meta[@"eventType"] isEqual:@"staff.community.alert"]) {
         BOOL arabic = [Language isRTL];
         NSString *title = PPNotificationMetadataString(m.meta[arabic ? @"titleAr" : @"titleEn"]);
         NSString *body = PPNotificationMetadataString(m.meta[arabic ? @"bodyAr" : @"bodyEn"]);
