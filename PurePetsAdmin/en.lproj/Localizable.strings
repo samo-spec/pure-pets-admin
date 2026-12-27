@@ -15124,3 +15124,12 @@
 "OrgReview_state_veterinary_partner" = "Veterinary partner";
 "OrgReview_state_foster_group" = "Foster group";
 "OrgReview_state_unknown" = "Unavailable";
+"Categories_Filter_Adoption" = "Adoption eligible";
+"Categories_Adoption_Eligible_Badge" = "Adoption eligible";
+"Categories_Adoption_Not_Eligible_Badge" = "Not for adoption";
+"Categories_Adoption_Toggle" = "Eligible for adoption";
+"Categories_Adoption_Subtitle" = "When enabled, users and verified organizations can publish adoption listings for this species.";
+"Categories_Adoption_Create_Notice" = "Allows adoption listings to be created under this pet category.";
+"Categories_Adoption_Enabled" = "Adoption eligibility enabled for category";
+"Categories_Adoption_Disabled" = "Adoption eligibility disabled for category";
+"Categories_Governance_ReadOnly_Notice" = "Requires categories.manage permission to change governance settings.";

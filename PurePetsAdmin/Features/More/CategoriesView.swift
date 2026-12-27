@@ -15,6 +15,7 @@
 
 import SwiftUI
 import FirebaseFirestore
+import FirebaseFunctions
 import FirebaseAuth
 import FirebaseStorage
 import PhotosUI
@@ -35,6 +36,7 @@ struct AdminCategoryItem: Identifiable, Equatable, Sendable {
     var lightenAmount: Double
     var professionalAngle: Double
     var isVisible: Bool
+    var isEligibleForAdoption: Bool = false
     var subKinds: [AdminSubKindItem]
     var colorHex: String
 
@@ -118,6 +120,7 @@ struct AdminCategoryItem: Identifiable, Equatable, Sendable {
         let lighten = (data["LightenAmount"] as? NSNumber)?.doubleValue ?? 0.25
         let angle = (data["professionalAngle"] as? NSNumber)?.doubleValue ?? 0.0
         let visible = (data["is_visible_in_user_app"] as? Bool) ?? true
+        let adoptionEligible = (data["is_eligible_for_adoption"] as? Bool) ?? false
         let petColor = data["PetColor"] as? String ?? ""
 
         var subKinds: [AdminSubKindItem] = []
@@ -137,6 +140,7 @@ struct AdminCategoryItem: Identifiable, Equatable, Sendable {
             lightenAmount: lighten,
             professionalAngle: angle,
             isVisible: visible,
+            isEligibleForAdoption: adoptionEligible,
             subKinds: subKinds,
             colorHex: petColor
         )
@@ -155,6 +159,7 @@ struct AdminCategoryItem: Identifiable, Equatable, Sendable {
             "LightenAmount": lightenAmount,
             "professionalAngle": professionalAngle,
             "is_visible_in_user_app": isVisible,
+            "is_eligible_for_adoption": isEligibleForAdoption,
             "PetColor": colorHex,
             "SubKindsArray": subKinds.map { $0.toDictionary() }
         ]
@@ -363,6 +368,7 @@ enum CategoryFilter: String, CaseIterable, Identifiable {
     case all = "all"
     case visible = "visible"
     case hidden = "hidden"
+    case adoptionEligible = "adoption_eligible"
     case withSubKinds = "with_sub_kinds"
 
     var id: String { rawValue }
@@ -372,6 +378,7 @@ enum CategoryFilter: String, CaseIterable, Identifiable {
         case .all: return Language.get("Categories_Filter_All", alter: "الكل")
         case .visible: return Language.get("Categories_Filter_Visible", alter: "ظاهر بالمتجر")
         case .hidden: return Language.get("Categories_Filter_Hidden", alter: "مخفي")
+        case .adoptionEligible: return Language.get("Categories_Filter_Adoption", alter: "مؤهل للتبني")
         case .withSubKinds: return Language.get("Categories_Filter_WithSubKinds", alter: "مع سلالات")
         }
     }
@@ -445,6 +452,7 @@ final class AdminCategoriesViewModel: ObservableObject {
     var totalCount: Int { categories.count }
     var visibleCount: Int { categories.filter { $0.isVisible }.count }
     var hiddenCount: Int { categories.filter { !$0.isVisible }.count }
+    var adoptionEligibleCount: Int { categories.filter { $0.isEligibleForAdoption }.count }
     var totalBreedsCount: Int { categories.reduce(0) { $0 + $1.subKinds.count } }
 
     init() {
@@ -501,6 +509,8 @@ final class AdminCategoriesViewModel: ObservableObject {
             list = list.filter { $0.isVisible }
         case .hidden:
             list = list.filter { !$0.isVisible }
+        case .adoptionEligible:
+            list = list.filter { $0.isEligibleForAdoption }
         case .withSubKinds:
             list = list.filter { !$0.subKinds.isEmpty }
         }
@@ -543,26 +553,67 @@ final class AdminCategoriesViewModel: ObservableObject {
             applyFilter()
         }
 
-        let ref = Firestore.firestore().collection("MainKindsCollection").document(docID)
-        ref.updateData([
+        let payload: [String: Any] = [
+            "commandId": UUID().uuidString,
+            "categoryId": docID,
             "is_visible_in_user_app": newVisible
-        ]) { [weak self] error in
-            Task { @MainActor in
-                if let error {
-                    if let idx = self?.categories.firstIndex(where: { $0.id == itemID }) {
-                        self?.categories[idx].isVisible = !newVisible
-                        self?.applyFilter()
+        ]
+        Functions.functions(region: "us-central1")
+            .httpsCallable("adminCategoryGovernanceCommand")
+            .call(payload) { [weak self] _, error in
+                Task { @MainActor in
+                    if let error {
+                        if let idx = self?.categories.firstIndex(where: { $0.id == itemID }) {
+                            self?.categories[idx].isVisible = !newVisible
+                            self?.applyFilter()
+                        }
+                        self?.showToast(error.localizedDescription, isError: true)
+                    } else {
+                        NotificationCenter.default.post(name: NSNotification.Name("MainKindsUpdatedNotification"), object: nil)
+                        let msg = newVisible
+                            ? Language.get("Categories_Toggled_Visible", alter: "تم تفعيل ظهور التصنيف بالمتجر")
+                            : Language.get("Categories_Toggled_Hidden", alter: "تم إخفاء التصنيف من المتجر")
+                        self?.showToast(msg)
                     }
-                    self?.showToast(error.localizedDescription, isError: true)
-                } else {
-                    let msg = newVisible
-                        ? Language.get("Categories_Toggled_Visible", alter: "تم تفعيل ظهور التصنيف بالمتجر")
-                        : Language.get("Categories_Toggled_Hidden", alter: "تم إخفاء التصنيف من المتجر")
-                    self?.showToast(msg)
-                    self?.writeAuditLog(action: "toggle_category_visibility", targetID: docID, before: ["visible": !newVisible], after: ["visible": newVisible])
                 }
             }
+    }
+
+    func toggleAdoptionEligibility(for item: AdminCategoryItem) {
+        guard canManage else { return }
+        let newEligible = !item.isEligibleForAdoption
+        let docID = item.documentID.isEmpty ? "\(item.numericID)" : item.documentID
+        let itemID = item.id
+
+        if let idx = categories.firstIndex(where: { $0.id == itemID }) {
+            categories[idx].isEligibleForAdoption = newEligible
+            applyFilter()
         }
+
+        let payload: [String: Any] = [
+            "commandId": UUID().uuidString,
+            "categoryId": docID,
+            "is_eligible_for_adoption": newEligible
+        ]
+        Functions.functions(region: "us-central1")
+            .httpsCallable("adminCategoryGovernanceCommand")
+            .call(payload) { [weak self] _, error in
+                Task { @MainActor in
+                    if let error {
+                        if let idx = self?.categories.firstIndex(where: { $0.id == itemID }) {
+                            self?.categories[idx].isEligibleForAdoption = !newEligible
+                            self?.applyFilter()
+                        }
+                        self?.showToast(error.localizedDescription, isError: true)
+                    } else {
+                        NotificationCenter.default.post(name: NSNotification.Name("MainKindsUpdatedNotification"), object: nil)
+                        let msg = newEligible
+                            ? Language.get("Categories_Adoption_Enabled", alter: "تم تفعيل أهلية التصنيف للتبني")
+                            : Language.get("Categories_Adoption_Disabled", alter: "تم تعطيل أهلية التصنيف للتبني")
+                        self?.showToast(msg)
+                    }
+                }
+            }
     }
 
     func moveCategory(from source: IndexSet, to destination: Int) {
@@ -604,19 +655,60 @@ final class AdminCategoriesViewModel: ObservableObject {
 
         let payload = item.toFirestoreDictionary()
         let ref = Firestore.firestore().collection("MainKindsCollection").document(docID)
-        let action = isNew ? "create_category" : "update_category"
 
-        ref.setData(payload, merge: true) { [weak self] error in
-            Task { @MainActor in
-                if let error {
-                    completion(false, error.localizedDescription)
-                } else {
-                    NotificationCenter.default.post(name: NSNotification.Name("MainKindsUpdatedNotification"), object: nil)
-                    self?.writeAuditLog(action: action, targetID: docID, before: nil, after: ["numericID": item.numericID, "nameAr": item.nameAr, "nameEn": item.nameEn])
-                    completion(true, Language.get("Category_Saved", alter: "تم حفظ التصنيف بنجاح"))
+        if isNew {
+            ref.setData(payload, merge: true) { [weak self] error in
+                Task { @MainActor in
+                    if let error {
+                        completion(false, error.localizedDescription)
+                    } else {
+                        NotificationCenter.default.post(name: NSNotification.Name("MainKindsUpdatedNotification"), object: nil)
+                        self?.writeAuditLog(action: "create_category", targetID: docID, before: nil, after: ["numericID": item.numericID, "nameAr": item.nameAr, "nameEn": item.nameEn, "is_visible_in_user_app": item.isVisible, "is_eligible_for_adoption": item.isEligibleForAdoption])
+                        completion(true, Language.get("Category_Saved", alter: "تم حفظ التصنيف بنجاح"))
+                    }
                 }
             }
+            return
         }
+
+        // Server-authoritative governance + identity update via FIRECORE callable, paired with visual metadata sync
+        var governancePayload: [String: Any] = [
+            "commandId": UUID().uuidString,
+            "categoryId": docID,
+            "is_visible_in_user_app": item.isVisible,
+            "is_eligible_for_adoption": item.isEligibleForAdoption,
+            "sortingKey": item.sortingKey
+        ]
+        if !item.nameAr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            governancePayload["KindNameAr"] = item.nameAr.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if !item.nameEn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            governancePayload["KindNameEn"] = item.nameEn.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        Functions.functions(region: "us-central1")
+            .httpsCallable("adminCategoryGovernanceCommand")
+            .call(governancePayload) { _, govError in
+                if let govError {
+                    Task { @MainActor in
+                        completion(false, govError.localizedDescription)
+                    }
+                    return
+                }
+                var visualPayload = payload
+                visualPayload.removeValue(forKey: "is_visible_in_user_app")
+                visualPayload.removeValue(forKey: "is_eligible_for_adoption")
+                ref.setData(visualPayload, merge: true) { error in
+                    Task { @MainActor in
+                        if let error {
+                            completion(false, error.localizedDescription)
+                        } else {
+                            NotificationCenter.default.post(name: NSNotification.Name("MainKindsUpdatedNotification"), object: nil)
+                            completion(true, Language.get("Category_Saved", alter: "تم حفظ التصنيف بنجاح"))
+                        }
+                    }
+                }
+            }
     }
 
     func deleteCategory(_ item: AdminCategoryItem, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
@@ -1497,7 +1589,7 @@ struct AdminCategoryCardView: View {
                                 .foregroundColor(AdminSurface.secondaryText)
                         }
 
-                        // Meta Badges: Breeds count & Sorting key
+                        // Meta Badges: Breeds count, Sorting key & Adoption eligibility
                         HStack(spacing: 8) {
                             HStack(spacing: 4) {
                                 Image(systemName: "point.3.connected.trianglepath.dotted")
@@ -1517,6 +1609,19 @@ struct AdminCategoryCardView: View {
                                     .font(AdminType.caption2)
                             }
                             .foregroundColor(AdminSurface.secondaryText)
+
+                            if category.isEligibleForAdoption {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "heart.fill")
+                                        .font(.system(size: 9, weight: .bold))
+                                    Text(Language.get("Categories_Adoption_Eligible_Badge", alter: "مؤهل للتبني"))
+                                        .font(AdminType.caption2Bold)
+                                }
+                                .foregroundColor(AdminSurface.primary)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(AdminSurface.primary.opacity(0.12), in: Capsule())
+                            }
                         }
                         .padding(.top, 2)
                     }
@@ -1874,6 +1979,7 @@ struct AdminCategoryStudioView: View {
     @State private var draftLighten: Double = 0.25
     @State private var draftAngle: Double = 0.0
     @State private var draftIsVisible: Bool = true
+    @State private var draftIsEligibleForAdoption: Bool = false
     @State private var draftColorHex: String = ""
 
     // SubKinds (Level 2) Stream State
@@ -1930,6 +2036,7 @@ struct AdminCategoryStudioView: View {
         _draftLighten = State(initialValue: category.lightenAmount)
         _draftAngle = State(initialValue: category.professionalAngle)
         _draftIsVisible = State(initialValue: category.isVisible)
+        _draftIsEligibleForAdoption = State(initialValue: category.isEligibleForAdoption)
         _draftColorHex = State(initialValue: category.colorHex)
     }
 
@@ -1946,6 +2053,7 @@ struct AdminCategoryStudioView: View {
             lightenAmount: draftLighten,
             professionalAngle: draftAngle,
             isVisible: draftIsVisible,
+            isEligibleForAdoption: draftIsEligibleForAdoption,
             subKinds: subKindsList,
             colorHex: draftColorHex
         )
@@ -2492,8 +2600,8 @@ struct AdminCategoryStudioView: View {
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
             .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
 
-            // Visibility & Consumer State Card
-            VStack(alignment: .leading, spacing: 10) {
+            // Storefront & Adoption Governance Card
+            VStack(alignment: .leading, spacing: 12) {
                 Text(Language.get("Categories_Storefront_Governance", alter: "حوكمة الظهور بالمتجر"))
                     .font(AdminType.calloutBold)
                     .foregroundColor(AdminSurface.primaryText)
@@ -2509,6 +2617,29 @@ struct AdminCategoryStudioView: View {
                     }
                 }
                 .tint(AdminSurface.primary)
+                .disabled(!viewModel.canManage)
+
+                Divider()
+                    .background(AdminSurface.hairline)
+
+                Toggle(isOn: $draftIsEligibleForAdoption) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Language.get("Categories_Adoption_Toggle", alter: "مؤهل كتصنيف للتبني"))
+                            .font(AdminType.callout)
+                            .foregroundColor(AdminSurface.primaryText)
+                        Text(Language.get("Categories_Adoption_Subtitle", alter: "عند التفعيل، يُسمح بإنشاء وعرض إعلانات التبني لحيوانات هذا التصنيف في المجتمع."))
+                            .font(AdminType.caption2)
+                            .foregroundColor(AdminSurface.secondaryText)
+                    }
+                }
+                .tint(AdminSurface.primary)
+                .disabled(!viewModel.canManage)
+
+                if !viewModel.canManage {
+                    Text(Language.get("Categories_Governance_ReadOnly_Notice", alter: "يتطلب صلاحية إدارة التصنيفات لتعديل إعدادات الحوكمة."))
+                        .font(AdminType.caption2)
+                        .foregroundColor(AdminSurface.secondaryText)
+                }
             }
             .padding(AdminSpacing.cardPadding)
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
@@ -3964,6 +4095,7 @@ struct AdminCategoryCreateSheet: View {
     @State private var lighten: Double = 0.25
     @State private var angle: Double = 0.0
     @State private var isVisible: Bool = true
+    @State private var isEligibleForAdoption: Bool = false
     @State private var colorHex: String = "#4A90E2"
 
     var body: some View {
@@ -3993,6 +4125,7 @@ struct AdminCategoryCreateSheet: View {
                             lightenAmount: lighten,
                             professionalAngle: angle,
                             isVisible: isVisible,
+                            isEligibleForAdoption: isEligibleForAdoption,
                             subKinds: [],
                             colorHex: colorHex
                         )
@@ -4107,14 +4240,29 @@ struct AdminCategoryCreateSheet: View {
                         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
                         .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
 
-                        // Visibility Toggle Card
-                        VStack(alignment: .leading, spacing: 10) {
+                        // Governance Toggles Card
+                        VStack(alignment: .leading, spacing: 12) {
                             Toggle(isOn: $isVisible) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(Language.get("Categories_Visibility", alter: "ظهور التصنيف بالمتجر فور الإنشاء"))
                                         .font(AdminType.calloutBold)
                                         .foregroundColor(AdminSurface.primaryText)
                                     Text(Language.get("Categories_Visibility_Notice", alter: "سيكون متاحاً لجميع مستخدمي التطبيق الاستهلاكي."))
+                                        .font(AdminType.caption2)
+                                        .foregroundColor(AdminSurface.secondaryText)
+                                }
+                            }
+                            .tint(AdminSurface.primary)
+
+                            Divider()
+                                .background(AdminSurface.hairline)
+
+                            Toggle(isOn: $isEligibleForAdoption) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(Language.get("Categories_Adoption_Toggle", alter: "مؤهل كتصنيف للتبني"))
+                                        .font(AdminType.calloutBold)
+                                        .foregroundColor(AdminSurface.primaryText)
+                                    Text(Language.get("Categories_Adoption_Create_Notice", alter: "يمكن للمستخدمين والجهات المعتمدة نشر إعلانات تبني تحت هذا التصنيف."))
                                         .font(AdminType.caption2)
                                         .foregroundColor(AdminSurface.secondaryText)
                                 }

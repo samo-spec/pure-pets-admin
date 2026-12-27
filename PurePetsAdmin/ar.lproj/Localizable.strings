@@ -15153,3 +15153,12 @@
 "OrgReview_state_veterinary_partner" = "شريك بيطري";
 "OrgReview_state_foster_group" = "مجموعة رعاية مؤقتة";
 "OrgReview_state_unknown" = "غير متاح";
+"Categories_Filter_Adoption" = "مؤهل للتبني";
+"Categories_Adoption_Eligible_Badge" = "مؤهل للتبني";
+"Categories_Adoption_Not_Eligible_Badge" = "غير مؤهل للتبني";
+"Categories_Adoption_Toggle" = "مؤهل كتصنيف للتبني";
+"Categories_Adoption_Subtitle" = "عند التفعيل، يُسمح بإنشاء وعرض إعلانات التبني لحيوانات هذا التصنيف في المجتمع.";
+"Categories_Adoption_Create_Notice" = "يمكن للمستخدمين والجهات المعتمدة نشر إعلانات تبني تحت هذا التصنيف.";
+"Categories_Adoption_Enabled" = "تم تفعيل أهلية التصنيف للتبني";
+"Categories_Adoption_Disabled" = "تم تعطيل أهلية التصنيف للتبني";
+"Categories_Governance_ReadOnly_Notice" = "يتطلب صلاحية إدارة التصنيفات لتعديل إعدادات الحوكمة.";
