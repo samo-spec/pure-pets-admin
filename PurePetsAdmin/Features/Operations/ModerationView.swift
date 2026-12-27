@@ -3,6 +3,7 @@
 
 import SwiftUI
 import UIKit
+import CryptoKit
 import FirebaseFirestore
 import FirebaseAuth
 import FirebaseFunctions
@@ -113,6 +114,7 @@ struct AdminContentItem: Identifiable, Hashable, Sendable {
 
     struct Complaint: Identifiable, Hashable, Sendable {
         let id: String
+        let reporterUID: String
         let reason: String
         let submitted: Date
         let escalated: Bool
@@ -185,7 +187,8 @@ struct AdminContentItem: Identifiable, Hashable, Sendable {
         let original = raw != reason && raw != note && raw != label ? raw : ""
         let description = [label, original, note].filter { !$0.isEmpty }.joined(separator: " · ")
         let submitted = (data["createdAt"] as? Timestamp)?.dateValue() ?? .distantPast
-        let complaint = Complaint(id: doc.documentID, reason: description.isEmpty ? mc("NoReason") : description,
+        let complaint = Complaint(id: doc.documentID, reporterUID: firstText(data, ["reporterUid", "reporterId", "reporterUID"]),
+                                  reason: description.isEmpty ? mc("NoReason") : description,
                                   submitted: submitted, escalated: data["escalated"] as? Bool == true || data["severity"] as? String == "high",
                                   title: firstText(snapshot, ["title"]))
         return Self(id: id, collectionName: kind.rawValue, sourceKind: kind,
@@ -299,7 +302,9 @@ private enum CaseProgress: Equatable, Sendable {
         if let error = error as NSError? {
             guard error.domain == FunctionsErrorDomain else { return .check(mc("NotConfirmed")) }
             switch error.code {
-            case FunctionsErrorCode.permissionDenied.rawValue, FunctionsErrorCode.unauthenticated.rawValue:
+            case FunctionsErrorCode.unauthenticated.rawValue:
+                return .check(mc("DecisionSession"))
+            case FunctionsErrorCode.permissionDenied.rawValue:
                 return .check(mc("DecisionDenied"))
             case FunctionsErrorCode.aborted.rawValue, FunctionsErrorCode.failedPrecondition.rawValue,
                  FunctionsErrorCode.notFound.rawValue:
@@ -378,6 +383,7 @@ private final class AdminModerationViewModel: ObservableObject {
     @Published private(set) var canManage = false
     @Published private(set) var role: QueueRead = .waiting
     @Published private(set) var reviewRevision = 0
+    @Published private(set) var notificationUnavailable = false
     @Published private var progress: [ModerationFile: CaseProgress] = [:]
     @Published var file: ModerationFile?
     @Published var showStandardsSheet = false
@@ -388,7 +394,6 @@ private final class AdminModerationViewModel: ObservableObject {
     private var sources: [QueueSource: [AdminContentItem]] = [:]
     private var generation = 0
     private var userID: String?
-    private var canDecideListings = false
     private var hasPetAccess = false
     private var hasServiceAccess = false
     private var hasIncompleteRows = false
@@ -396,9 +401,15 @@ private final class AdminModerationViewModel: ObservableObject {
     private var confirmedFiles: [String: AdminContentItem] = [:]
     private var activeOperations: [String: UUID] = [:]
     private let subscriptions = ModerationSubscriptions()
+    private var notification: PPAdminNotificationContext?
+    private var consumedNotification = false
 
-    func startListening() {
+    func startListening(notification: PPAdminNotificationContext?) {
         guard subscriptions.auth == nil else { return }
+        self.notification = notification
+        if notification?.moderationReportType == "chat_report", !consumedNotification {
+            selectedStream = .chatReports
+        }
         subscriptions.auth = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             let id = user?.uid
             DispatchQueue.main.async {
@@ -448,33 +459,40 @@ private final class AdminModerationViewModel: ObservableObject {
         userID = current
         reads = [:]
         role = .waiting
-        guard let uid = current else { role = .denied; clearCases(); return }
+        guard let uid = current, notification?.isCurrent != false,
+              notification == nil || notification?.targetUID == uid else { role = .denied; clearCases(); return }
         PPStaffAuth.shared().refreshCurrentStaff { [weak self] staff, error in
             // Only pass value snapshots of the staff projection to the UI.
             let failed = error != nil
-            let manages = staff?.hasPermission(kStaffPermModerationManage) == true
-            let allowed = !failed && staff?.uid == uid && staff?.isActive() == true &&
-                (manages || staff?.hasPermission(kStaffPermModerationView) == true)
-            let global = staff?.authorizationMode == "enforced"
-                ? staff?.authorizationGlobalPermissions.contains(kStaffPermModerationManage) == true
-                : staff?.hasGlobalScope() == true
+            func hasGlobalPermission(_ permission: String) -> Bool {
+                guard let staff, staff.hasPermission(permission) else { return false }
+                return staff.authorizationMode == "enforced"
+                    ? staff.authorizationGlobalPermissions.contains(permission)
+                    : staff.hasGlobalScope()
+            }
+            let manages = hasGlobalPermission(kStaffPermModerationManage)
+            let globalViewer = hasGlobalPermission(kStaffPermModerationView)
+            let allowed = !failed && staff?.uid == uid && staff?.isActive() == true && (manages || globalViewer)
+            let notificationAccess = hasGlobalPermission(kStaffPermNotificationsView)
             let petAccess = staff?.hasAnyPermission([kStaffPermSupportView, kStaffPermSupportManage,
                 kStaffPermUsersView, kStaffPermCategoriesManage, kStaffPermBannersManage, kStaffPermStockManage]) == true
             let serviceAccess = staff?.hasPermission(kStaffPermServicesManage) == true
             DispatchQueue.main.async {
                 guard let self, epoch == self.generation, Auth.auth().currentUser?.uid == uid else { return }
-                guard allowed else {
+                let canOpenAlert = self.notification == nil || (self.notification?.isCurrent == true &&
+                    notificationAccess && (manages ||
+                        (self.notification?.moderationReportType == "content_report" && globalViewer)))
+                guard allowed && canOpenAlert else {
                     self.clearCases()
                     self.role = failed ? .failed : .denied
                     return
                 }
                 if (self.canManage && !manages) || (self.hasPetAccess && !petAccess) ||
-                    (self.hasServiceAccess && !serviceAccess) || (self.canDecideListings && !global) {
+                    (self.hasServiceAccess && !serviceAccess) {
                     self.clearCases()
                 }
+                // Global authority for report and listing decisions is rechecked inside the callable.
                 self.canManage = manages
-                // Global authority for listing decisions is rechecked inside the callable.
-                self.canDecideListings = manages && global
                 self.hasPetAccess = petAccess
                 self.hasServiceAccess = serviceAccess
                 self.role = .ready
@@ -518,6 +536,7 @@ private final class AdminModerationViewModel: ObservableObject {
                                 self.selectedLightboxURL = nil
                             }
                         }
+                        self.resolveNotificationIfReady()
                         return
                     }
                     // Do not display a previous staff member's cached private queue.
@@ -527,10 +546,50 @@ private final class AdminModerationViewModel: ObservableObject {
                     }
                     self.reads[source] = .ready
                     self.receive(snapshot.documents, from: source)
+                    self.resolveNotificationIfReady()
                 }
             }
             subscriptions.queries.append(registration)
         }
+    }
+
+    // A notification never supplies an evidence path. Match only a fresh,
+    // authorized queue entry and never default to the first case in the list.
+    private func resolveNotificationIfReady() {
+        guard !consumedNotification, let notification, notification.isCurrent,
+              notification.targetUID == userID, role == .ready else { return }
+        let kind = notification.moderationReportType
+        func matches(_ id: String) -> Bool {
+            let bytes = Data((kind + "\n" + id).utf8)
+            return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined() == notification.moderationReportRef
+        }
+        let destination: ModerationFile?
+        switch kind {
+        case "chat_report":
+            guard reads[.chats] == .ready else { return }
+            destination = chatReports.first {
+                $0.isPending && $0.reporterUID != userID && $0.reportedUserUID != userID && matches($0.id)
+            }.map(ModerationFile.chat)
+        case "content_report":
+            guard reads[.complaints] == .ready else { return }
+            let item = contentItems.first { item in
+                item.ownerID != userID && !item.reports.contains { $0.reporterUID == userID } &&
+                    item.reports.contains { matches($0.id) }
+            }
+            if let item, let source = QueueSource(rawValue: item.collectionName), reads[source] == .waiting { return }
+            destination = item.map(ModerationFile.listing)
+        default: return
+        }
+        consumedNotification = true
+        guard let destination else {
+            notificationUnavailable = true
+            UIAccessibility.post(notification: .announcement, argument: mc("NotificationUnavailable"))
+            return
+        }
+        guard file == nil else { return }
+        selectedStream = kind == "chat_report" ? .chatReports : .content
+        file = destination
+        notification.acknowledgeIfCurrent()
     }
 
     private func receive(_ documents: [QueryDocumentSnapshot], from source: QueueSource) {
@@ -598,15 +657,18 @@ private final class AdminModerationViewModel: ObservableObject {
     }
 
     func mayDecide(_ file: ModerationFile) -> Bool {
-        guard canManage, role == .ready, userID != nil, Auth.auth().currentUser?.uid == userID else { return false }
+        guard canManage, role == .ready, userID != nil,
+              notification?.isCurrent != false, Auth.auth().currentUser?.uid == userID else { return false }
         switch file {
         case .chat(let report):
-            return reads[.chats] == .ready && report.isPending &&
+            return reads[.chats] == .ready && report.isPending && report.reporterUID != userID && report.reportedUserUID != userID &&
                 chatReports.contains(report) && confirmedChat[report.key] == nil
         case .listing(let item):
-            guard canDecideListings, reads[.complaints] == .ready, contentItems.contains(item),
+            guard reads[.complaints] == .ready, contentItems.contains(item),
                   confirmedFiles[item.key] != item else { return false }
-            if !item.reports.isEmpty { return item.reportCount <= 100 && item.ownerID != userID }
+            if !item.reports.isEmpty {
+                return item.reportCount <= 100 && item.ownerID != userID && !item.reports.contains { $0.reporterUID == userID }
+            }
             guard !item.ownerID.isEmpty, item.ownerID != userID else { return false }
             switch item.sourceKind {
             case .petAd: return hasPetAccess && reads[.ads] == .ready
@@ -617,8 +679,12 @@ private final class AdminModerationViewModel: ObservableObject {
     }
 
     func unavailableReason(_ file: ModerationFile) -> String {
+        guard canManage else { return mc("ReadOnly") }
+        if case .chat(let report) = file, report.reporterUID == userID || report.reportedUserUID == userID {
+            return mc("OwnCase")
+        }
         if case .listing(let item) = file {
-            if !canDecideListings { return mc("ReadOnly") }
+            if item.ownerID == userID || item.reports.contains(where: { $0.reporterUID == userID }) { return mc("OwnCase") }
             if item.reportCount > 100 { return mc("TooMany") }
             if item.reports.isEmpty && (item.sourceKind == .petAd ? !hasPetAccess : !hasServiceAccess) {
                 return mc("NeedsAccess")
@@ -702,12 +768,15 @@ private final class AdminModerationViewModel: ObservableObject {
             } else {
                 guard decision == .dismissReports || (decision == .remove && (item.sourceKind == .petAd || item.sourceKind == .service)) else { return }
             }
-            command = "moderateContentReport"
+            // Existing reports use the same staff-authorized complaint command
+            // as Admin Android. Publication stays on the dedicated callable.
+            command = item.reports.isEmpty ? "moderateContentReport" : "submitContentReport"
             var attributes: [String: Any] = [
                 "contentId": item.id, "contentType": item.contentType, "action": decision.rawValue,
                 "note": reason, "expectedReportIds": item.reports.map(\.id),
                 "expectedStatus": item.reports.isEmpty ? item.status : "pending"
             ]
+            if !item.reports.isEmpty { attributes["mode"] = "moderate" }
             if decision != .dismissReports {
                 let reviewed = item.reports.isEmpty ? item : reviewedListing
                 guard let reviewed, reviewed.key == item.key, reviewed.ownerID == item.ownerID,
@@ -792,12 +861,14 @@ private enum CaseDecision: String, Identifiable, Sendable {
 
 struct AdminModerationView: View {
     var onDismiss: (() -> Void)? = nil
+    private let notification: PPAdminNotificationContext?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @StateObject private var viewModel = AdminModerationViewModel()
 
-    init(onDismiss: (() -> Void)? = nil) {
+    init(notification: PPAdminNotificationContext? = nil, onDismiss: (() -> Void)? = nil) {
+        self.notification = notification
         self.onDismiss = onDismiss
     }
 
@@ -821,6 +892,9 @@ struct AdminModerationView: View {
                         switch viewModel.role {
                         case .ready:
                             selector
+                            if viewModel.notificationUnavailable {
+                                message(mc("NotificationUnavailable"), symbol: "tray")
+                            }
                             if !viewModel.canManage { message(mc("ReadOnly"), symbol: "eye") }
                             tools
                             queue
@@ -859,7 +933,7 @@ struct AdminModerationView: View {
         }
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .environment(\.locale, Locale(identifier: Language.currentLanguageCode()))
-        .onAppear { viewModel.startListening() }
+        .onAppear { viewModel.startListening(notification: notification) }
         .onDisappear { viewModel.stopListening() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { viewModel.refresh() }

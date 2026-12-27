@@ -57,6 +57,7 @@ static NSString *PPNotificationMetadataString(id value)
     }
     m.meta = normalizedMeta.copy ?: @{};
     if ([m.meta[@"eventType"] isEqual:@"staff.service.request"] ||
+        [m.meta[@"eventType"] isEqual:@"staff.chat.report_created"] ||
         [m.meta[@"eventType"] isEqual:@"staff.community.alert"]) {
         BOOL arabic = [Language isRTL];
         NSString *title = PPNotificationMetadataString(m.meta[arabic ? @"titleAr" : @"titleEn"]);

@@ -12,6 +12,7 @@
 // MARK: - Helper Functions & Sector Utilities
 
 static NSString * const PPPlanCellIdentifier = @"PPProviderPlanCardCell";
+static const NSUInteger PPPlanLimitPerProviderType = 5;
 
 static UIColor *PPSectorThemeColor(NSString * _Nullable providerType) {
     NSString *type = [providerType lowercaseString];
@@ -1357,6 +1358,7 @@ static double PPPlanAmount(NSString *text) {
 }
 
 - (void)pp_updateState {
+    self.addPlanButton.enabled = self.canManage && !self.isLoading && !self.isMutating;
     self.stateView.hidden = self.filteredPlans.count > 0;
     if (self.filteredPlans.count > 0) return;
     if (self.isLoading) {
@@ -1453,13 +1455,22 @@ static double PPPlanAmount(NSString *text) {
     [self pp_savePlanPayload:payload];
 }
 
+- (NSUInteger)pp_planCountForType:(NSString *)providerType {
+    NSUInteger count = 0;
+    for (PPProviderPlan *plan in self.allPlans) {
+        if ([plan.providerType isEqualToString:providerType]) count++;
+    }
+    return count;
+}
+
 - (void)pp_presentNewPlanForm {
     [PPFunc pp_playSelectionEffect];
     if (!self.canManage || self.isMutating) return;
 
     if (!PPPlanMayManage()) return;
-    if (self.allPlans.count >= 5) {
-        [PPAlertHelper showWarningIn:self title:kLang(@"Providers_Limit_Title") subtitle:kLang(@"Providers_Plans_CatalogFull")];
+    if (self.isLoading) return;
+    if (self.currentError) {
+        [self loadData];
         return;
     }
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:kLang(@"Providers_Plans_SelectType")
@@ -1476,9 +1487,15 @@ static double PPPlanAmount(NSString *text) {
     ];
 
     for (NSDictionary *opt in typeOptions) {
-        [sheet addAction:[UIAlertAction actionWithTitle:opt[@"title"] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-            [self pp_showPlanInputFormForType:opt[@"value"] existingPlan:nil];
-        }]];
+        NSString *type = opt[@"value"];
+        NSUInteger count = [self pp_planCountForType:type];
+        NSString *title = [NSString stringWithFormat:@"%@  (%lu/%lu)", opt[@"title"],
+                           (unsigned long)count, (unsigned long)PPPlanLimitPerProviderType];
+        UIAlertAction *pick = [UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [self pp_showPlanInputFormForType:type existingPlan:nil];
+        }];
+        pick.enabled = count < PPPlanLimitPerProviderType;
+        [sheet addAction:pick];
     }
 
     [sheet addAction:[UIAlertAction actionWithTitle:kLang(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
@@ -1508,7 +1525,7 @@ static double PPPlanAmount(NSString *text) {
         if (!existingPlan) {
             [payload addEntriesFromDictionary:@{@"providerType": providerType, @"status": @"active",
                 @"description": @{@"en": @"", @"ar": @""}, @"costType": @"price",
-                @"currency": @"QAR", @"rank": @(self.allPlans.count), @"features": @[]}];
+                @"currency": @"QAR", @"rank": @([self pp_planCountForType:providerType]), @"features": @[]}];
         }
         payload[@"name"] = @{@"en": nameEn, @"ar": nameAr};
         payload[@"costValue"] = @(amount);
@@ -1526,6 +1543,10 @@ static double PPPlanAmount(NSString *text) {
 
 - (void)pp_savePlanPayload:(NSDictionary *)payload {
     if (!PPPlanMayManage() || self.isMutating) return;
+    if (![payload[@"id"] length] && [self pp_planCountForType:payload[@"providerType"]] >= PPPlanLimitPerProviderType) {
+        [PPAlertHelper showWarningIn:self title:kLang(@"Providers_Limit_Title") subtitle:kLang(@"Providers_Plans_CatalogFull")];
+        return;
+    }
     self.isMutating = YES;
     __weak typeof(self) weakSelf = self;
     [[PPProviderService shared] savePlan:payload completion:^(NSString *planID, NSError *error) {
@@ -1534,6 +1555,12 @@ static double PPPlanAmount(NSString *text) {
             if (!self) return;
             self.isMutating = NO;
             if (error) {
+                id details = error.userInfo[@"details"] ?: error.userInfo[@"FIRFunctionsErrorDetailsKey"];
+                if ([details isKindOfClass:NSDictionary.class] && [details[@"reason"] isEqual:@"PROVIDER_TYPE_PLAN_LIMIT"]) {
+                    [PPAlertHelper showWarningIn:self title:kLang(@"Providers_Limit_Title") subtitle:kLang(@"Providers_Plans_CatalogFull")];
+                    [self loadData];
+                    return;
+                }
                 [PPAlertHelper showAlertIn:self title:kLang(@"Error_Title") subtitle:error.localizedDescription];
                 return;
             }

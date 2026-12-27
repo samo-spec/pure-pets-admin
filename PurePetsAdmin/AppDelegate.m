@@ -221,6 +221,8 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
 @property (nonatomic, assign, readwrite) BOOL isServiceRequest;
 @property (nonatomic, copy, readwrite) NSString *adoptionCaseType;
 @property (nonatomic, copy, readwrite) NSString *adoptionCaseID;
+@property (nonatomic, copy, readwrite) NSString *moderationReportType;
+@property (nonatomic, copy, readwrite) NSString *moderationReportRef;
 @property (nonatomic, assign, readwrite) BOOL prefersSupport;
 @property (nonatomic, assign, readwrite) BOOL fromInbox;
 @property (nonatomic, assign) BOOL acknowledgmentSent;
@@ -279,6 +281,8 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
     context.targetUID = uid;
     context.adoptionCaseType = @"";
     context.adoptionCaseID = @"";
+    context.moderationReportType = @"";
+    context.moderationReportRef = @"";
     context.sessionEpoch = epoch;
     context.notificationID = PPAdminRouteTrimmedString(payload[@"notificationId"] ?: meta[@"notificationId"]);
     context.orderID = PPAdminRouteTrimmedString(payload[@"orderId"] ?: meta[@"orderId"] ?: payload[@"orderID"] ?: meta[@"orderID"]);
@@ -286,6 +290,36 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
     NSString *route = PPAdminRouteTrimmedString(payload[@"route"] ?: meta[@"route"]);
     NSString *eventType = PPAdminRouteTrimmedString(payload[@"eventType"] ?: meta[@"eventType"]);
     NSString *scope = PPAdminRouteTrimmedString(payload[@"scope"] ?: meta[@"scope"]);
+    // A report tap is a reference into the signed-in reviewer's live queue.
+    // Older alerts do not carry a private case reference and retain their inbox behavior.
+    if ([context.notificationID hasPrefix:@"review_"] &&
+        ([route isEqual:@"moderation"] || [eventType isEqual:@"staff.chat.report_created"])) {
+        NSString *kind = PPAdminRouteTrimmedString(payload[@"contextType"] ?: meta[@"contextType"]);
+        NSString *reference = PPAdminRouteTrimmedString(payload[@"contextId"] ?: meta[@"contextId"]);
+        NSString *actor = [@"staff:" stringByAppendingString:uid];
+        NSCharacterSet *invalidHex = [[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"] invertedSet];
+        if (![schema isEqual:@"2"] || ![scope isEqual:@"staff.moderation"] || ![route isEqual:@"moderation"] ||
+            ![eventType isEqual:@"staff.chat.report_created"] ||
+            !([kind isEqual:@"content_report"] || [kind isEqual:@"chat_report"]) ||
+            reference.length != 64 || [reference rangeOfCharacterFromSet:invalidHex].location != NSNotFound ||
+            ![context.notificationID isEqual:[@"review_" stringByAppendingString:reference]] ||
+            ![PPAdminRouteTrimmedString(payload[@"targetApp"]) isEqual:PPAdminNotificationV2AppID] ||
+            ![PPAdminRouteTrimmedString(payload[@"targetActorKey"] ?: meta[@"targetActorKey"]) isEqual:actor] ||
+            ![PPAdminRouteTrimmedString(payload[@"environment"] ?: meta[@"environment"]) isEqual:PPAdminNotificationEnvironment()]) return nil;
+        NSDictionary *expected = @{@"route": route, @"eventType": eventType, @"scope": scope,
+            @"targetActorKey": actor, @"targetApp": PPAdminNotificationV2AppID,
+            @"environment": PPAdminNotificationEnvironment(), @"contextType": kind,
+            @"contextId": reference, @"notificationId": context.notificationID};
+        for (NSDictionary *part in @[payload, meta]) {
+            for (NSString *key in expected) {
+                if (part[key] && ![PPAdminRouteTrimmedString(part[key]) isEqual:expected[key]]) return nil;
+            }
+            if (PPAdminRouteTrimmedString(part[@"providerId"]).length) return nil;
+        }
+        context.moderationReportType = kind;
+        context.moderationReportRef = reference;
+        return context;
+    }
     if ([route isEqual:@"community/organization"] || [route isEqual:@"community/handover_issue"]) {
         NSString *kind = [route isEqual:@"community/organization"] ? @"organization" : @"handover_issue";
         NSString *key = [kind isEqual:@"organization"] ? @"organizationId" : @"applicationId";
@@ -372,6 +406,7 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
     NSMutableDictionary *payload = [@{@"targetUid": uid, @"notificationId": model.nid,
                                        @"meta": model.meta ?: @{}} mutableCopy];
     if ([model.meta[@"route"] isEqual:@"service_request"] ||
+        ([model.meta[@"route"] isEqual:@"moderation"] && [model.nid hasPrefix:@"review_"]) ||
         [model.meta[@"route"] isEqual:@"community/organization"] ||
         [model.meta[@"route"] isEqual:@"community/handover_issue"]) {
         NSArray *apps = model.meta[@"targetApps"];
@@ -1336,6 +1371,11 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     }
     if ([PPNewOrderAlertRepeat isReminderRequest:response.notification.request] && context.isCurrent) {
         [PPNewOrderAlertRepeat acknowledgeOpen];
+    }
+    if (context.moderationReportRef.length) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToModerationReportNotification object:context];
+        if (completionHandler) completionHandler();
+        return;
     }
     if (context.adoptionCaseType.length) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToAdoptionCaseNotification object:context];

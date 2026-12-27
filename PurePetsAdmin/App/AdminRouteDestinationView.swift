@@ -108,6 +108,11 @@ struct AdminRouteDestinationView: View {
             AdminModerationView {
                 router.presentedRoute = nil
             }
+        case .moderationReport(let context):
+            AdminModerationView(notification: context) {
+                router.presentedRoute = nil
+            }
+            .id(context.notificationID)
         case .adoptionCase(let destination):
             StaffAdoptionReviewSheet(destination: destination, notification: router.activeNotification) {
                 router.presentedRoute = nil
@@ -151,9 +156,12 @@ struct AdminRouteDestinationView: View {
                 router.presentedRoute = nil
             })
         case .serviceRequest(let context):
-            PPAdminServiceRequestsSheet(canManage: PPServiceManager.shared().currentAdminCanManageServices(),
-                                        notification: context, onDone: { router.presentedRoute = nil })
-                .id(context)
+            PPAdminServiceRequestsView(
+                canManage: PPServiceManager.shared().currentAdminCanManageServices(),
+                notification: context,
+                onBack: { router.presentedRoute = nil }
+            )
+            .id(context)
         case .providerApplications:
             AdminProvidersView(initialTab: .applications) {
                 router.presentedRoute = nil

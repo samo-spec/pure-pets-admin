@@ -256,8 +256,10 @@ struct AdminAppShell: View {
     private var routeDestination: some View {
         if let route = router.presentedRoute, router.canDisplayNotification(for: session) {
             let usesDetailSafeArea: Bool = {
+                if case .users = route { return true }
                 if case .paymentOrder = route { return true }
                 if case .serviceRequest = route { return true }
+                if case .moderationReport = route { return true }
                 if case .adoptionCase = route { return true }
                 return false
             }()

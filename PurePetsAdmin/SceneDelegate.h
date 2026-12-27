@@ -17,6 +17,7 @@ FOUNDATION_EXTERN NSString * const PPAdminRouteToSupportThreadNotification;
 FOUNDATION_EXTERN NSString * const PPAdminRouteToOrderSupportRequestNotification;
 FOUNDATION_EXTERN NSString * const PPAdminRouteToServiceRequestNotification;
 FOUNDATION_EXTERN NSString * const PPAdminRouteToAdoptionCaseNotification;
+FOUNDATION_EXTERN NSString * const PPAdminRouteToModerationReportNotification;
 FOUNDATION_EXPORT BOOL PPAdminLoginInProgress(void);
 FOUNDATION_EXPORT void PPAdminSetLoginInProgress(BOOL inProgress);
 
@@ -32,6 +33,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign, readonly) BOOL isServiceRequest;
 @property (nonatomic, copy, readonly) NSString *adoptionCaseType;
 @property (nonatomic, copy, readonly) NSString *adoptionCaseID;
+@property (nonatomic, copy, readonly) NSString *moderationReportType;
+@property (nonatomic, copy, readonly) NSString *moderationReportRef;
 @property (nonatomic, assign, readonly) BOOL prefersSupport;
 @property (nonatomic, assign, readonly) BOOL fromInbox;
 @property (nonatomic, readonly) BOOL isCurrent;

@@ -3696,9 +3696,10 @@ void PPAdminRefreshCommandSpineDashboard(UIViewController *controller) {
                     return;
                 }
                 [nav pushViewController:controller animated:YES];
-            } else if (self.presentingViewController) {
+            } else if (self.presentingViewController && ![controller isKindOfClass:[AdminServicesHostingController class]]) {
                 [self presentViewController:controller animated:YES completion:nil];
             } else {
+                // Services needs a stack even when the legacy dashboard has none, so Requests can push and pop.
                 UINavigationController *modalNav = [[UINavigationController alloc] initWithRootViewController:controller];
                 modalNav.modalPresentationStyle = UIModalPresentationFullScreen;
                 [self presentViewController:modalNav animated:YES completion:nil];

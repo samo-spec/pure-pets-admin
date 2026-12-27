@@ -51,6 +51,7 @@ enum AdminRoute: Hashable, Identifiable {
     case accounting
     case audit
     case moderation
+    case moderationReport(PPAdminNotificationContext)
     case community
     case adoptionCase(StaffAdoptionDestination)
     case adoptionManager
@@ -105,6 +106,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .accounting: return "accounting"
         case .audit: return "audit"
         case .moderation: return "moderation"
+        case .moderationReport: return "moderationReport"
         case .community: return "community"
         case .adoptionCase: return "adoptionCase"
         case .adoptionManager: return "adoptionManager"
@@ -124,6 +126,7 @@ enum AdminRoute: Hashable, Identifiable {
         if case let .paymentOrder(orderID) = self { return orderID }
         if case let .orderSupportRequest(context) = self { return context.notificationID }
         if case let .serviceRequest(context) = self { return context.notificationID }
+        if case let .moderationReport(context) = self { return context.notificationID }
         if case let .driverTask(task) = self { return task }
         if case let .adoptionCase(destination) = self { return destination.id }
         if case let .providerApplication(applicationID) = self { return applicationID }
@@ -165,7 +168,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .agents: return "Agents_Title"
         case .accounting: return "Accounting_Title"
         case .audit: return "Audit_Title"
-        case .moderation: return "Moderation_Title"
+        case .moderation, .moderationReport: return "Moderation_Title"
         case .community, .adoptionCase: return "Community_Admin_Title"
         case .adoptionManager: return "Operations_AdoptionManager_Title"
         case .homeControl: return "HomeControl_Title"
@@ -191,7 +194,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .driverWorkspace, .driverTask:
             return "Driver_Title"
         case .delivery, .providerApplications, .providerApplication, .deliveryAccessRequest, .providerPlans, .providerFeatures, .providerAccounting,
-             .branches, .agents, .homeControl, .services, .serviceRequest, .veterinarians, .moderation, .community, .adoptionCase, .adoptionManager, .hotel, .pury:
+             .branches, .agents, .homeControl, .services, .serviceRequest, .veterinarians, .moderation, .moderationReport, .community, .adoptionCase, .adoptionManager, .hotel, .pury:
             return "CommandCenter_Operations_Title"
         case .customerManagement, .users:
             return "CommandCenter_People_Title"
@@ -237,7 +240,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .agents: return "person.text.rectangle"
         case .accounting: return "dollarsign.circle"
         case .audit: return "doc.text.magnifyingglass"
-        case .moderation: return "shield.lefthalf.filled"
+        case .moderation, .moderationReport: return "shield.lefthalf.filled"
         case .community, .adoptionCase: return "pawprint.fill"
         case .adoptionManager: return "heart.fill"
         case .homeControl: return "switch.2"
@@ -281,6 +284,8 @@ enum AdminRoute: Hashable, Identifiable {
         case .accounting: return ["accounting.view", "accounting.manage"]
         case .audit: return ["audit.view"]
         case .moderation: return ["moderation.view", "moderation.manage", "listings.moderate"]
+        case .moderationReport(let context):
+            return context.moderationReportType == "chat_report" ? ["moderation.manage"] : ["moderation.view", "moderation.manage"]
         case .adoptionManager:
             return [
                 "community.dashboard.view",
@@ -331,7 +336,7 @@ enum AdminRoute: Hashable, Identifiable {
 
     var requiredAllPermissions: [String] {
         switch self {
-        case .adoptionCase: return ["notifications.view"]
+        case .adoptionCase, .moderationReport: return ["notifications.view"]
         case .serviceRequest: return ["services.manage", "notifications.view"]
         default:
             return []
@@ -339,6 +344,11 @@ enum AdminRoute: Hashable, Identifiable {
     }
 
     func isAuthorized(for session: AdminSession) -> Bool {
+        if case let .moderationReport(context) = self {
+            return context.isCurrent && context.targetUID == session.uid && session.hasGlobalScope &&
+                ["content_report", "chat_report"].contains(context.moderationReportType) &&
+                session.hasAnyPermission(requiredPermissions) && requiredAllPermissions.allSatisfy(session.hasPermission)
+        }
         if case .adoptionCase = self {
             return session.hasGlobalScope && session.hasAnyPermission(requiredPermissions)
                 && requiredAllPermissions.allSatisfy(session.hasPermission)

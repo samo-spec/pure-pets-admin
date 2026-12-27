@@ -34,7 +34,7 @@ The umbrella execution policy governs agent-run iOS verification when repo docum
 
 ## UX Command Triggers
 
-For explicit `Apex UX` / `UXDesign Apex` requests, use the local APEX protocol and mandatory opening in the umbrella `docs/agent/ux-protocols/TRIGGER_ROUTING.md`; invoke `$apex` for that task only. For explicit `Orion UX` requests, invoke `$orion`. Preserve supplied targets, staff contracts, permissions and constraints. Unqualified native UI work retains default ORION routing.
+For explicit `Apex UX` / `UXDesign Apex` requests, use the local APEX protocol and mandatory opening in the umbrella `docs/agent/ux-protocols/TRIGGER_ROUTING.md`; invoke `$apex` for that task only. For explicit `Orion UX` requests, invoke `$orion`. Preserve supplied targets, staff contracts, permissions and constraints. Use RUNA by default for UI and FIRECORE for backend work under Infra.
 
 ## Freshness
 

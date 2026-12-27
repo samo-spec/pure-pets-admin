@@ -676,6 +676,15 @@ extension UIViewController {
 @objc public final class AdminServicesHostingController: UIViewController {
     private var priorNavigationBarHidden: Bool?
 
+    private func openRequests(canManage: Bool) {
+        // The legacy services list embeds this host as a child of the stack's top controller.
+        guard let navigation = navigationController, let top = navigation.topViewController,
+              top === self || top === parent, navigation.transitionCoordinator == nil else { return }
+        let requests = AdminServiceRequestsHostingController(canManage: canManage)
+        requests.hidesBottomBarWhenPushed = true
+        navigation.pushViewController(requests, animated: true)
+    }
+
     public override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .ppBackground
@@ -685,6 +694,8 @@ extension UIViewController {
                 return
             }
             PPAdminNavigationFallback.popOrDismiss(from: self)
+        }, onOpenRequests: { [weak self] canManage in
+            self?.openRequests(canManage: canManage)
         }, onOpenService: { [weak self] service in
             guard let self else { return }
             let detail = PPServiceDetailViewController(service: service)
@@ -734,6 +745,45 @@ extension UIViewController {
     }
 
     public override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if let prior = priorNavigationBarHidden {
+            navigationController?.setNavigationBarHidden(prior, animated: animated)
+        }
+    }
+}
+
+private final class AdminServiceRequestsHostingController: UIViewController {
+    private let canManage: Bool
+    private var priorNavigationBarHidden: Bool?
+
+    init(canManage: Bool) {
+        self.canManage = canManage
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .ppBackground
+        let requests = PPAdminServiceRequestsView(canManage: canManage) { [weak self] in
+            // The workflow dismissal helper would also close the underlying Services screen.
+            guard let self, let navigation = self.navigationController,
+                  navigation.topViewController === self, navigation.transitionCoordinator == nil else { return }
+            navigation.popViewController(animated: true)
+        }
+        pp_embedSwiftUI(requests, respectsSafeArea: true)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        priorNavigationBarHidden = navigationController?.isNavigationBarHidden
+        navigationController?.setNavigationBarHidden(true, animated: animated)
+        navigationController?.pp_enableSwipeToPop()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         if let prior = priorNavigationBarHidden {
             navigationController?.setNavigationBarHidden(prior, animated: animated)

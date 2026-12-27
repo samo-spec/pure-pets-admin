@@ -2,17 +2,13 @@
 //  UsersListView.swift
 //  PurePetsAdmin
 //
-//  Reimagined from absolute first principles: Category-defining Customer Operations &
-//  Identity Intelligence Horizon. A studio-grade flagship interface with unprecedented
-//  spatial telemetry, real-time live synchronization, comprehensive customer dossier inspection,
-//  instant walk-in onboarding, and deep access/restriction control.
-//
 
 import SwiftUI
 import UIKit
 import FirebaseFirestore
 import FirebaseAuth
 import FirebaseCore
+import FirebaseFunctions
 
 // MARK: - Customer Status Model
 
@@ -22,18 +18,25 @@ enum CustomerAccountStatus: String, CaseIterable, Identifiable, Sendable {
     case disabled = "disabled"
     case blocked = "blocked"
 
+    // Display-only states must never be sent to an account-management callable.
+    case suspended, deleted, needsReview
+    static let manageable: [Self] = [.active, .pendingReview, .disabled, .blocked]
+
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .active:
-            return Language.get("MissionControl_Customers_Status_Active", alter: "نشط ومؤكد")
+            return Language.get("MissionControl_Customers_Status_Active", alter: "نشط")
         case .pendingReview:
             return Language.get("MissionControl_Customers_Status_PendingReview", alter: "قيد المراجعة")
         case .disabled:
             return Language.get("MissionControl_Customers_Status_Disabled", alter: "معطّل")
         case .blocked:
             return Language.get("MissionControl_Customers_Status_Blocked", alter: "محظور")
+        case .suspended: return Language.get("CustomerProfile_Suspended", alter: nil)
+        case .deleted: return Language.get("CustomerProfile_Deleted", alter: nil)
+        case .needsReview: return Language.get("CustomerProfile_NeedsReview", alter: nil)
         }
     }
 
@@ -43,6 +46,8 @@ enum CustomerAccountStatus: String, CaseIterable, Identifiable, Sendable {
         case .pendingReview: return "clock.badge.exclamationmark.fill"
         case .disabled: return "slash.circle.fill"
         case .blocked: return "nosign"
+        case .suspended, .needsReview: return "exclamationmark.triangle"
+        case .deleted: return "person.crop.circle.badge.minus"
         }
     }
 
@@ -51,7 +56,8 @@ enum CustomerAccountStatus: String, CaseIterable, Identifiable, Sendable {
         case .active: return Color(uiColor: .ppSuccess)
         case .pendingReview: return Color(uiColor: .ppWarning)
         case .disabled: return Color(uiColor: .ppTextSecondary)
-        case .blocked: return Color(uiColor: .ppError)
+        case .blocked, .deleted: return Color(uiColor: .ppError)
+        case .suspended, .needsReview: return Color(uiColor: .ppWarning)
         }
     }
 }
@@ -65,10 +71,13 @@ struct PPCustomerAccountModel: Identifiable, Hashable, Sendable {
     let phone: String
     let photoURL: String?
     let status: CustomerAccountStatus
+    let lifecycleReadOnly: Bool
     let isVerified: Bool
     let isOnline: Bool
+    let hasPresence: Bool
     let lastSeen: Date?
     let createdAt: Date?
+    let lastLogin: Date?
     let accountType: String
     let features: [String: Bool]
     let restrictions: [String: Bool]
@@ -103,8 +112,8 @@ struct PPCustomerAccountModel: Identifiable, Hashable, Sendable {
     }
 
     var prettyPhone: String {
-        let digits = phone.filter { "0123456789+".contains($0) }
-        guard !digits.isEmpty else { return "" }
+        guard let digits = dialNumber else { return phone }
+
         if digits.hasPrefix("+974") && digits.count == 12 {
             let code = digits.prefix(4)
             let middle = digits.dropFirst(4).prefix(4)
@@ -170,16 +179,53 @@ struct PPCustomerAccountModel: Identifiable, Hashable, Sendable {
         restrictions.values.filter { $0 }.count
     }
 
-    var activeFeaturesCount: Int {
-        features.values.filter { $0 }.count
+    // Only the eight customer settings belong in this count. Provider grants are separate.
+    fileprivate func enabled(_ feature: CustomerFeature) -> Bool {
+        features[feature.rawValue] ?? feature.defaultValue
     }
 
+    fileprivate func restricted(_ restriction: CustomerRestriction) -> Bool {
+        restrictions[restriction.rawValue] == true
+    }
+
+    var activeFeaturesCount: Int {
+        CustomerFeature.allCases.filter { enabled($0) }.count
+    }
+
+    fileprivate var dialNumber: String? {
+        let trimmed = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+        var digits = ""
+        for (index, character) in trimmed.enumerated() {
+            if let digit = character.wholeNumberValue, (0...9).contains(digit) {
+                digits.append(String(digit))
+            } else if character.isWhitespace || "().-".contains(character) || (index == 0 && character == "+") {
+                continue
+            } else {
+                return nil
+            }
+        }
+        let international = trimmed.hasPrefix("+") || digits.hasPrefix("00")
+        if digits.hasPrefix("00") { digits.removeFirst(2) }
+        guard (5...15).contains(digits.count), digits.contains(where: { $0 != "0" }) else { return nil }
+        return international ? "+" + digits : digits
+    }
+
+    fileprivate var contactEmail: String? {
+        let parts = email.split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty,
+              email.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
+              !email.contains(where: { ",;<>".contains($0) }) else { return nil }
+        return email
+    }
+
+    var supportsAccountEdits: Bool { accountType == "user" && !lifecycleReadOnly }
+
     var requiresAttention: Bool {
-        status == .blocked || status == .pendingReview || status == .disabled || hasRestrictions
+        status != .active || lifecycleReadOnly || hasRestrictions
     }
 }
 
-// MARK: - Filter Tabs & Sort
+// MARK: - Customer filters
 
 enum CustomerFilterTab: Int, CaseIterable, Identifiable {
     case all = 0
@@ -239,41 +285,189 @@ enum CustomerSortOption: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Feature & Restriction Definitions
+// MARK: - Customer settings supported by the existing userAccess callables
 
-struct PPCustomerFeatureItem: Identifiable {
-    let id: String
-    let title: String
-    let subtitle: String
-    let icon: String
-    let color: Color
+private enum CustomerFeature: String, CaseIterable, Identifiable, Sendable {
+    case canPostPetAds, canPostAdoption, canSellAccessories, canOfferServices
+    case canUseChat, canUseStories, canAccessPremiumMarketplace, canAccessProviderMarketplace
+
+    var id: String { rawValue }
+
+    // Matches DEFAULT_USER_FEATURES. An explicit false must override a missing-key default.
+    var defaultValue: Bool {
+        switch self {
+        case .canPostPetAds, .canPostAdoption, .canSellAccessories, .canUseChat, .canUseStories: true
+        case .canOfferServices, .canAccessPremiumMarketplace, .canAccessProviderMarketplace: false
+        }
+    }
+
+    var title: String { Language.get("SOV11_Customer_\(rawValue)_Title", alter: nil) }
+
+    var icon: String {
+        switch self {
+        case .canPostPetAds: "pawprint"
+        case .canPostAdoption: "heart"
+        case .canSellAccessories: "tag"
+        case .canOfferServices: "briefcase"
+        case .canUseChat: "bubble.left.and.bubble.right"
+        case .canUseStories: "camera"
+        case .canAccessPremiumMarketplace: "star"
+        case .canAccessProviderMarketplace: "building.2"
+        }
+    }
 }
 
-struct PPCustomerRestrictionItem: Identifiable {
-    let id: String
-    let title: String
-    let subtitle: String
-    let icon: String
+private enum CustomerRestriction: String, CaseIterable, Identifiable, Sendable {
+    case postingBlocked, chatBlocked, purchaseBlocked, withdrawalBlocked
+
+    var id: String { rawValue }
+    var title: String { Language.get("SOV11_Customer_\(rawValue)_Title", alter: nil) }
+    var activeDescription: String { Language.get("SOV11_Customer_\(rawValue)_Detail", alter: nil) }
+
+    var icon: String {
+        switch self {
+        case .postingBlocked: "rectangle.and.pencil.and.ellipsis"
+        case .chatBlocked: "bubble.left"
+        case .purchaseBlocked: "cart"
+        case .withdrawalBlocked: "banknote"
+        }
+    }
 }
 
-private enum PPCustomerCatalog {
-    static var features: [PPCustomerFeatureItem] { [
-        PPCustomerFeatureItem(id: "canPostPetAds", title: Language.get("SOV11_Customer_canPostPetAds_Title", alter: "نشر إعلانات الحيوانات"), subtitle: Language.get("SOV11_Customer_canPostPetAds_Detail", alter: "إمكانية طرح حيوانات أليفة للبيع في الكتالوج"), icon: "pawprint.fill", color: Color(red: 0.85, green: 0.35, blue: 0.15)),
-        PPCustomerFeatureItem(id: "canPostAdoption", title: Language.get("SOV11_Customer_canPostAdoption_Title", alter: "طلبات وعروض التبني"), subtitle: Language.get("SOV11_Customer_canPostAdoption_Detail", alter: "مشاركة حيوانات للتبني الإنساني ورعايتها"), icon: "heart.circle.fill", color: Color(red: 0.90, green: 0.20, blue: 0.45)),
-        PPCustomerFeatureItem(id: "canSellAccessories", title: Language.get("SOV11_Customer_canSellAccessories_Title", alter: "بيع المستلزمات والأطعمة"), subtitle: Language.get("SOV11_Customer_canSellAccessories_Detail", alter: "إضافة منتجات أكسسوارات وأغذية للبيع"), icon: "tag.fill", color: Color(red: 0.20, green: 0.50, blue: 0.90)),
-        PPCustomerFeatureItem(id: "canOfferServices", title: Language.get("SOV11_Customer_canOfferServices_Title", alter: "الخدمات والرعاية والعيادات"), subtitle: Language.get("SOV11_Customer_canOfferServices_Detail", alter: "تقديم استشارات بيطرية وحلاقة وتدريب"), icon: "cross.case.fill", color: Color(red: 0.55, green: 0.20, blue: 0.80)),
-        PPCustomerFeatureItem(id: "canUseChat", title: Language.get("SOV11_Customer_canUseChat_Title", alter: "المحادثات الفورية المباشرة"), subtitle: Language.get("SOV11_Customer_canUseChat_Detail", alter: "التواصل الفوري مع خدمة العملاء والمتاجر"), icon: "bubble.left.and.bubble.right.fill", color: Color(red: 0.08, green: 0.65, blue: 0.45)),
-        PPCustomerFeatureItem(id: "canUseStories", title: Language.get("SOV11_Customer_canUseStories_Title", alter: "القصص واليوميات المصورة"), subtitle: Language.get("SOV11_Customer_canUseStories_Detail", alter: "مشاركة يوميات الحيوانات وتفاعلات المجتمع"), icon: "camera.metering.spot", color: Color(red: 0.95, green: 0.55, blue: 0.10)),
-        PPCustomerFeatureItem(id: "canAccessPremiumMarketplace", title: Language.get("SOV11_Customer_canAccessPremiumMarketplace_Title", alter: "سوق النخبة والمميّزين"), subtitle: Language.get("SOV11_Customer_canAccessPremiumMarketplace_Detail", alter: "الاطلاع على المزادات الحصرية والحيوانات النادرة"), icon: "star.hexagonpath.fill", color: Color(red: 0.85, green: 0.65, blue: 0.05)),
-        PPCustomerFeatureItem(id: "canAccessProviderMarketplace", title: Language.get("SOV11_Customer_canAccessProviderMarketplace_Title", alter: "سوق المزوّدين المعتمدين"), subtitle: Language.get("SOV11_Customer_canAccessProviderMarketplace_Detail", alter: "الشراء والطلب المباشر من الموردين بالجملة"), icon: "building.2.crop.circle.fill", color: Color(red: 0.15, green: 0.60, blue: 0.75))
-    ] }
+private enum CustomerContact: CaseIterable, Identifiable {
+    case call, whatsApp, email
+    var id: Self { self }
 
-    static var restrictions: [PPCustomerRestrictionItem] { [
-        PPCustomerRestrictionItem(id: "postingBlocked", title: Language.get("SOV11_Customer_postingBlocked_Title", alter: "حظر النشر الإعلاني"), subtitle: Language.get("SOV11_Customer_postingBlocked_Detail", alter: "منع المستخدم من إضافة أو تجديد أي إعلانات"), icon: "nosign"),
-        PPCustomerRestrictionItem(id: "chatBlocked", title: Language.get("SOV11_Customer_chatBlocked_Title", alter: "حظر المحادثات والشات"), subtitle: Language.get("SOV11_Customer_chatBlocked_Detail", alter: "تعطيل إرسال واستقبال الرسائل الفورية"), icon: "bubble.left.and.exclamationmark.bubble.right.fill"),
-        PPCustomerRestrictionItem(id: "purchaseBlocked", title: Language.get("SOV11_Customer_purchaseBlocked_Title", alter: "حظر الشراء ونقاط البيع"), subtitle: Language.get("SOV11_Customer_purchaseBlocked_Detail", alter: "إيقاف تنفيذ عمليات الدفع وشراء الطلبات"), icon: "cart.badge.minus"),
-        PPCustomerRestrictionItem(id: "withdrawalBlocked", title: Language.get("SOV11_Customer_withdrawalBlocked_Title", alter: "حظر السحب والتحويل المالي"), subtitle: Language.get("SOV11_Customer_withdrawalBlocked_Detail", alter: "تجميد عمليات سحب الأرصدة والمحفظة"), icon: "banknote.fill")
-    ] }
+    var title: String {
+        switch self {
+        case .call: Language.get("Call", alter: nil)
+        case .whatsApp: Language.get("WhatsApp", alter: nil)
+        case .email: Language.get("Email", alter: nil)
+        }
+    }
+
+    var image: UIImage? {
+        switch self {
+        case .call: UIImage(systemName: "phone.fill")
+        case .whatsApp: UIImage(named: "whatsapp") ?? UIImage(systemName: "message.fill")
+        case .email: UIImage(systemName: "envelope.fill")
+        }
+    }
+
+    func destination(for customer: PPCustomerAccountModel) -> URL? {
+        switch self {
+        case .call:
+            guard let number = customer.dialNumber else { return nil }
+            return URL(string: "tel:\(number)")
+        case .whatsApp:
+            guard let number = customer.dialNumber else { return nil }
+            return URL(string: "https://wa.me/\(number.filter(\.isNumber))")
+        case .email:
+            guard let email = customer.contactEmail else { return nil }
+            var address = URLComponents()
+            address.scheme = "mailto"
+            address.path = email
+            return address.url
+        }
+    }
+}
+
+private enum CustomerPermission: String {
+    case account = "users.manage"
+    case features = "users.features.manage"
+    case restrictions = "users.restrictions.manage"
+}
+
+private enum CustomerChange: Equatable, Sendable {
+    case status(CustomerAccountStatus)
+    case verification(Bool)
+    case feature(CustomerFeature, Bool)
+    case restriction(CustomerRestriction, Bool)
+    case resetPassword(String)
+
+    var permission: CustomerPermission {
+        switch self {
+        case .status, .verification, .resetPassword: .account
+        case .feature: .features
+        case .restriction: .restrictions
+        }
+    }
+
+    func matches(_ customer: PPCustomerAccountModel) -> Bool {
+        switch self {
+        case .status(let value): customer.status == value
+        case .verification(let value): customer.isVerified == value
+        case .feature(let key, let value): customer.enabled(key) == value
+        case .restriction(let key, let value): customer.restricted(key) == value
+        case .resetPassword: false
+        }
+    }
+
+    func canApply(to current: PPCustomerAccountModel, from original: PPCustomerAccountModel) -> Bool {
+        guard current.id == original.id, current.name == original.name, current.status == original.status,
+              !matches(current) else { return false }
+        switch self {
+        case .status(let value): return CustomerAccountStatus.manageable.contains(value)
+        case .verification: return original.isVerified == current.isVerified
+        case .feature(let key, _):
+            return original.enabled(key) == current.enabled(key) && original.restrictions == current.restrictions
+        case .restriction(let key, _): return original.restricted(key) == current.restricted(key)
+        case .resetPassword(let address): return current.contactEmail == address
+        }
+    }
+
+    func accepted(_ result: [AnyHashable: Any]?, uid: String) -> Bool {
+        guard let result, result["ok"] as? Bool == true, result["uid"] as? String == uid else { return false }
+        switch self {
+        case .status(let status):
+            return (result["updates"] as? [String: Any])?["accountStatus"] as? String == status.rawValue
+        case .verification(let value):
+            return result["verified"] as? Bool == value
+        case .feature(let key, let value):
+            return (result["features"] as? [String: Any])?[key.rawValue] as? Bool == value
+        case .restriction(let key, let value):
+            return (result["restrictions"] as? [String: Any])?[key.rawValue] as? Bool == value
+        case .resetPassword:
+            return false
+        }
+    }
+
+    func confirmation(for customer: PPCustomerAccountModel) -> (title: String, message: String, action: String, icon: String) {
+        let who = "\(customer.displayTitle) · \u{2066}\(customer.shortUID)\u{2069}"
+        switch self {
+        case .status(let status):
+            let message = String(format: Language.get("CustomerProfile_ChangeStatus", alter: nil),
+                                 who, customer.status.title, status.title)
+            let action = status == .blocked ? "Block" : (customer.status == .blocked ? "Unblock" : "Apply")
+            return (Language.get("CustomerProfile_Status", alter: nil), message, Language.get(action, alter: nil), status.icon)
+        case .verification(let value):
+            let action = Language.get(value ? "Verify" : "Unverify", alter: nil)
+            let message = Language.get(value ? "CustomerProfile_AddBadge" : "CustomerProfile_RemoveBadge", alter: nil)
+            return (action, String(format: message, who), action, value ? "checkmark.seal" : "shield.slash")
+        case .feature(let key, let value):
+            let message = Language.get(value ? "CustomerProfile_EnableFor" : "CustomerProfile_DisableFor", alter: nil)
+            let action = Language.get(value ? "CustomerProfile_Enable" : "CustomerProfile_Disable", alter: nil)
+            return (key.title, String(format: message, who), action, key.icon)
+        case .restriction(let key, let value):
+            let message = Language.get(value ? "CustomerProfile_ApplyTo" : "CustomerProfile_LiftFor", alter: nil)
+            let action = Language.get(value ? "CustomerProfile_Restrict" : "CustomerProfile_Lift", alter: nil)
+            return (key.title, String(format: message, who), action, value ? "lock" : "lock.open")
+        case .resetPassword(let email):
+            let message = String(format: Language.get("CustomerProfile_ResetFor", alter: nil), who, "\u{2066}\(email)\u{2069}")
+            return (Language.get("Send_Password_Reset", alter: nil), message, Language.get("Send", alter: nil), "key")
+        }
+    }
+
+    var successMessage: String {
+        switch self {
+        case .status: Language.get("Customer_Status_Updated", alter: nil)
+        case .verification(let verified):
+            Language.get(verified ? "Customer_Verified_Success" : "Customer_Unverified_Success", alter: nil)
+        case .feature: Language.get("Customer_Feature_Updated", alter: nil)
+        case .restriction: Language.get("Customer_Restriction_Updated", alter: nil)
+        case .resetPassword: Language.get("PasswordReset_Sent", alter: nil)
+        }
+    }
 }
 
 // MARK: - ViewModel
@@ -289,17 +483,132 @@ final class AdminCustomerAccountsViewModel: ObservableObject {
     @Published var isRefreshing: Bool = false
     @Published var errorMessage: String? = nil
     @Published var toastMessage: String? = nil
-    @Published var activeDossierCustomer: PPCustomerAccountModel? = nil
-    @Published var isAddCustomerSheetPresented: Bool = false
+    struct ProfileSelection: Identifiable {
+        let id: String
+    }
 
-    private nonisolated(unsafe) var listener: (any ListenerRegistration)? = nil
+    fileprivate struct Notice: Identifiable {
+        let id = UUID()
+        let text: String
+        let isError: Bool
+        let needsRefresh: Bool
+    }
+
+    private struct PendingChange {
+        let id = UUID()
+        let change: CustomerChange
+        var accepted = false
+    }
+
+    @Published var activeDossierCustomer: ProfileSelection?
+    @Published var isAddCustomerSheetPresented = false
+    @Published private(set) var serverCurrent = false
+    @Published fileprivate private(set) var notices: [String: Notice] = [:]
+    @Published private var pending: [String: PendingChange] = [:]
+
+    // This projection only invalidates a previous read. Firestore authorizes the new
+    // query and the existing callables remain responsible for every account change.
+    private struct StaffContext: Equatable {
+        let revision: Int
+        let mode: String?
+        let role: String
+        let explicit: [String]
+        let global: [String]
+        let hasGlobalScope: Bool
+
+        init(_ staff: PPStaffDoc) {
+            revision = staff.revision
+            mode = staff.authorizationMode
+            role = staff.roleIdentifier
+            explicit = staff.explicitPermissions
+            global = staff.authorizationGlobalPermissions
+            hasGlobalScope = staff.hasGlobalScope()
+        }
+    }
+
+    private var readContext: StaffContext?
+    private var refreshRequired: [String: UUID] = [:]
+    private var actorID: String?
+    private var generation = UUID()
+    private var staffObservation: NSKeyValueObservation?
+    private nonisolated(unsafe) var authObservation: AuthStateDidChangeListenerHandle?
+    private nonisolated(unsafe) var listener: (any ListenerRegistration)?
 
     init() {
+        // Reuse the session bridge's staff observation, including the UIKit entry point.
+        staffObservation = PPStaffAuth.shared().observe(\.cachedCurrentStaff, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.sessionChanged() }
+        }
+        authObservation = Auth.auth().addStateDidChangeListener { [weak self] _, _ in
+            DispatchQueue.main.async { self?.sessionChanged() }
+        }
         startListening()
     }
 
     deinit {
         listener?.remove()
+        if let authObservation { Auth.auth().removeStateDidChangeListener(authObservation) }
+    }
+
+    private var currentStaff: PPStaffDoc? {
+        guard let uid = Auth.auth().currentUser?.uid, !uid.isEmpty,
+              actorID == nil || actorID == uid,
+              let staff = PPStaffAuth.shared().cachedCurrentStaff,
+              staff.uid == uid, staff.isActive(),
+              ["legacy", "shadow", "prepared", "enforced"].contains(staff.authorizationMode ?? "legacy")
+        else { return nil }
+        return staff
+    }
+
+    fileprivate func permits(_ permission: CustomerPermission) -> Bool {
+        guard let staff = currentStaff, staff.hasPermission(permission.rawValue) else { return false }
+        switch staff.authorizationMode {
+        case "enforced": return staff.authorizationGlobalPermissions.contains(permission.rawValue)
+        case nil, "legacy", "shadow", "prepared": return staff.explicitPermissions.contains(permission.rawValue)
+        default: return false
+        }
+    }
+
+    fileprivate func customer(_ id: String) -> PPCustomerAccountModel? {
+        guard let staff = currentStaff, readContext == StaffContext(staff) else { return nil }
+        return allCustomers.first { $0.id == id }
+    }
+
+    fileprivate func isSaving(_ id: String) -> Bool { pending[id] != nil }
+
+    fileprivate func actionsAvailable(_ id: String) -> Bool {
+        serverCurrent && !isSaving(id) && refreshRequired[id] == nil
+    }
+
+    fileprivate func canEdit(_ customer: PPCustomerAccountModel, _ permission: CustomerPermission) -> Bool {
+        actionsAvailable(customer.id) && customer.supportsAccountEdits && permits(permission)
+    }
+
+    private func sessionChanged() {
+        guard let staff = currentStaff else {
+            invalidateSession()
+            return
+        }
+        if readContext != StaffContext(staff) {
+            invalidateSession()
+            startListening()
+        }
+    }
+
+    private func invalidateSession() {
+        generation = UUID()
+        listener?.remove()
+        listener = nil
+        readContext = nil
+        pending.removeAll()
+        refreshRequired.removeAll()
+        notices.removeAll()
+        serverCurrent = false
+        allCustomers = []
+        filteredCustomers = []
+        isLoading = false
+        isRefreshing = false
+        errorMessage = Language.get("CustomerProfile_AccessDenied", alter: nil)
     }
 
     // Telemetry stats
@@ -310,92 +619,154 @@ final class AdminCustomerAccountsViewModel: ObservableObject {
     var blockedCount: Int { allCustomers.filter { $0.status == .blocked }.count }
 
     func startListening() {
-        isLoading = allCustomers.isEmpty
-        errorMessage = nil
+        guard let staff = currentStaff else {
+            invalidateSession()
+            return
+        }
+        // A UIKit host can exist before Auth restoration. Bind the first confirmed
+        // staff session once and never transfer this presentation to another actor.
+        if actorID == nil { actorID = staff.uid }
+        let context = StaffContext(staff)
+        if readContext != context {
+            allCustomers = []
+            filteredCustomers = []
+        }
+        readContext = context
+        let generation = UUID()
+        self.generation = generation
         listener?.remove()
+        serverCurrent = false
+        isLoading = allCustomers.isEmpty
+        isRefreshing = !isLoading
+        errorMessage = nil
 
-        let db = Firestore.firestore()
-        listener = db.collection("UsersCol").addSnapshotListener { [weak self] snapshot, error in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.isLoading = false
-                self.isRefreshing = false
+        listener = Firestore.firestore().collection("UsersCol")
+            .addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, error in
+                DispatchQueue.main.async {
+                    guard let self, self.generation == generation else { return }
+                    guard let staff = self.currentStaff, StaffContext(staff) == context else {
+                        self.sessionChanged()
+                        return
+                    }
+                    guard let snapshot, error == nil else {
+                        self.isLoading = false
+                        self.isRefreshing = false
 
-                if let error {
-                    self.errorMessage = error.localizedDescription
-                    return
+                        self.serverCurrent = false
+                        self.allCustomers = []
+                        self.filteredCustomers = []
+                        let denied = (error as NSError?)?.code == FirestoreErrorCode.permissionDenied.rawValue
+                        self.errorMessage = Language.get(denied ? "CustomerProfile_AccessDenied" : "CustomerProfile_LoadFailed", alter: nil)
+                        return
+                    }
+
+                    // Never disclose a previous session's disk cache. A previously confirmed
+                    // profile may stay visible, read-only, while connectivity recovers.
+                    guard !snapshot.metadata.isFromCache, !snapshot.metadata.hasPendingWrites else {
+                        self.serverCurrent = false
+                        self.scheduleOfflineState(generation)
+                        return
+                    }
+                    self.isLoading = false
+                    self.isRefreshing = false
+                    self.errorMessage = nil
+                    let refreshed = self.refreshRequired.filter { $0.value != generation }
+                    for uid in refreshed.keys {
+                        self.refreshRequired[uid] = nil
+                        self.notices[uid] = nil
+                    }
+
+                    self.allCustomers = snapshot.documents.compactMap { Self.parseCustomer($0) }
+                    self.serverCurrent = true
+                    self.applyFilter()
+                    self.reconcileChanges()
                 }
+            }
+    }
 
-                guard let docs = snapshot?.documents else { return }
-
-                var parsed: [PPCustomerAccountModel] = []
-                for doc in docs {
-                    let data = doc.data()
-                    let accountType = ((data["accountType"] as? String) ?? "user").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                    // Filter out staff accounts — this screen is customer identity operations
-                    if accountType == "staff" { continue }
-
-                    let uid = doc.documentID
-                    let name = (data["UserName"] as? String)
-                        ?? (data["displayName"] as? String)
-                        ?? (data["FirstName"] as? String)
-                        ?? Language.get("MissionControl_Customers_Unknown_Identity", alter: "عميل بدون اسم")
-
-                    let email = (data["UserEmail"] as? String)
-                        ?? (data["email"] as? String)
-                        ?? ""
-
-                    let phone = (data["MobileNo"] as? String)
-                        ?? (data["phone"] as? String)
-                        ?? ""
-
-                    let photo = (data["photoURL"] as? String)
-                        ?? (data["UserImageUrl"] as? String)
-                        ?? (data["UserImageName"] as? String)
-
-                    let rawStatus = ((data["accountStatus"] as? String) ?? "").lowercased()
-                    let isBlocked = (data["isBlocked"] as? Bool) ?? false
-
-                    let status: CustomerAccountStatus = {
-                        if isBlocked || rawStatus == "blocked" { return .blocked }
-                        if rawStatus == "pending_review" { return .pendingReview }
-                        if rawStatus == "disabled" { return .disabled }
-                        return .active
-                    }()
-
-                    let verified = (data["verified"] as? Bool) ?? false
-                    let onlineStatus = (data["onlineStatus"] as? Int) ?? 0
-                    let isOnline = onlineStatus == 1 || (data["isOnline"] as? Bool == true)
-
-                    let lastSeenTimestamp = data["lastSeen"] as? Timestamp
-                    let createdTimestamp = (data["createdAt"] as? Timestamp) ?? (data["loginDate"] as? Timestamp)
-
-                    let features = (data["features"] as? [String: Bool]) ?? [:]
-                    let restrictions = (data["restrictions"] as? [String: Bool]) ?? [:]
-
-                    parsed.append(
-                        PPCustomerAccountModel(
-                            id: uid,
-                            name: name,
-                            email: email,
-                            phone: phone,
-                            photoURL: photo,
-                            status: status,
-                            isVerified: verified,
-                            isOnline: isOnline,
-                            lastSeen: lastSeenTimestamp?.dateValue(),
-                            createdAt: createdTimestamp?.dateValue(),
-                            accountType: accountType,
-                            features: features,
-                            restrictions: restrictions
-                        )
-                    )
-                }
-
-                self.allCustomers = parsed
-                self.applyFilter()
+    private func scheduleOfflineState(_ generation: UUID) {
+        // An initial local snapshot usually precedes a server snapshot, even online.
+        guard isLoading || isRefreshing else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.generation == generation, !self.serverCurrent, self.errorMessage == nil else { return }
+            self.isLoading = false
+            self.isRefreshing = false
+            if self.allCustomers.isEmpty {
+                self.errorMessage = Language.get("CustomerProfile_Offline", alter: nil)
             }
         }
+    }
+
+    /// The status callable controls accountStatus, blocked and isBlocked only. A second
+    /// lifecycle flag cannot be cleared by choosing Active in this screen.
+    private static func lifecycle(_ data: [String: Any]) -> (status: CustomerAccountStatus, readOnly: Bool) {
+        let primary = data["accountStatus"] as? String
+        let legacy = data["status"] as? String
+        let values = [primary, legacy].compactMap { $0 }
+        func asserted(_ keys: String...) -> Bool { keys.contains { data[$0] as? Bool == true } }
+
+        if asserted("isDeleted", "deleted") || values.contains("deleted") { return (.deleted, true) }
+        if asserted("isSuspended", "suspended") || values.contains("suspended") { return (.suspended, true) }
+        if asserted("banned") || values.contains("banned") { return (.blocked, true) }
+        if asserted("deactivated", "disabled", "isDisabled") || values.contains("deactivated") {
+            return (.disabled, true)
+        }
+        if data["status"] != nil, legacy != "active" {
+            return (legacy.flatMap(CustomerAccountStatus.init(rawValue:)) ?? .needsReview, true)
+        }
+
+        let blocked = asserted("isBlocked", "blocked")
+        let blockedFlagsDisagree = (data["isBlocked"] as? Bool) == false || (data["blocked"] as? Bool) == false
+        if blocked || primary == "blocked" {
+            let conflict = blockedFlagsDisagree || (data["accountStatus"] != nil && primary != "blocked")
+            return (.blocked, conflict)
+        }
+        guard data["accountStatus"] != nil else { return (.active, false) }
+        guard let primary, let status = CustomerAccountStatus(rawValue: primary),
+              CustomerAccountStatus.manageable.contains(status) else { return (.needsReview, true) }
+        return (status, false)
+    }
+
+    private static func parseCustomer(_ document: QueryDocumentSnapshot) -> PPCustomerAccountModel? {
+        let data = document.data()
+        func text(_ keys: String...) -> String? {
+            for key in keys {
+                if let value = (data[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !value.isEmpty { return value }
+            }
+            return nil
+        }
+        func flags(_ key: String) -> [String: Bool] {
+            // An unrelated legacy field must not cause the complete map to disappear.
+            let values = data[key] as? [String: Any] ?? [:]
+            // Match the server distinction between a missing key and a present
+            // value that is not true. Only absent customer features inherit defaults.
+            return values.mapValues { $0 as? Bool == true }
+        }
+
+        let type = text("accountType")?.lowercased() ?? "user"
+        guard type != "staff" else { return nil }
+        let state = lifecycle(data)
+        let fullName = [text("FirstName"), text("LastName")].compactMap { $0 }.joined(separator: " ")
+        let fallback = fullName.isEmpty ? Language.get("MissionControl_Customers_Unknown_Identity", alter: nil) : fullName
+        return PPCustomerAccountModel(
+            id: document.documentID,
+            name: text("UserName", "displayName", "name") ?? fallback,
+            email: text("UserEmail", "email") ?? "",
+            phone: text("MobileNo", "phone", "phoneNumber") ?? "",
+            photoURL: text("photoURL", "photoUrl", "UserImageUrl", "UserImageName"),
+            status: state.status,
+            lifecycleReadOnly: state.readOnly,
+            isVerified: (data["verified"] as? Bool) ?? (data["isVerified"] as? Bool) ?? false,
+            isOnline: data["onlineStatus"] as? Int == 1 || data["isOnline"] as? Bool == true,
+            hasPresence: data["isOnline"] is Bool || data["onlineStatus"] is Int || data["lastSeen"] is Timestamp,
+            lastSeen: (data["lastSeen"] as? Timestamp)?.dateValue(),
+            createdAt: (data["createdAt"] as? Timestamp)?.dateValue(),
+            lastLogin: ((data["lastLoginAt"] as? Timestamp) ?? (data["loginDate"] as? Timestamp))?.dateValue(),
+            accountType: type,
+            features: flags("features"),
+            restrictions: flags("restrictions")
+        )
     }
 
     func applyFilter() {
@@ -426,8 +797,8 @@ final class AdminCustomerAccountsViewModel: ObservableObject {
         filteredCustomers = baseFiltered.sorted { a, b in
             switch activeSort {
             case .recent:
-                let dateA = a.lastSeen ?? a.createdAt ?? Date.distantPast
-                let dateB = b.lastSeen ?? b.createdAt ?? Date.distantPast
+                let dateA = a.lastSeen ?? a.createdAt ?? a.lastLogin ?? Date.distantPast
+                let dateB = b.lastSeen ?? b.createdAt ?? b.lastLogin ?? Date.distantPast
                 return dateA > dateB
             case .nameAsc:
                 return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
@@ -451,112 +822,211 @@ final class AdminCustomerAccountsViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Customer Mutation Actions
+    // MARK: - Confirm one change against the actor and the current record
 
-    func updateCustomerStatus(customer: PPCustomerAccountModel, toStatus: CustomerAccountStatus, reason: String = "") {
-        let uid = customer.id
-        let statusString = toStatus.rawValue
-
-        AdminService.updateUserStatus(uid, status: statusString, reason: reason.isEmpty ? "admin_console_update" : reason, duration: nil) { [weak self] _, error in
-            DispatchQueue.main.async {
-                if let error {
-                    let msg = self?.friendlyErrorMessage(for: error) ?? error.localizedDescription
-                    PPAlertHelper.showError(in: nil, title: Language.get("Error", alter: "خطأ"), subtitle: msg)
-                    self?.showToast(msg)
-                } else {
-                    let msg = Language.get("Customer_Status_Updated", alter: "تم تحديث حالة الحساب بنجاح")
-                    PPAlertHelper.showSuccess(in: nil, title: Language.get("Success", alter: "تم بنجاح"), subtitle: msg)
-                    self?.showToast(msg)
-                    self?.startListening()
-                }
-            }
-        }
-    }
-
-    func toggleVerification(customer: PPCustomerAccountModel) {
-        let uid = customer.id
-        let newVerified = !customer.isVerified
-
-        AdminService.updateUserVerified(uid, verified: newVerified) { [weak self] _, error in
-            DispatchQueue.main.async {
-                if let error {
-                    let msg = self?.friendlyErrorMessage(for: error) ?? error.localizedDescription
-                    PPAlertHelper.showError(in: nil, title: Language.get("Error", alter: "خطأ"), subtitle: msg)
-                    self?.showToast(msg)
-                } else {
-                    let msg = newVerified
-                        ? Language.get("Customer_Verified_Success", alter: "تم توثيق الحساب بنجاح")
-                        : Language.get("Customer_Unverified_Success", alter: "تم إلغاء توثيق الحساب")
-                    PPAlertHelper.showSuccess(in: nil, title: Language.get("Success", alter: "تم بنجاح"), subtitle: msg)
-                    self?.showToast(msg)
-                    self?.startListening()
-                }
-            }
-        }
-    }
-
-    func updateFeature(customer: PPCustomerAccountModel, featureKey: String, isEnabled: Bool) {
-        let uid = customer.id
-        var updated = customer.features
-        updated[featureKey] = isEnabled
-
-        AdminService.updateUserFeatures(uid, features: updated) { [weak self] _, error in
-            DispatchQueue.main.async {
-                if let error {
-                    let msg = self?.friendlyErrorMessage(for: error) ?? error.localizedDescription
-                    PPAlertHelper.showError(in: nil, title: Language.get("Error", alter: "خطأ"), subtitle: msg)
-                    self?.showToast(msg)
-                } else {
-                    let msg = Language.get("Customer_Feature_Updated", alter: "تم تحديث صلاحية الميزة")
-                    PPAlertHelper.showSuccess(in: nil, title: Language.get("Success", alter: "تم بنجاح"), subtitle: msg)
-                    self?.showToast(msg)
-                    self?.startListening()
-                }
-            }
-        }
-    }
-
-    func updateRestriction(customer: PPCustomerAccountModel, restrictionKey: String, isBlocked: Bool) {
-        let uid = customer.id
-        var updated = customer.restrictions
-        updated[restrictionKey] = isBlocked
-
-        AdminService.updateUserRestrictions(uid, restrictions: updated) { [weak self] _, error in
-            DispatchQueue.main.async {
-                if let error {
-                    let msg = self?.friendlyErrorMessage(for: error) ?? error.localizedDescription
-                    PPAlertHelper.showError(in: nil, title: Language.get("Error", alter: "خطأ"), subtitle: msg)
-                    self?.showToast(msg)
-                } else {
-                    let msg = Language.get("Customer_Restriction_Updated", alter: "تم تحديث قيد الأمان")
-                    PPAlertHelper.showSuccess(in: nil, title: Language.get("Success", alter: "تم بنجاح"), subtitle: msg)
-                    self?.showToast(msg)
-                    self?.startListening()
-                }
-            }
-        }
-    }
-
-    func sendPasswordReset(email: String) {
-        guard !email.isEmpty else {
-            let msg = Language.get("Error_NoEmail", alter: "العميل لا يمتلك بريداً إلكترونياً مسجلاً")
-            PPAlertHelper.showWarning(in: nil, title: Language.get("Warning", alter: "تنبيه"), subtitle: msg)
-            showToast(msg)
+    fileprivate func request(_ change: CustomerChange, for original: PPCustomerAccountModel) {
+        let uid = original.id
+        guard let latest = customer(uid), canEdit(latest, change.permission),
+              change.canApply(to: latest, from: original) else {
+            changedNotice(for: uid)
             return
         }
-        Auth.auth().sendPasswordReset(withEmail: email) { [weak self] error in
+
+        let prompt = change.confirmation(for: latest)
+        let screen = activeDossierCustomer?.id
+        let revision = generation
+        PPAlertHelper.showConfirmation(
+            in: nil, title: prompt.title, subtitle: prompt.message, confirmButton: prompt.action,
+            cancelButton: Language.get("Cancel", alter: nil), icon: UIImage(systemName: prompt.icon),
+            confirmBlock: { [weak self] _, confirmed in
+                guard confirmed, let self, self.activeDossierCustomer?.id == screen else { return }
+                guard self.generation == revision, let current = self.customer(uid),
+                      self.canEdit(current, change.permission), change.canApply(to: current, from: original) else {
+                    self.changedNotice(for: uid)
+                    return
+                }
+                self.submit(change, uid: uid)
+            },
+            cancelBlock: nil
+        )
+    }
+
+    private func submit(_ change: CustomerChange, uid: String) {
+        let operation = PendingChange(change: change)
+        let token = operation.id
+        notices[uid] = nil
+        pending[uid] = operation
+        let complete: AdminServiceCompletion = { [weak self] result, error in
+            let accepted = error == nil && change.accepted(result, uid: uid)
+            let code = (error as NSError?)?.code
+            let denied = code == FunctionsErrorCode.permissionDenied.rawValue || code == FunctionsErrorCode.unauthenticated.rawValue
             DispatchQueue.main.async {
-                if let error {
-                    let msg = self?.friendlyErrorMessage(for: error) ?? error.localizedDescription
-                    PPAlertHelper.showError(in: nil, title: Language.get("Error", alter: "خطأ"), subtitle: msg)
-                    self?.showToast(msg)
-                } else {
-                    let msg = Language.get("PasswordReset_Sent", alter: "تم إرسال رابط إعادة تعيين كلمة المرور إلى بريد العميل")
-                    PPAlertHelper.showSuccess(in: nil, title: Language.get("Success", alter: "تم بنجاح"), subtitle: msg)
-                    self?.showToast(msg)
+                self?.received(uid: uid, token: token, accepted: accepted, denied: denied)
+            }
+        }
+        switch change {
+        case .status(let value):
+            AdminService.updateUserStatus(uid, status: value.rawValue, reason: "admin_console_update", duration: nil, completion: complete)
+        case .verification(let value):
+            AdminService.updateUserVerified(uid, verified: value, completion: complete)
+        case .feature(let key, let value):
+            AdminService.updateUserFeatures(uid, features: [key.rawValue: value], completion: complete)
+        case .restriction(let key, let value):
+            AdminService.updateUserRestrictions(uid, restrictions: [key.rawValue: value], completion: complete)
+        case .resetPassword(let email):
+            Auth.auth().sendPasswordReset(withEmail: email) { [weak self] error in
+                let accepted = error == nil
+                DispatchQueue.main.async {
+                    self?.received(uid: uid, token: token, accepted: accepted, denied: false)
                 }
             }
         }
+    }
+
+    private func received(uid: String, token: UUID, accepted: Bool, denied: Bool) {
+        guard let operation = pending[uid], operation.id == token else { return }
+        guard currentStaff != nil, customer(uid) != nil else {
+            pending[uid] = nil
+            return
+        }
+        if case .resetPassword = operation.change {
+            pending[uid] = nil
+            let text = accepted ? operation.change.successMessage : Language.get("CustomerProfile_ResetFailed", alter: nil)
+            notify(uid, text, error: !accepted)
+        } else if !accepted {
+            pending[uid] = nil
+            let key = denied ? "CustomerProfile_EditDenied" : "CustomerProfile_Unconfirmed"
+            notify(uid, Language.get(key, alter: nil), error: true, refresh: true)
+        } else {
+            pending[uid]?.accepted = true
+            reconcileChanges()
+            // The callable and listener can complete in either order. Do not manufacture
+            // success from a callback if the saved value never appears in the query.
+            guard pending[uid]?.id == token else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                guard let self, self.pending[uid]?.id == token else { return }
+                self.pending[uid] = nil
+                self.notify(uid, Language.get("CustomerProfile_Unconfirmed", alter: nil), error: true, refresh: true)
+            }
+        }
+    }
+
+    private func reconcileChanges() {
+        guard serverCurrent else { return }
+        for (uid, operation) in pending {
+            guard let current = customer(uid) else {
+                pending[uid] = nil
+                notices[uid] = nil
+                continue
+            }
+            if operation.accepted && operation.change.matches(current) {
+                pending[uid] = nil
+                notify(uid, operation.change.successMessage)
+            }
+        }
+    }
+
+    // MARK: - Feedback in the current presentation
+
+    private func changedNotice(for uid: String) {
+        notify(uid, Language.get("CustomerProfile_Changed", alter: nil), error: true)
+    }
+
+    private func notify(_ uid: String, _ text: String, error: Bool = false, refresh: Bool = false) {
+        guard currentStaff != nil else { return }
+        if refresh {
+            refreshRequired[uid] = generation
+        } else if refreshRequired[uid] != nil {
+            return
+        }
+        let notice = Notice(text: text, isError: error, needsRefresh: refresh)
+        notices[uid] = notice
+        if activeDossierCustomer?.id == uid {
+            UIAccessibility.post(notification: .announcement, argument: text)
+        } else if activeDossierCustomer == nil && !isAddCustomerSheetPresented {
+            if error {
+                PPAlertHelper.showError(in: nil, title: Language.get("Error", alter: nil), subtitle: text)
+            } else {
+                showToast(text)
+            }
+        }
+        guard !refresh else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (error ? 6 : 3)) { [weak self] in
+            if self?.notices[uid]?.id == notice.id { self?.notices[uid] = nil }
+        }
+    }
+
+    // MARK: - Contact and clipboard actions shared by the profile and list shortcuts
+
+    fileprivate func contact(_ method: CustomerContact, for original: PPCustomerAccountModel) {
+        let uid = original.id
+        guard actionsAvailable(uid), let current = customer(uid),
+              let destination = method.destination(for: current),
+              method.destination(for: original) == destination else {
+            changedNotice(for: uid)
+            return
+        }
+        let address = method == .email ? current.email : current.prettyPhone
+        let screen = activeDossierCustomer?.id
+        let revision = generation
+        PPAlertHelper.showConfirmation(
+            in: nil, title: method.title,
+            subtitle: "\(current.displayTitle)\n\u{2066}\(address)\u{2069}",
+            confirmButton: method.title, cancelButton: Language.get("Cancel", alter: nil), icon: method.image,
+            confirmBlock: { [weak self] _, confirmed in
+                guard confirmed, let self, self.activeDossierCustomer?.id == screen else { return }
+                guard self.generation == revision, self.actionsAvailable(uid),
+                      let latest = self.customer(uid), current.name == latest.name,
+                      method.destination(for: latest) == destination else {
+                    self.changedNotice(for: uid)
+                    return
+                }
+                UIApplication.shared.open(destination, options: [:]) { [weak self] opened in
+                    if !opened {
+                        self?.notify(uid, Language.get("CustomerProfile_OpenFailed", alter: nil), error: true)
+                    }
+                }
+            },
+            cancelBlock: nil
+        )
+    }
+
+    fileprivate func copyID(_ uid: String) {
+        guard actionsAvailable(uid), let current = customer(uid) else { return }
+        copyLocally(current.id)
+        notify(uid, Language.get("UID_Copied", alter: nil))
+    }
+
+    fileprivate func copyDiagnostics(_ original: PPCustomerAccountModel) {
+        let uid = original.id
+        guard actionsAvailable(uid), activeDossierCustomer?.id == uid, customer(uid) != nil else { return }
+        let revision = generation
+        PPAlertHelper.showConfirmation(
+            in: nil, title: Language.get("Copy_Diagnostics", alter: nil),
+            subtitle: String(format: Language.get("CustomerProfile_CopyWarning", alter: nil), original.displayTitle),
+            confirmButton: Language.get("Copy", alter: nil), cancelButton: Language.get("Cancel", alter: nil),
+            icon: UIImage(systemName: "doc.on.doc"),
+            confirmBlock: { [weak self] _, confirmed in
+                guard confirmed, let self, self.activeDossierCustomer?.id == uid else { return }
+                guard self.generation == revision, self.actionsAvailable(uid),
+                      let current = self.customer(uid), current.name == original.name,
+                      current.email == original.email, current.phone == original.phone else {
+                    self.changedNotice(for: uid)
+                    return
+                }
+                // Retain the existing six-field support format. Never copy all of UsersCol.
+                let report = "UID: \(uid)\nName: \(current.name)\nEmail: \(current.email)\nPhone: \(current.phone)\nStatus: \(current.status.rawValue)\nVerified: \(current.isVerified)"
+                self.copyLocally(report)
+                self.notify(uid, Language.get("Diagnostics_Copied", alter: nil))
+            },
+            cancelBlock: nil
+        )
+    }
+
+    private func copyLocally(_ text: String) {
+        UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [
+            .localOnly: true, .expirationDate: Date().addingTimeInterval(120)
+        ])
     }
 
     func createCustomer(
@@ -616,649 +1086,664 @@ final class AdminCustomerAccountsViewModel: ObservableObject {
     }
 }
 
-// MARK: - Main Flagship Customer Accounts View
+// MARK: - Customer directory
 
 struct AdminUsersListView: View {
-    var onDismiss: (() -> Void)? = nil
+    let onDismiss: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var viewModel = AdminCustomerAccountsViewModel()
-    @State private var isSpinning: Bool = false
+    @State private var ambiguousIDs = Set<String>()
+    @FocusState private var searching: Bool
+    @AccessibilityFocusState private var focusedID: String?
+    @State private var returnID: String?
 
     init(onDismiss: (() -> Void)? = nil) {
         self.onDismiss = onDismiss
     }
 
+    private var directoryTitle: String { Language.get("MissionControl_Customers_Title", alter: nil) }
+    private var query: String { viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var unavailable: Bool {
+        !viewModel.serverCurrent && !viewModel.isLoading && !viewModel.isRefreshing && viewModel.errorMessage == nil
+    }
+
     var body: some View {
-        ZStack {
-            AdminSurface.background.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                sovereignHeaderView
-                sensoryCohortMatrix
-                if viewModel.attentionCount > 0 && viewModel.activeTab != .needsAttention {
-                    attentionTriageBanner
-                }
-                searchAndSortDeck
-                customerListSection
-            }
-
-            // Floating Operational Toast
-            if let toast = viewModel.toastMessage {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(.white)
-                        Text(toast)
-                            .font(Font.custom("Beiruti-Bold", size: 13.5, relativeTo: .body))
-                            .foregroundColor(.white)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(
-                        LinearGradient(
-                            colors: [Color(red: 0.12, green: 0.14, blue: 0.18), Color(red: 0.18, green: 0.20, blue: 0.25)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        in: Capsule()
-                    )
-                    .overlay(Capsule().stroke(Color.white.opacity(0.15), lineWidth: 1))
-                    .shadow(color: Color.black.opacity(0.20), radius: 12, y: 6)
-                    .padding(.bottom, 24)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.toastMessage)
-            }
-
+        VStack(spacing: 0) {
+            header
+            GeometryReader { space in directory(in: space.size) }
         }
-        .fullScreenCover(item: $viewModel.activeDossierCustomer) { customer in
-            AdminCustomerDossierView(
-                customer: customer,
-                viewModel: viewModel,
-                onDismiss: {
-                    viewModel.activeDossierCustomer = nil
-                }
-            )
+        .background(AdminSurface.background.ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+            if let toast = viewModel.toastMessage {
+                Label(toast, systemImage: "checkmark.circle.fill")
+                    .font(AdminType.calloutBold)
+                    .foregroundStyle(AdminSurface.surface)
+                    .padding(.horizontal, AdminSpacing.base)
+                    .padding(.vertical, AdminSpacing.sm)
+                    .background(AdminSurface.primaryText, in: RoundedRectangle(cornerRadius: AdminRadius.card))
+                    .padding()
+                    .allowsHitTesting(false)
+                    .transition(reduceMotion ? AnyTransition.identity : .opacity)
+            }
+        }
+        .onChange(of: viewModel.toastMessage) { _, text in
+            if let text { UIAccessibility.post(notification: .announcement, argument: text) }
+        }
+        .onReceive(viewModel.$allCustomers) { customers in
+            // Keep exceptional IDs distinguishable when a search hides their namesakes.
+            var seen = Set<String>()
+            var collisions = Set<String>()
+            for customer in customers {
+                let key = customer.shortUID
+                if !seen.insert(key).inserted { collisions.insert(key) }
+            }
+            ambiguousIDs = collisions
+        }
+        .fullScreenCover(item: $viewModel.activeDossierCustomer, onDismiss: {
+            if let id = returnID, viewModel.filteredCustomers.contains(where: { $0.id == id }) {
+                focusedID = id
+            }
+            returnID = nil
+        }) { selection in
+            AdminCustomerDossierView(customerID: selection.id, viewModel: viewModel) {
+                viewModel.activeDossierCustomer = nil
+            }
         }
         .fullScreenCover(isPresented: $viewModel.isAddCustomerSheetPresented) {
-            AdminAddCustomerSheet(
-                viewModel: viewModel,
-                isPushMode: false,
-                onBack: {
-                    viewModel.isAddCustomerSheetPresented = false
-                }
-            )
+            AdminAddCustomerSheet(viewModel: viewModel, isPushMode: false) {
+                viewModel.isAddCustomerSheetPresented = false
+            }
         }
-        .ignoresSafeArea()
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
     }
 
-    // MARK: - 1. Sovereign Command Header
-
-    private var sovereignSubtitleText: String {
-        if viewModel.attentionCount > 0 {
-            let alertTemplate = Language.get("MissionControl_Customers_Subtitle_Alert_Format", alter: "تتطلب مراجعة (%d) • إجمالي %d")
-            let formattedAttention = NumberFormatter.localizedString(from: NSNumber(value: viewModel.attentionCount), number: .decimal)
-            let formattedTotal = NumberFormatter.localizedString(from: NSNumber(value: viewModel.totalCount), number: .decimal)
-            if alertTemplate.contains("%@") {
-                return String(format: alertTemplate, formattedAttention, formattedTotal)
-            } else {
-                return String(format: alertTemplate, viewModel.attentionCount, viewModel.totalCount)
-            }
-        } else {
-            let stableTemplate = Language.get("MissionControl_Customers_Subtitle_Stable_Format", alter: "البيانات مستقرة ومؤكدة • %d عميل")
-            let formattedTotal = NumberFormatter.localizedString(from: NSNumber(value: viewModel.totalCount), number: .decimal)
-            if stableTemplate.contains("%@") {
-                return String(format: stableTemplate, formattedTotal)
-            } else {
-                return String(format: stableTemplate, viewModel.totalCount)
-            }
-        }
-    }
-
-    private var sovereignHeaderView: some View {
-        let hasAttention = viewModel.attentionCount > 0
-        let statusColor: Color = hasAttention ? Color(uiColor: .ppWarning) : Color(uiColor: .ppSuccess)
-
-        return AdminSovereignNavigationBar(
-            title: Language.get("MissionControl_Customers_Title", alter: "حسابات العملاء"),
-            subtitle: sovereignSubtitleText,
-            statusDotColor: statusColor,
-            onBack: {
-                if let onDismiss {
-                    onDismiss()
-                } else {
-                    dismiss()
-                }
-            },
-            onSubtitleTap: hasAttention ? {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                    viewModel.activeTab = .needsAttention
-                    viewModel.applyFilter()
-                }
-            } : nil,
-            isSubtitleActionActive: hasAttention
-        ) {
-            HStack(spacing: 8) {
-                AdminSquircleActionButton(
-                    systemImage: "arrow.clockwise",
-                    isLoading: viewModel.isLoading || viewModel.isRefreshing,
-                    accessibilityLabel: Language.get("Refresh", alter: "تحديث")
-                ) {
-                    viewModel.startListening()
-                }
-
-                AdminPrimaryPillButton(
-                    title: Language.get("Add", alter: "إضافة"),
-                    systemImage: "plus"
-                ) {
-                    viewModel.isAddCustomerSheetPresented = true
-                }
-            }
-        }
-    }
-
-    // MARK: - 2. Sensory Cohort Matrix
-
-    private var sensoryCohortMatrix: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(CustomerFilterTab.allCases) { tab in
-                    let isSelected = viewModel.activeTab == tab
-                    let count = countForTab(tab)
-                    let isAlert = tab == .needsAttention && count > 0
-
-                    Button {
-                        UISelectionFeedbackGenerator().selectionChanged()
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                            viewModel.activeTab = tab
-                            viewModel.applyFilter()
-                        }
-                    } label: {
-                        HStack(spacing: 8) {
-                            ZStack {
-                                Circle()
-                                    .fill(
-                                        isSelected
-                                            ? tab.accentColor.opacity(0.18)
-                                            : AdminSurface.control
-                                    )
-                                    .frame(width: 28, height: 28)
-
-                                Image(systemName: tab.icon)
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(isSelected ? tab.accentColor : AdminSurface.secondaryText)
-                            }
-
-                            Text(tab.title)
-                                .font(Font.custom(isSelected ? "Beiruti-Bold" : "Beiruti-Medium", size: 12.5, relativeTo: .caption))
-                                .foregroundColor(isSelected ? AdminSurface.primaryText : AdminSurface.secondaryText)
-                                .lineLimit(1)
-
-                            Text("\(count)")
-                                .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .caption))
-                                .monospacedDigit()
-                                .foregroundColor(
-                                    isSelected
-                                        ? .white
-                                        : (isAlert ? Color(uiColor: .ppWarning) : AdminSurface.primaryText)
-                                )
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(
-                                    isSelected
-                                        ? tab.accentColor
-                                        : (isAlert ? Color(uiColor: .ppWarning).opacity(0.14) : AdminSurface.control),
-                                    in: Capsule()
-                                )
-                        }
-                        .padding(.leading, 6)
-                        .padding(.trailing, 10)
-                        .padding(.vertical, 6)
-                        .background(
-                            isSelected
-                                ? tab.accentColor.opacity(0.08)
-                                : AdminSurface.surface,
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(
-                                    isSelected
-                                        ? tab.accentColor.opacity(0.85)
-                                        : (isAlert ? Color(uiColor: .ppWarning).opacity(0.4) : AdminSurface.hairline),
-                                    lineWidth: isSelected ? 1.5 : 1
-                                )
-                        )
-                        .shadow(
-                            color: isSelected ? tab.accentColor.opacity(0.12) : Color.black.opacity(0.02),
-                            radius: isSelected ? 6 : 2,
-                            y: isSelected ? 3 : 1
-                        )
+    private func directory(in size: CGSize) -> some View {
+        let pinControls = size.height > 360 && verticalSize != .compact && !typeSize.isAccessibilitySize
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0, pinnedViews: pinControls ? [.sectionHeaders] : []) {
+                    Color.clear.frame(height: 1).id("customer-directory-top")
+                    Section {
+                        results(narrow: size.width < 380 || typeSize >= .xxLarge)
+                    } header: {
+                        controls
                     }
-                    .buttonStyle(PlainButtonStyle())
                 }
+                .padding(.bottom, AdminSpacing.lg)
             }
-            .padding(.horizontal, AdminSpacing.screenMargin)
-            .padding(.vertical, 6)
-        }
-    }
-
-    // MARK: - 3. Attention Triage Banner
-
-    private var attentionBannerTitle: String {
-        let countFormatted = NumberFormatter.localizedString(from: NSNumber(value: viewModel.attentionCount), number: .decimal)
-        let template = Language.get("MissionControl_Customers_Signal_Attention_Format", alter: "تحتاج إلى مراجعة: %@")
-        if template.contains("%@") {
-            return String(format: template, countFormatted)
-        } else if template.contains("%d") || template.contains("%ld") || template.contains("%lld") {
-            return String(format: template, viewModel.attentionCount)
-        } else {
-            return "\(template): \(countFormatted)"
-        }
-    }
-
-    @ViewBuilder
-    private var attentionTriageBanner: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                viewModel.activeTab = .needsAttention
+            .background(AdminSurface.surface)
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable { viewModel.startListening() }
+            // Jump only for intentional scope changes, never for a live snapshot.
+            .onChange(of: viewModel.activeTab) { _, _ in proxy.scrollTo("customer-directory-top", anchor: .top) }
+            .onChange(of: viewModel.activeSort) { _, _ in proxy.scrollTo("customer-directory-top", anchor: .top) }
+            .onChange(of: viewModel.searchText) { _, _ in
                 viewModel.applyFilter()
+                proxy.scrollTo("customer-directory-top", anchor: .top)
             }
-        } label: {
-            HStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .fill(Color(uiColor: .ppWarning).opacity(0.18))
-                        .frame(width: 24, height: 24)
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(Color(uiColor: .ppWarning))
-                }
-
-                Text(attentionBannerTitle)
-                    .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption))
-                    .foregroundColor(Color(uiColor: .ppWarning))
-                    .lineLimit(1)
-
-                Spacer(minLength: 4)
-
-                HStack(spacing: 4) {
-                    Text(Language.get("Filter_Now", alter: "تصفية الآن"))
-                        .font(Font.custom("Beiruti-Bold", size: 11.5, relativeTo: .caption2))
-                        .foregroundColor(Color(uiColor: .ppWarning))
-                    Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(Color(uiColor: .ppWarning))
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Color(uiColor: .ppWarning).opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Color(uiColor: .ppWarning).opacity(0.30), lineWidth: 1)
-            )
         }
-        .buttonStyle(PlainButtonStyle())
-        .padding(.horizontal, AdminSpacing.screenMargin)
-        .padding(.top, 2)
-        .padding(.bottom, 4)
-        .transition(.asymmetric(
-            insertion: .opacity.combined(with: .scale(scale: 0.98)),
-            removal: .opacity.combined(with: .scale(scale: 0.98))
-        ))
     }
 
-    // MARK: - 4. Sensory Search & Sort Deck
+    private var controls: some View {
+        VStack(spacing: 0) {
+            if typeSize.isAccessibilitySize {
+                heading
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, AdminSpacing.sm)
+            }
+            searchAndSort
+            filters
+            if unavailable && !viewModel.allCustomers.isEmpty {
+                Label(Language.get("CustomerProfile_Offline", alter: nil), systemImage: "wifi.slash")
+                    .font(AdminType.callout)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, AdminSpacing.sm)
+            }
+        }
+        .padding(.horizontal, AdminSpacing.screenMargin)
+        .frame(maxWidth: 800)
+        .frame(maxWidth: .infinity)
+        .background(AdminSurface.background)
+        .overlay(alignment: .bottom) { Divider() }
+    }
 
-    private var searchAndSortDeck: some View {
-        HStack(spacing: 8) {
-            // Search Input Pill
-            HStack(spacing: 8) {
+    private var heading: some View {
+        Text(directoryTitle)
+            .font(AdminType.title3)
+            .foregroundStyle(AdminSurface.primaryText)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var header: some View {
+        HStack(spacing: AdminSpacing.sm) {
+            AdminSquircleBackButton {
+                if let onDismiss { onDismiss() } else { dismiss() }
+            }
+            if !typeSize.isAccessibilitySize { heading.padding(.leading, AdminSpacing.xs) }
+            Spacer(minLength: 0)
+            AdminSquircleActionButton(
+                systemImage: "arrow.clockwise",
+                isLoading: viewModel.isLoading || viewModel.isRefreshing,
+                accessibilityLabel: Language.get(
+                    viewModel.isLoading || viewModel.isRefreshing ? "MissionControl_Customers_Signal_Loading" : "Refresh",
+                    alter: nil
+                )
+            ) {
+                viewModel.startListening()
+            }
+            AdminPrimaryPillButton(title: Language.get("Add", alter: nil), systemImage: "plus") {
+                searching = false
+                viewModel.isAddCustomerSheetPresented = true
+            }
+        }
+        .padding(.horizontal, AdminSpacing.screenMargin)
+        .padding(.top, AdminSpacing.sm)
+        .padding(.bottom, AdminSpacing.md)
+        .frame(maxWidth: 800)
+    }
+
+    private var searchAndSort: some View {
+        HStack(spacing: AdminSpacing.sm) {
+            HStack(spacing: AdminSpacing.sm) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundColor(AdminSurface.secondaryText)
-
-                TextField(Language.get("MissionControl_Customers_Search_Placeholder", alter: "ابحث بالاسم، البريد، الجوال أو المعرّف..."), text: $viewModel.searchText)
-                    .font(Font.custom("Beiruti-Regular", size: 13.5, relativeTo: .body))
-                    .foregroundColor(AdminSurface.primaryText)
-                    .onChange(of: viewModel.searchText, perform: { _ in
-                        viewModel.applyFilter()
-                    })
-
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .accessibilityHidden(true)
+                TextField(
+                    Language.get("CustomerDirectory_Search", alter: nil),
+                    text: $viewModel.searchText,
+                    prompt: Text(Language.get("CustomerDirectory_Search", alter: nil))
+                        .foregroundColor(AdminSurface.secondaryText)
+                )
+                .font(AdminType.callout)
+                .foregroundStyle(AdminSurface.primaryText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit { searching = false }
+                .focused($searching)
+                .accessibilityLabel(Language.get("MissionControl_Customers_Search_Placeholder", alter: nil))
                 if !viewModel.searchText.isEmpty {
                     Button {
                         viewModel.searchText = ""
-                        viewModel.applyFilter()
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 14))
-                            .foregroundColor(AdminSurface.secondaryText.opacity(0.8))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(PlainButtonStyle())
+                    .buttonStyle(.plain)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .accessibilityLabel(Language.get("CustomerDirectory_ClearQuery", alter: nil))
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 1)
-            )
+            .padding(.leading, AdminSpacing.md)
+            .padding(.trailing, viewModel.searchText.isEmpty ? AdminSpacing.md : 0)
+            .frame(minHeight: 44)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.button))
+            .overlay {
+                RoundedRectangle(cornerRadius: AdminRadius.button)
+                    .strokeBorder(searching ? AdminSurface.primary : AdminSurface.hairline, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
 
-            // Sort Menu Button with active state indicator
             Menu {
-                ForEach(CustomerSortOption.allCases) { opt in
+                ForEach(CustomerSortOption.allCases) { option in
                     Button {
                         UISelectionFeedbackGenerator().selectionChanged()
-                        viewModel.activeSort = opt
+                        viewModel.activeSort = option
                         viewModel.applyFilter()
                     } label: {
-                        HStack {
-                            Text(opt.title)
-                            if viewModel.activeSort == opt {
-                                Image(systemName: "checkmark")
-                            }
+                        if viewModel.activeSort == option {
+                            Label(option.title, systemImage: "checkmark")
+                        } else {
+                            Text(option.title)
                         }
                     }
                 }
             } label: {
-                let isCustomSort = viewModel.activeSort != .recent
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(isCustomSort ? AdminSurface.primary.opacity(0.12) : AdminSurface.surface)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(isCustomSort ? AdminSurface.primary : AdminSurface.hairline, lineWidth: 1)
-                        )
-                        .frame(width: 42, height: 42)
-
-                    Image(systemName: isCustomSort ? "arrow.up.arrow.down.circle.fill" : "line.3.horizontal.decrease.circle")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(isCustomSort ? AdminSurface.primary : AdminSurface.primaryText)
-                }
+                let custom = viewModel.activeSort != .recent
+                Image(systemName: custom ? "arrow.up.arrow.down.circle.fill" : "arrow.up.arrow.down")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(custom ? Color(uiColor: .ppAccentText) : AdminSurface.primaryText)
+                    .frame(width: 44, height: 44)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.button))
+                    .overlay { RoundedRectangle(cornerRadius: AdminRadius.button).strokeBorder(AdminSurface.hairline) }
             }
-            .accessibilityLabel(Language.get("Sort", alter: "ترتيب"))
+            .accessibilityLabel(Language.get("Sort", alter: nil))
+            .accessibilityValue(viewModel.activeSort.title)
         }
-        .padding(.horizontal, AdminSpacing.screenMargin)
-        .padding(.vertical, 4)
+        .padding(.bottom, AdminSpacing.xs)
     }
 
-    private func countForTab(_ tab: CustomerFilterTab) -> Int {
-        switch tab {
-        case .all: return viewModel.totalCount
-        case .active: return viewModel.activeCount
-        case .verified: return viewModel.verifiedCount
-        case .needsAttention: return viewModel.attentionCount
-        case .blocked: return viewModel.blockedCount
-        }
+    private func select(_ tab: CustomerFilterTab) {
+        searching = false
+        guard viewModel.activeTab != tab else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        viewModel.activeTab = tab
+        viewModel.applyFilter()
     }
 
-    // MARK: - 5. Customer List Section
+    private var filters: some View {
+        CustomerDirectoryFilters(
+            selection: viewModel.activeTab,
+            counts: [.all: viewModel.totalCount, .active: viewModel.activeCount,
+                     .verified: viewModel.verifiedCount, .needsAttention: viewModel.attentionCount,
+                     .blocked: viewModel.blockedCount],
+            loading: viewModel.isLoading || viewModel.errorMessage != nil,
+            select: select
+        )
+    }
 
-    private var customerListSection: some View {
-        ScrollView {
-            LazyVStack(spacing: 10) {
-                if viewModel.isLoading {
-                    ForEach(0..<6, id: \.self) { _ in
-                        CustomerSkeletonCard()
-                    }
-                } else if viewModel.filteredCustomers.isEmpty {
-                    CustomerEmptyStateView(query: viewModel.searchText) {
-                        viewModel.searchText = ""
-                        viewModel.activeTab = .all
-                        viewModel.applyFilter()
-                    }
-                } else {
-                    ForEach(viewModel.filteredCustomers) { customer in
-                        CustomerAccountCardView(
-                            customer: customer,
-                            onTap: {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                viewModel.activeDossierCustomer = customer
-                            },
-                            onCopyUID: {
-                                UIPasteboard.general.string = customer.id
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                viewModel.showToast(Language.get("UID_Copied", alter: "تم نسخ معرّف العميل بنجاح"))
-                            },
-                            onToggleVerify: {
-                                viewModel.toggleVerification(customer: customer)
-                            },
-                            onToggleBlock: {
-                                let newStatus: CustomerAccountStatus = customer.status == .blocked ? .active : .blocked
-                                if newStatus == .blocked {
-                                    PPAlertHelper.showConfirmation(
-                                        in: nil,
-                                        title: Language.get("Block_Customer_Title", alter: "حظر حساب العميل"),
-                                        subtitle: String(format: Language.get("Block_Customer_Subtitle_Format", alter: "هل أنت متأكد من حظر حساب العميل (%@)؟ لن يتمكن من استخدام المنصة."), customer.name),
-                                        confirmButton: Language.get("Block", alter: "حظر"),
-                                        cancelButton: Language.get("Cancel", alter: "إلغاء"),
-                                        icon: UIImage(systemName: "nosign"),
-                                        confirmBlock: { _, didConfirm in
-                                            guard didConfirm else { return }
-                                            viewModel.updateCustomerStatus(customer: customer, toStatus: newStatus)
-                                        },
-                                        cancelBlock: nil
-                                    )
-                                } else {
-                                    viewModel.updateCustomerStatus(customer: customer, toStatus: newStatus)
-                                }
-                            }
-                        )
-                    }
+    @ViewBuilder private func results(narrow: Bool) -> some View {
+        if viewModel.isLoading {
+            ForEach(0..<6, id: \.self) { _ in CustomerSkeletonCard() }
+        } else if let error = viewModel.errorMessage {
+            CustomerLoadFailure(message: error, retry: viewModel.startListening)
+                .padding(.horizontal, AdminSpacing.screenMargin)
+        } else if unavailable && viewModel.allCustomers.isEmpty {
+            CustomerLoadFailure(message: Language.get("CustomerProfile_Offline", alter: nil), retry: viewModel.startListening)
+                .padding(.horizontal, AdminSpacing.screenMargin)
+        } else {
+            if viewModel.filteredCustomers.isEmpty {
+                CustomerEmptyStateView(filtered: !query.isEmpty || viewModel.activeTab != .all) {
+                    searching = false
+                    viewModel.searchText = ""
+                    viewModel.activeTab = .all
+                    viewModel.applyFilter()
+                }
+            } else {
+                ForEach(viewModel.filteredCustomers) { customer in
+                    CustomerAccountCardView(
+                        customer: customer,
+                        narrow: narrow,
+                        isCurrent: viewModel.actionsAvailable(customer.id),
+                        canManage: viewModel.canEdit(customer, .account),
+                        showFullID: ambiguousIDs.contains(customer.shortUID) ||
+                            (!query.isEmpty && customer.id.localizedCaseInsensitiveContains(query)
+                             && !customer.shortUID.localizedCaseInsensitiveContains(query)),
+                        focusedID: $focusedID,
+                        onTap: {
+                            searching = false
+                            returnID = customer.id
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            viewModel.activeDossierCustomer = .init(id: customer.id)
+                        },
+                        onCopyUID: { viewModel.copyID(customer.id) },
+                        onContact: { viewModel.contact($0, for: customer) },
+                        onToggleVerify: {
+                            viewModel.request(.verification(!customer.isVerified), for: customer)
+                        },
+                        onToggleBlock: {
+                            let status: CustomerAccountStatus = customer.status == .blocked ? .active : .blocked
+                            viewModel.request(.status(status), for: customer)
+                        }
+                    )
+                    .frame(maxWidth: 800)
                 }
             }
-            .padding(.horizontal, AdminSpacing.screenMargin)
-            .padding(.top, 4)
-            .padding(.bottom, 36)
-        }
-        .refreshable {
-            viewModel.isRefreshing = true
-            viewModel.startListening()
         }
     }
 }
 
-// MARK: - Flagship Customer Account Card (Living Identity Vitrine)
+// One control per cohort. Collapse to a menu and a direct review shortcut only
+// when the localized labels or the real counts no longer fit side by side.
+private struct CustomerDirectoryFilters: View {
+    let selection: CustomerFilterTab
+    let counts: [CustomerFilterTab: Int]
+    let loading: Bool
+    let select: (CustomerFilterTab) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Namespace private var marker
+
+    private func title(_ tab: CustomerFilterTab) -> String {
+        tab == .needsAttention ? Language.get("CustomerDirectory_Review", alter: nil) : tab.title
+    }
+
+    private func count(_ tab: CustomerFilterTab) -> String {
+        if loading { return "–" }
+        let locale = Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA")
+        return counts[tab, default: 0].formatted(.number.locale(locale))
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            if !typeSize.isAccessibilitySize {
+                HStack(spacing: 0) {
+                    ForEach(CustomerFilterTab.allCases) { tab in
+                        Button { select(tab) } label: {
+                            VStack(spacing: 0) {
+                                countLabel(tab)
+                                Text(title(tab)).font(AdminType.footnoteBold)
+                            }
+                            .fixedSize()
+                            .padding(.horizontal, 4)
+                            .frame(minWidth: 44, maxWidth: .infinity, minHeight: 54)
+                            .padding(.bottom, 5)
+                            .contentShape(Rectangle())
+                            .overlay(alignment: .bottom) {
+                                if selection == tab {
+                                    Capsule().fill(Color(uiColor: .ppAccentText))
+                                        .frame(width: 36, height: 3)
+                                        .matchedGeometryEffect(id: "cohort", in: marker)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(selection == tab ? Color(uiColor: .ppAccentText) : AdminSurface.secondaryText)
+                        .accessibilityLabel(tab.title)
+                        .accessibilityValue(count(tab))
+                        .accessibilityAddTraits(selection == tab ? .isSelected : [])
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: selection)
+            }
+            compactFilters
+        }
+    }
+
+    private func countLabel(_ tab: CustomerFilterTab) -> some View {
+        HStack(spacing: 4) {
+            if tab == .needsAttention && !loading && counts[tab, default: 0] > 0 {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : AdminSurface.amber)
+                    .colorMultiply(scheme == .light && contrast != .increased ? Color(white: 0.66) : .white)
+                    .accessibilityHidden(true)
+            }
+            Text(count(tab))
+                .font(AdminType.title3.monospacedDigit())
+                .foregroundStyle(selection == tab ? Color(uiColor: .ppAccentText) : AdminSurface.primaryText)
+        }
+    }
+
+    private var compactFilters: some View {
+        let shortcut: CustomerFilterTab = selection == .needsAttention ? .all : .needsAttention
+        let layout = typeSize >= .accessibility3
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: AdminSpacing.sm))
+        return layout {
+            Menu {
+                ForEach(CustomerFilterTab.allCases) { tab in
+                    Button { select(tab) } label: {
+                        Label("\(tab.title) · \(count(tab))", systemImage: selection == tab ? "checkmark" : tab.icon)
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text("\(title(selection)) · \(count(selection))")
+                    Image(systemName: "chevron.down").font(.caption)
+                }
+                .foregroundStyle(Color(uiColor: .ppAccentText))
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            Button { select(shortcut) } label: {
+                HStack(spacing: 5) {
+                    Text(title(shortcut))
+                    countLabel(shortcut)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(AdminSurface.primaryText)
+        }
+        .font(AdminType.subheadlineBold)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 4)
+    }
+}
+
+// MARK: - Customer identity and actions
 
 private struct CustomerAccountCardView: View {
     let customer: PPCustomerAccountModel
+    let narrow: Bool
+    let isCurrent: Bool
+    let canManage: Bool
+    let showFullID: Bool
+    let focusedID: AccessibilityFocusState<String?>.Binding
     let onTap: () -> Void
     let onCopyUID: () -> Void
+    let onContact: (CustomerContact) -> Void
     let onToggleVerify: () -> Void
     let onToggleBlock: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var portraitSize: CGFloat { 50 }
+    private var textInset: CGFloat { portraitSize + AdminSpacing.md }
+    private var newCustomer: Bool {
+        customer.isGeneratedPlaceholderName ||
+            customer.name == Language.get("MissionControl_Customers_Unknown_Identity", alter: nil)
+    }
+    private var showsNumberFirst: Bool { newCustomer && customer.dialNumber != nil }
+    private var showsEmailFirst: Bool { newCustomer && !showsNumberFirst && customer.contactEmail != nil }
+    private var identifier: String { showFullID ? customer.id : customer.shortUID }
+    private var secondaryInk: Color {
+        contrast == .increased ? AdminSurface.primaryText : AdminSurface.primaryText.opacity(0.77)
+    }
+
+    // Local isolation keeps '+' and the UID ends in reading order without
+    // changing the layout direction of the customer row or the copied value.
+    private func isolated(_ text: String) -> String { "\u{2066}\(text)\u{2069}" }
+
+    private var headline: String {
+        if showsNumberFirst { return isolated(customer.prettyPhone) }
+        if showsEmailFirst { return isolated(customer.email) }
+        if newCustomer { return isolated(identifier) }
+        return customer.displayTitle
+    }
+
+    private var spokenIdentity: String {
+        var parts = [newCustomer ? Language.get("MissionControl_Customers_NewClient", alter: nil) : customer.displayTitle]
+        if !customer.phone.isEmpty { parts.append(isolated(customer.prettyPhone)) }
+        if !customer.email.isEmpty { parts.append(isolated(customer.email)) }
+        parts.append(isolated(identifier))
+        return parts.joined(separator: ", ")
+    }
+
+    private var spokenStatus: String {
+        var parts = [customer.status.title]
+        if customer.isVerified { parts.append(Language.get("MissionControl_Customers_Verified", alter: nil)) }
+        if customer.hasPresence {
+            parts.append(Language.get(customer.isOnline ? "CustomerProfile_Online" : "CustomerProfile_OfflinePresence", alter: nil))
+        }
+        if customer.hasRestrictions { parts.append(restrictionsText) }
+        return parts.joined(separator: ", ")
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                avatarVitrine
-                identityInfoColumn
-                Spacer(minLength: 4)
-                statusBadge
+        VStack(alignment: .leading, spacing: 0) {
+            // Navigation, copying and contacting have separate hit targets.
+            Button(action: onTap) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top, spacing: AdminSpacing.md) {
+                        avatar
+                        identity
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if !narrow {
+                            status
+                                .frame(maxWidth: 108, alignment: .trailing)
+                                .padding(.top, 2)
+                        }
+                    }
+                    if narrow {
+                        status
+                            .padding(.leading, typeSize.isAccessibilitySize ? 0 : textInset)
+                            .padding(.top, 4)
+                    }
+                    if customer.hasRestrictions {
+                        Label(restrictionsText, systemImage: "exclamationmark.triangle")
+                            .font(AdminType.footnoteBold)
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(AdminSurface.amber.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                            .padding(.top, 6)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+                .contentShape(Rectangle())
             }
-            HStack {
-                if !customer.phone.isEmpty { quickCallButton; quickWhatsAppButton }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.forward")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AdminSurface.secondaryText)
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: spokenIdentity))
+            .accessibilityValue(Text(verbatim: spokenStatus))
+            .accessibilityHint(Language.get("View_Dossier", alter: nil))
+            .accessibilityFocused(focusedID, equals: customer.id)
 
-            if customer.hasRestrictions {
-                restrictionsChip
-            }
+            actionLine
         }
-        .padding(14)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(cardBorder)
-        .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .onTapGesture(perform: onTap)
-        .contextMenu {
-            contextMenuItems
+        .padding(.top, 9)
+        .padding(.bottom, 5)
+        .overlay(alignment: .bottom) {
+            Divider().padding(.leading, typeSize.isAccessibilitySize ? 0 : textInset)
         }
+        .padding(.horizontal, AdminSpacing.screenMargin)
+        .contextMenu { contextMenuItems }
     }
 
-    private var cardBorder: some View {
-        RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .stroke(customer.requiresAttention ? Color(uiColor: .ppWarning).opacity(0.35) : AdminSurface.hairline.opacity(0.5), lineWidth: 0.75)
+    private var avatar: some View {
+        AdminRemoteImage(
+            urlString: customer.photoURL, contentMode: .fill,
+            targetSize: CGSize(width: portraitSize, height: portraitSize),
+            loading: { fallback }
+        ) { fallback }
+        .id(customer.photoURL)
+        .frame(width: portraitSize, height: portraitSize)
+        .clipShape(Circle())
+        .overlay(alignment: .bottomTrailing) {
+            if customer.hasPresence {
+                Circle()
+                    .fill(customer.isOnline ? AdminSurface.emerald : Color(uiColor: .systemGray3))
+                    .frame(width: 10, height: 10)
+                    .overlay(Circle().stroke(AdminSurface.surface, lineWidth: 2))
+            }
+        }
+        .accessibilityHidden(true)
     }
 
-    private var identityInfoColumn: some View {
-        VStack(alignment: .leading, spacing: 3.5) {
-            // Display Name
-            HStack(spacing: 5) {
-                Text(customer.displayTitle)
-                    .font(Font.custom("Beiruti-Bold", size: 16, relativeTo: .headline))
-                    .foregroundColor(AdminSurface.primaryText)
-                    .lineLimit(1)
+    private var fallback: some View {
+        Image("UserAvatarBerry").resizable().scaledToFill()
+    }
 
+    private var identity: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(verbatim: headline)
+                    .font(AdminType.title3.monospacedDigit())
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
                 if customer.isVerified {
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 13))
-                        .foregroundColor(Color(red: 0.12, green: 0.50, blue: 0.90))
+                        .font(.subheadline)
+                        .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : Color(uiColor: .ppInfo))
+                        .colorMultiply(scheme == .light && contrast != .increased ? Color(white: 0.85) : .white)
                 }
             }
-
-            // Contact Row 1: Phone (with Territory Flag)
-            if !customer.phone.isEmpty {
-                HStack(spacing: 5) {
-                    Image(systemName: "phone.fill")
-                        .font(.system(size: 9))
-                        .foregroundColor(AdminSurface.secondaryText.opacity(0.75))
-
-                    if let flag = customer.countryFlag {
-                        Text(flag)
-                            .font(.system(size: 11))
-                    }
-
-                    Text(customer.prettyPhone)
-                        .font(Font.custom("Beiruti-Medium", size: 12, relativeTo: .subheadline))
-                        .foregroundColor(AdminSurface.primaryText.opacity(0.90))
-                        .monospacedDigit()
-                        .lineLimit(1)
+            if newCustomer || !customer.phone.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if let flag = customer.countryFlag { Text(verbatim: flag).font(.caption) }
+                    Text(verbatim: newCustomer
+                         ? Language.get("MissionControl_Customers_NewClient", alter: nil)
+                         : isolated(customer.prettyPhone))
+                        .font(AdminType.calloutBold.monospacedDigit())
+                        .foregroundStyle(newCustomer ? secondaryInk : AdminSurface.primaryText)
                 }
             }
+            if newCustomer && !customer.phone.isEmpty && !showsNumberFirst {
+                Text(verbatim: isolated(customer.prettyPhone))
+                    .font(AdminType.callout)
+                    .foregroundStyle(secondaryInk)
+            }
+            if !customer.email.isEmpty && !showsEmailFirst {
+                Text(verbatim: isolated(customer.email))
+                    .font(AdminType.subheadline)
+                    .foregroundStyle(secondaryInk)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .truncationMode(.middle)
+            }
+        }
+    }
 
-            // Contact Row 2: Email (Clean, no violent truncation)
-            if !customer.email.isEmpty {
-                HStack(spacing: 5) {
-                    Image(systemName: "envelope.fill")
-                        .font(.system(size: 9))
-                        .foregroundColor(AdminSurface.secondaryText.opacity(0.65))
+    private var status: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: customer.status == .active ? "checkmark.circle" : customer.status.icon)
+                .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : customer.status.color)
+                .colorMultiply(scheme == .light && contrast != .increased ? Color(white: 0.68) : .white)
+            Text(customer.status.title)
+                .foregroundStyle(AdminSurface.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "chevron.forward")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(secondaryInk)
+        }
+        .font(AdminType.footnoteBold)
+    }
 
-                    Text(customer.email)
-                        .font(Font.custom("Beiruti-Regular", size: 11.5, relativeTo: .caption))
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+    private var actionLine: some View {
+        let stack = typeSize.isAccessibilitySize || showFullID
+        let layout = stack
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 4))
+        return layout {
+            Button(action: onCopyUID) {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.on.doc")
+                        .font(.caption)
+                    Text(verbatim: isolated(identifier))
+                        .font(.system(.caption, design: .monospaced).weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(secondaryInk)
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!isCurrent)
+            .accessibilityLabel(Language.get("Copy_UID", alter: nil))
+            .accessibilityValue(Text(verbatim: isolated(identifier)))
+
+            if customer.dialNumber != nil && isCurrent {
+                HStack(spacing: 4) {
+                    Spacer(minLength: 0)
+                    channel(.call)
+                    channel(.whatsApp)
                 }
             }
-
-            // Compact Monospace UID Chip with 1-tap copy
-            uidChip
         }
+        .padding(.leading, stack || narrow ? 0 : textInset)
     }
 
-    private var uidChip: some View {
-        Button(action: onCopyUID) {
-            HStack(spacing: 4) {
-                Image(systemName: "number")
-                    .font(.system(size: 8.5, weight: .bold))
-                Text(customer.shortUID)
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                Image(systemName: "doc.on.doc.fill")
-                    .font(.system(size: 7.5))
-            }
-            .foregroundColor(AdminSurface.secondaryText.opacity(0.85))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(AdminSurface.control, in: Capsule())
-            .overlay(Capsule().stroke(AdminSurface.hairline, lineWidth: 0.5))
+    private func channel(_ method: CustomerContact) -> some View {
+        let call = method == .call
+        let ink = call ? Color(uiColor: .ppAccentText) : AdminSurface.emerald
+        let label = [method.title, newCustomer ? "" : customer.displayTitle, isolated(customer.prettyPhone)]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+        return Button { onContact(method) } label: {
+            Image(uiImage: method.image ?? UIImage())
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: call ? 17 : 20, height: call ? 17 : 20)
+                .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : ink)
+                .colorMultiply(!call && scheme == .light && contrast != .increased ? Color(white: 0.60) : .white)
+                .frame(width: 38, height: 38)
+                .background((call ? AdminSurface.primary : AdminSurface.emerald).opacity(0.11), in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(String(format: Language.get("Copy_UID_Format", alter: "نسخ المعرف %@"), customer.shortUID))
-    }
-
-    private var actionsColumn: some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            statusBadge
-
-            HStack(spacing: 6) {
-                if !customer.phone.isEmpty {
-                    quickWhatsAppButton
-                    quickCallButton
-                }
-
-                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(AdminSurface.secondaryText.opacity(0.5))
-                    .padding(.trailing, 2)
-            }
-        }
-    }
-
-    private var quickWhatsAppButton: some View {
-        Button {
-            openWhatsApp(customer.phone)
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(Color(red: 0.15, green: 0.78, blue: 0.42).opacity(0.12))
-                    .frame(width: 32, height: 32)
-
-                Image("whatsapp")
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 14, height: 14)
-                    .foregroundColor(Color(red: 0.15, green: 0.78, blue: 0.42))
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(Language.get("WhatsApp", alter: "محادثة واتساب"))
-    }
-
-    private var quickCallButton: some View {
-        Button {
-            openCall(customer.phone)
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(AdminSurface.primary.opacity(0.10))
-                    .frame(width: 32, height: 32)
-
-                Image(systemName: "phone.fill")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(AdminSurface.primary)
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(Language.get("Call", alter: "اتصال هاتفي"))
-    }
-
-    private var restrictionsChip: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 10))
-                .foregroundColor(Color(uiColor: .ppWarning))
-            Text(restrictionsText)
-                .font(Font.custom("Beiruti-Bold", size: 10.5, relativeTo: .caption2))
-                .foregroundColor(Color(uiColor: .ppWarning))
-            Spacer()
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3.5)
-        .background(Color(uiColor: .ppWarning).opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: label))
     }
 
     private var restrictionsText: String {
@@ -1277,11 +1762,11 @@ private struct CustomerAccountCardView: View {
             Label(Language.get("View_Dossier", alter: "عرض السجل الشامل"), systemImage: "person.crop.circle.badge.questionmark")
         }
 
-        if !customer.phone.isEmpty {
-            Button { openCall(customer.phone) } label: {
+        if customer.dialNumber != nil && isCurrent {
+            Button { onContact(.call) } label: {
                 Label(Language.get("Call", alter: "اتصال هاتفي"), systemImage: "phone.fill")
             }
-            Button { openWhatsApp(customer.phone) } label: {
+            Button { onContact(.whatsApp) } label: {
                 Label {
                     Text(Language.get("WhatsApp", alter: "محادثة واتساب"))
                 } icon: {
@@ -1297,6 +1782,7 @@ private struct CustomerAccountCardView: View {
         Button(action: onCopyUID) {
             Label(Language.get("Copy_UID", alter: "نسخ معرّف الحساب (UID)"), systemImage: "doc.on.doc")
         }
+        .disabled(!isCurrent)
 
         Button(action: onToggleVerify) {
             Label(
@@ -1304,6 +1790,7 @@ private struct CustomerAccountCardView: View {
                 systemImage: customer.isVerified ? "shield.slash" : "shield.checkmark"
             )
         }
+        .disabled(!canManage)
 
         Button(action: onToggleBlock) {
             Label(
@@ -1311,842 +1798,692 @@ private struct CustomerAccountCardView: View {
                 systemImage: customer.status == .blocked ? "lock.open" : "nosign"
             )
         }
+        .disabled(!canManage)
     }
 
-    private var avatarVitrine: some View {
-        ZStack(alignment: .bottomTrailing) {
-            if let photo = customer.photoURL, let url = URL(string: photo), !photo.isEmpty {
-                AdminRemoteImage(
-                    url: url,
-                    contentMode: .fill,
-                    targetSize: CGSize(width: 52, height: 52),
-                    loading: { PPPeekabooAvatar(name: customer.name) }
-                ) {
-                    monogramView
-                }
-                .frame(width: 52, height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AdminSurface.hairline, lineWidth: 0.75)
-                )
-            } else {
-                monogramView
-            }
-
-            // Online Presence Beacon Dot
-            ZStack {
-                if customer.isOnline {
-                    Circle()
-                        .stroke(Color(uiColor: .ppSuccess).opacity(0.35), lineWidth: 2)
-                        .frame(width: 14, height: 14)
-                }
-
-                Circle()
-                    .fill(customer.isOnline ? Color(uiColor: .ppSuccess) : Color.gray.opacity(0.55))
-                    .frame(width: 10, height: 10)
-                    .overlay(Circle().stroke(AdminSurface.surface, lineWidth: 2))
-            }
-            .offset(x: 2, y: 2)
-        }
-        .frame(width: 52, height: 52)
-    }
-
-    private var monogramView: some View {
-        ZStack {
-            LinearGradient(
-                colors: customer.gradientColors,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            Text(customer.initials)
-                .font(Font.custom("Beiruti-Bold", size: 17, relativeTo: .headline))
-                .foregroundColor(.white)
-        }
-        .frame(width: 52, height: 52)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.white.opacity(0.15), lineWidth: 0.75)
-        )
-    }
-
-    private var statusBadge: some View {
-        HStack(spacing: 3.5) {
-            Image(systemName: customer.status.icon)
-                .font(.system(size: 9, weight: .bold))
-            Text(customer.status.title)
-                .font(Font.custom("Beiruti-Bold", size: 10.5, relativeTo: .caption2))
-        }
-        .foregroundColor(customer.status.color)
-        .padding(.horizontal, 7.5)
-        .padding(.vertical, 3)
-        .background(customer.status.color.opacity(0.10), in: Capsule())
-        .overlay(Capsule().stroke(customer.status.color.opacity(0.20), lineWidth: 0.5))
-    }
-
-    private func openCall(_ phone: String) {
-        let clean = phone.filter { "0123456789+".contains($0) }
-        guard !clean.isEmpty else {
-            PPAlertHelper.showWarning(
-                in: nil,
-                title: Language.get("Warning", alter: "تنبيه"),
-                subtitle: Language.get("Customer_No_Phone", alter: "لا يوجد رقم هاتف مسجل لهذا العميل")
-            )
-            return
-        }
-        let displayPhone = customer.prettyPhone.isEmpty ? (customer.formattedPhone.isEmpty ? phone : customer.formattedPhone) : customer.prettyPhone
-        PPAlertHelper.showConfirmation(
-            in: nil,
-            title: Language.get("Call_Customer_Title", alter: "الاتصال بالعميل"),
-            subtitle: String(format: Language.get("Call_Customer_Subtitle_Format", alter: "هل ترغب في إجراء مكالمة هاتفية مع العميل (%@) على الرقم %@؟"), customer.displayTitle, displayPhone),
-            confirmButton: Language.get("Call", alter: "اتصال"),
-            cancelButton: Language.get("Cancel", alter: "إلغاء"),
-            icon: UIImage(systemName: "phone.fill"),
-            confirmBlock: { _, didConfirm in
-                guard didConfirm else { return }
-                guard let url = URL(string: "tel://\(clean)") else { return }
-                UIApplication.shared.open(url)
-            },
-            cancelBlock: nil
-        )
-    }
-
-    private func openWhatsApp(_ phone: String) {
-        let digits = phone.filter { "0123456789".contains($0) }
-        guard !digits.isEmpty else {
-            PPAlertHelper.showWarning(
-                in: nil,
-                title: Language.get("Warning", alter: "تنبيه"),
-                subtitle: Language.get("Customer_No_Phone", alter: "لا يوجد رقم هاتف مسجل لهذا العميل")
-            )
-            return
-        }
-        PPAlertHelper.showConfirmation(
-            in: nil,
-            title: Language.get("WhatsApp_Customer_Title", alter: "محادثة واتساب"),
-            subtitle: String(format: Language.get("WhatsApp_Customer_Subtitle_Format", alter: "هل ترغب في فتح محادثة واتساب مع العميل (%@)؟"), customer.displayTitle),
-            confirmButton: Language.get("WhatsApp", alter: "فتح واتساب"),
-            cancelButton: Language.get("Cancel", alter: "إلغاء"),
-            icon: UIImage(named: "whatsapp") ?? UIImage(systemName: "message.fill"),
-            confirmBlock: { _, didConfirm in
-                guard didConfirm else { return }
-                guard let url = URL(string: "https://wa.me/\(digits)") else { return }
-                UIApplication.shared.open(url)
-            },
-            cancelBlock: nil
-        )
-    }
 }
 
-// MARK: - Reimagined Deep Customer Dossier View (Push Citizenship)
+// MARK: - Customer profile
 
 typealias AdminCustomerDossierSheet = AdminCustomerDossierView
 
+private struct CustomerLoadFailure: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "person.crop.circle.badge.exclamationmark")
+                .font(.largeTitle)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(AdminType.body)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: retry) {
+                Label(Language.get("Retry", alter: nil), systemImage: "arrow.clockwise")
+                    .font(AdminType.headline)
+                    .frame(minHeight: AdminTouchTarget.minimum)
+                    .padding(.horizontal, AdminSpacing.cardPadding)
+            }
+            .buttonStyle(.bordered)
+            .tint(AdminSurface.primary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    }
+}
+
 struct AdminCustomerDossierView: View {
-    let customer: PPCustomerAccountModel
+    let customerID: String
     @ObservedObject var viewModel: AdminCustomerAccountsViewModel
-    var onDismiss: (() -> Void)? = nil
-    @Environment(\.dismiss) private var dismiss
+    let onDismiss: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    @State private var selectedStatus: CustomerAccountStatus
-    @State private var isVerified: Bool
-    @State private var features: [String: Bool]
-    @State private var restrictions: [String: Bool]
-
-    init(
-        customer: PPCustomerAccountModel,
-        viewModel: AdminCustomerAccountsViewModel,
-        onDismiss: (() -> Void)? = nil
-    ) {
-        self.customer = customer
-        self.viewModel = viewModel
-        self.onDismiss = onDismiss
-        _selectedStatus = State(initialValue: customer.status)
-        _isVerified = State(initialValue: customer.isVerified)
-        _features = State(initialValue: customer.features)
-        _restrictions = State(initialValue: customer.restrictions)
+    private var profileTitle: some View {
+        Text(Language.get("CustomerProfile_Title", alter: nil))
+            .font(AdminType.title3)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            dossierNavigationBar
+            HStack(spacing: 12) {
+                AdminSquircleBackButton(action: onDismiss)
+                if typeSize.isAccessibilitySize {
+                    Spacer()
+                } else {
+                    profileTitle.multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                }
+
+                AdminSquircleActionButton(
+                    systemImage: "arrow.clockwise",
+                    isLoading: viewModel.isRefreshing || viewModel.isLoading,
+                    accessibilityLabel: Language.get("Refresh", alter: nil),
+                    action: viewModel.startListening
+                )
+                .disabled(viewModel.isRefreshing || viewModel.isLoading || viewModel.isSaving(customerID))
+            }
+            .frame(maxWidth: 620)
+            .padding(.horizontal, AdminSpacing.screenMargin)
+            .padding(.vertical, 8)
 
             ScrollView {
-                VStack(spacing: 16) {
-                    // Hero Profile Deck
-                    dossierHeroView
-
-                    // Contact Hub Row
-                    contactHubRow
-
-                    // Account Status & Lifecycle Control
-                    lifecycleStatusChamber
-
-                    // Official Verification Switch
-                    officialVerificationCard
-
-                    // Platform Capabilities Matrix (Features)
-                    capabilitiesMatrixSection
-
-                    // Security & Operational Restrictions
-                    restrictionsMatrixSection
-
-                    // Diagnostic Tools & Utilities
-                    diagnosticUtilitiesSection
+                VStack(alignment: .leading, spacing: 18) {
+                    if typeSize.isAccessibilitySize { profileTitle }
+                    if viewModel.isLoading {
+                        ProgressView(Language.get("CustomerProfile_Loading", alter: nil))
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 56)
+                    } else if let error = viewModel.errorMessage {
+                        CustomerLoadFailure(message: error, retry: viewModel.startListening)
+                    } else if let customer = viewModel.customer(customerID) {
+                        if !viewModel.serverCurrent {
+                            Label(Language.get(viewModel.isRefreshing ? "CustomerProfile_Loading" : "CustomerProfile_Offline", alter: nil),
+                                  systemImage: viewModel.isRefreshing ? "arrow.clockwise" : "wifi.slash")
+                                .font(AdminType.callout)
+                                .foregroundStyle(AdminSurface.secondaryText)
+                        }
+                        CustomerIdentityView(customer: customer, viewModel: viewModel)
+                        CustomerAccessView(customer: customer, viewModel: viewModel)
+                        CustomerToolsView(customer: customer, viewModel: viewModel)
+                    } else {
+                        CustomerLoadFailure(message: Language.get("CustomerProfile_Unavailable", alter: nil),
+                                            retry: viewModel.startListening)
+                    }
                 }
+                .frame(maxWidth: 620, alignment: .leading)
                 .padding(.horizontal, AdminSpacing.screenMargin)
                 .padding(.top, 14)
-                .padding(.bottom, 36)
+                .padding(.bottom, 28)
+                .frame(maxWidth: .infinity)
             }
-        }
-        .background(AdminSurface.background.ignoresSafeArea())
-        .navigationBarHidden(true)
-        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-    }
-
-    // MARK: Dossier Navigation Bar (Sovereign Push Navigation)
-
-    private var dossierNavigationBar: some View {
-        AdminSovereignNavigationBar(
-            title: Language.get("MissionControl_UserDetail_Title", alter: "ملف حساب العميل"),
-            subtitle: customer.name,
-            statusDotColor: customer.isOnline ? Color(uiColor: .ppSuccess) : Color.gray.opacity(0.6),
-            customTopSpacing: 0,
-            onBack: {
-                if let onDismiss {
-                    onDismiss()
-                } else {
-                    dismiss()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if viewModel.customer(customerID) != nil {
+                    operationFeedback
                 }
             }
-        ) {
-            Menu {
-                if !customer.phone.isEmpty {
-                    Button {
-                        handleCallAction()
-                    } label: {
-                        Label(Language.get("Call", alter: "اتصال هاتفي"), systemImage: "phone.fill")
-                    }
+        }
+        .foregroundStyle(AdminSurface.primaryText)
+        .background(AdminSurface.background.ignoresSafeArea())
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .environment(\.locale, Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA"))
+    }
 
-                    Button {
-                        handleWhatsAppAction()
-                    } label: {
-                        Label {
-                            Text(Language.get("WhatsApp", alter: "واتساب"))
-                        } icon: {
-                            Image("whatsapp")
-                                .renderingMode(.template)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 16, height: 16)
+    @ViewBuilder private var operationFeedback: some View {
+        if viewModel.isSaving(customerID) {
+            HStack(spacing: 10) {
+                ProgressView().tint(AdminSurface.primary)
+                Text(Language.get("CustomerProfile_Saving", alter: nil))
+                    .font(AdminType.headline)
+            }
+            .accessibilityElement(children: .combine)
+            .padding(16)
+            .frame(maxWidth: .infinity)
+            .background(AdminSurface.surface)
+        } else if let notice = viewModel.notices[customerID] {
+            HStack(spacing: 12) {
+                Image(systemName: notice.isError ? "exclamationmark.circle" : "checkmark.circle.fill")
+                    .foregroundStyle(notice.isError ? AdminSurface.danger : AdminSurface.emerald)
+                    .accessibilityHidden(true)
+                let message = Text(notice.text)
+                    .font(AdminType.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ViewThatFits(in: .vertical) {
+                    message
+                    ScrollView { message }.frame(height: 140)
+                }
+                .frame(maxHeight: 140)
+                if notice.needsRefresh {
+                    AdminSquircleActionButton(systemImage: "arrow.clockwise",
+                                               accessibilityLabel: Language.get("Refresh", alter: nil),
+                                               action: viewModel.startListening)
+                }
+            }
+            .padding(.horizontal, AdminSpacing.screenMargin)
+            .padding(.vertical, 12)
+            .background(AdminSurface.surface)
+        }
+    }
+}
+
+private struct CustomerIdentityView: View {
+    let customer: PPCustomerAccountModel
+    @ObservedObject var viewModel: AdminCustomerAccountsViewModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.locale) private var locale
+
+    private var contacts: [CustomerContact] {
+        CustomerContact.allCases.filter { $0.destination(for: customer) != nil }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+            layout {
+                avatar
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(customer.displayTitle)
+                        .font(AdminType.title)
+                        .accessibilityAddTraits(.isHeader)
+                    if customer.hasPresence { presence }
+                    if customer.dialNumber != nil {
+                        Text(verbatim: "\u{2066}\(customer.prettyPhone)\u{2069}")
+                            .font(AdminType.bodyBold)
+                            .monospacedDigit()
+                    }
+                    if let address = customer.contactEmail {
+                        let displayAddress = address.replacingOccurrences(of: "@", with: "@\u{200B}")
+                        Text(verbatim: "\u{2066}\(displayAddress)\u{2069}")
+                            .font(AdminType.callout)
+                            .accessibilityLabel(address)
+                    }
+                    if let joined = customer.createdAt {
+                        Text(String(format: Language.get("CustomerProfile_Joined", alter: nil),
+                                    joined.formatted(.dateTime.day().month(.abbreviated).year().locale(locale))))
+                            .font(AdminType.subheadline)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.bottom, 6)
+
+            if contacts.isEmpty {
+                Label(Language.get("CustomerProfile_NoContact", alter: nil), systemImage: "phone.down")
+                    .font(AdminType.callout)
+                    .foregroundStyle(AdminSurface.secondaryText)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(contacts) { contact in
+                            contactButton(contact, compact: true)
+                        }
+                    }
+                    VStack(spacing: 8) {
+                        ForEach(contacts) { contact in
+                            contactButton(contact, compact: false)
                         }
                     }
                 }
+                .disabled(!viewModel.actionsAvailable(customer.id))
+            }
 
-                if !customer.email.isEmpty {
-                    Button {
-                        handleEmailAction()
-                    } label: {
-                        Label(Language.get("Email", alter: "بريد إلكتروني"), systemImage: "envelope.fill")
+            Button { viewModel.copyID(customer.id) } label: {
+                HStack(spacing: 10) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) {
+                            idLabel
+                            idValue
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 4) {
+                            idLabel
+                            idValue
+                        }
                     }
+                    Spacer(minLength: 0)
+                    Image(systemName: "doc.on.doc")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color(uiColor: .ppAccentText))
                 }
-
-                Button {
-                    UIPasteboard.general.string = customer.id
-                    viewModel.showToast(Language.get("UID_Copied", alter: "تم نسخ معرّف العميل"))
-                } label: {
-                    Label(Language.get("CopyUID", alter: "نسخ معرّف العميل"), systemImage: "doc.on.doc")
-                }
-            } label: {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(AdminSurface.surface)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-                        )
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(AdminSurface.primaryText)
-                }
-                .frame(width: 44, height: 44)
-                .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 2)
+                .frame(minHeight: AdminTouchTarget.minimum)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Language.get("Actions", alter: "خيارات إضافية"))
+            .accessibilityLabel(Language.get("Copy_UID", alter: nil))
+            .accessibilityValue(customer.id)
+            .disabled(!viewModel.actionsAvailable(customer.id))
         }
     }
 
-    // MARK: Dossier Hero View
-
-    private var dossierHeroView: some View {
-        VStack(spacing: 8) {
-            ZStack(alignment: .bottomTrailing) {
-                if let photo = customer.photoURL, let url = URL(string: photo), !photo.isEmpty {
-                    AdminRemoteImage(
-                        url: url,
-                        contentMode: .fill,
-                        targetSize: CGSize(width: 72, height: 72),
-                        loading: { PPPeekabooAvatar(name: customer.name) }
-                    ) {
-                        dossierMonogram
-                    }
-                    .frame(width: 72, height: 72)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                } else {
-                    dossierMonogram
-                }
-
-                // Presence badge
-                Circle()
-                    .fill(customer.isOnline ? Color(uiColor: .ppSuccess) : Color.gray.opacity(0.6))
-                    .frame(width: 14, height: 14)
-                    .overlay(Circle().stroke(Color.white, lineWidth: 2.5))
-            }
-            .frame(width: 72, height: 72)
-            .padding(.top, 6)
-
-            VStack(spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(customer.name)
-                        .font(Font.custom("Beiruti-Bold", size: 20, relativeTo: .title3))
-                        .foregroundColor(AdminSurface.primaryText)
-
-                    if isVerified {
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.system(size: 16))
-                            .foregroundColor(Color(red: 0.12, green: 0.50, blue: 0.90))
-                    }
-                }
-
-                if !customer.email.isEmpty {
-                    Text(customer.email)
-                        .font(Font.custom("Beiruti-Regular", size: 13, relativeTo: .subheadline))
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-
-                // UID Chip
-                Button {
-                    UIPasteboard.general.string = customer.id
-                    viewModel.showToast(Language.get("UID_Copied", alter: "تم نسخ معرّف العميل"))
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "number.circle.fill")
-                            .font(.system(size: 10))
-                        Text(customer.id)
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .lineLimit(1)
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 9))
-                    }
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(AdminSurface.control, in: Capsule())
-                }
-                .padding(.top, 2)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(16)
-        .background(
-            LinearGradient(colors: [customer.status.color.opacity(0.09), AdminSurface.surface], startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AdminSurface.hairline))
+    private var avatar: some View {
+        AdminRemoteImage(
+            urlString: customer.photoURL, contentMode: .fill, targetSize: CGSize(width: 78, height: 78),
+            loading: { monogram }
+        ) { monogram }
+        .frame(width: 78, height: 78)
+        .clipShape(RoundedRectangle(cornerRadius: AdminRadius.hero, style: .continuous))
+        .accessibilityHidden(true)
     }
 
-    private var dossierMonogram: some View {
-        ZStack {
-            LinearGradient(
-                colors: customer.gradientColors,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            Text(customer.initials)
-                .font(Font.custom("Beiruti-Bold", size: 24, relativeTo: .title))
-                .foregroundColor(.white)
-        }
-        .frame(width: 72, height: 72)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    private var monogram: some View {
+        LinearGradient(colors: customer.gradientColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                Text(customer.initials)
+                    .font(AdminType.title)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(6)
+                    .foregroundStyle(.white)
+            }
     }
 
-    // MARK: Contact Hub Row
-
-    private var contactHubRow: some View {
-        HStack(spacing: 10) {
-            contactButton(title: Language.get("Call", alter: "اتصال هاتفي"), icon: "phone.fill", color: AdminSurface.primary) {
-                handleCallAction()
-            }
-
-            contactButton(title: Language.get("WhatsApp", alter: "محادثة واتساب"), icon: "whatsapp", color: Color(uiColor: .ppSuccess)) {
-                handleWhatsAppAction()
-            }
-
-            contactButton(title: Language.get("Email", alter: "إرسال بريد"), icon: "envelope.fill", color: Color(red: 0.12, green: 0.50, blue: 0.90)) {
-                handleEmailAction()
+    private var presence: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(customer.isOnline ? AdminSurface.emerald : AdminSurface.secondaryText)
+                .frame(width: 7, height: 7)
+                .accessibilityHidden(true)
+            if customer.isOnline {
+                Text(Language.get("CustomerProfile_Online", alter: nil))
+            } else if let seen = customer.lastSeen {
+                Text(String(format: Language.get("CustomerProfile_LastSeen", alter: nil),
+                            seen.formatted(.dateTime.day().month(.abbreviated).year().hour().minute().locale(locale))))
+            } else {
+                Text(Language.get("CustomerProfile_OfflinePresence", alter: nil))
             }
         }
+        .font(AdminType.subheadline)
+        .foregroundStyle(AdminSurface.secondaryText)
     }
 
-    private func contactButton(title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        }) {
-            VStack(spacing: 4) {
-                if icon == "whatsapp" || UIImage(named: icon) != nil {
-                    Image(icon)
+    private var idLabel: some View {
+        Text(Language.get("CustomerProfile_ID", alter: nil))
+            .font(AdminType.subheadlineBold)
+            .foregroundStyle(AdminSurface.secondaryText)
+    }
+
+    private var idValue: some View {
+        Text(verbatim: "\u{2066}\(customer.id)\u{2069}")
+            .font(.system(.footnote, design: .monospaced))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func contactButton(_ method: CustomerContact, compact: Bool) -> some View {
+        Button {
+            viewModel.contact(method, for: customer)
+        } label: {
+            HStack(spacing: 7) {
+                if let image = method.image {
+                    Image(uiImage: image)
                         .renderingMode(.template)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 17, height: 17)
-                        .foregroundColor(color)
-                        .frame(width: 36, height: 36)
-                        .background(color.opacity(0.10), in: Circle())
-                } else {
-                    Image(systemName: icon)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(color)
-                        .frame(width: 36, height: 36)
-                        .background(color.opacity(0.10), in: Circle())
+                        .frame(width: 18, height: 18)
+                        .accessibilityHidden(true)
                 }
-
-                Text(title)
-                    .font(Font.custom("Beiruti-Bold", size: 11, relativeTo: .caption2))
-                    .foregroundColor(AdminSurface.primaryText)
+                Text(method == .email ? Language.get("CustomerProfile_Mail", alter: nil) : method.title)
+                    .font(AdminType.headline)
             }
-            .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: compact, vertical: true)
+            .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AdminSurface.hairline))
+            .frame(maxWidth: .infinity, minHeight: AdminTouchTarget.comfortable)
+            .foregroundStyle(Color(uiColor: .ppAccentText))
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.button, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(.plain)
+        .accessibilityLabel(method.title)
     }
+}
 
-    // MARK: - Action Handlers (PPAlertHelper Integrated)
+private struct CustomerSettingLabel: View {
+    let icon: String
+    let title: String
+    var detail: String? = nil
+    var highlighted = false
 
-    private func handleCallAction() {
-        let clean = customer.phone.filter { "0123456789+".contains($0) }
-        guard !clean.isEmpty else {
-            PPAlertHelper.showWarning(
-                in: nil,
-                title: Language.get("Warning", alter: "تنبيه"),
-                subtitle: Language.get("Customer_No_Phone", alter: "لا يوجد رقم هاتف مسجل لهذا العميل")
-            )
-            return
-        }
-        let displayPhone = customer.formattedPhone.isEmpty ? customer.phone : customer.formattedPhone
-        PPAlertHelper.showConfirmation(
-            in: nil,
-            title: Language.get("Call_Customer_Title", alter: "الاتصال بالعميل"),
-            subtitle: String(format: Language.get("Call_Customer_Subtitle_Format", alter: "هل ترغب في إجراء مكالمة هاتفية مع العميل (%@) على الرقم %@؟"), customer.name, displayPhone),
-            confirmButton: Language.get("Call", alter: "اتصال"),
-            cancelButton: Language.get("Cancel", alter: "إلغاء"),
-            icon: UIImage(systemName: "phone.fill"),
-            confirmBlock: { _, didConfirm in
-                guard didConfirm else { return }
-                guard let url = URL(string: "tel://\(clean)") else { return }
-                UIApplication.shared.open(url)
-            },
-            cancelBlock: nil
-        )
-    }
-
-    private func handleWhatsAppAction() {
-        let digits = customer.phone.filter { "0123456789".contains($0) }
-        guard !digits.isEmpty else {
-            PPAlertHelper.showWarning(
-                in: nil,
-                title: Language.get("Warning", alter: "تنبيه"),
-                subtitle: Language.get("Customer_No_Phone", alter: "لا يوجد رقم هاتف مسجل لهذا العميل")
-            )
-            return
-        }
-        PPAlertHelper.showConfirmation(
-            in: nil,
-            title: Language.get("WhatsApp_Customer_Title", alter: "محادثة واتساب"),
-            subtitle: String(format: Language.get("WhatsApp_Customer_Subtitle_Format", alter: "هل ترغب في فتح محادثة واتساب مع العميل (%@)؟"), customer.name),
-            confirmButton: Language.get("WhatsApp", alter: "فتح واتساب"),
-            cancelButton: Language.get("Cancel", alter: "إلغاء"),
-            icon: UIImage(named: "whatsapp") ?? UIImage(systemName: "message.fill"),
-            confirmBlock: { _, didConfirm in
-                guard didConfirm else { return }
-                guard let url = URL(string: "https://wa.me/\(digits)") else { return }
-                UIApplication.shared.open(url)
-            },
-            cancelBlock: nil
-        )
-    }
-
-    private func handleEmailAction() {
-        guard !customer.email.isEmpty else {
-            PPAlertHelper.showWarning(
-                in: nil,
-                title: Language.get("Warning", alter: "تنبيه"),
-                subtitle: Language.get("Customer_No_Email", alter: "العميل لا يمتلك بريداً إلكترونياً مسجلاً")
-            )
-            return
-        }
-        PPAlertHelper.showConfirmation(
-            in: nil,
-            title: Language.get("Email_Customer_Title", alter: "إرسال بريد إلكتروني"),
-            subtitle: String(format: Language.get("Email_Customer_Subtitle_Format", alter: "هل ترغب في إرسال بريد إلكتروني إلى العميل على العنوان: %@؟"), customer.email),
-            confirmButton: Language.get("Send", alter: "إرسال"),
-            cancelButton: Language.get("Cancel", alter: "إلغاء"),
-            icon: UIImage(systemName: "envelope.fill"),
-            confirmBlock: { _, didConfirm in
-                guard didConfirm else { return }
-                guard let url = URL(string: "mailto:\(customer.email)") else { return }
-                UIApplication.shared.open(url)
-            },
-            cancelBlock: nil
-        )
-    }
-
-    // MARK: Lifecycle & Status Chamber
-
-    private var lifecycleStatusChamber: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "person.badge.key.fill")
-                    .font(.system(size: 12))
-                    .foregroundColor(AdminSurface.primary)
-                Text(Language.get("MissionControl_UserDetail_Section_Status", alter: "حالة الحساب والصلاحية التشغيلية"))
-                    .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .caption))
-                    .foregroundColor(AdminSurface.secondaryText)
-                Spacer()
-            }
-
-            // 4 Status Options
-            HStack(spacing: 6) {
-                ForEach(CustomerAccountStatus.allCases) { st in
-                    let isSel = selectedStatus == st
-                    Button {
-                        UISelectionFeedbackGenerator().selectionChanged()
-                        if st == selectedStatus { return }
-                        if st == .blocked || st == .disabled {
-                            PPAlertHelper.showConfirmation(
-                                in: nil,
-                                title: Language.get("Customer_Status_Change_Title", alter: "تأكيد تغيير حالة الحساب"),
-                                subtitle: String(format: Language.get("Customer_Status_Change_Subtitle", alter: "هل أنت متأكد من تغيير حالة حساب العميل (%@) إلى '%@'؟"), customer.name, st.title),
-                                confirmButton: Language.get("Confirm", alter: "تأكيد التغيير"),
-                                cancelButton: Language.get("Cancel", alter: "إلغاء"),
-                                icon: UIImage(systemName: st.icon),
-                                confirmBlock: { _, didConfirm in
-                                    guard didConfirm else { return }
-                                    selectedStatus = st
-                                    viewModel.updateCustomerStatus(customer: customer, toStatus: st)
-                                },
-                                cancelBlock: nil
-                            )
-                        } else {
-                            selectedStatus = st
-                            viewModel.updateCustomerStatus(customer: customer, toStatus: st)
-                        }
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: st.icon)
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(st.title)
-                                .font(Font.custom(isSel ? "Beiruti-Bold" : "Beiruti-Regular", size: 11, relativeTo: .caption2))
-                                .lineLimit(1)
-                        }
-                        .foregroundColor(isSel ? .white : st.color)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(
-                            isSel ? st.color : st.color.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(isSel ? Color.clear : st.color.opacity(0.25), lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-            }
-        }
-        .padding(14)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AdminSurface.hairline))
-    }
-
-    // MARK: Official Verification Card
-
-    private var officialVerificationCard: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(red: 0.12, green: 0.50, blue: 0.90).opacity(0.12))
-                    .frame(width: 40, height: 40)
-                Image(systemName: "checkmark.shield.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(Color(red: 0.12, green: 0.50, blue: 0.90))
-            }
-
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(highlighted ? Color(uiColor: .ppAccentText) : AdminSurface.secondaryText)
+                .frame(width: 24)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Language.get("MissionControl_Customers_Verified", alter: "توثيق الحساب رسمياً"))
-                    .font(Font.custom("Beiruti-Bold", size: 14.5, relativeTo: .body))
-                    .foregroundColor(AdminSurface.primaryText)
-                Text(Language.get("MissionControl_Customers_Verified_Desc", alter: "يمنح الحساب علامة التوثيق المعتمدة والأولوية في التعاملات"))
-                    .font(Font.custom("Beiruti-Regular", size: 11.5, relativeTo: .caption))
-                    .foregroundColor(AdminSurface.secondaryText)
-            }
-
-            Spacer()
-
-            Toggle("", isOn: Binding(
-                get: { isVerified },
-                set: { val in
-                    if !val {
-                        PPAlertHelper.showConfirmation(
-                            in: nil,
-                            title: Language.get("Unverify_Customer_Title", alter: "إلغاء توثيق الحساب"),
-                            subtitle: String(format: Language.get("Unverify_Customer_Subtitle", alter: "هل ترغب في سحب شارة التوثيق المعتمدة من حساب العميل (%@)؟"), customer.name),
-                            confirmButton: Language.get("Confirm", alter: "تأكيد الإلغاء"),
-                            cancelButton: Language.get("Cancel", alter: "تراجع"),
-                            icon: UIImage(systemName: "shield.slash"),
-                            confirmBlock: { _, didConfirm in
-                                guard didConfirm else { return }
-                                isVerified = false
-                                viewModel.toggleVerification(customer: customer)
-                            },
-                            cancelBlock: nil
-                        )
-                    } else {
-                        isVerified = true
-                        viewModel.toggleVerification(customer: customer)
-                    }
+                Text(title)
+                    .font(AdminType.headline)
+                    .foregroundStyle(AdminSurface.primaryText)
+                if let detail {
+                    Text(detail)
+                        .font(AdminType.subheadline)
+                        .foregroundStyle(highlighted ? Color(uiColor: .ppAccentText) : AdminSurface.secondaryText)
                 }
-            ))
-            .labelsHidden()
-            .accessibilityLabel(Language.get("MissionControl_Customers_Verified", alter: "توثيق الحساب رسمياً"))
-            .tint(Color(red: 0.12, green: 0.50, blue: 0.90))
-        }
-        .padding(14)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AdminSurface.hairline))
-    }
-
-    // MARK: Capabilities Matrix (Features)
-
-    private var sovereignCapabilityGroups: [[PPCustomerFeatureItem]] {
-        let items = PPCustomerCatalog.features
-        return [Array(items.prefix(3)), Array(items.dropFirst(3).prefix(2)), Array(items.dropFirst(5))]
-    }
-
-    private var capabilitiesMatrixSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 12))
-                    .foregroundColor(AdminSurface.primary)
-                Text(Language.get("MissionControl_UserDetail_Section_Features", alter: "صلاحيات ومزايا المنصة للمستخدم"))
-                    .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .caption))
-                    .foregroundColor(AdminSurface.secondaryText)
-                Spacer()
             }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.leading)
+        .accessibilityElement(children: .combine)
+    }
+}
 
-            ForEach(sovereignCapabilityGroups.indices, id: \.self) { index in
-            VStack(alignment: .leading, spacing: 8) {
-                Text([Language.get("SOV11_Customer_AnimalGroup", alter: "الحيوانات والتجارة"),
-                      Language.get("SOV11_Customer_ServiceGroup", alter: "الخدمات والتواصل"),
-                      Language.get("SOV11_Customer_MarketGroup", alter: "السوق والمحتوى")][index])
-                    .font(AdminType.footnoteBold)
+private struct CustomerAccessView: View {
+    let customer: PPCustomerAccountModel
+    @ObservedObject var viewModel: AdminCustomerAccountsViewModel
+    @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var restrictionsExpanded = false
+    @State private var featuresExpanded = false
+    @State private var switchRevisions: [CustomerFeature: Int] = [:]
+
+    private var restrictionSummary: String {
+        var descriptions = CustomerRestriction.allCases
+            .filter { customer.restricted($0) }
+            .map(\.activeDescription)
+        if customer.activeRestrictionsCount > descriptions.count {
+            descriptions.append(Language.get("CustomerProfile_AdditionalRestrictions", alter: nil))
+        }
+        return descriptions.isEmpty
+            ? Language.get("CustomerProfile_NoRestrictions", alter: nil)
+            : descriptions.joined(separator: "\n")
+    }
+
+    private var featureSummary: String {
+        String(format: Language.get("CustomerProfile_FeatureCount", alter: nil),
+               customer.activeFeaturesCount.formatted(.number.locale(locale)),
+               CustomerFeature.allCases.count.formatted(.number.locale(locale)))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 0) {
+                statusRow
+                if !customer.supportsAccountEdits {
+                    Text(Language.get("CustomerProfile_ReviewWarning", alter: nil))
+                        .font(AdminType.callout)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 14)
+                }
+                Divider()
+                verificationRow
+            }
+            .padding(.horizontal, AdminSpacing.cardPadding)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.large, style: .continuous))
+
+            Text(Language.get("CustomerProfile_Access", alter: nil))
+                .font(AdminType.title3)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 22)
+                .padding(.bottom, 10)
+
+            VStack(spacing: 0) {
+                disclosure(icon: customer.hasRestrictions ? "lock.fill" : "lock.open",
+                           title: Language.get("CustomerProfile_Restrictions", alter: nil),
+                           summary: restrictionSummary, highlighted: customer.hasRestrictions,
+                           expanded: $restrictionsExpanded)
+                if restrictionsExpanded {
+                    restrictionRows
+                }
+                Divider()
+                disclosure(icon: "slider.horizontal.3",
+                           title: Language.get("CustomerProfile_Features", alter: nil),
+                           summary: featureSummary, expanded: $featuresExpanded)
+                if featuresExpanded {
+                    featureRows
+                }
+            }
+            .padding(.horizontal, AdminSpacing.cardPadding)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.large, style: .continuous))
+        }
+    }
+
+    private func canManage(_ permission: CustomerPermission) -> Bool {
+        customer.supportsAccountEdits && viewModel.permits(permission)
+    }
+
+    private var valueLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+    }
+
+    @ViewBuilder private var statusRow: some View {
+        if canManage(.account) {
+            Menu {
+                ForEach(CustomerAccountStatus.manageable) { status in
+                    Button(role: status == .blocked || status == .disabled ? .destructive : nil) {
+                        viewModel.request(.status(status), for: customer)
+                    } label: {
+                        Label(status.title, systemImage: customer.status == status ? "checkmark" : status.icon)
+                    }
+                    .disabled(customer.status == status)
+                }
+            } label: {
+                statusLabel
+            }
+            .menuOrder(.fixed)
+            .buttonStyle(.plain)
+            .accessibilityLabel(Language.get("CustomerProfile_Status", alter: nil))
+            .accessibilityValue(customer.status.title)
+            .disabled(!viewModel.canEdit(customer, .account))
+        } else {
+            statusLabel.accessibilityElement(children: .combine)
+        }
+    }
+
+    private var statusLabel: some View {
+        valueLayout {
+            CustomerSettingLabel(icon: "person.crop.circle", title: Language.get("CustomerProfile_Status", alter: nil))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 6) {
+                Image(systemName: customer.status == .active ? "checkmark.circle.fill" : customer.status.icon)
+                    .foregroundStyle(customer.status.color)
+                    .accessibilityHidden(true)
+                Text(customer.status.title)
+                    .font(AdminType.headline)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                if canManage(.account) {
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .accessibilityHidden(true)
+                }
+            }
+            .layoutPriority(1)
+        }
+        .frame(minHeight: AdminTouchTarget.minimum)
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
+    }
+
+    private var verificationRow: some View {
+        let verified = customer.isVerified
+        let value = Language.get(verified ? "CustomerProfile_Verified" : "CustomerProfile_Unverified", alter: nil)
+        return valueLayout {
+            CustomerSettingLabel(icon: verified ? "checkmark.shield.fill" : "shield",
+                                 title: Language.get("CustomerProfile_Verification", alter: nil),
+                                 detail: value, highlighted: verified)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if canManage(.account) {
+                Button {
+                    viewModel.request(.verification(!verified), for: customer)
+                } label: {
+                    Text(Language.get(verified ? "CustomerProfile_UnverifyAction" : "CustomerProfile_VerifyAction", alter: nil))
+                        .font(AdminType.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minWidth: AdminTouchTarget.minimum, minHeight: AdminTouchTarget.minimum)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(Color(uiColor: .ppAccentText))
+                .buttonStyle(.plain)
+                .accessibilityLabel(Language.get(verified ? "Unverify" : "Verify", alter: nil))
+                .disabled(!viewModel.canEdit(customer, .account))
+            } else {
+                readOnly
+            }
+        }
+        .padding(.vertical, 11)
+    }
+
+    private func disclosure(icon: String, title: String, summary: String, highlighted: Bool = false,
+                            expanded: Binding<Bool>) -> some View {
+        Button {
+            withAnimation(AdminAnimation.motion(AdminAnimation.disclosure, reduceMotion: reduceMotion)) {
+                expanded.wrappedValue.toggle()
+            }
+        } label: {
+            HStack(spacing: 10) {
+                CustomerSettingLabel(icon: icon, title: title, detail: summary, highlighted: highlighted)
+                Spacer(minLength: 0)
+                Image(systemName: expanded.wrappedValue ? "chevron.up" : "chevron.down")
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(AdminSurface.secondaryText)
-                ForEach(sovereignCapabilityGroups[index]) { item in
-                    let isEnabled = features[item.id] ?? false
-                    HStack(spacing: 10) {
-                        ZStack {
-                            Circle()
-                                .fill(item.color.opacity(0.12))
-                                .frame(width: 32, height: 32)
-                            Image(systemName: item.icon)
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(item.color)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: AdminTouchTarget.minimum)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(summary)")
+        .accessibilityValue(Language.get(expanded.wrappedValue ? "CustomerProfile_Expanded" : "CustomerProfile_Collapsed", alter: nil))
+    }
+
+    private var readOnly: some View {
+        Label(Language.get("CustomerProfile_ReadOnly", alter: nil), systemImage: "lock")
+            .font(AdminType.subheadline)
+            .foregroundStyle(AdminSurface.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var restrictionRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !canManage(.restrictions) { readOnly.padding(.bottom, 10) }
+            ForEach(CustomerRestriction.allCases) { key in
+                let restricted = customer.restricted(key)
+                let state = Language.get(restricted ? "CustomerProfile_Restricted" : "CustomerProfile_Unrestricted", alter: nil)
+                Divider()
+                valueLayout {
+                    CustomerSettingLabel(icon: key.icon, title: key.title, detail: state, highlighted: restricted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if canManage(.restrictions) {
+                        let action = Language.get(restricted ? "CustomerProfile_Lift" : "CustomerProfile_Restrict", alter: nil)
+                        Button {
+                            viewModel.request(.restriction(key, !restricted), for: customer)
+                        } label: {
+                            Text(action)
+                                .font(AdminType.headline)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(minWidth: AdminTouchTarget.minimum, minHeight: AdminTouchTarget.minimum)
+                                .contentShape(Rectangle())
                         }
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.title)
-                                .font(AdminType.bodyBold)
-                                .foregroundColor(AdminSurface.primaryText)
-                            Text(item.subtitle)
-                                .font(AdminType.footnote)
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-
-                        Spacer()
-
-                        Toggle("", isOn: Binding(
-                            get: { isEnabled },
-                            set: { val in
-                                features[item.id] = val
-                                viewModel.updateFeature(customer: customer, featureKey: item.id, isEnabled: val)
-                            }
-                        ))
-                        .labelsHidden()
-                        .accessibilityLabel(item.title)
-                        .tint(item.color)
-                    }
-                    .padding(.vertical, 4)
-
-                    if item.id != sovereignCapabilityGroups[index].last?.id {
-                        Divider().background(AdminSurface.hairline)
+                        .foregroundStyle(Color(uiColor: .ppAccentText))
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(action), \(key.title)")
+                        .disabled(!viewModel.canEdit(customer, .restrictions))
                     }
                 }
-            }
-            .padding(14)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AdminSurface.hairline))
+                .padding(.vertical, 10)
             }
         }
     }
 
-    // MARK: Security & Restriction Matrix
-
-    private var restrictionsMatrixSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 12))
-                    .foregroundColor(Color(uiColor: .ppError))
-                Text(Language.get("MissionControl_UserDetail_Section_Restrictions", alter: "قيود الأمان والحظر الجزئي"))
-                    .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .caption))
-                    .foregroundColor(Color(uiColor: .ppError))
-                Spacer()
+    private var featureRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !canManage(.features) { readOnly.padding(.bottom, 8) }
+            Text(Language.get("CustomerProfile_FeatureNote", alter: nil))
+                .font(AdminType.subheadline)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 12)
+            ForEach(CustomerFeature.allCases) { feature in
+                Divider()
+                featureRow(feature)
             }
-
-            VStack(spacing: 8) {
-                ForEach(PPCustomerCatalog.restrictions) { item in
-                    let isBlocked = restrictions[item.id] ?? false
-                    HStack(spacing: 10) {
-                        ZStack {
-                            Circle()
-                                .fill(Color(uiColor: .ppError).opacity(0.10))
-                                .frame(width: 32, height: 32)
-                            Image(systemName: item.icon)
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(Color(uiColor: .ppError))
-                        }
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.title)
-                                .font(AdminType.bodyBold)
-                                .foregroundColor(AdminSurface.primaryText)
-                            Text(item.subtitle)
-                                .font(AdminType.footnote)
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-
-                        Spacer()
-
-                        Toggle("", isOn: Binding(
-                            get: { isBlocked },
-                            set: { val in
-                                if val {
-                                    PPAlertHelper.showConfirmation(
-                                        in: nil,
-                                        title: Language.get("Customer_Restriction_Apply_Title", alter: "تطبيق قيد الأمان"),
-                                        subtitle: String(format: Language.get("Customer_Restriction_Apply_Subtitle", alter: "هل أنت متأكد من تفعيل قيد '%@' على حساب العميل (%@)؟"), item.title, customer.name),
-                                        confirmButton: Language.get("Confirm", alter: "تأكيد التفعيل"),
-                                        cancelButton: Language.get("Cancel", alter: "إلغاء"),
-                                        icon: UIImage(systemName: "lock.shield.fill"),
-                                        confirmBlock: { _, didConfirm in
-                                            guard didConfirm else { return }
-                                            restrictions[item.id] = true
-                                            viewModel.updateRestriction(customer: customer, restrictionKey: item.id, isBlocked: true)
-                                        },
-                                        cancelBlock: nil
-                                    )
-                                } else {
-                                    restrictions[item.id] = false
-                                    viewModel.updateRestriction(customer: customer, restrictionKey: item.id, isBlocked: false)
-                                }
-                            }
-                        ))
-                        .labelsHidden()
-                        .accessibilityLabel(item.title)
-                        .tint(Color(uiColor: .ppError))
-                    }
-                    .padding(.vertical, 4)
-
-                    if item.id != PPCustomerCatalog.restrictions.last?.id {
-                        Divider().background(AdminSurface.hairline)
-                    }
-                }
-            }
-            .padding(14)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color(uiColor: .ppError).opacity(0.20), lineWidth: 1)
-            )
         }
     }
 
-    // MARK: Diagnostic Utilities Section
-
-    private var diagnosticUtilitiesSection: some View {
-        VStack(spacing: 8) {
-            // Password Reset Button
-            Button {
-                guard !customer.email.isEmpty else {
-                    let msg = Language.get("Error_NoEmail", alter: "العميل لا يمتلك بريداً إلكترونياً مسجلاً")
-                    PPAlertHelper.showWarning(in: nil, title: Language.get("Warning", alter: "تنبيه"), subtitle: msg)
-                    viewModel.showToast(msg)
-                    return
+    @ViewBuilder private func featureRow(_ feature: CustomerFeature) -> some View {
+        let enabled = customer.enabled(feature)
+        let label = CustomerSettingLabel(icon: feature.icon, title: feature.title, detail: featureNote(feature))
+        if canManage(.features) {
+            Toggle(isOn: Binding(
+                get: { enabled },
+                set: { value in
+                    guard value != enabled else { return }
+                    // A UIKit-backed switch can move before its binding is updated. Rebind
+                    // just this control to the saved flag while its proposal is reviewed.
+                    switchRevisions[feature, default: 0] += 1
+                    viewModel.request(.feature(feature, value), for: customer)
                 }
-                PPAlertHelper.showConfirmation(
-                    in: nil,
-                    title: Language.get("Send_Password_Reset", alter: "إرسال رابط استعادة كلمة المرور"),
-                    subtitle: String(format: Language.get("PasswordReset_Confirm_Subtitle", alter: "هل ترغب في إرسال رابط إعادة تعيين كلمة المرور إلى البريد الإلكتروني: %@؟"), customer.email),
-                    confirmButton: Language.get("Send", alter: "إرسال الرابط"),
-                    cancelButton: Language.get("Cancel", alter: "إلغاء"),
-                    icon: UIImage(systemName: "key.fill"),
-                    confirmBlock: { _, didConfirm in
-                        guard didConfirm else { return }
-                        viewModel.sendPasswordReset(email: customer.email)
-                    },
-                    cancelBlock: nil
-                )
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "key.fill")
-                        .font(.system(size: 13))
-                    Text(Language.get("Send_Password_Reset", alter: "إرسال رابط استعادة كلمة المرور"))
-                        .font(Font.custom("Beiruti-Bold", size: 14, relativeTo: .callout))
-                    Spacer()
-                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 11))
-                }
-                .foregroundColor(AdminSurface.primary)
-                .padding(14)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AdminSurface.hairline))
+            )) {
+                label
             }
-
-            // Copy Full JSON Diagnostics
-            Button {
-                let diagnostic = "UID: \(customer.id)\nName: \(customer.name)\nEmail: \(customer.email)\nPhone: \(customer.phone)\nStatus: \(customer.status.rawValue)\nVerified: \(isVerified)"
-                UIPasteboard.general.string = diagnostic
-                viewModel.showToast(Language.get("Diagnostics_Copied", alter: "تم نسخ بيانات التشخيص للحافظة"))
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "doc.text.magnifyingglass")
-                        .font(.system(size: 13))
-                    Text(Language.get("Copy_Diagnostics", alter: "نسخ تقرير الفحص التشخيصي"))
-                        .font(Font.custom("Beiruti-Bold", size: 14, relativeTo: .callout))
-                    Spacer()
-                    Image(systemName: "doc.on.doc")
-                        .font(.system(size: 11))
-                }
-                .foregroundColor(AdminSurface.secondaryText)
-                .padding(14)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AdminSurface.hairline))
+            .id("\(feature.id)-\(switchRevisions[feature, default: 0])")
+            .tint(AdminSurface.primary)
+            .frame(minHeight: AdminTouchTarget.minimum)
+            .padding(.vertical, 9)
+            .accessibilityHint(Language.get("CustomerProfile_ReviewHint", alter: nil))
+            .disabled(!viewModel.canEdit(customer, .features))
+        } else {
+            valueLayout {
+                label.frame(maxWidth: .infinity, alignment: .leading)
+                Text(Language.get(enabled ? "CustomerProfile_On" : "CustomerProfile_Off", alter: nil))
+                    .font(AdminType.bodyBold)
             }
+            .frame(minHeight: AdminTouchTarget.minimum)
+            .padding(.vertical, 9)
+            .accessibilityElement(children: .combine)
         }
+    }
+
+    private func featureNote(_ feature: CustomerFeature) -> String? {
+        switch feature {
+        case .canUseChat where customer.restricted(.chatBlocked):
+            return CustomerRestriction.chatBlocked.activeDescription
+        case .canPostPetAds where customer.restricted(.postingBlocked):
+            return CustomerRestriction.postingBlocked.activeDescription
+        case .canOfferServices:
+            return Language.get("SOV11_Customer_canOfferServices_Detail", alter: nil)
+        default:
+            return nil
+        }
+    }
+}
+
+private struct CustomerToolsView: View {
+    let customer: PPCustomerAccountModel
+    @ObservedObject var viewModel: AdminCustomerAccountsViewModel
+
+    private var resetInfo: String? {
+        if customer.contactEmail == nil {
+            return Language.get(customer.email.isEmpty ? "Error_NoEmail" : "CustomerProfile_InvalidEmail", alter: nil)
+        }
+        if !viewModel.permits(.account) || !customer.supportsAccountEdits {
+            return Language.get("CustomerProfile_ReadOnly", alter: nil)
+        }
+        return nil
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button {
+                guard let email = customer.contactEmail else { return }
+                viewModel.request(.resetPassword(email), for: customer)
+            } label: {
+                CustomerSettingLabel(icon: "key", title: Language.get("Send_Password_Reset", alter: nil), detail: resetInfo)
+                    .frame(maxWidth: .infinity, minHeight: AdminTouchTarget.minimum, alignment: .leading)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+            }
+            .disabled(resetInfo != nil || !viewModel.canEdit(customer, .account))
+
+            Divider()
+
+            Button {
+                viewModel.copyDiagnostics(customer)
+            } label: {
+                CustomerSettingLabel(icon: "doc.on.doc", title: Language.get("Copy_Diagnostics", alter: nil))
+                    .frame(maxWidth: .infinity, minHeight: AdminTouchTarget.minimum, alignment: .leading)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+            }
+            .disabled(!viewModel.actionsAvailable(customer.id))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
     }
 }
 
@@ -2589,99 +2926,58 @@ struct AdminAddCustomerSheet: View {
     }
 }
 
-// MARK: - Skeleton & Empty State Helpers
+// MARK: - Directory loading and empty states
 
 private struct CustomerSkeletonCard: View {
-    @State private var isShimmering: Bool = false
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(AdminSurface.control)
-                    .frame(width: 52, height: 52)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(AdminSurface.control)
-                        .frame(width: 140, height: 15)
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(AdminSurface.control)
-                        .frame(width: 170, height: 12)
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(AdminSurface.control)
-                        .frame(width: 90, height: 10)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 8) {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(AdminSurface.control)
-                        .frame(width: 60, height: 20)
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(AdminSurface.control)
-                        .frame(width: 68, height: 28)
-                }
+        HStack(alignment: .top, spacing: AdminSpacing.md) {
+            Circle().frame(width: 50, height: 50)
+            VStack(alignment: .leading, spacing: 9) {
+                Capsule().frame(maxWidth: 132, maxHeight: 15)
+                Capsule().frame(maxWidth: 108, maxHeight: 12)
+                Capsule().frame(maxWidth: 84, maxHeight: 10)
             }
+            Spacer(minLength: 0)
+            Capsule().frame(width: 54, height: 14)
         }
-        .padding(13)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AdminSurface.hairline))
-        .opacity(isShimmering ? 0.85 : 0.45)
-        .onAppear {
-            withAnimation(Animation.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                isShimmering = true
-            }
-        }
+        .foregroundStyle(AdminSurface.secondaryText.opacity(0.12))
+        .padding(20)
+        .accessibilityHidden(true)
     }
 }
 
 private struct CustomerEmptyStateView: View {
-    let query: String
+    let filtered: Bool
     let onReset: () -> Void
 
-    private var emptyBodyText: String {
-        if query.isEmpty {
-            return Language.get("MissionControl_Customers_SourceEmpty_Body", alter: "لا توجد سجلات عملاء نشطة في قاعدة البيانات حالياً.")
-        }
-        let template = Language.get("MissionControl_Customers_FilteredEmpty_Body", alter: "لم نجد حساباً يطابق البحث '%@'.")
-        return template.contains("%@") ? String(format: template, query) : template
-    }
-
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: query.isEmpty ? "person.2.slash" : "magnifyingglass")
-                .font(.system(size: 42, weight: .light))
-                .foregroundColor(AdminSurface.secondaryText.opacity(0.6))
-                .padding(.top, 36)
-
-            VStack(spacing: 4) {
-                Text(query.isEmpty
-                     ? Language.get("MissionControl_Customers_SourceEmpty_Title", alter: "لا توجد حسابات عملاء")
-                     : Language.get("MissionControl_Customers_FilteredEmpty_Title", alter: "لا توجد نتائج مطابقة"))
-                    .font(Font.custom("Beiruti-Bold", size: 16, relativeTo: .headline))
-                    .foregroundColor(AdminSurface.primaryText)
-
-                Text(emptyBodyText)
-                    .font(Font.custom("Beiruti-Regular", size: 12.5, relativeTo: .caption))
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-            }
-
-            if !query.isEmpty {
+        VStack(spacing: AdminSpacing.md) {
+            Image(systemName: filtered ? "magnifyingglass" : "person.2.slash")
+                .font(.largeTitle)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .accessibilityHidden(true)
+            Text(Language.get(filtered ? "MissionControl_Customers_FilteredEmpty_Title" :
+                                "MissionControl_Customers_SourceEmpty_Title", alter: nil))
+                .font(AdminType.title3)
+                .foregroundStyle(AdminSurface.primaryText)
+            Text(Language.get(filtered ? "CustomerDirectory_NoMatches" :
+                                "MissionControl_Customers_SourceEmpty_Body", alter: nil))
+                .font(AdminType.callout)
+                .foregroundStyle(AdminSurface.secondaryText)
+            if filtered {
                 Button(action: onReset) {
-                    Text(Language.get("Clear_Search", alter: "إلغاء التصفية وإظهار الكل"))
-                        .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .callout))
-                        .foregroundColor(AdminSurface.primary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 7)
-                        .background(AdminSurface.primary.opacity(0.10), in: Capsule())
+                    Text(Language.get("Clear_Search", alter: nil))
+                        .font(AdminType.headline)
+                        .frame(minHeight: 44)
+                        .foregroundStyle(Color(uiColor: .ppAccentText))
                 }
-                .padding(.top, 4)
+                .buttonStyle(.plain)
             }
         }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, AdminSpacing.screenMargin)
+        .padding(.vertical, AdminSpacing.xxl)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
     }
 }
 
@@ -2759,7 +3055,7 @@ public final class PPAdminUsersListHostingController: UIViewController {
                     return
                 }
                 PPAdminNavigationFallback.popOrDismiss(from: self)
-            }).ignoresSafeArea()
+            })
         )
         host.extendedLayoutIncludesOpaqueBars = true
         host.edgesForExtendedLayout = .all

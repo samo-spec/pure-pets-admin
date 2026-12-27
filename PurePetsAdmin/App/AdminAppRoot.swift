@@ -447,6 +447,7 @@ struct AdminAppRoot: View {
         if sessionStore.state == .unauthenticated { return [] }
         if case .paymentOrder(_)? = router.presentedRoute { return [] }
         if case .serviceRequest(_)? = router.presentedRoute { return [] }
+        if case .moderationReport(_)? = router.presentedRoute { return [] }
         return .all
     }
 
@@ -590,6 +591,14 @@ final class AdminAppRootHostingController: UIViewController {
         guard AdminRouter.validDocumentID(taskID, maximum: 128),
               ["FULFILLMENT_V1", "COMPANY_DELIVERY_REQUEST"].contains(authority) else { return }
         enqueueNotification(.driverTask(authority + ":" + taskID), context: context)
+    }
+
+    @objc(routeToModerationReport:)
+    func routeToModerationReport(_ context: PPAdminNotificationContext) {
+        guard context.moderationReportRef.utf8.count == 64,
+              context.notificationID == "review_" + context.moderationReportRef,
+              ["content_report", "chat_report"].contains(context.moderationReportType) else { return }
+        enqueueNotification(.moderationReport(context), context: context)
     }
 
     @objc(routeToAdoptionCase:)

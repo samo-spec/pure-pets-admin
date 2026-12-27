@@ -548,6 +548,7 @@ final class AdminServicesViewModel: ObservableObject {
 
 public struct AdminServicesView: View {
     public var onDismiss: (() -> Void)?
+    private let onOpenRequests: (Bool) -> Void
     public var onAddService: (() -> Void)?
     public var onEditService: ((PPServiceModel) -> Void)?
     public var onModerateService: ((PPServiceModel) -> Void)?
@@ -557,17 +558,18 @@ public struct AdminServicesView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var language = Language.currentLanguageCode()
     @State private var showsRefinement = false
-    @State private var showsServiceRequests = false
     @State private var confirmation: PPServiceListConfirmation?
 
     public init(
         onDismiss: (() -> Void)? = nil,
+        onOpenRequests: @escaping (Bool) -> Void,
         onOpenService: @escaping (PPServiceModel) -> Void,
         onAddService: (() -> Void)? = nil,
         onEditService: ((PPServiceModel) -> Void)? = nil,
         onModerateService: ((PPServiceModel) -> Void)? = nil
     ) {
         self.onDismiss = onDismiss
+        self.onOpenRequests = onOpenRequests
         self.onAddService = onAddService
         self.onEditService = onEditService
         self.onModerateService = onModerateService
@@ -620,10 +622,6 @@ public struct AdminServicesView: View {
             PPServiceRefinementSheet(model: model)
                 .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
-        .sheet(isPresented: $showsServiceRequests) {
-            PPAdminServiceRequestsSheet(canManage: model.canManage)
-                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        }
         .confirmationDialog(confirmation?.title ?? "", isPresented: Binding(
             get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }), titleVisibility: .visible) {
             if let action = confirmation {
@@ -648,16 +646,21 @@ public struct AdminServicesView: View {
                 Text(model.scope.title).font(AdminType.footnote)
                     .foregroundStyle(AdminSurface.secondaryText)
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Button { showsServiceRequests = true } label: {
+            Button { onOpenRequests(model.canManage) } label: {
                 Image(systemName: "doc.text.magnifyingglass")
                     .font(.system(size: 17, weight: .semibold))
                     .frame(width: 44, height: 44)
                     .background(AdminSurface.card, in: Circle())
             }
             .buttonStyle(PPServicePressStyle())
-            .accessibilityLabel(language.hasPrefix("ar") ? "طلبات الخدمة" : "Service Requests")
+            .disabled(!model.canRead)
+            .opacity(model.canRead ? 1 : 0.45)
+            .accessibilityLabel(PPServiceText("svc_requests"))
             Menu {
-                Button(language.hasPrefix("ar") ? "طلبات الخدمة" : "Service Requests", systemImage: "doc.text.magnifyingglass") { showsServiceRequests = true }
+                Button(PPServiceText("svc_requests"), systemImage: "doc.text.magnifyingglass") {
+                    onOpenRequests(model.canManage)
+                }
+                .disabled(!model.canRead)
                 Button(PPServiceText("Refresh"), systemImage: "arrow.clockwise") { model.refreshTriggered() }
                 if model.scope == .official {
                     Button(PPServiceText("Service_Workspace_Add"), systemImage: "plus") { model.present(.add) }
@@ -1427,11 +1430,33 @@ private struct PPRequestCard<Actions: View>: View {
     var chat: (() -> Void)? = nil
     var openingChat = false
     var chatFailed = false
+    var pinsActions = false
     @ViewBuilder let actions: () -> Actions
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if pinsActions {
+                // Only long details need their own scroll area. The commands stay within reach.
+                ViewThatFits(in: .vertical) {
+                    details.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { details }
+                        .scrollBounceBehavior(.basedOnSize)
+                }
+                actions().fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+            } else {
+                details
+                actions()
+            }
+        }
+        .font(AdminType.body).foregroundStyle(AdminSurface.primaryText)
+        .padding(17)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+    }
+
+    private var details: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 7) {
                 PPRequestPair {
@@ -1451,12 +1476,7 @@ private struct PPRequestCard<Actions: View>: View {
                 Divider()
                 facts
             }
-            actions()
         }
-        .font(AdminType.body).foregroundStyle(AdminSurface.primaryText)
-        .padding(17)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
     }
 
     private var service: some View {
@@ -1643,9 +1663,7 @@ private struct PPAdminRequestHistory: View {
     }
 }
 
-struct PPAdminServiceRequestsSheet: View {
-    private enum QueueAnchor: Hashable { case hero }
-
+struct PPAdminServiceRequestsView: View {
     private struct PanelTarget: Identifiable {
         let id: String
         let actorUID: String
@@ -1673,8 +1691,7 @@ struct PPAdminServiceRequestsSheet: View {
 
     let canManage: Bool
     let notification: PPAdminNotificationContext?
-    let onDone: (() -> Void)?
-    @Environment(\.dismiss) private var dismiss
+    let onBack: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1697,10 +1714,10 @@ struct PPAdminServiceRequestsSheet: View {
     @State private var resolving = false
     @State private var operationError: String?
 
-    init(canManage: Bool, notification: PPAdminNotificationContext? = nil, onDone: (() -> Void)? = nil) {
+    init(canManage: Bool, notification: PPAdminNotificationContext? = nil, onBack: @escaping () -> Void) {
         self.canManage = canManage
         self.notification = notification
-        self.onDone = onDone
+        self.onBack = onBack
         _lane = State(initialValue: notification == nil ? "care" : "detail")
     }
 
@@ -1792,22 +1809,11 @@ struct PPAdminServiceRequestsSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 15) {
-                        if typeSize.isAccessibilitySize {
-                            Text(PPServiceText("svc_requests")).font(AdminType.title2)
-                                .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
-                        }
-                        laneSelector
-                        queue(proxy)
-                    }
-                    .padding(.horizontal, 17).padding(.top, 12).padding(.bottom, 24)
-                    .frame(maxWidth: 680).frame(maxWidth: .infinity)
-                }
-                .id(lane)
-            }
+            queue
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .padding(.horizontal, 17)
+        .frame(maxWidth: 680).frame(maxWidth: .infinity)
         .background(AdminSurface.background.ignoresSafeArea())
         .foregroundStyle(AdminSurface.primaryText)
         .tint(accent)
@@ -1817,7 +1823,6 @@ struct PPAdminServiceRequestsSheet: View {
                 .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
                 .navigationBarHidden(true)
         }
-        .presentationDragIndicator(.visible)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .environment(\.locale, PPAdminServiceRequestItem.locale)
         .onAppear { if registration == nil { load(keepingPage: true) } }
@@ -1837,7 +1842,7 @@ struct PPAdminServiceRequestsSheet: View {
         chatFailed = false
     }
 
-    private func focus(_ id: String, in proxy: ScrollViewProxy) {
+    private func focus(_ id: String) {
         guard panelTarget == nil, requests.contains(where: { $0.id == id }) else { return }
         if heroRequestID != id {
             openingChat = nil
@@ -1845,119 +1850,109 @@ struct PPAdminServiceRequestsSheet: View {
         }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             heroRequestID = id
-            proxy.scrollTo(QueueAnchor.hero, anchor: .top)
         }
         heroFocus = id
     }
 
+    // Command Center hides the system bar. Equal side insets center the title in either direction.
     private var header: some View {
-        ZStack(alignment: .trailing) {
-            if !typeSize.isAccessibilitySize {
-                Text(PPServiceText("svc_requests")).font(AdminType.title3)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 72).frame(maxWidth: .infinity)
-                    .accessibilityAddTraits(.isHeader)
+        filterTitle
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 52)
+            .overlay(alignment: .leading) {
+                AdminSquircleBackButton(action: onBack)
+                    .accessibilityIdentifier("admin.serviceRequests.back")
+                    .accessibilitySortPriority(1)
             }
-            Button {
-                if let onDone { onDone() } else { dismiss() }
-            } label: {
-                Text(PPServiceText("svc_done")).font(AdminType.headline).foregroundStyle(accent)
-                    .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
-                    .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 15))
-                    .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
-            }
-            .buttonStyle(PPServicePressStyle())
-        }
-        .padding(.horizontal, 17).padding(.top, onDone == nil ? 17 : 8)
-        .frame(maxWidth: 680, alignment: .trailing)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
     }
 
-    private var laneSelector: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 2))
-        return layout {
-            ForEach(lanes, id: \.self) { value in
-                let active = value == lane
-                Button {
-                    lane = value
-                } label: {
-                    Text(PPServiceText("svc_" + value))
-                        .font(AdminType.subheadlineBold)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 3)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .foregroundStyle(active ? accent : AdminSurface.secondaryText)
-                        .background {
-                            if active {
-                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .fill(AdminSurface.card)
-                                    .shadow(color: .black.opacity(0.07), radius: 4, y: 1)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PPServicePressStyle())
-                .accessibilityAddTraits(active ? .isSelected : [])
-                .accessibilityIdentifier("admin.serviceRequests.lane." + value)
-            }
+    private var filterTitle: some View {
+        let title = PPServiceText("svc_requests")
+        let selection = PPServiceText("svc_" + lane)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let choices = lanes.map { value in
+            PPMenuHelperItem(id: value, title: PPServiceText("svc_" + value), isSelected: value == lane)
         }
-        .padding(4)
-        .background(AdminSurface.secondaryText.opacity(0.055), in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(AdminSurface.hairline, lineWidth: 0.7))
+        return PPMenuHelper(
+            title: title,
+            items: choices,
+            accessibilityLabel: title,
+            accessibilityValue: selection,
+            accessibilityIdentifier: "admin.serviceRequests.lane." + lane,
+            accessibilityTraits: [.button, .header],
+            onSelect: { item in
+                guard !resolving, lane != item.id, lanes.contains(item.id) else { return }
+                lane = item.id
+            }
+        ) {
+            ViewThatFits(in: .horizontal) {
+                filterLabel(title: title, selection: selection, compact: false)
+                    .fixedSize()
+                filterLabel(title: title, selection: selection, compact: true)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 5)
+            .frame(minHeight: 44)
+            .background(AdminSurface.card, in: shape)
+            .overlay(shape.strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
+        }
         .disabled(resolving)
     }
 
-    @ViewBuilder private func queue(_ proxy: ScrollViewProxy) -> some View {
+    private func filterLabel(title: String, selection: String, compact: Bool) -> some View {
+        let valueOnly = compact && typeSize.isAccessibilitySize
+        let selectionFont = compact && !valueOnly
+            ? AdminType.subheadlineBold
+            : Font.custom("Beiruti-Bold", size: 18, relativeTo: .headline)
+        return HStack(spacing: compact ? 6 : 10) {
+            if !valueOnly {
+                Text(title)
+                    .font(compact ? AdminType.subheadlineBold : AdminType.headline)
+                    .foregroundStyle(AdminSurface.primaryText)
+                Rectangle().fill(AdminSurface.hairline)
+                    .frame(width: 1, height: 20)
+                    .accessibilityHidden(true)
+            }
+            HStack(spacing: compact ? 6 : 9) {
+                Text(selection).font(selectionFont)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: compact ? 11 : 13, weight: .semibold))
+                    .fixedSize()
+            }
+            .foregroundStyle(accent)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, compact ? 8 : 14)
+    }
+
+    @ViewBuilder private var queue: some View {
         if loading && requests.isEmpty {
             ProgressView().frame(maxWidth: .infinity, minHeight: 120)
         } else if let errorMessage {
-            VStack(spacing: 10) {
-                Label(errorMessage, systemImage: "exclamationmark.circle").font(AdminType.body)
-                Button(PPServiceText("svc_retry")) { load() }.font(AdminType.headline).frame(minHeight: 44)
+            ScrollView {
+                VStack(spacing: 10) {
+                    Label(errorMessage, systemImage: "exclamationmark.circle").font(AdminType.body)
+                    Button(PPServiceText("svc_retry")) { load() }.font(AdminType.headline).frame(minHeight: 44)
+                }
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 32)
             }
-            .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 32)
+            .scrollBounceBehavior(.basedOnSize)
         } else if let lead {
-            ZStack(alignment: .top) {
-                card(lead)
-                    .id(lead.id)
-                    .transition(.opacity)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityFocused($heroFocus, equals: lead.id)
-            }
-            .id(QueueAnchor.hero)
-            if requests.count > 1 {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(PPServiceText("svc_request_list")).font(AdminType.title3)
-                        .padding(.horizontal, 3).accessibilityAddTraits(.isHeader)
-                    LazyVStack(spacing: 0) {
-                        ForEach(requests) { req in
-                            let active = req.id == lead.id
-                            Button { focus(req.id, in: proxy) } label: {
-                                PPRequestSummary(request: req, isSelected: active)
-                            }
-                            .buttonStyle(PPServicePressStyle())
-                            .accessibilityAddTraits(active ? .isSelected : [])
-                            .accessibilityHint(PPServiceText("svc_select_request_hint"))
-                            .overlay(alignment: .bottom) {
-                                if req.id != requests.last?.id && !active { Divider().padding(.horizontal, 13) }
-                            }
-                        }
+            GeometryReader { space in
+                let hasList = requests.count > 1
+                let limit = space.size.height * (hasList ? 0.61 : 1)
+                VStack(alignment: .leading, spacing: 13) {
+                    hero(lead, heightLimit: limit)
+                        .frame(maxHeight: limit, alignment: .top)
+                        .layoutPriority(1)
+                    if hasList {
+                        requestList(selectedID: lead.id)
+                            .id(lane)
                     }
-                    .padding(5)
-                    .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
                 }
-            }
-            if loading {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 48)
-            } else if requests.count >= pageSize {
-                Button {
-                    pageSize += 40
-                    load(keepingPage: true)
-                } label: {
-                    Text(PPServiceText("svc_more")).font(AdminType.headline)
-                        .foregroundStyle(accent).frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(PPServicePressStyle())
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         } else {
             Label(PPServiceText("svc_empty"), systemImage: "tray")
@@ -1966,13 +1961,73 @@ struct PPAdminServiceRequestsSheet: View {
         }
     }
 
-    private func card(_ req: PPAdminServiceRequestItem) -> some View {
+    private func hero(_ request: PPAdminServiceRequestItem, heightLimit: CGFloat) -> some View {
+        ZStack(alignment: .top) {
+            Group {
+                if typeSize.isAccessibilitySize || heightLimit < 240 {
+                    // Leave the list usable even if the controls alone need most of the card.
+                    ScrollView { card(request, pinsActions: false) }
+                        .scrollBounceBehavior(.basedOnSize)
+                } else {
+                    card(request, pinsActions: true)
+                }
+            }
+            .id(request.id)
+            .transition(.opacity)
+            .accessibilityElement(children: .contain)
+            .accessibilityFocused($heroFocus, equals: request.id)
+        }
+    }
+
+    private func requestList(selectedID: String) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(PPServiceText("svc_request_list")).font(AdminType.title3)
+                    .padding(.horizontal, 3).accessibilityAddTraits(.isHeader)
+                LazyVStack(spacing: 0) {
+                    ForEach(requests) { req in
+                        let active = req.id == selectedID
+                        Button { focus(req.id) } label: {
+                            PPRequestSummary(request: req, isSelected: active)
+                        }
+                        .buttonStyle(PPServicePressStyle())
+                        .accessibilityAddTraits(active ? .isSelected : [])
+                        .accessibilityHint(PPServiceText("svc_select_request_hint"))
+                        .overlay(alignment: .bottom) {
+                            if req.id != requests.last?.id && !active { Divider().padding(.horizontal, 13) }
+                        }
+                    }
+                }
+                .padding(5)
+                .background(AdminSurface.card, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+
+                if loading {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 48)
+                } else if requests.count >= pageSize {
+                    Button {
+                        pageSize += 40
+                        load(keepingPage: true)
+                    } label: {
+                        Text(PPServiceText("svc_more")).font(AdminType.headline)
+                            .foregroundStyle(accent).frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(PPServicePressStyle())
+                }
+            }
+            .padding(.bottom, 24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .accessibilityIdentifier("admin.serviceRequests.queue")
+    }
+
+    private func card(_ req: PPAdminServiceRequestItem, pinsActions: Bool) -> some View {
         let assigned = isCare(req) && !req.isTerminal && !req.operatorUID.isEmpty &&
             req.operatorUID != Auth.auth().currentUser?.uid
         let options = actions(req)
         let chat: (() -> Void)? = canMessage(req) ? { openChat(for: req) } : nil
         return PPRequestCard(request: req, assignedElsewhere: assigned, history: { present(.history, for: req) },
-                             chat: chat, openingChat: openingChat != nil, chatFailed: chatFailed && chat != nil) {
+                             chat: chat, openingChat: openingChat != nil, chatFailed: chatFailed && chat != nil,
+                             pinsActions: pinsActions) {
             if let primary = options.first {
                 HStack(spacing: 10) {
                     actionButton(PPServiceText("svc_" + primary), symbol: primary == "start" ? "play.fill" : "checkmark") {
