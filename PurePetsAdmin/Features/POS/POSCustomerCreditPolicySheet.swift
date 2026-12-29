@@ -196,6 +196,7 @@ struct POSCustomerCreditPolicySheet: View {
     let onPolicySaved: @MainActor @Sendable () -> Void
     @Environment(\.dismiss) private var dismiss
     @FocusState private var isAmountFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(customerID: String, customerName: String, customerPhone: String, branchID: String, branchName: String, onPolicySaved: @escaping @MainActor @Sendable () -> Void) {
         _viewModel = StateObject(wrappedValue: POSCustomerCreditPolicyViewModel(
@@ -456,26 +457,20 @@ struct POSCustomerCreditPolicySheet: View {
                 .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(AdminSurface.hairline))
 
-                // Quick preset pills
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(presetLimits, id: \.self) { preset in
-                            let isSelected = viewModel.limitText == "\(preset)"
-                            Button {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                viewModel.limitText = "\(preset)"
-                            } label: {
-                                Text(formattedPresetLabel(preset))
-                                    .font(PPBrandFont.bold(13, relativeTo: .caption))
-                                    .foregroundStyle(isSelected ? .white : AdminSurface.primaryText)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(isSelected ? AdminSurface.primary : AdminSurface.control, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    let column = typeSize.isAccessibilitySize
+                        ? GridItem(.flexible())
+                        : GridItem(.adaptive(minimum: 144), spacing: 8)
+                    LazyVGrid(columns: [column], spacing: 8) {
+                        presetButtons(expanded: true)
                     }
-                    .padding(.vertical, 2)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            presetButtons(expanded: false)
+                        }
+                        .padding(.vertical, 2)
+                    }
                 }
             }
         }
@@ -483,6 +478,25 @@ struct POSCustomerCreditPolicySheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(AdminSurface.hairline))
+    }
+
+    private func presetButtons(expanded: Bool) -> some View {
+        ForEach(presetLimits, id: \.self) { preset in
+            let isSelected = viewModel.limitText == "\(preset)"
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                viewModel.limitText = "\(preset)"
+            } label: {
+                Text(formattedPresetLabel(preset))
+                    .font(PPBrandFont.bold(13, relativeTo: .caption))
+                    .foregroundStyle(isSelected ? .white : AdminSurface.primaryText)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: expanded ? .infinity : nil, minHeight: expanded ? 44 : nil)
+                    .background(isSelected ? AdminSurface.primary : AdminSurface.control, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private var notesCard: some View {

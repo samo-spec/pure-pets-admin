@@ -19,6 +19,36 @@ struct POSCreditAdjustmentContext: Decodable {
     let collections: [Collection]; let items: [OriginalItem]; let writeoffs: [Writeoff]; let disputes: [Dispute]; let nextCursor: POSCreditStatementCursor?
 }
 
+// In a form sheet only pair read-only values that can fit without truncation.
+private struct POSCreditMetricPair: View {
+    let first: (label: String, value: String)
+    let second: (label: String, value: String)
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 24) {
+                metric(first)
+                Spacer(minLength: 0)
+                metric(second)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                metric(first)
+                metric(second)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func metric(_ item: (label: String, value: String)) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(item.label)
+            Text(item.value).foregroundStyle(.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct POSCreditAdjustmentSheet: View {
     @ObservedObject var model: POSCreditAccountModel
     let invoice: POSCreditAccountInvoice
@@ -76,8 +106,15 @@ struct POSCreditAdjustmentSheet: View {
                     Text(invoice.documentNumber).font(.headline)
                     LabeledContent(t("Outstanding"), value: POSCreditAccountCopy.money(invoice.amountDueMinor))
                     if let context = model.adjustmentContext {
-                        LabeledContent(t("Credits"), value: POSCreditAccountCopy.money(context.creditedMinor))
-                        LabeledContent(t("RefundLiability"), value: POSCreditAccountCopy.money(context.refundLiabilityMinor))
+                        if UIDevice.current.userInterfaceIdiom == .pad {
+                            POSCreditMetricPair(
+                                first: (t("Credits"), POSCreditAccountCopy.money(context.creditedMinor)),
+                                second: (t("RefundLiability"), POSCreditAccountCopy.money(context.refundLiabilityMinor))
+                            )
+                        } else {
+                            LabeledContent(t("Credits"), value: POSCreditAccountCopy.money(context.creditedMinor))
+                            LabeledContent(t("RefundLiability"), value: POSCreditAccountCopy.money(context.refundLiabilityMinor))
+                        }
                         if context.disputeHold { Text(t("DisputeHold")).foregroundStyle(.red) }
                     }
                     Text(t("AdjustmentNotice"))
@@ -221,8 +258,12 @@ private struct POSCreditReportSheet: View {
                 if busy { ProgressView() }
                 Button(t("Refresh")) { load(more: false) }.disabled(busy || (kind == "cashflow" && (start > end || end.timeIntervalSince(start) > 366 * 86400))).frame(minHeight: 44)
                 if !asOf.isEmpty {
-                    LabeledContent(t("AsOf"), value: asOf)
-                    LabeledContent(t("LoadedCount"), value: String(count))
+                    if UIDevice.current.userInterfaceIdiom == .pad {
+                        POSCreditMetricPair(first: (t("AsOf"), asOf), second: (t("LoadedCount"), String(count)))
+                    } else {
+                        LabeledContent(t("AsOf"), value: asOf)
+                        LabeledContent(t("LoadedCount"), value: String(count))
+                    }
                     ForEach(totals.keys.sorted(), id: \.self) { key in LabeledContent(t(key), value: POSCreditAccountCopy.money(totals[key] ?? 0)) }
                     ForEach(tenders.keys.sorted(), id: \.self) { key in LabeledContent(t(key), value: POSCreditAccountCopy.money(tenders[key] ?? 0)) }
                     ForEach(["current", "days1to30", "days31to60", "days61to90", "days90plus"].filter { aging[$0] != nil }, id: \.self) { key in LabeledContent(t(key), value: POSCreditAccountCopy.money(aging[key] ?? 0)) }

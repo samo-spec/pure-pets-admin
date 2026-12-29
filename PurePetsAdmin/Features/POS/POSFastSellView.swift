@@ -4229,6 +4229,40 @@ private struct POSHeaderIcon: View {
     }
 }
 
+extension View {
+    @MainActor @ViewBuilder
+    func posRegisterSheet<Sheet: View>(
+        isPresented: Binding<Bool>,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping () -> Sheet
+    ) -> some View {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) {
+            content().posRegisterPage()
+        }
+    }
+
+    @MainActor @ViewBuilder
+    func posRegisterPage() -> some View {
+        if #available(iOS 18.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+            presentationSizing(.page)
+        } else {
+            self
+        }
+    }
+}
+
+private extension View {
+    // These single-step editors have no detail destination on iPad.
+    @MainActor @ViewBuilder
+    func posSingleColumnEditor() -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            navigationViewStyle(.stack)
+        } else {
+            self
+        }
+    }
+}
+
 struct AdminPOSFastSellView: View {
     let session: AdminSession
     var onDismiss: (() -> Void)? = nil
@@ -4320,8 +4354,17 @@ struct AdminPOSFastSellView: View {
                 lastScannedCode = nil
                 isTransactionContextCollapsed = false
                 flyPayload = nil
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    pendingVariantHandoff = nil
+                    if variantPicker.isPresented { variantPicker.close() }
+                }
             }
-            .enableSwipeToPop(isEnabled: !viewModel.isCheckoutBusy) {
+            .onChange(of: variantPicker.isPresented) { visible in
+                if !visible && UIDevice.current.userInterfaceIdiom == .pad {
+                    completeVariantPickerHandoff()
+                }
+            }
+            .enableSwipeToPop(isEnabled: !viewModel.isCheckoutBusy && !showsInlineVariants) {
                 dismissKeyboard()
                 guard !viewModel.isCheckoutBusy else {
                     UINotificationFeedbackGenerator().notificationOccurred(.warning)
@@ -4363,6 +4406,10 @@ struct AdminPOSFastSellView: View {
         }
     }
 
+    private var showsInlineVariants: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad && variantPicker.isPresented
+    }
+
     private var posContent: some View {
         ZStack(alignment: .bottom) {
             AdminSurface.background
@@ -4386,78 +4433,74 @@ struct AdminPOSFastSellView: View {
                     return windows.first(where: { $0.safeAreaInsets.bottom > 0 })?.safeAreaInsets.bottom ?? 0
                 }()
                 let bottomClearance = max(geometry.safeAreaInsets.bottom, windowBottomSafeArea)
-                let wideCounter = geometry.size.width >= 900 && !dynamicTypeSize.isAccessibilitySize
-                let counterWidth = min(420, geometry.size.width * 0.36)
-                let catalogWidth = wideCounter ? geometry.size.width - counterWidth - 12 : geometry.size.width
-                let layout = wideCounter ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 0))
-                layout {
+                let isPad = UIDevice.current.userInterfaceIdiom == .pad
+                let width = geometry.size.width
+                let padCounter = isPad && width >= (dynamicTypeSize >= .xxLarge ? 920 : 744)
+                    && !usesExpandedHeaderLayout
+                let wideCounter = isPad ? padCounter : width >= 900 && !dynamicTypeSize.isAccessibilitySize
+                let counterWidth = padCounter ? min(472, max(360, width * 0.36)) : min(420, width * 0.36)
+                let gap: CGFloat = padCounter ? 0 : 12
+                let catalogWidth = wideCounter ? width - counterWidth - gap : width
+                let layout = wideCounter
+                    ? AnyLayout(HStackLayout(alignment: .top, spacing: gap))
+                    : AnyLayout(VStackLayout(spacing: 0))
                 VStack(spacing: 0) {
-                    commandDeck(availableWidth: catalogWidth, availableHeight: max(160, geometry.size.height - topClearance))
-
-                    if (viewModel.selectedPaymentMethod == "credit" && (viewModel.creditRecovery != nil || viewModel.creditRecoveryError != nil))
-                        || (viewModel.creditRecovery != nil && viewModel.creditRecovery?.approvalRequestJSON == nil) {
-                        let isApprovalRequired = viewModel.creditRecovery?.approvalRequestJSON != nil
-                        Button { viewModel.showsCreditCheckout = true } label: {
-                            Label(
-                                Language.get(isApprovalRequired ? "POS_Credit_ApprovalRequiredTitle" : "POS_Credit_RecoveryTitle", alter: nil),
-                                systemImage: isApprovalRequired ? "person.crop.circle.badge.checkmark" : "arrow.triangle.2.circlepath"
-                            )
-                            .font(AdminType.calloutBold).fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, 16)
-                        }
-                        .disabled(viewModel.isCheckoutBusy)
-                        .accessibilityIdentifier("pos.credit.recovery")
+                    if padCounter && (!isSearchFocused || geometry.size.height >= 460) {
+                        padRegisterHeader(width: width)
+                            .disabled(showsInlineVariants)
+                            .allowsHitTesting(!showsInlineVariants)
+                            .accessibilityHidden(showsInlineVariants)
                     }
-
-                    commandCatalogSeparator
-
-                    // `catalogGrid` owns its own empty presentation, and
-                    // `commandStatusView` owns the loading/error banners, so the
-                    // catalog has exactly one empty-state source of truth here.
-                    catalogGrid(width: catalogWidth)
-
-                }
-
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .layoutPriority(1)
-                    if wideCounter || !viewModel.cartItems.isEmpty {
-                        POSApexFlightDeck(
-                            viewModel: viewModel,
-                            currency: { formatCurrency($0) },
-                            cartPulse: cartPulse,
-                            availableHeight: max(160, geometry.size.height - topClearance),
-                            bottomSafeAreaInset: wideCounter ? 0 : bottomClearance,
-                            isSidePanel: wideCounter,
-                            isSearching: isSearchFocused && !wideCounter,
-                            endSearch: dismissKeyboard,
-                            onOpenUnitPicker: { openUnitPicker(for: $0) },
-                            onOpenDiscount: {
-                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                showsDiscountSheet = true
-                            },
-                            onOpenDeliveryFee: {
-                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                showsDeliveryFeeSheet = true
-                            },
-                            onClearCart: {
-                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8)) {
-                                    viewModel.clearCart()
+                    layout {
+                        registerCatalog(width: catalogWidth, height: max(160, geometry.size.height - topClearance), padCounter: padCounter)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .layoutPriority(1)
+                        if wideCounter || !viewModel.cartItems.isEmpty {
+                            POSApexFlightDeck(
+                                viewModel: viewModel,
+                                currency: { formatCurrency($0) },
+                                cartPulse: cartPulse,
+                                availableHeight: max(160, geometry.size.height - topClearance),
+                                bottomSafeAreaInset: wideCounter ? 0 : bottomClearance,
+                                isSidePanel: wideCounter,
+                                isPadCounter: padCounter,
+                                isSearching: isSearchFocused && !wideCounter,
+                                endSearch: dismissKeyboard,
+                                onOpenUnitPicker: { openUnitPicker(for: $0) },
+                                onOpenDiscount: {
+                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                    showsDiscountSheet = true
+                                },
+                                onOpenDeliveryFee: {
+                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                    showsDeliveryFeeSheet = true
+                                },
+                                onClearCart: {
+                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                    withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8)) {
+                                        viewModel.clearCart()
+                                    }
+                                },
+                                onTapQuantity: { item in
+                                    handleQuantityTap(for: item)
+                                },
+                                onOpenSellUnitPicker: { item in
+                                    openSellUnitPicker(for: item.accessory, cartItem: item)
                                 }
-                            },
-                            onTapQuantity: { item in
-                                handleQuantityTap(for: item)
-                            },
-                            onOpenSellUnitPicker: { item in
-                                openSellUnitPicker(for: item.accessory, cartItem: item)
-                            }
-                        )
-                        .frame(width: wideCounter ? counterWidth : nil)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .layoutPriority(2)
-                        .padding(.top, wideCounter ? 8 : 0)
+                            )
+                            .frame(width: wideCounter ? counterWidth : nil)
+                            .fixedSize(horizontal: false, vertical: !padCounter)
+                            .layoutPriority(2)
+                            .padding(.top, wideCounter && !padCounter ? 8 : 0)
+                            .frame(height: showsInlineVariants && !padCounter ? 0 : nil)
+                            .opacity(showsInlineVariants && !padCounter ? 0 : 1)
+                            .disabled(showsInlineVariants)
+                            .allowsHitTesting(!showsInlineVariants)
+                            .accessibilityHidden(showsInlineVariants)
+                        }
                     }
                 }
+                .padding(.bottom, padCounter ? bottomClearance : 0)
                 .disabled(viewModel.isCheckoutBusy)
                 .accessibilityHidden(viewModel.isCheckoutBusy)
                 .padding(.top, topClearance)
@@ -4541,7 +4584,7 @@ struct AdminPOSFastSellView: View {
                 }
             )
         }
-        .sheet(isPresented: $showsCustomerPicker) {
+        .posRegisterSheet(isPresented: $showsCustomerPicker) {
             POSCustomerPickerSheet(
                 currentSelected: viewModel.selectedCustomer,
                 canCreateCustomer: session.hasPermission("pos.sell"),
@@ -4562,7 +4605,7 @@ struct AdminPOSFastSellView: View {
         .sheet(isPresented: $showsCategoryLens) {
             POSCategoryLensSheet(viewModel: viewModel)
         }
-        .sheet(isPresented: $showsHistorySheet) {
+        .posRegisterSheet(isPresented: $showsHistorySheet) {
             AdminPOSHistoryView(session: session) {
                 showsHistorySheet = false
             }
@@ -4570,7 +4613,7 @@ struct AdminPOSFastSellView: View {
         .sheet(isPresented: $showsDeepLogInspector) {
             POSDeepLogInspectorView()
         }
-        .sheet(isPresented: $showsWholesaleInbox) {
+        .posRegisterSheet(isPresented: $showsWholesaleInbox) {
             POSWholesaleRequestsSheet()
         }
         .sheet(isPresented: $showsItemPicker) {
@@ -4614,7 +4657,7 @@ struct AdminPOSFastSellView: View {
             )
         }
         .background(scannerPushLink)
-        .sheet(isPresented: $showsReservedLivePets) {
+        .posRegisterSheet(isPresented: $showsReservedLivePets) {
             POSReservedLivePetsView(
                 session: session,
                 allAccessories: viewModel.allAccessories,
@@ -4639,19 +4682,19 @@ struct AdminPOSFastSellView: View {
                 }
             )
         }
-        .sheet(isPresented: Binding(
+        .posRegisterSheet(isPresented: Binding(
             get: { unitPicker.isPresented },
             set: { if !$0 { unitPicker.close() } }
         )) {
             exactAnimalPickerSheet
         }
         .sheet(isPresented: Binding(
-            get: { variantPicker.isPresented },
+            get: { UIDevice.current.userInterfaceIdiom != .pad && variantPicker.isPresented },
             set: { if !$0 { variantPicker.close() } }
         ), onDismiss: completeVariantPickerHandoff) {
             variantPickerSheet
         }
-        .sheet(isPresented: Binding(
+        .posRegisterSheet(isPresented: Binding(
             get: { sellUnitPicker.isPresented },
             set: { if !$0 { sellUnitPicker.close() } }
         )) {
@@ -4903,6 +4946,166 @@ struct AdminPOSFastSellView: View {
         .accessibilityHidden(true)
     }
 
+    // Keep the grid mounted at its normal width so the same shelf and scroll
+    // position return when the cashier closes the option comparison.
+    private func registerCatalog(width: CGFloat, height: CGFloat, padCounter: Bool) -> some View {
+        ZStack {
+            VStack(spacing: 0) {
+                if padCounter {
+                    padCatalogControls(availableHeight: height)
+                } else {
+                    commandDeck(availableWidth: width, availableHeight: height)
+                }
+
+                if (viewModel.selectedPaymentMethod == "credit" && (viewModel.creditRecovery != nil || viewModel.creditRecoveryError != nil))
+                    || (viewModel.creditRecovery != nil && viewModel.creditRecovery?.approvalRequestJSON == nil) {
+                    let isApprovalRequired = viewModel.creditRecovery?.approvalRequestJSON != nil
+                    Button { viewModel.showsCreditCheckout = true } label: {
+                        Label(
+                            Language.get(isApprovalRequired ? "POS_Credit_ApprovalRequiredTitle" : "POS_Credit_RecoveryTitle", alter: nil),
+                            systemImage: isApprovalRequired ? "person.crop.circle.badge.checkmark" : "arrow.triangle.2.circlepath"
+                        )
+                        .font(AdminType.calloutBold).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, 16)
+                    }
+                    .disabled(viewModel.isCheckoutBusy)
+                    .accessibilityIdentifier("pos.credit.recovery")
+                }
+
+                if padCounter { commandRule } else { commandCatalogSeparator }
+
+                // `catalogGrid` owns its own empty presentation, and
+                // `commandStatusView` owns the loading/error banners, so the
+                // catalog has exactly one empty-state source of truth here.
+                catalogGrid(width: width, padCounter: padCounter)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .opacity(showsInlineVariants ? 0 : 1)
+            .disabled(showsInlineVariants)
+            .allowsHitTesting(!showsInlineVariants)
+            .accessibilityHidden(showsInlineVariants)
+
+            if showsInlineVariants {
+                HStack(spacing: 0) {
+                    if padCounter && width >= 640 && dynamicTypeSize < .xxLarge {
+                        variantCatalogContext
+                            .frame(width: min(336, width * 0.40))
+                        Divider().accessibilityHidden(true)
+                    }
+                    variantPickerSheet
+                        .accessibilityAction(.escape) { variantPicker.close() }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+            }
+        }
+    }
+
+    private var variantCatalogContext: some View {
+        let selectedID = "family:\(variantPicker.familyId ?? "")"
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    ForEach(viewModel.catalogDisplayItems) { item in
+                        HStack(spacing: 10) {
+                            POSCatalogThumbnail(accessory: item.primaryAccessory, contentMode: .fit)
+                                .frame(width: 48, height: 48)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.primaryAccessory.name)
+                                    .font(AdminType.subheadlineBold)
+                                    .foregroundStyle(commandInk)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(viewModel.priceText(for: item, currency: { formatCurrency($0) }))
+                                    .font(AdminType.footnote)
+                                    .monospacedDigit()
+                                    .foregroundStyle(commandMuted)
+                                    .environment(\.layoutDirection, .leftToRight)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(10)
+                        .background(item.id == selectedID ? AdminSurface.primarySoft : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .id(item.id)
+                    }
+                }
+                .padding(12)
+            }
+            .background(commandPaper)
+            .accessibilityHidden(true)
+            .onAppear { proxy.scrollTo(selectedID, anchor: .center) }
+        }
+    }
+
+    private func padRegisterHeader(width: CGFloat) -> some View {
+        HStack(spacing: 12) {
+            backButton
+            branchContextButton
+                .frame(maxWidth: .infinity, alignment: .leading)
+            sellTypeMenuButton
+                .frame(width: min(184, width * 0.195))
+            reservationsButton
+                .fixedSize(horizontal: true, vertical: false)
+            Divider().frame(height: 28).accessibilityHidden(true)
+            customerBarView
+                .frame(width: min(298, width * 0.255), alignment: .leading)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(commandPaper)
+        .overlay(alignment: .bottom) { commandRule }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func padCatalogControls(availableHeight: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            omniSearchAndFilterBar(padCounter: true)
+            if !isSearchFocused && trimmedCatalogQuery.isEmpty {
+                // At rest, avoid rescanning the catalog for counts on every cart edit.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 20) {
+                        ForEach(POSCatalogFilter.allCases) { filter in
+                            let selected = filter == viewModel.catalogFilter
+                            Button {
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                withAnimation(contextDisclosureAnimation) { viewModel.catalogFilter = filter }
+                            } label: {
+                                Text(Language.get(filter.titleKey, alter: filter.fallbackTitle))
+                                    .font(AdminType.subheadlineBold)
+                                    .foregroundStyle(selected ? commandAccent : commandMuted)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .overlay(alignment: .bottom) {
+                                        if selected { Capsule().fill(commandAccent).frame(height: 3) }
+                                    }
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Language.get("POS_CatalogFilterRail", alter: nil))
+            }
+            if scanAmbiguousMatches.isEmpty {
+                commandStatusView
+            } else {
+                // Ambiguous codes can resolve to an arbitrarily long list.
+                ScrollView(.vertical) {
+                    commandStatusView
+                }
+                .frame(height: min(200, max(100, availableHeight * 0.26)))
+                .posScrollDismissesKeyboardCompat()
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, isSearchFocused || !trimmedCatalogQuery.isEmpty ? 10 : 0)
+        .background(commandPaper)
+        .zIndex(10)
+    }
+
     private func commandDeck(availableWidth: CGFloat, availableHeight: CGFloat) -> some View {
         Group {
             if usesExpandedHeaderLayout {
@@ -4958,7 +5161,7 @@ struct AdminPOSFastSellView: View {
                         }
                     }
                     .zIndex(1)
-                omniSearchAndFilterBar
+                omniSearchAndFilterBar()
                     .padding(.top, isSearchFocused ? 6 : 4)
                     .padding(.bottom, isSearchFocused ? 12 : 14)
                     .zIndex(1)
@@ -5248,9 +5451,9 @@ struct AdminPOSFastSellView: View {
         isSearchFocused || !trimmedCatalogQuery.isEmpty || viewModel.catalogFilter != .all
     }
 
-    private var omniSearchAndFilterBar: some View {
+    private func omniSearchAndFilterBar(padCounter: Bool = false) -> some View {
         let query = trimmedCatalogQuery
-        let engaged = isProgressiveSearchEngaged
+        let engaged = padCounter ? (isSearchFocused || !query.isEmpty) : isProgressiveSearchEngaged
         let facetCounts = engaged ? viewModel.progressiveDisplayCounts(for: query) : [:]
         let quickHits: [POSCatalogDisplayItem] = (isSearchFocused && !query.isEmpty)
             ? Array(viewModel.buildCatalogDisplayItems(for: viewModel.catalogFilter, rawQuery: query).prefix(6))
@@ -5755,6 +5958,9 @@ struct AdminPOSFastSellView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundColor(AdminCommandInk.tertiary)
+                            .frame(minWidth: UIDevice.current.userInterfaceIdiom == .pad ? 44 : nil,
+                                   minHeight: UIDevice.current.userInterfaceIdiom == .pad ? 44 : nil)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Language.get("Dismiss", alter: "إغلاق"))
@@ -5904,7 +6110,7 @@ struct AdminPOSFastSellView: View {
     }
 
     @ViewBuilder
-    private func catalogGrid(width: CGFloat) -> some View {
+    private func catalogGrid(width: CGFloat, padCounter: Bool) -> some View {
         let items = viewModel.catalogDisplayItems
         if items.isEmpty && viewModel.allAccessories.isEmpty &&
             (viewModel.isCatalogLoading || viewModel.catalogErrorMessage != nil) {
@@ -5981,8 +6187,8 @@ struct AdminPOSFastSellView: View {
         } else {
             ScrollView {
                 LazyVGrid(
-                    columns: catalogGridColumns(width: width),
-                    spacing: 8
+                    columns: catalogGridColumns(width: width, padCounter: padCounter),
+                    spacing: padCounter ? 12 : 8
                 ) {
                     ForEach(items) { item in
                         POSCatalogTile(
@@ -6006,7 +6212,7 @@ struct AdminPOSFastSellView: View {
                             dismissKeyboard()
                         case .changed:
                             guard abs(translation.y) > abs(translation.x) else { return }
-                            handleCatalogDrag(translation.y)
+                            if !padCounter { handleCatalogDrag(translation.y) }
                         case .ended, .cancelled, .failed:
                             lastCatalogDragY = 0
                             catalogDirectionalTravel = 0
@@ -6021,7 +6227,12 @@ struct AdminPOSFastSellView: View {
         }
     }
 
-    private func catalogGridColumns(width: CGFloat) -> [GridItem] {
+    private func catalogGridColumns(width: CGFloat, padCounter: Bool) -> [GridItem] {
+        if padCounter {
+            let minimum: CGFloat = dynamicTypeSize >= .xLarge ? 214 : 190
+            let columns = min(5, max(2, Int((width - 12) / (minimum + 12))))
+            return Array(repeating: GridItem(.flexible(minimum: 0), spacing: 12), count: columns)
+        }
         let count = dynamicTypeSize.isAccessibilitySize ? 1 :
             (width < 360 || dynamicTypeSize >= .xxLarge ? 2 : 3)
         return Array(
@@ -6314,6 +6525,7 @@ private struct POSApexFlightDeck: View {
     let availableHeight: CGFloat
     var bottomSafeAreaInset: CGFloat = 0
     var isSidePanel: Bool = false
+    var isPadCounter: Bool = false
     let isSearching: Bool
     let endSearch: () -> Void
     let onOpenUnitPicker: (PetAccessory) -> Void
@@ -6336,6 +6548,7 @@ private struct POSApexFlightDeck: View {
     @State private var isTrayExpanded = false
     @State private var contentHeight: CGFloat = 112
     @State private var footerHeight: CGFloat = 66
+    @State private var padPaymentHeight: CGFloat = 396
 
     private var accentInk: Color {
         colorScheme == .dark ? Color(uiColor: .ppAccentText) : AdminSurface.primaryPressed
@@ -6374,6 +6587,62 @@ private struct POSApexFlightDeck: View {
             if !isSidePanel && !hasItems {
                 EmptyView()
             } else {
+                Group {
+                    if isPadCounter {
+                        padCheckout
+                    } else {
+                        compactCheckout
+                    }
+                }
+                .disabled(viewModel.isCheckoutBusy)
+                .background {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: POSCartAnchorKey.self, value: geometry.frame(in: .named(POSFastSellSpace.root)))
+                    }
+                }
+                .sheet(isPresented: $showsCustomCashSheet) { customCashSheet }
+                .fullScreenCover(isPresented: $isShowingScanner) {
+                    PPScannerView(
+                        cartTotal: viewModel.cartTotal,
+                        onAttach: { cheque in
+                            viewModel.attachedCheque = cheque
+                            isShowingScanner = false
+                        },
+                        onDismiss: { isShowingScanner = false }
+                    )
+                    .environment(\.layoutDirection, layoutDirection)
+                }
+            }
+        }
+        .onAppear { if isSidePanel { isTrayExpanded = true } }
+        .onChange(of: isSidePanel) { wide in
+            if wide { isTrayExpanded = true }
+        }
+        .onChange(of: hasItems) { populated in
+            if !populated {
+                tenderedAmount = nil
+                isCustomTender = false
+                isCartExpanded = false
+                isTrayExpanded = isSidePanel
+            } else if isSidePanel {
+                isTrayExpanded = true
+            }
+        }
+        .onChange(of: viewModel.cartItems.count) { newCount in
+            if newCount > 1 {
+                isCartExpanded = true
+            }
+        }
+        .onChange(of: isTrayExpanded) { expanded in
+            if expanded && viewModel.cartItems.count > 1 {
+                isCartExpanded = true
+            }
+        }
+        // An explicit tender is money the cashier entered. Keep it when the
+        // total changes; a shortage must never silently become exact payment.
+    }
+
+    private var compactCheckout: some View {
         VStack(spacing: 0) {
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: isTrayExpanded ? 12 : 8) {
@@ -6485,52 +6754,192 @@ private struct POSApexFlightDeck: View {
         }
         .padding(.horizontal, isSidePanel ? 10 : 0)
         .padding(.bottom, isSidePanel ? 8 : 0)
-        .disabled(viewModel.isCheckoutBusy)
+    }
+
+    private var basketRows: some View {
+        POSStackedCartDeck(
+            items: viewModel.cartItems,
+            currency: currency,
+            isExpanded: $isCartExpanded,
+            isPadCounter: isPadCounter,
+            onIncrease: { item in
+                if item.isIndividuallyTracked { onOpenUnitPicker(item.accessory) }
+                else { viewModel.increaseQuantity(item) }
+            },
+            onDecrease: { viewModel.decreaseQuantity($0) },
+            onRemove: { viewModel.removeFromCart($0) },
+            onOpenUnitPicker: onOpenUnitPicker,
+            onBringToFront: { viewModel.bringItemToFront($0) },
+            onTapQuantity: onTapQuantity,
+            onOpenSellUnitPicker: onOpenSellUnitPicker
+        )
+    }
+
+    // The basket scrolls independently when the actual translated total and
+    // payment controls fit. A short window gets one continuous reading order.
+    private var padCheckout: some View {
+        GeometryReader { bounds in
+            let pinAction = bounds.size.height >= 400
+            let pinPayment = bounds.size.height >= padPaymentHeight + 250
+            VStack(spacing: 0) {
+                if hasItems {
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            padCartHeading
+                            basketRows
+                            if !pinPayment { padPayment }
+                            if !pinAction { completionControl.padding(.vertical, 10) }
+                        }
+                    }
+                    .posScrollDismissesKeyboardCompat()
+                    if pinPayment { padPayment }
+                    if pinAction { completionControl.padding(.vertical, 10) }
+                } else {
+                    emptyCheckout
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(width: bounds.size.width, height: bounds.size.height)
+            .background(AdminSurface.surface)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(AdminSurface.hairline).frame(width: AdminStroke.thin)
+                    .accessibilityHidden(true)
+            }
+            .onPreferenceChange(POSCheckoutContentHeightKey.self) { height in
+                if height > 0, abs(height - padPaymentHeight) > 1 {
+                    padPaymentHeight = height
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("admin.pos.ipad.checkout")
+    }
+
+    private var padCartHeading: some View {
+        HStack(spacing: 8) {
+            Text(Language.get("POS_Cart", alter: nil))
+                .font(AdminType.headlineBold)
+                .accessibilityAddTraits(.isHeader)
+            Text(cartCountText)
+                .font(AdminType.subheadlineBold)
+                .monospacedDigit()
+                .foregroundStyle(AdminSurface.secondaryText)
+            Spacer(minLength: 0)
+            if viewModel.cartItems.count > 1 {
+                Button {
+                    withAnimation(motion) { isCartExpanded.toggle() }
+                } label: {
+                    Image(systemName: isCartExpanded ? "rectangle.compress.vertical" : "list.bullet")
+                        .frame(width: 44, height: 44)
+                        .foregroundStyle(accentInk)
+                }
+                .accessibilityLabel(Language.get(isCartExpanded ? "POS_Checkout_HideCart" : "POS_Checkout_ReviewCart", alter: nil))
+                .accessibilityValue(Language.get(isCartExpanded ? "POS_Checkout_Expanded" : "POS_Checkout_Collapsed", alter: nil))
+            }
+            Button(action: onClearCart) {
+                Image(systemName: "trash")
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(Language.get("POS_ClearCart", alter: nil))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
+    }
+
+    private var padPayment: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Divider().accessibilityHidden(true)
+            VStack(spacing: 0) {
+                padMoneyLine("POS_Subtotal", amount: viewModel.cartSubtotal)
+                    .padding(.bottom, 4)
+                padAdjustment(isDiscount: true)
+                padAdjustment(isDiscount: false)
+                padMoneyLine("POS_Checkout_AmountDue", amount: viewModel.cartTotal, total: true)
+                    .padding(.top, 4)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            paymentMethodSelector
+            paymentDetail
+            if let message = viewModel.creditAccessMessage {
+                paymentNote(icon: "lock.fill", text: message)
+                    .accessibilityIdentifier("pos.checkout.creditAccess")
+            }
+        }
+        .padding(.top, 6)
+        .fixedSize(horizontal: false, vertical: true)
         .background {
             GeometryReader { geometry in
-                Color.clear.preference(key: POSCartAnchorKey.self, value: geometry.frame(in: .named(POSFastSellSpace.root)))
+                Color.clear.preference(key: POSCheckoutContentHeightKey.self, value: geometry.size.height)
             }
         }
-        .sheet(isPresented: $showsCustomCashSheet) { customCashSheet }
-        .fullScreenCover(isPresented: $isShowingScanner) {
-            PPScannerView(
-                cartTotal: viewModel.cartTotal,
-                onAttach: { cheque in
-                    viewModel.attachedCheque = cheque
-                    isShowingScanner = false
-                },
-                onDismiss: { isShowingScanner = false }
-            )
-            .environment(\.layoutDirection, layoutDirection)
-        }
+    }
+
+    private func padMoneyLine(_ key: String, amount: Double, total: Bool = false) -> some View {
+        let label = Text(Language.get(key, alter: nil))
+            .font(total ? AdminType.calloutBold : AdminType.subheadline)
+        let value = Text(currency(amount))
+            .font(total ? PPBrandFont.bold(28, relativeTo: .title2) : AdminType.subheadlineBold)
+            .monospacedDigit()
+            .environment(\.layoutDirection, .leftToRight)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                label.fixedSize()
+                Spacer(minLength: 0)
+                value.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                label
+                value.fixedSize(horizontal: false, vertical: true)
             }
         }
-        .onAppear { if isSidePanel { isTrayExpanded = true } }
-        .onChange(of: isSidePanel) { wide in
-            if wide { isTrayExpanded = true }
-        }
-        .onChange(of: hasItems) { populated in
-            if !populated {
-                tenderedAmount = nil
-                isCustomTender = false
-                isCartExpanded = false
-                isTrayExpanded = isSidePanel
-            } else if isSidePanel {
-                isTrayExpanded = true
+        .foregroundStyle(AdminSurface.primaryText)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func padAdjustment(isDiscount: Bool) -> some View {
+        let amount = isDiscount ? viewModel.discountAmount : viewModel.deliveryFee
+        let title = Language.get(isDiscount ? "POS_Discount" : "POS_DeliveryFee", alter: nil)
+        return HStack(spacing: 0) {
+            Button(action: isDiscount ? onOpenDiscount : onOpenDeliveryFee) {
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(accentInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(accentInk)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityValue(amount > 0 ? (isDiscount ? "−" : "") + currency(amount) : "")
+            if amount > 0 {
+                Button {
+                    if isDiscount { viewModel.clearDiscount() } else { viewModel.clearDeliveryFee() }
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(Language.get(isDiscount ? "POS_RemoveDiscount" : "POS_RemoveDeliveryFee", alter: nil))
+            }
+            Spacer(minLength: 8)
+            if amount > 0 {
+                Text(verbatim: (isDiscount ? "−" : "") + currency(amount))
+                    .font(AdminType.subheadlineBold)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .monospacedDigit()
+                    .environment(\.layoutDirection, .leftToRight)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
             }
         }
-        .onChange(of: viewModel.cartItems.count) { newCount in
-            if newCount > 1 {
-                isCartExpanded = true
-            }
-        }
-        .onChange(of: isTrayExpanded) { expanded in
-            if expanded && viewModel.cartItems.count > 1 {
-                isCartExpanded = true
-            }
-        }
-        // An explicit tender is money the cashier entered. Keep it when the
-        // total changes; a shortage must never silently become exact payment.
+        .buttonStyle(.plain)
     }
 
     // Keep the tender and expanded state in the parent while the keyboard is up.
@@ -6747,21 +7156,7 @@ private struct POSApexFlightDeck: View {
 
     private var cartPeekDrawer: some View {
         VStack(spacing: 10) {
-            POSStackedCartDeck(
-                items: viewModel.cartItems,
-                currency: currency,
-                isExpanded: $isCartExpanded,
-                onIncrease: { item in
-                    if item.isIndividuallyTracked { onOpenUnitPicker(item.accessory) }
-                    else { viewModel.increaseQuantity(item) }
-                },
-                onDecrease: { viewModel.decreaseQuantity($0) },
-                onRemove: { viewModel.removeFromCart($0) },
-                onOpenUnitPicker: onOpenUnitPicker,
-                onBringToFront: { viewModel.bringItemToFront($0) },
-                onTapQuantity: onTapQuantity,
-                onOpenSellUnitPicker: onOpenSellUnitPicker
-            )
+            basketRows
             if viewModel.discountAmount > 0 || viewModel.deliveryFee > 0 {
                 HStack(spacing: 8) {
                     if viewModel.discountAmount > 0 {
@@ -6858,15 +7253,18 @@ private struct POSApexFlightDeck: View {
         }
     }
 
+    private var compactPadMethods: Bool {
+        isPadCounter && dynamicTypeSize <= .large && !usesOtherMethod
+    }
+
     private var paymentMethodSelector: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(Language.get("POS_PaymentMethod", alter: "Payment method"))
                 .font(AdminType.captionBold)
                 .foregroundColor(AdminSurface.secondaryText)
-            let columns = dynamicTypeSize.isAccessibilitySize
-                ? [GridItem(.flexible())]
-                : [GridItem(.flexible()), GridItem(.flexible())]
-            LazyVGrid(columns: columns, spacing: 10) {
+            let count = dynamicTypeSize.isAccessibilitySize ? 1 : (compactPadMethods ? 4 : 2)
+            let columns = Array(repeating: GridItem(.flexible(), spacing: compactPadMethods ? 4 : nil), count: count)
+            LazyVGrid(columns: columns, spacing: compactPadMethods ? 4 : 10) {
                 ForEach(primaryPaymentMethods, id: \.key) { method in
                     Button { selectMethod(method.key) } label: {
                         methodLabel(title: Language.get(method.title, alter: method.key), icon: method.icon,
@@ -6903,9 +7301,10 @@ private struct POSApexFlightDeck: View {
 
     private func methodLabel(title: String, icon: String, selected: Bool, disclosure: Bool = false, enabled: Bool = true) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold))
-            Text(title).font(AdminType.subheadlineBold).fixedSize(horizontal: false, vertical: true)
-            if disclosure { Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }
+            if !compactPadMethods { Image(systemName: icon).font(.system(size: 15, weight: .semibold)) }
+            Text(title).font(compactPadMethods ? AdminType.footnoteBold : AdminType.subheadlineBold)
+                .fixedSize(horizontal: false, vertical: true)
+            if disclosure && !compactPadMethods { Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }
         }
         .multilineTextAlignment(.center)
         .foregroundColor(enabled ? (selected ? accentInk : AdminSurface.primaryText) : AdminSurface.secondaryText)
@@ -6948,22 +7347,34 @@ private struct POSApexFlightDeck: View {
         }
     }
 
+    @ViewBuilder
+    private var tenderChoices: some View {
+        tenderButton(title: Language.get("POS_ExactCash", alter: "Exact amount"), selected: tenderedAmount == nil) {
+            tenderedAmount = nil
+            isCustomTender = false
+        }
+        ForEach(tenderSuggestions, id: \.self) { amount in
+            tenderButton(title: currency(amount), selected: !isCustomTender && tenderedAmount == amount) {
+                tenderedAmount = amount
+                isCustomTender = false
+            }
+        }
+        tenderButton(title: Language.get("POS_Custom", alter: "Custom"), selected: isCustomTender, icon: "square.and.pencil") {
+            showsCustomCashSheet = true
+        }
+    }
+
     private var cashTenderAssistantStrip: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    tenderButton(title: Language.get("POS_ExactCash", alter: "Exact amount"), selected: tenderedAmount == nil) {
-                        tenderedAmount = nil
-                        isCustomTender = false
+            Group {
+                if isPadCounter {
+                    let count = dynamicTypeSize <= .large ? tenderSuggestions.count + 2 : 2
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: count), spacing: 6) {
+                        tenderChoices
                     }
-                    ForEach(tenderSuggestions, id: \.self) { amount in
-                        tenderButton(title: currency(amount), selected: !isCustomTender && tenderedAmount == amount) {
-                            tenderedAmount = amount
-                            isCustomTender = false
-                        }
-                    }
-                    tenderButton(title: Language.get("POS_Custom", alter: "Custom"), selected: isCustomTender, icon: "square.and.pencil") {
-                        showsCustomCashSheet = true
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) { tenderChoices }
                     }
                 }
             }
@@ -6998,7 +7409,7 @@ private struct POSApexFlightDeck: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(label).font(AdminType.caption).foregroundColor(AdminSurface.secondaryText)
             Text(currency(amount))
-                .font(emphasis ? AdminType.headlineBold : AdminType.subheadlineBold)
+                .font(isPadCounter && emphasis ? PPBrandFont.bold(22, relativeTo: .title3) : (emphasis ? AdminType.headlineBold : AdminType.subheadlineBold))
                 .monospacedDigit()
                 .environment(\.layoutDirection, .leftToRight)
                 .fixedSize(horizontal: false, vertical: true)
@@ -7012,13 +7423,13 @@ private struct POSApexFlightDeck: View {
             withAnimation(motion, action)
         } label: {
             HStack(spacing: 5) {
-                if let icon { Image(systemName: icon) }
-                Text(title).fixedSize(horizontal: true, vertical: false)
+                if let icon, !isPadCounter { Image(systemName: icon) }
+                Text(title).fixedSize(horizontal: !isPadCounter, vertical: isPadCounter)
             }
             .font(AdminType.footnoteBold)
             .foregroundColor(selected ? accentInk : AdminSurface.primaryText)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
+            .padding(.horizontal, isPadCounter ? 4 : 12)
+            .frame(maxWidth: isPadCounter ? .infinity : nil, minHeight: 44)
             .background(selected ? AdminSurface.primarySoft : AdminSurface.control, in: Capsule())
             .overlay(Capsule().strokeBorder(selected ? AdminSurface.primary.opacity(0.6) : .clear, lineWidth: 1))
         }
@@ -7712,6 +8123,7 @@ private struct POSCustomCashSheet: View {
                 }
             }
         }
+        .posSingleColumnEditor()
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
     }
 }
@@ -7799,6 +8211,7 @@ private struct POSCustomCashSheet: View {
                 }
             }
         }
+        .posSingleColumnEditor()
     }
 
     @ViewBuilder
@@ -7928,6 +8341,7 @@ private struct POSSellUnitPickerSheet: View {
     @ObservedObject var viewModel: POSFastSellViewModel
     let currency: (Double) -> String
     let onClose: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var product: PetAccessory? { state.product }
     private var channel: POSSalesChannel { viewModel.salesChannel }
@@ -7979,6 +8393,257 @@ private struct POSSellUnitPickerSheet: View {
         guard let group = activeGroup else { return false }
         let requested = state.quantity * max(1, group.unitsPerGroup)
         return requested <= remainingBaseUnits && state.quantity > 0 && maxSelectableQuantity > 0
+    }
+
+    private var unitList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                unitChoices
+                unitQuantity
+            }
+            .padding(.horizontal, AdminSpacing.screenMargin)
+            .padding(.vertical, 12)
+        }
+    }
+
+    @ViewBuilder
+    private var unitChoices: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // Section Subtitle
+            Text(Language.get("POS_SelectSellUnit_Subtitle", alter: "اختر وحدة البيع المطلوبة لهذا الصنف"))
+                .font(AdminType.captionBold)
+                .foregroundColor(AdminSurface.secondaryText)
+                .padding(.top, 4)
+
+            // Units List
+            VStack(spacing: 10) {
+                ForEach(eligibleGroups) { group in
+                    let isSelected = (activeGroup?.id == group.id)
+                    let groupStock = remainingBaseUnits / max(1, group.unitsPerGroup)
+                    let groupPrice = (channel == .wholesale)
+                        ? (group.wholesalePrice > 0 ? group.wholesalePrice : (product?.pos_wholesalePrice() ?? 0.0))
+                        : (group.retailPrice > 0 ? group.retailPrice : (product?.pos_canonicalUnitPrice ?? 0.0))
+
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        state.selectedGroup = group
+                        let maxForThis = remainingBaseUnits / max(1, group.unitsPerGroup)
+                        if state.quantity > maxForThis && maxForThis > 0 {
+                            state.quantity = maxForThis
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            // Unit Icon Squircle
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(isSelected ? AdminSurface.primary.opacity(0.12) : AdminSurface.fieldBackground)
+                                    .frame(width: 40, height: 40)
+
+                                Image(systemName: group.unitsPerGroup > 1 ? "shippingbox.fill" : "circle.grid.2x1.fill")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.secondaryText)
+                            }
+
+                            // Names & Packaging Description
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(group.localizedName)
+                                        .font(AdminType.headlineBold)
+                                        .foregroundColor(AdminSurface.primaryText)
+
+                                    if group.unitsPerGroup > 1 {
+                                        Text(String(format: Language.get("POS_Unit_Pieces_Format", alter: "%d قطعة"), group.unitsPerGroup))
+                                            .font(Font.custom("Beiruti-Bold", size: 11))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 1.5)
+                                            .background(AdminSurface.primary.opacity(0.12), in: Capsule())
+                                            .foregroundColor(AdminSurface.primary)
+                                    } else {
+                                        Text(Language.get("POS_Unit_SinglePiece", alter: "قطعة واحدة"))
+                                            .font(Font.custom("Beiruti-Bold", size: 11))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 1.5)
+                                            .background(AdminSurface.fieldBackground, in: Capsule())
+                                            .foregroundColor(AdminSurface.secondaryText)
+                                    }
+
+                                    if (channel == .retail && group.defaultForRetail) {
+                                        Text(Language.get("POS_Unit_DefaultForRetail", alter: "افتراضي"))
+                                            .font(Font.custom("Beiruti-Bold", size: 10))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
+                                            .background(Color.blue.opacity(0.12), in: Capsule())
+                                            .foregroundColor(Color.blue)
+                                    } else if (channel == .wholesale && group.defaultForWholesale) {
+                                        Text(Language.get("POS_Unit_DefaultForWholesale", alter: "افتراضي للجملة"))
+                                            .font(Font.custom("Beiruti-Bold", size: 10))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
+                                            .background(Color.teal.opacity(0.12), in: Capsule())
+                                            .foregroundColor(Color.teal)
+                                    }
+                                }
+
+                                HStack(spacing: 6) {
+                                    if groupStock > 0 {
+                                        Text(String(format: Language.get("POS_Unit_AvailablePackages_Format", alter: "%d متاح"), groupStock))
+                                            .font(AdminType.caption)
+                                            .foregroundColor(Color(red: 0.1, green: 0.72, blue: 0.45))
+                                    } else {
+                                        Text(Language.get("POS_UnitOutOfStock", alter: "نفد من المخزون"))
+                                            .font(AdminType.captionBold)
+                                            .foregroundColor(.red)
+                                    }
+
+                                    if !group.barcode.isEmpty {
+                                        Text("• " + group.barcode)
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .foregroundColor(AdminSurface.secondaryText)
+                                    }
+                                }
+                            }
+
+                            Spacer()
+
+                            // Price & Selection Indicator
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(currency(groupPrice))
+                                    .font(AdminType.calloutBold)
+                                    .foregroundColor(AdminSurface.primaryText)
+
+                                if group.unitsPerGroup > 1 {
+                                    Text(String(format: Language.get("POS_Unit_PricePerPiece_Format", alter: "(%.2f ر.ق / قطعة)"), groupPrice / Double(group.unitsPerGroup)))
+                                        .font(Font.custom("Beiruti-Regular", size: 11))
+                                        .foregroundColor(AdminSurface.secondaryText)
+                                }
+                            }
+
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.hairline)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .background(isSelected ? AdminSurface.primary.opacity(0.06) : AdminSurface.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(isSelected ? AdminSurface.primary : AdminSurface.hairline, lineWidth: isSelected ? 2 : 1)
+                        )
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var unitQuantity: some View {
+        // Quantity Card
+        if let group = activeGroup {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Language.get("Quantity", alter: "الكمية"))
+                            .font(AdminType.subheadlineBold)
+                            .foregroundColor(AdminSurface.primaryText)
+
+                        if group.unitsPerGroup > 1 {
+                            Text(String(format: Language.get("POS_SelectedUnitsCount_Format", alter: "%d وحدة = %d قطعة"), state.quantity, state.quantity * group.unitsPerGroup))
+                                .font(AdminType.caption2Bold)
+                                .foregroundColor(AdminSurface.primary)
+                        }
+                    }
+
+                    Spacer()
+
+                    // Stepper
+                    HStack(spacing: 8) {
+                        Button {
+                            if state.quantity > 1 {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                state.quantity -= 1
+                            }
+                        } label: {
+                            Image(systemName: "minus")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(state.quantity > 1 ? AdminSurface.primary : AdminSurface.secondaryText.opacity(0.4))
+                                .frame(width: 34, height: 34)
+                                .background(AdminSurface.fieldBackground, in: Circle())
+                        }
+                        .disabled(state.quantity <= 1)
+
+                        Text("\(state.quantity)")
+                            .font(AdminType.headlineBold)
+                            .foregroundColor(AdminSurface.primaryText)
+                            .monospacedDigit()
+                            .frame(minWidth: 36, alignment: .center)
+
+                        Button {
+                            if state.quantity < maxSelectableQuantity {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                state.quantity += 1
+                            } else {
+                                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                            }
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(state.quantity < maxSelectableQuantity ? .white : .white.opacity(0.5))
+                                .frame(width: 34, height: 34)
+                                .background(state.quantity < maxSelectableQuantity ? AdminSurface.primary : AdminSurface.control, in: Circle())
+                        }
+                        .disabled(state.quantity >= maxSelectableQuantity)
+                    }
+                    .padding(4)
+                    .background(AdminSurface.fieldBackground.opacity(0.5), in: Capsule())
+                }
+
+                // Quick presets
+                HStack(spacing: 8) {
+                    presetButton(title: "+1", delta: 1)
+                    presetButton(title: "+2", delta: 2)
+                    presetButton(title: "+5", delta: 5)
+                    if maxSelectableQuantity > 0 {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            state.quantity = maxSelectableQuantity
+                        } label: {
+                            Text(String(format: Language.get("Max_Stock_Format", alter: "كامل المخزون (%d)"), maxSelectableQuantity))
+                                .font(AdminType.caption2Bold)
+                                .foregroundColor(AdminSurface.primary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(AdminSurface.primary.opacity(0.10), in: Capsule())
+                        }
+                    }
+                }
+
+                if !isStockSufficient {
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(.red)
+                        Text(String(format: Language.get("POS_InsufficientBranchStockForUnit", alter: "المخزون المتاح في الفرع لا يكفي (%d قطعة)."), remainingBaseUnits))
+                            .font(AdminType.captionBold)
+                            .foregroundColor(.red)
+                    }
+                }
+
+                if let err = state.errorMessage {
+                    Text(err)
+                        .font(AdminType.captionBold)
+                        .foregroundColor(.red)
+                }
+            }
+            .padding(14)
+            .background(AdminSurface.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(AdminSurface.hairline, lineWidth: 1)
+            )
+        }
     }
 
     var body: some View {
@@ -8036,243 +8701,22 @@ private struct POSSellUnitPickerSheet: View {
                     Divider().background(AdminSurface.hairline)
                 }
 
-                // Scrollable Content
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        // Section Subtitle
-                        Text(Language.get("POS_SelectSellUnit_Subtitle", alter: "اختر وحدة البيع المطلوبة لهذا الصنف"))
-                            .font(AdminType.captionBold)
-                            .foregroundColor(AdminSurface.secondaryText)
-                            .padding(.top, 4)
-
-                        // Units List
-                        VStack(spacing: 10) {
-                            ForEach(eligibleGroups) { group in
-                                let isSelected = (activeGroup?.id == group.id)
-                                let groupStock = remainingBaseUnits / max(1, group.unitsPerGroup)
-                                let groupPrice = (channel == .wholesale)
-                                    ? (group.wholesalePrice > 0 ? group.wholesalePrice : (product?.pos_wholesalePrice() ?? 0.0))
-                                    : (group.retailPrice > 0 ? group.retailPrice : (product?.pos_canonicalUnitPrice ?? 0.0))
-
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    state.selectedGroup = group
-                                    let maxForThis = remainingBaseUnits / max(1, group.unitsPerGroup)
-                                    if state.quantity > maxForThis && maxForThis > 0 {
-                                        state.quantity = maxForThis
-                                    }
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        // Unit Icon Squircle
-                                        ZStack {
-                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .fill(isSelected ? AdminSurface.primary.opacity(0.12) : AdminSurface.fieldBackground)
-                                                .frame(width: 40, height: 40)
-
-                                            Image(systemName: group.unitsPerGroup > 1 ? "shippingbox.fill" : "circle.grid.2x1.fill")
-                                                .font(.system(size: 16, weight: .semibold))
-                                                .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.secondaryText)
-                                        }
-
-                                        // Names & Packaging Description
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            HStack(spacing: 6) {
-                                                Text(group.localizedName)
-                                                    .font(AdminType.headlineBold)
-                                                    .foregroundColor(AdminSurface.primaryText)
-
-                                                if group.unitsPerGroup > 1 {
-                                                    Text(String(format: Language.get("POS_Unit_Pieces_Format", alter: "%d قطعة"), group.unitsPerGroup))
-                                                        .font(Font.custom("Beiruti-Bold", size: 11))
-                                                        .padding(.horizontal, 6)
-                                                        .padding(.vertical, 1.5)
-                                                        .background(AdminSurface.primary.opacity(0.12), in: Capsule())
-                                                        .foregroundColor(AdminSurface.primary)
-                                                } else {
-                                                    Text(Language.get("POS_Unit_SinglePiece", alter: "قطعة واحدة"))
-                                                        .font(Font.custom("Beiruti-Bold", size: 11))
-                                                        .padding(.horizontal, 6)
-                                                        .padding(.vertical, 1.5)
-                                                        .background(AdminSurface.fieldBackground, in: Capsule())
-                                                        .foregroundColor(AdminSurface.secondaryText)
-                                                }
-
-                                                if (channel == .retail && group.defaultForRetail) {
-                                                    Text(Language.get("POS_Unit_DefaultForRetail", alter: "افتراضي"))
-                                                        .font(Font.custom("Beiruti-Bold", size: 10))
-                                                        .padding(.horizontal, 5)
-                                                        .padding(.vertical, 1)
-                                                        .background(Color.blue.opacity(0.12), in: Capsule())
-                                                        .foregroundColor(Color.blue)
-                                                } else if (channel == .wholesale && group.defaultForWholesale) {
-                                                    Text(Language.get("POS_Unit_DefaultForWholesale", alter: "افتراضي للجملة"))
-                                                        .font(Font.custom("Beiruti-Bold", size: 10))
-                                                        .padding(.horizontal, 5)
-                                                        .padding(.vertical, 1)
-                                                        .background(Color.teal.opacity(0.12), in: Capsule())
-                                                        .foregroundColor(Color.teal)
-                                                }
-                                            }
-
-                                            HStack(spacing: 6) {
-                                                if groupStock > 0 {
-                                                    Text(String(format: Language.get("POS_Unit_AvailablePackages_Format", alter: "%d متاح"), groupStock))
-                                                        .font(AdminType.caption)
-                                                        .foregroundColor(Color(red: 0.1, green: 0.72, blue: 0.45))
-                                                } else {
-                                                    Text(Language.get("POS_UnitOutOfStock", alter: "نفد من المخزون"))
-                                                        .font(AdminType.captionBold)
-                                                        .foregroundColor(.red)
-                                                }
-
-                                                if !group.barcode.isEmpty {
-                                                    Text("• " + group.barcode)
-                                                        .font(.system(size: 10, design: .monospaced))
-                                                        .foregroundColor(AdminSurface.secondaryText)
-                                                }
-                                            }
-                                        }
-
-                                        Spacer()
-
-                                        // Price & Selection Indicator
-                                        VStack(alignment: .trailing, spacing: 2) {
-                                            Text(currency(groupPrice))
-                                                .font(AdminType.calloutBold)
-                                                .foregroundColor(AdminSurface.primaryText)
-
-                                            if group.unitsPerGroup > 1 {
-                                                Text(String(format: Language.get("POS_Unit_PricePerPiece_Format", alter: "(%.2f ر.ق / قطعة)"), groupPrice / Double(group.unitsPerGroup)))
-                                                    .font(Font.custom("Beiruti-Regular", size: 11))
-                                                    .foregroundColor(AdminSurface.secondaryText)
-                                            }
-                                        }
-
-                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                            .font(.system(size: 20, weight: .bold))
-                                            .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.hairline)
-                                    }
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 12)
-                                    .background(isSelected ? AdminSurface.primary.opacity(0.06) : AdminSurface.surface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .stroke(isSelected ? AdminSurface.primary : AdminSurface.hairline, lineWidth: isSelected ? 2 : 1)
-                                    )
-                                }
-                                .buttonStyle(PlainButtonStyle())
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    GeometryReader { bounds in
+                        if bounds.size.width >= 750 && dynamicTypeSize < .xxLarge {
+                            HStack(alignment: .top, spacing: 0) {
+                                ScrollView { unitChoices.padding(16) }
+                                ScrollView { unitQuantity.padding(16) }
+                                    .frame(width: min(408, bounds.size.width * 0.47))
                             }
-                        }
-
-                        // Quantity Card
-                        if let group = activeGroup {
-                            VStack(alignment: .leading, spacing: 12) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(Language.get("Quantity", alter: "الكمية"))
-                                            .font(AdminType.subheadlineBold)
-                                            .foregroundColor(AdminSurface.primaryText)
-
-                                        if group.unitsPerGroup > 1 {
-                                            Text(String(format: Language.get("POS_SelectedUnitsCount_Format", alter: "%d وحدة = %d قطعة"), state.quantity, state.quantity * group.unitsPerGroup))
-                                                .font(AdminType.caption2Bold)
-                                                .foregroundColor(AdminSurface.primary)
-                                        }
-                                    }
-
-                                    Spacer()
-
-                                    // Stepper
-                                    HStack(spacing: 8) {
-                                        Button {
-                                            if state.quantity > 1 {
-                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                                state.quantity -= 1
-                                            }
-                                        } label: {
-                                            Image(systemName: "minus")
-                                                .font(.system(size: 13, weight: .bold))
-                                                .foregroundColor(state.quantity > 1 ? AdminSurface.primary : AdminSurface.secondaryText.opacity(0.4))
-                                                .frame(width: 34, height: 34)
-                                                .background(AdminSurface.fieldBackground, in: Circle())
-                                        }
-                                        .disabled(state.quantity <= 1)
-
-                                        Text("\(state.quantity)")
-                                            .font(AdminType.headlineBold)
-                                            .foregroundColor(AdminSurface.primaryText)
-                                            .monospacedDigit()
-                                            .frame(minWidth: 36, alignment: .center)
-
-                                        Button {
-                                            if state.quantity < maxSelectableQuantity {
-                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                                state.quantity += 1
-                                            } else {
-                                                UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                                            }
-                                        } label: {
-                                            Image(systemName: "plus")
-                                                .font(.system(size: 13, weight: .bold))
-                                                .foregroundColor(state.quantity < maxSelectableQuantity ? .white : .white.opacity(0.5))
-                                                .frame(width: 34, height: 34)
-                                                .background(state.quantity < maxSelectableQuantity ? AdminSurface.primary : AdminSurface.control, in: Circle())
-                                        }
-                                        .disabled(state.quantity >= maxSelectableQuantity)
-                                    }
-                                    .padding(4)
-                                    .background(AdminSurface.fieldBackground.opacity(0.5), in: Capsule())
-                                }
-
-                                // Quick presets
-                                HStack(spacing: 8) {
-                                    presetButton(title: "+1", delta: 1)
-                                    presetButton(title: "+2", delta: 2)
-                                    presetButton(title: "+5", delta: 5)
-                                    if maxSelectableQuantity > 0 {
-                                        Button {
-                                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                            state.quantity = maxSelectableQuantity
-                                        } label: {
-                                            Text(String(format: Language.get("Max_Stock_Format", alter: "كامل المخزون (%d)"), maxSelectableQuantity))
-                                                .font(AdminType.caption2Bold)
-                                                .foregroundColor(AdminSurface.primary)
-                                                .padding(.horizontal, 10)
-                                                .padding(.vertical, 6)
-                                                .background(AdminSurface.primary.opacity(0.10), in: Capsule())
-                                        }
-                                    }
-                                }
-
-                                if !isStockSufficient {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "exclamationmark.triangle.fill")
-                                            .font(.system(size: 11))
-                                            .foregroundColor(.red)
-                                        Text(String(format: Language.get("POS_InsufficientBranchStockForUnit", alter: "المخزون المتاح في الفرع لا يكفي (%d قطعة)."), remainingBaseUnits))
-                                            .font(AdminType.captionBold)
-                                            .foregroundColor(.red)
-                                    }
-                                }
-
-                                if let err = state.errorMessage {
-                                    Text(err)
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(.red)
-                                }
-                            }
-                            .padding(14)
-                            .background(AdminSurface.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(AdminSurface.hairline, lineWidth: 1)
-                            )
+                            .frame(maxWidth: 1024)
+                            .frame(maxWidth: .infinity)
+                        } else {
+                            unitList
                         }
                     }
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.vertical, 12)
+                } else {
+                    unitList
                 }
 
                 // Bottom Action Bar
@@ -8336,6 +8780,7 @@ private struct POSSellUnitPickerSheet: View {
                 }
             }
         }
+        .posSingleColumnEditor()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
@@ -8477,64 +8922,103 @@ private struct POSVariantPickerSheet: View {
     }
 
     var body: some View {
+        Group {
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                pickerContent
+            } else {
+                pickerContent
+                    .presentationDetents(detents)
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(30)
+            }
+        }
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .accessibilityIdentifier("admin.pos.variants")
+    }
+
+    private var pickerContent: some View {
         VStack(spacing: 0) {
             sheetHeader
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let primary = variantPicker.primaryAccessory {
-                            productOverview(primary)
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                GeometryReader { bounds in
+                    let compare = bounds.size.width >= 590 && !variantPicker.members.isEmpty
+                        && dynamicTypeSize < .xxLarge && variantPicker.primaryAccessory != nil
+                    HStack(alignment: .top, spacing: 0) {
+                        if compare, let primary = variantPicker.primaryAccessory {
+                            ScrollView {
+                                productOverview(primary, comparing: true)
+                                    .padding(16)
+                            }
+                            .frame(width: min(268, bounds.size.width * 0.33))
+                            Divider().accessibilityHidden(true)
                         }
-                        if viewModel.isSaleExplicitlyDenied {
-                            Label(Language.get("POS_CheckoutPermissionDenied", alter: nil), systemImage: "lock.fill")
-                                .font(PPBrandFont.medium(size: 14, relativeTo: .subheadline))
-                                .foregroundStyle(AdminSurface.danger)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if let actionError {
-                            Label(actionError, systemImage: "exclamationmark.circle.fill")
-                                .font(PPBrandFont.medium(size: 14, relativeTo: .subheadline))
-                                .foregroundStyle(AdminSurface.danger)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("admin.pos.variants.error")
-                        }
-                        if variantPicker.members.isEmpty {
-                            emptyState
-                        } else {
-                            optionList
-                        }
+                        variantScroller(comparesSideBySide: compare)
                     }
-                    .frame(maxWidth: 640, alignment: .leading)
+                    .frame(maxWidth: 940)
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
-                    .padding(.bottom, 28)
                 }
-                .task(id: variantPicker.focusedAccessoryID) {
-                    guard let target = variantPicker.focusedAccessoryID else { return }
-                    // Native lazy rows need one layout pass. View-owned work is
-                    // cancelled on dismissal or when the target changes.
-                    do { try await Task.sleep(nanoseconds: 100_000_000) }
-                    catch { return }
-                    guard !Task.isCancelled,
-                          variantPicker.focusedAccessoryID == target,
-                          let matchedMember = variantPicker.members.first(where: { $0.accessoryID == target || $0.pos_variantRowKey == target }) else { return }
-                    if reduceMotion {
+            } else {
+                variantScroller(comparesSideBySide: false)
+            }
+        }
+        .background(AdminSurface.background)
+    }
+
+    @ViewBuilder
+    private var variantChoices: some View {
+        if viewModel.isSaleExplicitlyDenied {
+            Label(Language.get("POS_CheckoutPermissionDenied", alter: nil), systemImage: "lock.fill")
+                .font(PPBrandFont.medium(size: 14, relativeTo: .subheadline))
+                .foregroundStyle(AdminSurface.danger)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let actionError {
+            Label(actionError, systemImage: "exclamationmark.circle.fill")
+                .font(PPBrandFont.medium(size: 14, relativeTo: .subheadline))
+                .foregroundStyle(AdminSurface.danger)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("admin.pos.variants.error")
+        }
+        if variantPicker.members.isEmpty {
+            emptyState
+        } else {
+            optionList
+        }
+    }
+
+    private func variantScroller(comparesSideBySide: Bool) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !comparesSideBySide, let primary = variantPicker.primaryAccessory {
+                        productOverview(primary, comparing: UIDevice.current.userInterfaceIdiom == .pad && dynamicTypeSize < .xxLarge)
+                    }
+                    variantChoices
+                }
+                .frame(maxWidth: 640, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 28)
+            }
+            .task(id: variantPicker.focusedAccessoryID) {
+                guard let target = variantPicker.focusedAccessoryID else { return }
+                // Native lazy rows need one layout pass. View-owned work is
+                // cancelled on dismissal or when the target changes.
+                do { try await Task.sleep(nanoseconds: 100_000_000) }
+                catch { return }
+                guard !Task.isCancelled,
+                      variantPicker.focusedAccessoryID == target,
+                      let matchedMember = variantPicker.members.first(where: { $0.accessoryID == target || $0.pos_variantRowKey == target }) else { return }
+                if reduceMotion {
+                    proxy.scrollTo(matchedMember.pos_variantRowKey, anchor: .center)
+                } else {
+                    withAnimation(.easeOut(duration: 0.22)) {
                         proxy.scrollTo(matchedMember.pos_variantRowKey, anchor: .center)
-                    } else {
-                        withAnimation(.easeOut(duration: 0.22)) {
-                            proxy.scrollTo(matchedMember.pos_variantRowKey, anchor: .center)
-                        }
                     }
                 }
             }
         }
-        .background(AdminSurface.background)
-        .presentationDetents(detents)
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(30)
-        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        .accessibilityIdentifier("admin.pos.variants")
     }
 
     private var sheetHeader: some View {
@@ -8558,20 +9042,21 @@ private struct POSVariantPickerSheet: View {
             .accessibilityLabel(Language.get("Common_Close", alter: nil))
             .accessibilityIdentifier("admin.pos.variants.close")
         }
-        .frame(maxWidth: 640)
+        .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 900 : 640)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, 4)
     }
 
-    private func productOverview(_ primary: PetAccessory) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+    private func productOverview(_ primary: PetAccessory, comparing: Bool = false) -> some View {
+        let layout = comparing || dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
         return layout {
             POSCatalogThumbnail(accessory: primary, contentMode: .fit)
-                .frame(width: 64, height: 68)
+                .frame(width: comparing ? 160 : 64, height: comparing ? 160 : 68)
+                .frame(maxWidth: comparing ? .infinity : nil)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -8983,6 +9468,7 @@ private struct POSApexAnimalRegistrySheet: View {
     let onClose: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isSearchFocused: Bool = false
 
     private var rosePrimary: Color { Color(red: 0.88, green: 0.12, blue: 0.32) }
@@ -9256,6 +9742,25 @@ private struct POSApexAnimalRegistrySheet: View {
         .padding(.bottom, 6)
     }
 
+    private var specimenRows: some View {
+        ForEach(filteredUnits, id: \.unitID) { unit in
+            ApexAnimalSpecimenCard(
+                unit: unit,
+                isSelected: unitPicker.selectedUnitIDs.contains(unit.unitID),
+                productImageURL: heroImageURL,
+                currency: currency,
+                rosePrimary: rosePrimary,
+                emeraldReady: emeraldReady,
+                onToggle: {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
+                        unitPicker.toggle(unit.unitID)
+                    }
+                }
+            )
+        }
+    }
+
     // MARK: - Specimen Cards List
 
     private var specimenCardsList: some View {
@@ -9274,21 +9779,12 @@ private struct POSApexAnimalRegistrySheet: View {
                     .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
 
-                ForEach(filteredUnits, id: \.unitID) { unit in
-                    ApexAnimalSpecimenCard(
-                        unit: unit,
-                        isSelected: unitPicker.selectedUnitIDs.contains(unit.unitID),
-                        productImageURL: heroImageURL,
-                        currency: currency,
-                        rosePrimary: rosePrimary,
-                        emeraldReady: emeraldReady,
-                        onToggle: {
-                            UISelectionFeedbackGenerator().selectionChanged()
-                            withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-                                unitPicker.toggle(unit.unitID)
-                            }
-                        }
-                    )
+                if UIDevice.current.userInterfaceIdiom == .pad && dynamicTypeSize < .xxLarge {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 336), spacing: 12)], spacing: 12) {
+                        specimenRows
+                    }
+                } else {
+                    specimenRows
                 }
 
                 if unitPicker.hasMore {
@@ -10297,6 +10793,7 @@ private struct POSCartCardRow: View {
     let item: POSCartItem
     let currency: (Double) -> String
     var isFrontCard: Bool = true
+    var isPadCounter = false
     let onIncrease: () -> Void
     let onDecrease: () -> Void
     let onRemove: () -> Void
@@ -10314,7 +10811,29 @@ private struct POSCartCardRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if dynamicTypeSize.isAccessibilitySize {
+            if isPadCounter {
+                HStack(alignment: .top, spacing: 10) {
+                    productThumbnail
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            identity.frame(maxWidth: .infinity, alignment: .leading)
+                            lineAmount.layoutPriority(1)
+                        }
+                        if !item.isIndividuallyTracked { merchandiseDetails }
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 6) {
+                                if item.quantity > 1 { unitPrice.fixedSize() }
+                                Spacer(minLength: 0)
+                                editingControls.fixedSize()
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                if item.quantity > 1 { unitPrice }
+                                editingControls.frame(maxWidth: .infinity, alignment: .trailing)
+                            }
+                        }
+                    }
+                }
+            } else if dynamicTypeSize.isAccessibilitySize {
                 HStack(alignment: .top, spacing: 10) {
                     productThumbnail
                     identity.frame(maxWidth: .infinity, alignment: .leading)
@@ -10723,6 +11242,7 @@ private struct POSStackedCartDeck: View {
     let items: [POSCartItem]
     let currency: (Double) -> String
     @Binding var isExpanded: Bool
+    var isPadCounter = false
     let onIncrease: (POSCartItem) -> Void
     let onDecrease: (POSCartItem) -> Void
     let onRemove: (POSCartItem) -> Void
@@ -10780,6 +11300,7 @@ private struct POSStackedCartDeck: View {
             item: item,
             currency: currency,
             isFrontCard: true,
+            isPadCounter: isPadCounter,
             onIncrease: {
                 if item.isIndividuallyTracked {
                     onOpenUnitPicker(item.accessory)
@@ -10983,6 +11504,7 @@ struct POSDiscountSheet: View {
                 }
             }
         }
+        .posSingleColumnEditor()
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
     }
 

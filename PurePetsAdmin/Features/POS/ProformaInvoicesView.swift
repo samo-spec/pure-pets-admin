@@ -539,6 +539,7 @@ struct AdminProformaInvoicesView: View {
 
     // Presentation States
     @State private var selectedDossierInvoice: ProformaInvoice? = nil
+    @State private var previewID: String?
     @State private var invoiceForConversion: ProformaInvoice? = nil
     @State private var invoiceForCancel: ProformaInvoice? = nil
     @State private var actualReceiptForView: POSCompletedReceipt? = nil
@@ -649,23 +650,11 @@ struct AdminProformaInvoicesView: View {
                 VStack(spacing: 0) {
                     navigationHeaderView
 
-                    ScrollView(.vertical, showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 24) {
-                            PPAdminBranchSwitcherBar(style: .journal, horizontalPadding: 0)
-                            periodStatement
-                            receiptLocator
-                            ledgerSection
-                        }
-                        .frame(maxWidth: 760, alignment: .leading)
-                        .padding(.horizontal, AdminSpacing.screenMargin)
-                        .padding(.top, 20)
-                        .padding(.bottom, 24)
-                        .frame(maxWidth: .infinity)
-                    }
-                    .scrollDismissesKeyboard(.interactively)
-                    .refreshable {
-                        await store.load(branchId: activeBranchID)
-                    }
+                    POSJournalWorkspace(
+                        selection: currentPreview,
+                        journal: journalList,
+                        detail: journalReview
+                    )
                 }
 
                 // Copy Toast Notification
@@ -787,6 +776,7 @@ struct AdminProformaInvoicesView: View {
                         }
                     }
                 )
+                .posRegisterPage()
             }
             // Cancel Confirmation Sheet
             .sheet(item: $invoiceForCancel) { invoice in
@@ -819,9 +809,58 @@ struct AdminProformaInvoicesView: View {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { copyToastText = nil }
             }
         }
+        .onChange(of: activeBranchID) { _, _ in previewID = nil }
         .task(id: activeBranchID) {
             guard session.hasAnyPermission(["pos.view", "pos.sell"]) else { return }
             await store.load(branchId: activeBranchID)
+        }
+    }
+
+    private func currentPreview() -> ProformaInvoice? {
+        guard store.error == nil, !store.isLoading, store.branchId == activeBranchID else { return nil }
+        let visible = filteredInvoices
+        if let previewID, let match = visible.first(where: { $0.id == previewID }) { return match }
+        return visible.first
+    }
+
+    private func journalList(activeID: String?) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 24) {
+                PPAdminBranchSwitcherBar(style: .journal, horizontalPadding: 0)
+                periodStatement
+                receiptLocator
+                ledgerSection(previewID: activeID)
+            }
+            .frame(maxWidth: 760, alignment: .leading)
+            .padding(.horizontal, AdminSpacing.screenMargin)
+            .padding(.top, 20)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable {
+            await store.load(branchId: activeBranchID)
+        }
+    }
+
+    private func journalReview(_ invoice: ProformaInvoice) -> some View {
+        let status = ProformaDossierStatusKind.resolve(for: invoice)
+        return POSJournalReview(
+            number: invoice.displayNumber,
+            actionTitle: Language.get("Proforma_Card_TapToView", alter: "فتح تفاصيل الفاتورة وإجراءاتها"),
+            onOpen: {
+                isSearchFocused = false
+                selectedDossierInvoice = invoice
+            },
+            status: {
+                Label(status.localizedTitle, systemImage: status.iconName)
+                    .font(AdminType.captionBold)
+                    .foregroundStyle(AdminSurface.secondaryText)
+            }
+        ) {
+            DossierFinancialCard(invoice: invoice)
+            DossierItemsManifestCard(items: invoice.items, currency: invoice.currency)
+            DossierTermsCard(invoice: invoice)
         }
     }
 
@@ -1120,7 +1159,7 @@ struct AdminProformaInvoicesView: View {
     // MARK: - Ledger Section
 
     @ViewBuilder
-    private var ledgerSection: some View {
+    private func ledgerSection(previewID activeID: String?) -> some View {
         if let error = store.error {
             journalNotice(
                 symbol: "exclamationmark.triangle",
@@ -1184,10 +1223,15 @@ struct AdminProformaInvoicesView: View {
                             ForEach(group.invoices, id: \.id) { invoice in
                                 ProformaTransactionCard(
                                     invoice: invoice,
+                                    previewSelected: activeID.map { $0 == invoice.id },
                                     onTap: {
                                         isSearchFocused = false
                                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                        selectedDossierInvoice = invoice
+                                        if activeID != nil {
+                                            previewID = invoice.id
+                                        } else {
+                                            selectedDossierInvoice = invoice
+                                        }
                                     },
                                     onPrint: {
                                         isSearchFocused = false
@@ -1347,6 +1391,7 @@ struct AdminProformaInvoicesView: View {
 
 private struct ProformaTransactionCard: View {
     let invoice: ProformaInvoice
+    let previewSelected: Bool?
     let onTap: () -> Void
     let onPrint: () -> Void
     let onCopyID: (String) -> Void
@@ -1399,13 +1444,27 @@ private struct ProformaTransactionCard: View {
             }
             .buttonStyle(POSJournalButtonStyle())
             .accessibilityElement(children: .combine)
-            .accessibilityHint(Language.get("Proforma_Card_TapToView", alter: "فتح تفاصيل الفاتورة وإجراءاتها"))
+            .accessibilityAddTraits(previewSelected == true ? .isSelected : [])
+            .accessibilityHint(previewSelected == nil
+                ? Language.get("Proforma_Card_TapToView", alter: "فتح تفاصيل الفاتورة وإجراءاتها")
+                : Language.get("Proforma_Journal_OpenInvoice", alter: "مراجعة الفاتورة"))
 
             copyIdentityRow
             quickActionsRow
         }
         .padding(.vertical, 12)
         .multilineTextAlignment(.leading)
+        .background {
+            if previewSelected == true {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(AdminSurface.primarySoft)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(AdminSurface.primary).frame(width: 3).padding(.vertical, 12)
+                    }
+                    .padding(.horizontal, -9)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     private var cardContent: some View {
@@ -1602,10 +1661,6 @@ struct ProformaTransactionDossierSheet: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var isPad: Bool {
-        UIDevice.current.userInterfaceIdiom == .pad || (horizontalSizeClass == .regular && !typeSize.isAccessibilitySize)
-    }
-
     private var statusKind: ProformaDossierStatusKind {
         ProformaDossierStatusKind.resolve(for: invoice)
     }
@@ -1626,8 +1681,9 @@ struct ProformaTransactionDossierSheet: View {
     }
 
     var body: some View {
-        Group {
-            if isPad {
+        POSJournalViewport { width in
+            let regularNonPad = UIDevice.current.userInterfaceIdiom != .pad && horizontalSizeClass == .regular && !typeSize.isAccessibilitySize
+            if width != nil || regularNonPad {
                 ProformaTransactionDossier_iPad(
                     invoice: invoice,
                     statusKind: statusKind,
@@ -2605,63 +2661,60 @@ struct ProformaEditorStudioSheet: View {
 
                 // Body
                 if let draft = store.draft {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 18) {
-                            if store.confirmationPending {
-                                ProformaConfirmationPendingBanner(onRetry: { Task { await store.retryConfirmation() } })
-                            }
-
-                            if let err = store.error {
-                                ProformaErrorBanner(
-                                    message: err,
-                                    canRetry: store.canRetryMutation,
-                                    isConflict: store.errorIsConflict,
-                                    onRetry: { Task { await store.retryMutation() } },
-                                    onReload: { Task { await store.reloadSelection() } }
-                                )
-                            }
-
-                            // Customer Card
-                            ProformaCustomerStudioCard(
-                                customer: draft.customer,
-                                editable: editable,
-                                onSelect: { customerPicker = true },
-                                onRemove: { store.draft?.customer = nil }
-                            )
-
-                            // Line Items Workbench
-                            ProformaLineItemsStudio(
-                                items: bindingForItems(),
-                                currency: draft.currency,
-                                editable: editable,
-                                onAddItem: { catalogPicker = true },
-                                onRemoveItem: { item in
-                                    store.draft?.items.removeAll(where: { $0.id == item.id })
-                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                }
-                            )
-
-                            // Terms & Validity Presets
-                            ProformaTermsStudioCard(
-                                draft: bindingForDraft(),
-                                editable: editable
-                            )
-
-                            // Financial Summary
-                            ProformaFinancialSummaryCard(
-                                draft: draft,
-                                selected: store.selected,
-                                hasUnsaved: store.hasUnsavedChanges
-                            )
-
-                            Text(Language.get("Proforma_Disclosure", alter: "هذه فاتورة مبدئية وليست إثباتاً للدفع."))
-                                .font(AdminType.caption)
-                                .foregroundStyle(AdminSurface.secondaryText)
-                                .padding(.top, 4)
-
-                            Spacer().frame(height: 80)
+                    POSJournalForm(alignment: .leading, spacing: 18) {
+                        if store.confirmationPending {
+                            ProformaConfirmationPendingBanner(onRetry: { Task { await store.retryConfirmation() } })
                         }
-                        .padding(AdminSpacing.screenMargin)
+
+                        if let err = store.error {
+                            ProformaErrorBanner(
+                                message: err,
+                                canRetry: store.canRetryMutation,
+                                isConflict: store.errorIsConflict,
+                                onRetry: { Task { await store.retryMutation() } },
+                                onReload: { Task { await store.reloadSelection() } }
+                            )
+                        }
+
+                        // Customer Card
+                        ProformaCustomerStudioCard(
+                            customer: draft.customer,
+                            editable: editable,
+                            onSelect: { customerPicker = true },
+                            onRemove: { store.draft?.customer = nil }
+                        )
+
+                        // Line Items Workbench
+                        ProformaLineItemsStudio(
+                            items: bindingForItems(),
+                            currency: draft.currency,
+                            editable: editable,
+                            onAddItem: { catalogPicker = true },
+                            onRemoveItem: { item in
+                                store.draft?.items.removeAll(where: { $0.id == item.id })
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            }
+                        )
+                    } trailing: {
+                        // Terms & Validity Presets
+                        ProformaTermsStudioCard(
+                            draft: bindingForDraft(),
+                            editable: editable
+                        )
+
+                        // Financial Summary
+                        ProformaFinancialSummaryCard(
+                            draft: draft,
+                            selected: store.selected,
+                            hasUnsaved: store.hasUnsavedChanges
+                        )
+
+                        Text(Language.get("Proforma_Disclosure", alter: "هذه فاتورة مبدئية وليست إثباتاً للدفع."))
+                            .font(AdminType.caption)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                            .padding(.top, 4)
+
+                        Spacer().frame(height: 80)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .safeAreaInset(edge: .bottom) {
@@ -2698,7 +2751,7 @@ struct ProformaEditorStudioSheet: View {
             }
         }
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        .sheet(isPresented: $customerPicker) {
+        .posRegisterSheet(isPresented: $customerPicker) {
             POSCustomerPickerSheet(
                 currentSelected: store.draft?.customer?.pickerRecord,
                 canCreateCustomer: canWrite,
@@ -2709,7 +2762,7 @@ struct ProformaEditorStudioSheet: View {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             }
         }
-        .sheet(isPresented: $catalogPicker) {
+        .posRegisterSheet(isPresented: $catalogPicker) {
             ProformaCatalogSheet(
                 store: store,
                 kindsProvider: kindsProvider,
@@ -2948,7 +3001,7 @@ struct ProformaCatalogSheet: View {
 
     private var catalogGridColumns: [GridItem] {
         if UIDevice.current.userInterfaceIdiom == .pad {
-            return Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+            return [GridItem(.adaptive(minimum: 150), spacing: 8)]
         } else {
             return [
                 GridItem(.flexible(), spacing: 8),
@@ -3353,8 +3406,7 @@ struct ProformaConversionSheet: View {
                 .padding(.top, 16)
                 .padding(.bottom, 10)
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                POSJournalForm(alignment: .leading, spacing: 20, top: 24, bottom: 24, horizontal: 24) {
                     // Document Header
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -3382,7 +3434,7 @@ struct ProformaConversionSheet: View {
                     Text(Language.get("Proforma_ConvertWarning", alter: "أكّد البيع بعد استلام الدفع فقط. يخصم التحويل المخزون المتاح ويُنشئ البيع الفعلي."))
                         .font(PPBeirutiFont.regular(13.5, relativeTo: .footnote))
                         .foregroundStyle(AdminSurface.secondaryText)
-
+                } trailing: {
                     // Payment Method
                     VStack(alignment: .leading, spacing: 8) {
                         Text(Language.get("Proforma_Payment", alter: "طريقة الدفع"))
@@ -3507,10 +3559,8 @@ struct ProformaConversionSheet: View {
                     .disabled(store.isLocked || !isValidCash || invoice.status != .issued || isConverting)
                     .padding(.top, 10)
                 }
-                .padding(24)
             }
         }
-    }
     .onAppear {
         cashReceived = ProformaDecimal.string(invoiceTotalDecimal)
     }
@@ -3659,89 +3709,103 @@ struct ProformaCancelConfirmationSheet: View {
                 .padding(.top, 16)
                 .padding(.bottom, 10)
 
-                VStack(spacing: 20) {
-                Image(systemName: "xmark.octagon.fill")
-                    .font(.system(size: 52))
-                    .foregroundColor(AdminSurface.danger)
-                    .padding(.top, 24)
-
-                VStack(spacing: 8) {
-                    Text(Language.get("Proforma_CancelInvoice_Title", alter: "إلغاء الفاتورة المبدئية؟"))
-                        .font(PPBeirutiFont.bold(20, relativeTo: .title3))
-                        .foregroundColor(AdminSurface.primaryText)
-
-                    Text(Language.get("Proforma_CancelInvoice_Message", alter: "يبقى المستند المحفوظ في القائمة بحالة ملغاة. لا يُنشأ بيع ولا حركة مخزون."))
-                        .font(AdminType.body)
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                }
-
-                HStack {
-                    Text(invoice.displayNumber)
-                        .font(PPBeirutiFont.bold(17, relativeTo: .headline))
-                        .environment(\.layoutDirection, .leftToRight)
-                    Spacer()
-                    POSJournalAmount(value: Double(invoice.totals.totalMinor) / 100.0, currency: invoice.currency)
-                }
-                .padding(16)
-                .background(AdminSurface.backgroundSecondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .padding(.horizontal, 20)
-
-                Spacer()
-
-                VStack(spacing: 12) {
-                    if let error = store.error {
-                        HStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundColor(AdminSurface.danger)
-                            Text(error)
-                                .font(PPBeirutiFont.regular(13, relativeTo: .caption))
-                                .foregroundColor(AdminSurface.danger)
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    GeometryReader { pane in
+                        ScrollView {
+                            cancellationContent
+                                .frame(maxWidth: 560, minHeight: pane.size.height)
+                                .frame(maxWidth: .infinity)
                         }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(AdminSurface.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-
-                    Button {
-                        promptDestructiveCancel()
-                    } label: {
-                        HStack(spacing: 8) {
-                            if isCancelling {
-                                ProgressView().tint(.white)
-                            } else {
-                                Image(systemName: "xmark.circle.fill")
-                            }
-                            Text(Language.get("Proforma_CancelInvoice", alter: "تأكيد إلغاء الفاتورة"))
-                                .font(PPBeirutiFont.bold(16, relativeTo: .headline))
-                        }
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background(isCancelling ? AdminSurface.secondaryText : AdminSurface.danger, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isCancelling)
-
-                    Button {
-                        dismiss()
-                    } label: {
-                        Text(Language.get("Cancel", alter: "تراجع"))
-                            .font(PPBeirutiFont.bold(16, relativeTo: .headline))
-                            .foregroundColor(AdminSurface.primaryText)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isCancelling)
+                } else {
+                    cancellationContent
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)
             }
         }
     }
-}
+
+    private var cancellationContent: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "xmark.octagon.fill")
+                .font(.system(size: 52))
+                .foregroundColor(AdminSurface.danger)
+                .padding(.top, 24)
+
+            VStack(spacing: 8) {
+                Text(Language.get("Proforma_CancelInvoice_Title", alter: "إلغاء الفاتورة المبدئية؟"))
+                    .font(PPBeirutiFont.bold(20, relativeTo: .title3))
+                    .foregroundColor(AdminSurface.primaryText)
+
+                Text(Language.get("Proforma_CancelInvoice_Message", alter: "يبقى المستند المحفوظ في القائمة بحالة ملغاة. لا يُنشأ بيع ولا حركة مخزون."))
+                    .font(AdminType.body)
+                    .foregroundColor(AdminSurface.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
+
+            HStack {
+                Text(invoice.displayNumber)
+                    .font(PPBeirutiFont.bold(17, relativeTo: .headline))
+                    .environment(\.layoutDirection, .leftToRight)
+                Spacer()
+                POSJournalAmount(value: Double(invoice.totals.totalMinor) / 100.0, currency: invoice.currency)
+            }
+            .padding(16)
+            .background(AdminSurface.backgroundSecondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 20)
+
+            Spacer()
+
+            VStack(spacing: 12) {
+                if let error = store.error {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(AdminSurface.danger)
+                        Text(error)
+                            .font(PPBeirutiFont.regular(13, relativeTo: .caption))
+                            .foregroundColor(AdminSurface.danger)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AdminSurface.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+
+                Button {
+                    promptDestructiveCancel()
+                } label: {
+                    HStack(spacing: 8) {
+                        if isCancelling {
+                            ProgressView().tint(.white)
+                        } else {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        Text(Language.get("Proforma_CancelInvoice", alter: "تأكيد إلغاء الفاتورة"))
+                            .font(PPBeirutiFont.bold(16, relativeTo: .headline))
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(isCancelling ? AdminSurface.secondaryText : AdminSurface.danger, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(isCancelling)
+
+                Button {
+                    dismiss()
+                } label: {
+                    Text(Language.get("Cancel", alter: "تراجع"))
+                        .font(PPBeirutiFont.bold(16, relativeTo: .headline))
+                        .foregroundColor(AdminSurface.primaryText)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                }
+                .buttonStyle(.plain)
+                .disabled(isCancelling)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
+        }
+    }
 
     private func promptDestructiveCancel() {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()

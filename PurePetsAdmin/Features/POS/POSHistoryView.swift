@@ -730,6 +730,145 @@ private struct POSHistoryDayGroup: Identifiable {
     }
 }
 
+// MARK: - Journal workspace shared by sales and quotations
+
+/// The available window may be much narrower than the physical iPad screen.
+struct POSJournalViewport<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ViewBuilder let content: (CGFloat?) -> Content
+
+    var body: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            GeometryReader { viewport in
+                let width = viewport.size.width
+                content(width >= 800 && typeSize < .xxxLarge ? width : nil)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else {
+            content(nil)
+        }
+    }
+}
+
+/// Preserve the original reading order on compact presentations. On a wide
+/// canvas a long manifest can scroll without pushing the other controls away.
+struct POSJournalForm<Leading: View, Trailing: View>: View {
+    var alignment: HorizontalAlignment = .center
+    let spacing: CGFloat
+    var top: CGFloat = AdminSpacing.screenMargin
+    var bottom: CGFloat = AdminSpacing.screenMargin
+    var horizontal: CGFloat = AdminSpacing.screenMargin
+    @ViewBuilder let leading: () -> Leading
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        POSJournalViewport { width in
+            if width != nil {
+                HStack(alignment: .top, spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: alignment, spacing: spacing) { leading() }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(AdminSpacing.screenMargin)
+                    }
+                    Divider().overlay(AdminSurface.hairline)
+                    ScrollView {
+                        VStack(alignment: alignment, spacing: spacing) { trailing() }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(AdminSpacing.screenMargin)
+                    }
+                }
+                .frame(maxWidth: 1320)
+            } else {
+                ScrollView {
+                    VStack(alignment: alignment, spacing: spacing) {
+                        leading()
+                        trailing()
+                    }
+                    .padding(.horizontal, horizontal)
+                    .padding(.top, top)
+                    .padding(.bottom, bottom)
+                }
+            }
+        }
+    }
+}
+
+/// Only the detail scroll position belongs to the selected document.
+/// The journal keeps its focus, refresh owner and scroll position across selections.
+struct POSJournalWorkspace<Record: Identifiable, Journal: View, Detail: View>: View where Record.ID == String {
+    let selection: () -> Record?
+    let journal: (String?) -> Journal
+    let detail: (Record) -> Detail
+
+    var body: some View {
+        POSJournalViewport { width in
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                let record = width == nil ? nil : selection()
+                HStack(spacing: 0) {
+                    journal(record?.id)
+                        .frame(width: record == nil ? nil : width.map { min(560, max(376, $0 * 0.45)) })
+                    if let record {
+                        Divider().overlay(AdminSurface.hairline)
+                        detail(record)
+                            .id(record.id)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(AdminSurface.background)
+                    }
+                }
+            } else {
+                journal(nil)
+            }
+        }
+    }
+}
+
+struct POSJournalReview<Status: View, Content: View>: View {
+    let number: String
+    let actionTitle: String
+    let onOpen: () -> Void
+    @ViewBuilder let status: () -> Status
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: AdminSpacing.md) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: number)
+                        .font(AdminType.title2)
+                        .monospacedDigit()
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .environment(\.layoutDirection, .leftToRight)
+                    status()
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+
+                Button(action: onOpen) {
+                    HStack(spacing: 8) {
+                        Text(actionTitle)
+                            .font(AdminType.headline)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.up.forward")
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(POSJournalButtonStyle())
+                .background(AdminSurface.primarySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                content()
+            }
+            .frame(maxWidth: 680, alignment: .leading)
+            .padding(AdminSpacing.screenMargin)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+}
+
 // MARK: - Branch Sales Journal
 
 struct AdminPOSHistoryView: View {
@@ -744,6 +883,7 @@ struct AdminPOSHistoryView: View {
 
     // Presentation States
     @State private var selectedDossierReceipt: PPPOSReceipt? = nil
+    @State private var previewID: String?
     @State private var receiptForThermalPrint: POSCompletedReceipt? = nil
     @State private var receiptNoticeForPrint: String? = nil
     @State private var receiptForRefund: PPPOSReceipt? = nil
@@ -769,27 +909,11 @@ struct AdminPOSHistoryView: View {
 
                 VStack(spacing: 0) {
                     navigationHeaderView
-                    ScrollView(.vertical, showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 16) {
-                            PPAdminBranchSwitcherBar(style: .journal, horizontalPadding: 0)
-                            periodStatement
-                            receiptLocator
-                            ledgerSection
-                        }
-                        .frame(maxWidth: 760, alignment: .leading)
-                        .padding(.horizontal, AdminSpacing.screenMargin)
-                        .padding(.top, 20)
-                        .padding(.bottom, 24)
-                        .frame(maxWidth: .infinity)
-                    }
-                    .scrollDismissesKeyboard(.interactively)
-                    .refreshable {
-                        viewModel.load(branchID: branchStore.activeBranch?.branchID)
-                        // Keep the refresh indicator tied to this fetch, not a cosmetic delay.
-                        while viewModel.isLoading && !Task.isCancelled {
-                            try? await Task.sleep(nanoseconds: 100_000_000)
-                        }
-                    }
+                    POSJournalWorkspace(
+                        selection: currentPreview,
+                        journal: journalList,
+                        detail: journalReview
+                    )
                 }
 
                 // Copy Toast Notification
@@ -835,6 +959,7 @@ struct AdminPOSHistoryView: View {
                 viewModel.load(branchID: branchStore.activeBranch?.branchID)
             }
             .onChange(of: branchStore.activeBranch?.branchID) { branchID in
+                previewID = nil
                 viewModel.load(branchID: branchID)
             }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("PPAccountingDataDidChangeNotification"))) { notification in
@@ -926,6 +1051,7 @@ struct AdminPOSHistoryView: View {
                         showToast(Language.get("POS_Cancel_Success_Title", alter: "تم إلغاء المعاملة"))
                     }
                 )
+                .posRegisterPage()
             }
             // Fast Sell Push Navigation
             .background(
@@ -958,6 +1084,62 @@ struct AdminPOSHistoryView: View {
                 } else {
                     dismiss()
                 }
+            }
+        }
+    }
+
+    private func currentPreview() -> PPPOSReceipt? {
+        guard !viewModel.isLoading, viewModel.errorMessage == nil else { return nil }
+        let visible = viewModel.filteredReceipts
+        if let previewID, let match = visible.first(where: { $0.id == previewID }) { return match }
+        return visible.first
+    }
+
+    private func journalList(activeID: String?) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                PPAdminBranchSwitcherBar(style: .journal, horizontalPadding: 0)
+                periodStatement
+                receiptLocator
+                ledgerSection(previewID: activeID)
+            }
+            .frame(maxWidth: 760, alignment: .leading)
+            .padding(.horizontal, AdminSpacing.screenMargin)
+            .padding(.top, 20)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable {
+            viewModel.load(branchID: branchStore.activeBranch?.branchID)
+            // Keep the refresh indicator tied to this fetch, not a cosmetic delay.
+            while viewModel.isLoading && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+    }
+
+    private func journalReview(_ receipt: PPPOSReceipt) -> some View {
+        POSJournalReview(
+            number: POSReceiptFormat.receiptID(receipt.receiptID),
+            actionTitle: Language.get("POS_Card_TapToView", alter: "فتح تفاصيل المعاملة وإجراءاتها"),
+            onOpen: {
+                isSearchFocused = false
+                selectedDossierReceipt = receipt
+            },
+            status: { POSTransactionCard.statusLabel(for: receipt) }
+        ) {
+            DossierFinancialCard(receipt: receipt, effectiveRefundedAmount: DossierFinancialCard.refundedAmount(for: receipt))
+            Text(Language.get("POS_Dossier_Items_Section", alter: "العناصر المشتراة"))
+                .font(AdminType.headline)
+                .foregroundStyle(AdminSurface.primaryText)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(receipt.items.indices, id: \.self) { index in
+                DossierItemRow(
+                    item: receipt.items[index],
+                    isLast: index == receipt.items.count - 1,
+                    currency: receipt.currency
+                )
             }
         }
     }
@@ -1259,7 +1441,7 @@ struct AdminPOSHistoryView: View {
     // MARK: - Receipt Journal
 
     @ViewBuilder
-    private var ledgerSection: some View {
+    private func ledgerSection(previewID activeID: String?) -> some View {
         if let error = viewModel.errorMessage {
             journalNotice(symbol: "exclamationmark.triangle", title: Language.get("POS_Journal_ErrorTitle", alter: "تعذر تحميل إيصالات هذا الفرع"), message: error)
             Button {
@@ -1323,10 +1505,15 @@ struct AdminPOSHistoryView: View {
                             ForEach(group.receipts, id: \.receiptID) { receipt in
                                 POSTransactionCard(
                                     receipt: receipt,
+                                    previewSelected: activeID.map { $0 == receipt.id },
                                     onTap: {
                                         isSearchFocused = false
                                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                        selectedDossierReceipt = receipt
+                                        if activeID != nil {
+                                            previewID = receipt.id
+                                        } else {
+                                            selectedDossierReceipt = receipt
+                                        }
                                     },
                                     onPrint: {
                                         isSearchFocused = false
@@ -1492,6 +1679,7 @@ private struct POSReceiptActionStyle: ButtonStyle {
 
 private struct POSTransactionCard: View {
     let receipt: PPPOSReceipt
+    let previewSelected: Bool?
     let onTap: () -> Void
     let onPrint: () -> Void
     let onCopyID: (String) -> Void
@@ -1511,12 +1699,26 @@ private struct POSTransactionCard: View {
             }
             .buttonStyle(POSJournalButtonStyle())
             .accessibilityElement(children: .combine)
-            .accessibilityHint(Language.get("POS_Card_TapToView", alter: "فتح تفاصيل المعاملة وإجراءاتها"))
+            .accessibilityAddTraits(previewSelected == true ? .isSelected : [])
+            .accessibilityHint(previewSelected == nil
+                ? Language.get("POS_Card_TapToView", alter: "فتح تفاصيل المعاملة وإجراءاتها")
+                : Language.get("POS_Journal_OpenReceipt", alter: "مراجعة الإيصال"))
             copyIdentity
             contactActions
         }
         .padding(.vertical, 12)
         .multilineTextAlignment(.leading)
+        .background {
+            if previewSelected == true {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(AdminSurface.primarySoft)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(AdminSurface.primary).frame(width: 3).padding(.vertical, 12)
+                    }
+                    .padding(.horizontal, -9)
+                    .allowsHitTesting(false)
+            }
+        }
         .sheet(item: $receiptShare, onDismiss: {
             if shareFailed {
                 shareFailed = false
@@ -1834,7 +2036,9 @@ private struct POSTransactionCard: View {
         return joined
     }
 
-    private var statusText: some View {
+    private var statusText: some View { Self.statusLabel(for: receipt) }
+
+    static func statusLabel(for receipt: PPPOSReceipt) -> some View {
         let status = receipt.status.lowercased()
         let text: String
         let symbol: String
@@ -2182,6 +2386,12 @@ private struct DossierCustomerCard: View {
 private struct DossierFinancialCard: View {
     let receipt: PPPOSReceipt
     let effectiveRefundedAmount: Double
+
+    static func refundedAmount(for receipt: PPPOSReceipt) -> Double {
+        if receipt.refundedAmount > 0 { return receipt.refundedAmount }
+        let sum = receipt.items.reduce(0.0) { $0 + ($1.refundedQuantityValue * $1.price) }
+        return sum
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -3039,7 +3249,6 @@ struct POSTransactionDossierSheet: View {
     let onCancel: () -> Void
     let onCopied: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isPreparingWhatsApp = false
@@ -3050,19 +3259,13 @@ struct POSTransactionDossierSheet: View {
     @State private var selectedReturnCaseForDetail: LivePetReturnCase?
     @State private var toastMessage: String? = nil
 
-    private var isPad: Bool {
-        UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
-    }
-
     private var isCancelled: Bool {
         let st = receipt.status.lowercased()
         return st == "cancelled" || st == "voided"
     }
 
     private var effectiveRefundedAmount: Double {
-        if receipt.refundedAmount > 0 { return receipt.refundedAmount }
-        let sum = receipt.items.reduce(0.0) { $0 + ($1.refundedQuantityValue * $1.price) }
-        return sum
+        DossierFinancialCard.refundedAmount(for: receipt)
     }
 
     private var isRefunded: Bool {
@@ -3091,6 +3294,12 @@ struct POSTransactionDossierSheet: View {
     }
 
     var body: some View {
+        POSJournalViewport { width in
+            dossier(isPad: width != nil)
+        }
+    }
+
+    private func dossier(isPad: Bool) -> some View {
         ZStack {
             if isPad {
                 POSTransactionDossier_iPad(
@@ -3399,69 +3608,64 @@ struct POSRefundStudioSheet: View {
                 )
 
                 // Scrollable Body
-                ScrollView(.vertical, showsIndicators: true) {
-                    VStack(spacing: AdminSpacing.md) {
-                        // Error Banner
-                        if let error = viewModel.reversalError {
-                            AdminErrorBanner(message: error)
-                        }
-                        if let error = quantityInputError {
-                            AdminErrorBanner(message: error)
-                        }
-
-                        // Live Pet Return Banner (Routing Layer)
-                        if receipt.hasIndividuallyTrackedLivePets {
-                            livePetRoutingNotice
-                        }
-
-                        // Mode choice is a native adaptive control, not two competing CTAs.
-                        let modeLayout = dynamicTypeSize >= .xxxLarge
-                            ? AnyLayout(VStackLayout(spacing: 6))
-                            : AnyLayout(HStackLayout(spacing: 6))
-                        modeLayout {
-                            modeButton(
-                                title: Language.get("POS_Refund_Full_Action", alter: "استرداد كامل"),
-                                isSelected: isFullRefund
-                            ) {
-                                isFullRefund = true
-                                initializeQuantities()
-                            }
-
-                            modeButton(
-                                title: Language.get("POS_Refund_Select_Items", alter: "تحديد أصناف"),
-                                isSelected: !isFullRefund
-                            ) {
-                                isFullRefund = false
-                            }
-                        }
-                        .padding(4)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
-
-                        // Live amount stays ahead of the line editor.
-                        refundSummarySection
-
-                        // Item Selection & Condition Section (Always displayed)
-                        itemSelectionSection
-
-                        // Restock & Disposition Notice
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: "shippingbox.and.arrow.backward.fill")
-                                .font(.system(size: 18))
-                                .foregroundColor(Color(uiColor: .ppPrimary))
-
-                            Text(Language.get("pos_refund_disposition_notice", alter: "سيتم توجيه المنتج إلى قسم المخزون المخصص وفقًا لحالته المحددة."))
-                                .font(AdminType.caption)
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-                        .padding(12)
-                        .background(Color(uiColor: .ppPrimary).opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                        // Reason Selection
-                        reasonSection
-
-
+                POSJournalForm(spacing: AdminSpacing.md) {
+                    // Error Banner
+                    if let error = viewModel.reversalError {
+                        AdminErrorBanner(message: error)
                     }
-                    .padding(AdminSpacing.screenMargin)
+                    if let error = quantityInputError {
+                        AdminErrorBanner(message: error)
+                    }
+
+                    // Live Pet Return Banner (Routing Layer)
+                    if receipt.hasIndividuallyTrackedLivePets {
+                        livePetRoutingNotice
+                    }
+
+                    // Mode choice is a native adaptive control, not two competing CTAs.
+                    let modeLayout = dynamicTypeSize >= .xxxLarge
+                        ? AnyLayout(VStackLayout(spacing: 6))
+                        : AnyLayout(HStackLayout(spacing: 6))
+                    modeLayout {
+                        modeButton(
+                            title: Language.get("POS_Refund_Full_Action", alter: "استرداد كامل"),
+                            isSelected: isFullRefund
+                        ) {
+                            isFullRefund = true
+                            initializeQuantities()
+                        }
+
+                        modeButton(
+                            title: Language.get("POS_Refund_Select_Items", alter: "تحديد أصناف"),
+                            isSelected: !isFullRefund
+                        ) {
+                            isFullRefund = false
+                        }
+                    }
+                    .padding(4)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
+
+                    // Live amount stays ahead of the line editor.
+                    refundSummarySection
+                } trailing: {
+                    // Item Selection & Condition Section (Always displayed)
+                    itemSelectionSection
+
+                    // Restock & Disposition Notice
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "shippingbox.and.arrow.backward.fill")
+                            .font(.system(size: 18))
+                            .foregroundColor(Color(uiColor: .ppPrimary))
+
+                        Text(Language.get("pos_refund_disposition_notice", alter: "سيتم توجيه المنتج إلى قسم المخزون المخصص وفقًا لحالته المحددة."))
+                            .font(AdminType.caption)
+                            .foregroundColor(AdminSurface.secondaryText)
+                    }
+                    .padding(12)
+                    .background(Color(uiColor: .ppPrimary).opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    // Reason Selection
+                    reasonSection
                 }
 
                 // Submit Button
@@ -3500,6 +3704,7 @@ struct POSRefundStudioSheet: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!canSubmit || viewModel.isSubmittingReversal)
+                    .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 540 : nil)
                     .padding(.horizontal, AdminSpacing.screenMargin)
                     .padding(.bottom, 16)
                 }
@@ -4331,31 +4536,24 @@ struct POSCancelConfirmationSheet: View {
                 studioHeader
 
                 // Scrollable Content
-                ScrollView(showsIndicators: true) {
-                    VStack(spacing: AdminSpacing.base) {
-                        // Financial consequence first, then receipt identity.
-                        financialReversalHero
-                        dossierIdentityCard
+                POSJournalForm(spacing: AdminSpacing.base, top: AdminSpacing.sm, bottom: AdminSpacing.md) {
+                    // Financial consequence first, then receipt identity.
+                    financialReversalHero
+                    dossierIdentityCard
 
-                        // Live Restock Manifest
-                        restockManifestSection
+                    // Live Restock Manifest
+                    restockManifestSection
+                } trailing: {
+                    // System Impact Matrix (4 Pillars)
+                    systemImpactMatrix
 
-                        // System Impact Matrix (4 Pillars)
-                        systemImpactMatrix
-
-                        // Error Banner if present
-                        if let error = viewModel.reversalError {
-                            AdminErrorBanner(message: error)
-                        }
-
-                        // Intelligent Reason Studio
-                        reasonStudioSection
-
-
+                    // Error Banner if present
+                    if let error = viewModel.reversalError {
+                        AdminErrorBanner(message: error)
                     }
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.top, AdminSpacing.sm)
-                    .padding(.bottom, AdminSpacing.md)
+
+                    // Intelligent Reason Studio
+                    reasonStudioSection
                 }
 
                 // Pinned Bottom Slide-to-Void Dock
@@ -4782,6 +4980,7 @@ struct POSCancelConfirmationSheet: View {
                 isSubmitting: viewModel.isSubmittingReversal,
                 onConfirm: executeCancel
             )
+            .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 540 : nil)
         }
         .padding(.horizontal, AdminSpacing.screenMargin)
         .padding(.top, 10)

@@ -602,7 +602,7 @@ static double PPPlanAmount(NSString *text) {
         [bar.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-10],
         [self.backButton.heightAnchor constraintEqualToConstant:44],
         [self.backButton.widthAnchor constraintEqualToConstant:44],
-        [self.addPlanButton.heightAnchor constraintEqualToConstant:44]
+        [self.addPlanButton.heightAnchor constraintEqualToConstant:44.0]
     ]];
     if (self.canManage) [self.addPlanButton.widthAnchor constraintEqualToConstant:44].active = YES;
 }

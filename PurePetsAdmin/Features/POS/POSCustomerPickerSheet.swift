@@ -1705,6 +1705,7 @@ struct POSCustomerPickerSheet: View {
     private let onDismiss: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var pickerTypeSize
     @StateObject private var viewModel = POSCustomerPickerViewModel()
     @State private var isAccountPickerPresented = false
     @State private var pendingAccount: POSCustomerAppAccount?
@@ -1736,13 +1737,16 @@ struct POSCustomerPickerSheet: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let isPad = UIDevice.current.userInterfaceIdiom == .pad && geometry.size.width > 600
+            let cartSplit = geometry.size.width >= 600 && !pickerTypeSize.isAccessibilitySize
+            let isPad = UIDevice.current.userInterfaceIdiom == .pad
+                && (purpose == .posCart ? cartSplit : geometry.size.width > 600)
 
             ZStack {
                 AdminSurface.background.ignoresSafeArea()
 
                 if isPad {
                     iPadCustomerSpatialCockpit(
+                        compactCart: purpose == .posCart && geometry.size.width < 860,
                         viewModel: viewModel,
                         currentSelected: currentSelected,
                         canCreateCustomer: canCreateCustomer,
@@ -3554,6 +3558,7 @@ private struct POSCustomerEditSheet: View {
 // MARK: - ==========================================
 
 private struct iPadCustomerSpatialCockpit: View {
+    let compactCart: Bool
     @ObservedObject var viewModel: POSCustomerPickerViewModel
     let currentSelected: POSCustomerRecord?
     let canCreateCustomer: Bool
@@ -3614,8 +3619,8 @@ private struct iPadCustomerSpatialCockpit: View {
 
     var body: some View {
         ZStack {
-            // Soft Dimming Backdrop
-            Color.black.opacity(0.35)
+            // The cart already has a modal presentation. Retain outside-tap dismissal.
+            (purpose == .posCart ? AdminSurface.background : Color.black.opacity(0.35))
                 .ignoresSafeArea()
                 .onTapGesture {
                     guard !isBusy else { return }
@@ -3653,15 +3658,15 @@ private struct iPadCustomerSpatialCockpit: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .frame(maxWidth: 880, maxHeight: 720)
+            .frame(maxWidth: purpose == .posCart ? 1080 : 880, maxHeight: purpose == .posCart ? 920 : 720)
             .background(AdminSurface.background)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: compactCart ? 0 : 24, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 1.2)
+                RoundedRectangle(cornerRadius: compactCart ? 0 : 24, style: .continuous)
+                    .stroke(compactCart ? Color.clear : AdminSurface.hairline, lineWidth: 1.2)
             )
-            .shadow(color: Color.black.opacity(0.24), radius: 30, y: 12)
-            .padding(24)
+            .shadow(color: purpose == .posCart ? Color.clear : Color.black.opacity(0.24), radius: 30, y: 12)
+            .padding(compactCart ? 0 : 24)
             .sheet(isPresented: $showsCreditPolicySheet) {
                 if let customer = viewModel.editingCustomer ?? viewModel.highlightedCustomer {
                     let branchID = BranchContextStore.shared.activeBranch?.branchID ?? ""
@@ -3748,9 +3753,16 @@ private struct iPadCustomerSpatialCockpit: View {
                     Circle()
                         .fill(AdminSurface.control)
                         .frame(width: 44, height: 44)
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(AdminSurface.secondaryText)
+                    Group {
+                        if purpose == .posCart {
+                            Image(systemName: "xmark")
+                                .accessibilityLabel(Text(Language.get("Close", alter: "إغلاق")))
+                        } else {
+                            Image(systemName: "xmark")
+                        }
+                    }
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(AdminSurface.secondaryText)
                 }
             }
             .buttonStyle(PlainButtonStyle())
@@ -3794,7 +3806,7 @@ private struct iPadCustomerSpatialCockpit: View {
     // MARK: - Left Directory Column
 
     private var iPadLeftDirectoryColumn: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: compactCart ? 8 : 12) {
             if canAttachAppUser && viewModel.activeTab == .search {
                 POSCustomerAttachUserButton(action: onAttachAppUser)
             }
@@ -3814,7 +3826,7 @@ private struct iPadCustomerSpatialCockpit: View {
                                 .font(Font.custom(isSelected ? "Beiruti-Bold" : "Beiruti-Medium", size: 13.5, relativeTo: .callout))
                         }
                         .foregroundColor(isSelected ? .white : AdminSurface.secondaryText)
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: .infinity, minHeight: purpose == .posCart ? 44 : 34)
                         .background(isSelected ? AdminSurface.primary : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(PlainButtonStyle())
@@ -3853,9 +3865,18 @@ private struct iPadCustomerSpatialCockpit: View {
                         viewModel.searchText = ""
                         viewModel.handleSearchQueryChanged("")
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(AdminSurface.secondaryText)
-                            .font(.system(size: 13))
+                        Group {
+                            if purpose == .posCart {
+                                Image(systemName: "xmark.circle.fill")
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                                    .accessibilityLabel(Text(Language.get("POS_Clear", alter: "مسح")))
+                            } else {
+                                Image(systemName: "xmark.circle.fill")
+                            }
+                        }
+                        .foregroundColor(AdminSurface.secondaryText)
+                        .font(.system(size: 13))
                     }
                 }
 
@@ -3864,67 +3885,21 @@ private struct iPadCustomerSpatialCockpit: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.vertical, purpose == .posCart ? 0 : 8)
+            .frame(minHeight: purpose == .posCart ? 44 : nil)
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(isSearchFocused ? AdminSurface.primary : AdminSurface.hairline)
             )
 
-            // Recents Runway
-            if viewModel.searchText.isEmpty && !viewModel.recentCustomers.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 10)).foregroundColor(AdminSurface.secondaryText)
-                        Text(Language.get("POS_Customer_RecentWalkIns", alter: "عملاء حديثون"))
-                            .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption2))
-                            .foregroundColor(AdminSurface.secondaryText)
-                        Spacer()
-                        syncStatusBadge
-                    }
+            if purpose != .posCart { directoryContext }
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(viewModel.recentCustomers) { c in
-                                Button {
-                                    viewModel.highlightedCustomer = c
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Circle().fill(c.avatarColor).frame(width: 20, height: 20)
-                                            .overlay(Text(c.initials).font(.system(size: 8, weight: .bold)).foregroundColor(.white))
-                                        Text(c.name)
-                                            .font(Font.custom("Beiruti-Medium", size: 12, relativeTo: .caption))
-                                            .foregroundColor(AdminSurface.primaryText)
-                                            .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: true)
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(AdminSurface.surface, in: Capsule())
-                                    .overlay(Capsule().stroke(viewModel.highlightedCustomer?.id == c.id ? AdminSurface.primary : AdminSurface.hairline))
-                                }
-                                .buttonStyle(PlainButtonStyle())
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Search Results Header & Sync Status (when search is active or recents empty)
-            if !viewModel.searchText.isEmpty || viewModel.recentCustomers.isEmpty {
-                HStack {
-                    if !viewModel.searchText.isEmpty {
-                        Text(String(format: Language.get("POS_Catalog_ResultCount_Format", alter: "%ld نتيجة"), viewModel.searchResults.count))
-                            .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption2))
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                    Spacer()
-                    syncStatusBadge
-                }
-            }
-
-            // Customer Stream
+            // Keep the search field visible while recent contacts scroll with POS results.
             ScrollView {
+                if purpose == .posCart {
+                    directoryContext.padding(.bottom, 12)
+                }
                 if viewModel.searchResults.isEmpty && !viewModel.isLoading {
                     VStack(spacing: 12) {
                         Image(systemName: "person.crop.circle.badge.questionmark")
@@ -3957,7 +3932,63 @@ private struct iPadCustomerSpatialCockpit: View {
                 await viewModel.refreshFromFirestoreAsync()
             }
         }
-        .padding(16)
+        .padding(compactCart ? 12 : 16)
+    }
+
+    @ViewBuilder
+    private var directoryContext: some View {
+        // Recents Runway
+        if viewModel.searchText.isEmpty && !viewModel.recentCustomers.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: "clock.arrow.circlepath").font(.system(size: 10)).foregroundColor(AdminSurface.secondaryText)
+                    Text(Language.get("POS_Customer_RecentWalkIns", alter: "عملاء حديثون"))
+                        .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption2))
+                        .foregroundColor(AdminSurface.secondaryText)
+                    Spacer()
+                    syncStatusBadge
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(viewModel.recentCustomers) { c in
+                            Button {
+                                viewModel.highlightedCustomer = c
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Circle().fill(c.avatarColor).frame(width: 20, height: 20)
+                                        .overlay(Text(c.initials).font(.system(size: 8, weight: .bold)).foregroundColor(.white))
+                                    Text(c.name)
+                                        .font(Font.custom("Beiruti-Medium", size: 12, relativeTo: .caption))
+                                        .foregroundColor(AdminSurface.primaryText)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: true)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .frame(minHeight: purpose == .posCart ? 44 : nil)
+                                .background(AdminSurface.surface, in: Capsule())
+                                .overlay(Capsule().stroke(viewModel.highlightedCustomer?.id == c.id ? AdminSurface.primary : AdminSurface.hairline))
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                }
+            }
+        }
+
+        // Search Results Header & Sync Status (when search is active or recents empty)
+        if !viewModel.searchText.isEmpty || viewModel.recentCustomers.isEmpty {
+            HStack {
+                if !viewModel.searchText.isEmpty {
+                    Text(String(format: Language.get("POS_Catalog_ResultCount_Format", alter: "%ld نتيجة"), viewModel.searchResults.count))
+                        .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption2))
+                        .foregroundColor(AdminSurface.secondaryText)
+                }
+                Spacer()
+                syncStatusBadge
+            }
+        }
     }
 
     @ViewBuilder
@@ -4071,7 +4102,7 @@ private struct iPadCustomerSpatialCockpit: View {
                     ZStack {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .fill(AdminSurface.primary.opacity(0.10))
-                            .frame(width: 34, height: 34)
+                            .frame(width: purpose == .posCart ? 44 : 34, height: purpose == .posCart ? 44 : 34)
                         Image(systemName: "pencil")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(AdminSurface.primary)
@@ -4179,7 +4210,7 @@ private struct iPadCustomerSpatialCockpit: View {
                                         .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .caption))
                                 }
                                 .foregroundColor(AdminSurface.primaryText)
-                                .frame(maxWidth: .infinity, minHeight: 38)
+                                .frame(maxWidth: .infinity, minHeight: purpose == .posCart ? 44 : 38)
                                 .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(PlainButtonStyle())
@@ -4197,7 +4228,7 @@ private struct iPadCustomerSpatialCockpit: View {
                                         .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .caption))
                                 }
                                 .foregroundColor(viewModel.copiedPhoneId == customer.id ? .green : AdminSurface.primaryText)
-                                .frame(maxWidth: .infinity, minHeight: 38)
+                                .frame(maxWidth: .infinity, minHeight: purpose == .posCart ? 44 : 38)
                                 .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(PlainButtonStyle())

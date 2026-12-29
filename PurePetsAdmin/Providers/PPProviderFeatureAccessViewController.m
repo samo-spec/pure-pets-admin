@@ -15,9 +15,6 @@ static inline UIFont *PPAppFontBold(CGFloat size) {
     return [UIFont fontWithName:@"Beiruti-Bold" size:size] ?: [UIFont boldSystemFontOfSize:size];
 }
 
-static inline UIFont *PPAppFontSemiBold(CGFloat size) {
-    return [UIFont fontWithName:@"Beiruti-SemiBold" size:size] ?: [UIFont fontWithName:@"Beiruti-Bold" size:size] ?: [UIFont systemFontOfSize:size weight:UIFontWeightSemibold];
-}
 
 static inline UIFont *PPAppFontMedium(CGFloat size) {
     return [UIFont fontWithName:@"Beiruti-Medium" size:size] ?: [UIFont systemFontOfSize:size weight:UIFontWeightMedium];
@@ -27,48 +24,53 @@ static inline UIFont *PPAppFontRegular(CGFloat size) {
     return [UIFont fontWithName:@"Beiruti-Regular" size:size] ?: [UIFont systemFontOfSize:size weight:UIFontWeightRegular];
 }
 
-#pragma mark - Visual Helpers
-
-static UIColor *PPColorForProviderType(NSString *providerType) {
-    NSString *token = providerType.lowercaseString ?: @"";
-    if ([token containsString:@"market"] || [token containsString:@"store"]) {
-        return [UIColor systemBlueColor];
-    } else if ([token containsString:@"pharm"] || [token containsString:@"med"]) {
-        return [UIColor systemPurpleColor];
-    } else if ([token containsString:@"clinic"] || [token containsString:@"vet"]) {
-        return [UIColor systemGreenColor];
-    } else if ([token containsString:@"hotel"] || [token containsString:@"board"]) {
-        return [UIColor systemIndigoColor];
-    } else if ([token containsString:@"train"]) {
-        return [UIColor systemOrangeColor];
-    } else if ([token containsString:@"groom"] || [token containsString:@"salon"]) {
-        return [UIColor systemPinkColor];
-    }
-    return [UIColor systemTealColor];
+static NSString *PPFeatureText(id value) {
+    return [value isKindOfClass:NSString.class] ? value : @"";
 }
 
-static NSString *PPSymbolForProviderType(NSString *providerType) {
-    NSString *token = providerType.lowercaseString ?: @"";
-    if ([token containsString:@"market"] || [token containsString:@"store"]) {
-        return @"cart.fill";
-    } else if ([token containsString:@"pharm"] || [token containsString:@"med"]) {
-        return @"cross.case.fill";
-    } else if ([token containsString:@"clinic"] || [token containsString:@"vet"]) {
-        return @"stethoscope";
-    } else if ([token containsString:@"hotel"] || [token containsString:@"board"]) {
-        return @"bed.double.fill";
-    } else if ([token containsString:@"train"]) {
-        return @"figure.walk";
-    } else if ([token containsString:@"groom"] || [token containsString:@"salon"]) {
-        return @"scissors";
-    }
-    return @"shield.lefthalf.filled.badge.checkmark";
+static NSString *PPFeaturePlanName(NSDictionary *feature) {
+    return PPProviderLocalizedText(feature[@"planName"], PPFeatureText(feature[@"planID"]));
+}
+
+static NSString *PPFeatureLimit(NSDictionary *feature) {
+    NSString *value = [PPFeatureText(feature[@"limitValue"]) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if ([value isEqual:@"0"] || [value.lowercaseString isEqual:@"unlimited"]) return @"";
+    return value;
+}
+
+static NSString *PPFeatureState(NSDictionary *feature) {
+    BOOL enabled = ![feature[@"enabled"] isKindOfClass:NSNumber.class] || [feature[@"enabled"] boolValue];
+    if (!enabled) return kLang(@"Providers_Status_Inactive");
+    NSString *limit = PPFeatureLimit(feature);
+    NSString *value = limit.length ? [NSString stringWithFormat:@"%@ · \u2068%@\u2069", kLang(@"Providers_Limit_Title"), limit] : kLang(@"unlimited_limit");
+    return [NSString stringWithFormat:@"%@ · %@", kLang(@"Providers_Status_Active"), value];
+}
+
+static NSString *PPFeaturePlanState(NSDictionary *feature) {
+    NSString *status = PPFeatureText(feature[@"planStatus"]).lowercaseString;
+    if ([status isEqual:@"paused"]) return kLang(@"PartnerSub_Status_paused");
+    if ([status isEqual:@"expired"]) return kLang(@"PartnerSub_Status_expired");
+    if ([status isEqual:@"disabled"]) return kLang(@"Providers_Status_Inactive");
+    if ([@[@"active", @"inactive", @"archived"] containsObject:status]) return PPProviderLocalizedStatus(status);
+    return status.length ? status : kLang(@"Providers_NotAvailable");
+}
+
+static UILabel *PPFeatureLabel(NSString *text, UIFontTextStyle style, CGFloat size, BOOL strong) {
+    UILabel *label = [UILabel new];
+    label.text = text;
+    label.font = [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:strong ? PPAppFontBold(size) : PPAppFontRegular(size)];
+    label.adjustsFontForContentSizeCategory = YES;
+    label.numberOfLines = 0;
+    label.textColor = strong ? PPProviderPrimaryTextColor() : PPProviderSecondaryTextColor();
+    label.textAlignment = Language.alignmentForCurrentLanguage;
+    return label;
 }
 
 #pragma mark - Pushed Feature Detail View Controller
 
 @interface PPFeatureDetailViewController : UIViewController
 @property (nonatomic, strong) NSDictionary *feature;
+@property (nonatomic, copy) NSArray<NSDictionary *> *records;
 @property (nonatomic, strong) UIView *customNavBar;
 @property (nonatomic, strong) UIButton *backButton;
 @end
@@ -89,10 +91,6 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
     self.customNavBar.translatesAutoresizingMaskIntoConstraints = NO;
     self.customNavBar.backgroundColor = PPProviderSurfaceColor();
     self.customNavBar.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    self.customNavBar.layer.shadowColor = [UIColor.blackColor colorWithAlphaComponent:0.04].CGColor;
-    self.customNavBar.layer.shadowOffset = CGSizeMake(0, 3);
-    self.customNavBar.layer.shadowRadius = 8.0;
-    self.customNavBar.layer.shadowOpacity = 1.0;
     [self.view addSubview:self.customNavBar];
 
     UIView *navBorder = [UIView new];
@@ -106,12 +104,13 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
     [self.customNavBar addSubview:navContentRow];
 
     self.backButton = [self pp_BackButtonWithSystemName:PPNavBackSymbolName() action:@selector(pp_handleBackAction)];
+    self.backButton.accessibilityLabel = kLang(@"Back");
     [navContentRow addSubview:self.backButton];
 
     UIStackView *titleStack = [UIStackView new];
     titleStack.translatesAutoresizingMaskIntoConstraints = NO;
     titleStack.axis = UILayoutConstraintAxisVertical;
-    titleStack.alignment = [Language isRTL] ? UIStackViewAlignmentTrailing : UIStackViewAlignmentLeading;
+    titleStack.alignment = UIStackViewAlignmentFill;
     titleStack.spacing = 1.0;
     [navContentRow addSubview:titleStack];
 
@@ -162,10 +161,33 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
 - (void)pp_handleBackAction {
     [PPFunc pp_playSelectionEffect];
     if (self.navigationController && self.navigationController.viewControllers.count > 1) {
-        [self.navigationController popViewControllerAnimated:YES];
+        [self.navigationController popViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled()];
     } else {
-        [self dismissViewControllerAnimated:YES completion:nil];
+        [self dismissViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled() completion:nil];
     }
+}
+
+- (void)pp_copyFeatureKey {
+    NSString *key = PPFeatureText(self.feature[@"featureKey"]);
+    if (!key.length) return;
+    UIPasteboard.generalPasteboard.string = key;
+    [PPAlertHelper showSuccessIn:self title:kLang(@"Copied_To_Clipboard") subtitle:nil];
+    [PPFunc pp_playSuccessEffect];
+}
+
+- (UIView *)pp_planBlock:(NSDictionary *)record primary:(BOOL)primary {
+    UILabel *name = PPFeatureLabel(PPFeaturePlanName(record), primary ? UIFontTextStyleTitle2 : UIFontTextStyleHeadline, primary ? 23 : 17, YES);
+    NSString *context = [NSString stringWithFormat:@"%@ · %@ · %@", PPProviderLocalizedType(record[@"providerType"]), kLang(@"Providers_Plan_Status"), PPFeaturePlanState(record)];
+    UILabel *type = PPFeatureLabel(context, UIFontTextStyleSubheadline, 15, NO);
+    UILabel *state = PPFeatureLabel(PPFeatureState(record), UIFontTextStyleSubheadline, 15, YES);
+    UIStackView *block = [[UIStackView alloc] initWithArrangedSubviews:@[name, type, state]];
+    block.axis = UILayoutConstraintAxisVertical;
+    block.spacing = 5;
+    block.isAccessibilityElement = YES;
+    block.accessibilityLabel = name.text;
+    block.accessibilityValue = [NSString stringWithFormat:@"%@, %@", context, state.text];
+    if (primary) block.accessibilityTraits |= UIAccessibilityTraitHeader;
+    return block;
 }
 
 - (void)pp_setupUI {
@@ -175,519 +197,130 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
     scrollView.alwaysBounceVertical = YES;
     scrollView.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
     [self.view addSubview:scrollView];
+    NSString *key = PPFeatureText(self.feature[@"featureKey"]);
+    NSString *name = PPProviderLocalizedText(self.feature[@"title"], key);
+    UILabel *heading = PPFeatureLabel(name, UIFontTextStyleTitle1, 28, YES);
+    heading.accessibilityTraits |= UIAccessibilityTraitHeader;
+    UILabel *linked = PPFeatureLabel(kLang(@"Providers_Plan_Title"), UIFontTextStyleFootnote, 13, NO);
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[heading, linked, [self pp_planBlock:self.feature primary:YES]]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 16;
+    [stack setCustomSpacing:5 afterView:linked];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [scrollView addSubview:stack];
 
-    UIView *contentView = [UIView new];
-    contentView.translatesAutoresizingMaskIntoConstraints = NO;
-    contentView.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    [scrollView addSubview:contentView];
-
-    // Data parsing
-    NSString *featureKey = [self.feature[@"featureKey"] isKindOfClass:NSString.class] ? self.feature[@"featureKey"] : @"";
-    NSString *title = PPProviderLocalizedText(self.feature[@"title"], featureKey);
-    NSString *planName = PPProviderLocalizedText(self.feature[@"planName"], self.feature[@"planID"]);
-    NSString *provider = PPProviderLocalizedType(self.feature[@"providerType"]);
-    NSString *limit = [self.feature[@"limitValue"] isKindOfClass:NSString.class] ? self.feature[@"limitValue"] : @"";
-    NSString *planStatus = [self.feature[@"planStatus"] isKindOfClass:NSString.class] ? self.feature[@"planStatus"] : @"active";
-    BOOL enabled = ![self.feature[@"enabled"] isKindOfClass:NSNumber.class] || [self.feature[@"enabled"] boolValue];
-    NSString *providerType = [self.feature[@"providerType"] isKindOfClass:NSString.class] ? self.feature[@"providerType"] : @"";
-    UIColor *typeColor = PPColorForProviderType(providerType);
-    NSString *typeSymbol = PPSymbolForProviderType(providerType);
-
-    // 1. Hero Card
-    UIView *heroCard = [UIView new];
-    heroCard.translatesAutoresizingMaskIntoConstraints = NO;
-    heroCard.backgroundColor = PPProviderSurfaceColor();
-    PPApplyContinuousCorners(heroCard, 24.0);
-    heroCard.layer.borderWidth = 1.0;
-    heroCard.layer.borderColor = [PPProviderSeparatorColor() colorWithAlphaComponent:0.15].CGColor;
-    heroCard.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    PPApplyCardShadow(heroCard);
-    [contentView addSubview:heroCard];
-
-    UIView *iconShell = [UIView new];
-    iconShell.translatesAutoresizingMaskIntoConstraints = NO;
-    iconShell.backgroundColor = [typeColor colorWithAlphaComponent:0.12];
-    PPApplyContinuousCorners(iconShell, 22.0);
-    [heroCard addSubview:iconShell];
-
-    UIImageView *iconView = [UIImageView new];
-    iconView.translatesAutoresizingMaskIntoConstraints = NO;
-    iconView.contentMode = UIViewContentModeScaleAspectFit;
-    UIImageSymbolConfiguration *symConf = [UIImageSymbolConfiguration configurationWithPointSize:30 weight:UIImageSymbolWeightBold];
-    iconView.image = [[UIImage systemImageNamed:typeSymbol withConfiguration:symConf] imageWithTintColor:typeColor renderingMode:UIImageRenderingModeAlwaysOriginal];
-    [iconShell addSubview:iconView];
-
-    UILabel *titleLabel = [UILabel new];
-    titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    titleLabel.font = PPAppFontBold(22.0);
-    titleLabel.textColor = PPProviderPrimaryTextColor();
-    titleLabel.textAlignment = NSTextAlignmentCenter;
-    titleLabel.numberOfLines = 0;
-    titleLabel.text = title;
-    [heroCard addSubview:titleLabel];
-
-    // Status & Sector Badges Stack
-    UIStackView *heroBadgesStack = [UIStackView new];
-    heroBadgesStack.translatesAutoresizingMaskIntoConstraints = NO;
-    heroBadgesStack.axis = UILayoutConstraintAxisHorizontal;
-    heroBadgesStack.spacing = 8.0;
-    heroBadgesStack.alignment = UIStackViewAlignmentCenter;
-    heroBadgesStack.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    [heroCard addSubview:heroBadgesStack];
-
-    UIView *statusBadge = [UIView new];
-    statusBadge.backgroundColor = enabled ? [[UIColor ppSuccess] colorWithAlphaComponent:0.12] : [[UIColor ppTextSecondary] colorWithAlphaComponent:0.12];
-    PPApplyContinuousCorners(statusBadge, 10.0);
-
-    UILabel *statusLabel = [UILabel new];
-    statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    statusLabel.font = PPAppFontBold(13.0);
-    statusLabel.textColor = enabled ? [UIColor ppSuccess] : [UIColor ppTextSecondary];
-    statusLabel.text = enabled ? (kLang(@"Providers_Status_Active") ?: @"مفعل بالخطة") : (kLang(@"Providers_Status_Inactive") ?: @"معطل");
-    [statusBadge addSubview:statusLabel];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [statusLabel.topAnchor constraintEqualToAnchor:statusBadge.topAnchor constant:4.0],
-        [statusLabel.bottomAnchor constraintEqualToAnchor:statusBadge.bottomAnchor constant:-4.0],
-        [statusLabel.leadingAnchor constraintEqualToAnchor:statusBadge.leadingAnchor constant:10.0],
-        [statusLabel.trailingAnchor constraintEqualToAnchor:statusBadge.trailingAnchor constant:-10.0],
-    ]];
-    [heroBadgesStack addArrangedSubview:statusBadge];
-
-    UIView *sectorBadge = [UIView new];
-    sectorBadge.backgroundColor = [typeColor colorWithAlphaComponent:0.12];
-    PPApplyContinuousCorners(sectorBadge, 10.0);
-
-    UILabel *sectorLabel = [UILabel new];
-    sectorLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    sectorLabel.font = PPAppFontBold(13.0);
-    sectorLabel.textColor = typeColor;
-    sectorLabel.text = provider;
-    [sectorBadge addSubview:sectorLabel];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [sectorLabel.topAnchor constraintEqualToAnchor:sectorBadge.topAnchor constant:4.0],
-        [sectorLabel.bottomAnchor constraintEqualToAnchor:sectorBadge.bottomAnchor constant:-4.0],
-        [sectorLabel.leadingAnchor constraintEqualToAnchor:sectorBadge.leadingAnchor constant:10.0],
-        [sectorLabel.trailingAnchor constraintEqualToAnchor:sectorBadge.trailingAnchor constant:-10.0],
-    ]];
-    [heroBadgesStack addArrangedSubview:sectorBadge];
-
-    // 2. Specifications Card
-    UIView *specsCard = [UIView new];
-    specsCard.translatesAutoresizingMaskIntoConstraints = NO;
-    specsCard.backgroundColor = PPProviderSurfaceColor();
-    PPApplyContinuousCorners(specsCard, 24.0);
-    specsCard.layer.borderWidth = 1.0;
-    specsCard.layer.borderColor = [PPProviderSeparatorColor() colorWithAlphaComponent:0.15].CGColor;
-    specsCard.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    PPApplyCardShadow(specsCard);
-    [contentView addSubview:specsCard];
-
-    UILabel *secHeader = [UILabel new];
-    secHeader.translatesAutoresizingMaskIntoConstraints = NO;
-    secHeader.font = PPAppFontBold(16.0);
-    secHeader.textColor = PPProviderPrimaryTextColor();
-    secHeader.text = kLang(@"Providers_Feature_Info_Section") ?: @"المعلومات التقنية والترخيص";
-    secHeader.textAlignment = [Language alignmentForCurrentLanguage];
-    [specsCard addSubview:secHeader];
-
-    UIStackView *detailsStack = [UIStackView new];
-    detailsStack.translatesAutoresizingMaskIntoConstraints = NO;
-    detailsStack.axis = UILayoutConstraintAxisVertical;
-    detailsStack.spacing = 10.0;
-    detailsStack.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    [specsCard addSubview:detailsStack];
-
-    __weak typeof(self) weakSelf = self;
-    UIView *keyRow = [self pp_buildInfoRowWithTitle:(kLang(@"Providers_FeatureKey_Title") ?: @"المفتاح البرمجي")
-                                              value:featureKey
-                                             isMono:YES
-                                         copyAction:^{
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf) return;
-        UIPasteboard.generalPasteboard.string = featureKey;
-        [PPAlertHelper showSuccessIn:strongSelf title:(kLang(@"Copied_To_Clipboard") ?: @"تم نسخ المفتاح إلى الحافظة") subtitle:nil];
-        [PPFunc pp_playSuccessEffect];
+    // Use the complete loaded catalogue, independent of search and type filters.
+    NSString *planID = PPFeatureText(self.feature[@"planID"]);
+    NSMutableArray<NSDictionary *> *matches = [NSMutableArray array];
+    for (NSDictionary *record in self.records) {
+        NSString *otherID = PPFeatureText(record[@"planID"]);
+        if (key.length && planID.length && otherID.length && ![otherID isEqualToString:planID] &&
+            [PPFeatureText(record[@"featureKey"]) isEqualToString:key]) [matches addObject:record];
+    }
+    [matches sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        return [PPFeaturePlanName(a) localizedStandardCompare:PPFeaturePlanName(b)];
     }];
-    [detailsStack addArrangedSubview:keyRow];
-
-    UIView *planRow = [self pp_buildInfoRowWithTitle:(kLang(@"Providers_Plan_Title") ?: @"الخطة المربوطة")
-                                               value:planName
-                                              isMono:NO
-                                          copyAction:nil];
-    [detailsStack addArrangedSubview:planRow];
-
-    UIView *typeRow = [self pp_buildInfoRowWithTitle:(kLang(@"Providers_Type_Title") ?: @"نوع المزود")
-                                               value:provider
-                                              isMono:NO
-                                          copyAction:nil];
-    [detailsStack addArrangedSubview:typeRow];
-
-    NSString *limitDisplay = limit.length > 0 ? [NSString stringWithFormat:@"%@ %@", limit, (kLang(@"limit_units") ?: @"عنصر")] : (kLang(@"unlimited_limit") ?: @"غير محدود");
-    UIView *limitRow = [self pp_buildInfoRowWithTitle:(kLang(@"Providers_Limit_Title") ?: @"قيمة الحد الأقصى")
-                                                value:limitDisplay
-                                               isMono:NO
-                                           copyAction:nil];
-    [detailsStack addArrangedSubview:limitRow];
-
-    UIView *planStatusRow = [self pp_buildInfoRowWithTitle:(kLang(@"Providers_Plan_Status") ?: @"حالة الخطة")
-                                                     value:PPProviderLocalizedStatus(planStatus)
-                                                    isMono:NO
-                                                copyAction:nil];
-    [detailsStack addArrangedSubview:planStatusRow];
-
-    // 3. Primary Action Button (Copy Key)
-    UIButton *copyMainBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    copyMainBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [copyMainBtn setTitle:(kLang(@"Providers_Copy_Key") ?: @"نسخ المفتاح البرمجي") forState:UIControlStateNormal];
-    copyMainBtn.titleLabel.font = PPAppFontBold(16.0);
-    [copyMainBtn setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    copyMainBtn.backgroundColor = PPProviderBrandColor();
-    PPApplyContinuousCorners(copyMainBtn, 18.0);
-    [copyMainBtn addAction:[UIAction actionWithHandler:^(UIAction * _Nonnull action) {
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf) return;
-        UIPasteboard.generalPasteboard.string = featureKey;
-        [PPAlertHelper showSuccessIn:strongSelf title:(kLang(@"Copied_To_Clipboard") ?: @"تم نسخ المفتاح إلى الحافظة") subtitle:nil];
-        [PPFunc pp_playSuccessEffect];
-    }] forControlEvents:UIControlEventTouchUpInside];
-    [contentView addSubview:copyMainBtn];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [scrollView.topAnchor constraintEqualToAnchor:self.customNavBar.bottomAnchor],
-        [scrollView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [scrollView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [scrollView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-
-        [contentView.topAnchor constraintEqualToAnchor:scrollView.topAnchor],
-        [contentView.leadingAnchor constraintEqualToAnchor:scrollView.leadingAnchor],
-        [contentView.trailingAnchor constraintEqualToAnchor:scrollView.trailingAnchor],
-        [contentView.bottomAnchor constraintEqualToAnchor:scrollView.bottomAnchor],
-        [contentView.widthAnchor constraintEqualToAnchor:scrollView.widthAnchor],
-
-        // Hero Card Constraints
-        [heroCard.topAnchor constraintEqualToAnchor:contentView.topAnchor constant:16.0],
-        [heroCard.leadingAnchor constraintEqualToAnchor:contentView.leadingAnchor constant:PPScreenMargin],
-        [heroCard.trailingAnchor constraintEqualToAnchor:contentView.trailingAnchor constant:-PPScreenMargin],
-
-        [iconShell.topAnchor constraintEqualToAnchor:heroCard.topAnchor constant:24.0],
-        [iconShell.centerXAnchor constraintEqualToAnchor:heroCard.centerXAnchor],
-        [iconShell.widthAnchor constraintEqualToConstant:68.0],
-        [iconShell.heightAnchor constraintEqualToConstant:68.0],
-        [iconView.centerXAnchor constraintEqualToAnchor:iconShell.centerXAnchor],
-        [iconView.centerYAnchor constraintEqualToAnchor:iconShell.centerYAnchor],
-
-        [titleLabel.topAnchor constraintEqualToAnchor:iconShell.bottomAnchor constant:14.0],
-        [titleLabel.leadingAnchor constraintEqualToAnchor:heroCard.leadingAnchor constant:20.0],
-        [titleLabel.trailingAnchor constraintEqualToAnchor:heroCard.trailingAnchor constant:-20.0],
-
-        [heroBadgesStack.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:12.0],
-        [heroBadgesStack.centerXAnchor constraintEqualToAnchor:heroCard.centerXAnchor],
-        [heroBadgesStack.bottomAnchor constraintEqualToAnchor:heroCard.bottomAnchor constant:-20.0],
-
-        // Specs Card Constraints
-        [specsCard.topAnchor constraintEqualToAnchor:heroCard.bottomAnchor constant:16.0],
-        [specsCard.leadingAnchor constraintEqualToAnchor:contentView.leadingAnchor constant:PPScreenMargin],
-        [specsCard.trailingAnchor constraintEqualToAnchor:contentView.trailingAnchor constant:-PPScreenMargin],
-
-        [secHeader.topAnchor constraintEqualToAnchor:specsCard.topAnchor constant:16.0],
-        [secHeader.leadingAnchor constraintEqualToAnchor:specsCard.leadingAnchor constant:16.0],
-        [secHeader.trailingAnchor constraintEqualToAnchor:specsCard.trailingAnchor constant:-16.0],
-
-        [detailsStack.topAnchor constraintEqualToAnchor:secHeader.bottomAnchor constant:14.0],
-        [detailsStack.leadingAnchor constraintEqualToAnchor:specsCard.leadingAnchor constant:16.0],
-        [detailsStack.trailingAnchor constraintEqualToAnchor:specsCard.trailingAnchor constant:-16.0],
-        [detailsStack.bottomAnchor constraintEqualToAnchor:specsCard.bottomAnchor constant:-16.0],
-
-        // Main Copy Button
-        [copyMainBtn.topAnchor constraintEqualToAnchor:specsCard.bottomAnchor constant:20.0],
-        [copyMainBtn.leadingAnchor constraintEqualToAnchor:contentView.leadingAnchor constant:PPScreenMargin],
-        [copyMainBtn.trailingAnchor constraintEqualToAnchor:contentView.trailingAnchor constant:-PPScreenMargin],
-        [copyMainBtn.heightAnchor constraintEqualToConstant:52.0],
-        [copyMainBtn.bottomAnchor constraintEqualToAnchor:contentView.bottomAnchor constant:-32.0]
-    ]];
-}
-
-- (UIView *)pp_buildInfoRowWithTitle:(NSString *)title value:(NSString *)value isMono:(BOOL)isMono copyAction:(void (^)(void))copyAction {
-    UIView *row = [UIView new];
-    row.translatesAutoresizingMaskIntoConstraints = NO;
-    row.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
-        return tc.userInterfaceStyle == UIUserInterfaceStyleDark
-            ? [[UIColor whiteColor] colorWithAlphaComponent:0.04]
-            : [[UIColor blackColor] colorWithAlphaComponent:0.03];
-    }];
-    PPApplyContinuousCorners(row, 14.0);
-    row.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-
-    UILabel *titleLbl = [UILabel new];
-    titleLbl.translatesAutoresizingMaskIntoConstraints = NO;
-    titleLbl.font = PPAppFontMedium(14.0);
-    titleLbl.textColor = PPProviderSecondaryTextColor();
-    titleLbl.text = title;
-    titleLbl.textAlignment = [Language alignmentForCurrentLanguage];
-    [row addSubview:titleLbl];
-
-    UILabel *valLbl = [UILabel new];
-    valLbl.translatesAutoresizingMaskIntoConstraints = NO;
-    valLbl.font = isMono ? [UIFont monospacedSystemFontOfSize:13.5 weight:UIFontWeightBold] : PPAppFontBold(14.5);
-    valLbl.textColor = PPProviderPrimaryTextColor();
-    valLbl.text = value;
-    valLbl.textAlignment = NSTextAlignmentNatural;
-    [row addSubview:valLbl];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [titleLbl.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:14.0],
-        [titleLbl.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-
-        [valLbl.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:copyAction ? -44.0 : -14.0],
-        [valLbl.leadingAnchor constraintGreaterThanOrEqualToAnchor:titleLbl.trailingAnchor constant:8.0],
-        [valLbl.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-        [row.heightAnchor constraintEqualToConstant:46.0]
-    ]];
-
-    if (copyAction) {
-        UIButton *copyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-        copyBtn.translatesAutoresizingMaskIntoConstraints = NO;
-        UIImageSymbolConfiguration *cSym = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightBold];
-        [copyBtn setImage:[[UIImage systemImageNamed:@"doc.on.doc" withConfiguration:cSym] imageWithTintColor:PPProviderBrandColor() renderingMode:UIImageRenderingModeAlwaysOriginal] forState:UIControlStateNormal];
-        [copyBtn addAction:[UIAction actionWithHandler:^(UIAction * _Nonnull action) {
-            if (copyAction) copyAction();
-        }] forControlEvents:UIControlEventTouchUpInside];
-        [row addSubview:copyBtn];
-
-        [NSLayoutConstraint activateConstraints:@[
-            [copyBtn.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-8.0],
-            [copyBtn.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-            [copyBtn.widthAnchor constraintEqualToConstant:32.0],
-            [copyBtn.heightAnchor constraintEqualToConstant:32.0]
-        ]];
+    if (matches.count) {
+        UILabel *other = PPFeatureLabel(kLang(@"ProviderFile_OtherPlans"), UIFontTextStyleHeadline, 17, YES);
+        other.accessibilityTraits |= UIAccessibilityTraitHeader;
+        [stack addArrangedSubview:other];
+        for (NSDictionary *record in matches) {
+            UIView *line = [UIView new];
+            line.backgroundColor = PPProviderSeparatorColor();
+            [line.heightAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale].active = YES;
+            [stack addArrangedSubview:line];
+            [stack addArrangedSubview:[self pp_planBlock:record primary:NO]];
+        }
     }
 
-    return row;
+    UILabel *keyTitle = PPFeatureLabel(kLang(@"Providers_FeatureKey_Title"), UIFontTextStyleFootnote, 13, NO);
+    [stack addArrangedSubview:keyTitle];
+    [stack setCustomSpacing:4 afterView:keyTitle];
+    UILabel *value = PPFeatureLabel(key, UIFontTextStyleBody, 16, NO);
+    value.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont monospacedSystemFontOfSize:15 weight:UIFontWeightRegular]];
+    UIButton *copy = [UIButton buttonWithType:UIButtonTypeSystem];
+    copy.accessibilityLabel = kLang(@"Providers_Copy_Key");
+    copy.enabled = key.length > 0;
+    [copy setImage:[UIImage systemImageNamed:@"doc.on.doc"] forState:UIControlStateNormal];
+    [copy addTarget:self action:@selector(pp_copyFeatureKey) forControlEvents:UIControlEventTouchUpInside];
+    [copy.widthAnchor constraintEqualToConstant:44].active = YES;
+    [copy.heightAnchor constraintEqualToConstant:44].active = YES;
+    UIStackView *keyRow = [[UIStackView alloc] initWithArrangedSubviews:@[value, copy]];
+    keyRow.alignment = UIStackViewAlignmentCenter;
+    keyRow.spacing = 8;
+    [stack addArrangedSubview:keyRow];
+
+    UIButton *copyButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    copyButton.enabled = key.length > 0;
+    [copyButton setTitle:kLang(@"Providers_Copy_Key") forState:UIControlStateNormal];
+    copyButton.titleLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleHeadline] scaledFontForFont:PPAppFontBold(17)];
+    copyButton.titleLabel.numberOfLines = 0;
+    copyButton.titleLabel.adjustsFontForContentSizeCategory = YES;
+    copyButton.tintColor = PPProviderBrandColor();
+    [copyButton.heightAnchor constraintGreaterThanOrEqualToConstant:48].active = YES;
+    [copyButton addTarget:self action:@selector(pp_copyFeatureKey) forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:copyButton];
+    [NSLayoutConstraint activateConstraints:@[
+        [scrollView.topAnchor constraintEqualToAnchor:self.customNavBar.bottomAnchor],
+        [scrollView.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],
+        [scrollView.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor],
+        [scrollView.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor],
+        [stack.topAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.topAnchor constant:20],
+        [stack.bottomAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.bottomAnchor constant:-32],
+        [stack.leadingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.leadingAnchor constant:PPScreenMargin],
+        [stack.trailingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.trailingAnchor constant:-PPScreenMargin],
+        [stack.widthAnchor constraintEqualToAnchor:scrollView.frameLayoutGuide.widthAnchor constant:-2 * PPScreenMargin]
+    ]];
 }
 
 @end
 
-#pragma mark - NextGen V6 Entitlement Feature Cell
+#pragma mark - Feature and plan
 
 @interface PPFeatureEntitlementCardCell : UITableViewCell
-@property (nonatomic, strong) UIView *cardView;
-@property (nonatomic, strong) UIView *iconShell;
-@property (nonatomic, strong) UIImageView *iconView;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *keyLabel;
-@property (nonatomic, strong) UILabel *typeTag;
-@property (nonatomic, strong) UILabel *planTag;
-@property (nonatomic, strong) UILabel *limitTag;
-@property (nonatomic, strong) UIView *statusDot;
-@property (nonatomic, strong) UILabel *statusLabel;
-@property (nonatomic, strong) UIImageView *chevronView;
+@property (nonatomic, strong) UILabel *planLabel;
+@property (nonatomic, strong) UILabel *stateLabel;
 - (void)configureWithFeature:(NSDictionary *)feature;
 @end
 
 @implementation PPFeatureEntitlementCardCell
-
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
-    self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
-    if (self) {
-        self.backgroundColor = UIColor.clearColor;
-        self.selectionStyle = UITableViewCellSelectionStyleNone;
-        self.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-        [self pp_setupCell];
+    if ((self = [super initWithStyle:style reuseIdentifier:reuseIdentifier])) {
+        self.backgroundColor = PPProviderSurfaceColor();
+        self.semanticContentAttribute = Language.semanticAttributeForCurrentLanguage;
+        self.titleLabel = PPFeatureLabel(nil, UIFontTextStyleHeadline, 18, YES);
+        self.planLabel = PPFeatureLabel(nil, UIFontTextStyleSubheadline, 15, NO);
+        self.stateLabel = PPFeatureLabel(nil, UIFontTextStyleSubheadline, 15, NO);
+        self.keyLabel = PPFeatureLabel(nil, UIFontTextStyleFootnote, 13, NO);
+        UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[self.titleLabel, self.planLabel, self.stateLabel, self.keyLabel]];
+        stack.axis = UILayoutConstraintAxisVertical;
+        stack.spacing = 4;
+        stack.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.contentView addSubview:stack];
+        [NSLayoutConstraint activateConstraints:@[
+            [stack.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:15],
+            [stack.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-15],
+            [stack.leadingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.leadingAnchor],
+            [stack.trailingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.trailingAnchor]
+        ]];
+        self.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        self.isAccessibilityElement = YES;
+        self.accessibilityTraits = UIAccessibilityTraitButton;
     }
     return self;
 }
-
-- (void)pp_setupCell {
-    _cardView = [UIView new];
-    _cardView.translatesAutoresizingMaskIntoConstraints = NO;
-    _cardView.backgroundColor = PPProviderSurfaceColor();
-    PPApplyContinuousCorners(_cardView, 20.0);
-    _cardView.layer.borderWidth = 1.0;
-    _cardView.layer.borderColor = [PPProviderSeparatorColor() colorWithAlphaComponent:0.12].CGColor;
-    _cardView.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    PPApplyCardShadow(_cardView);
-    [self.contentView addSubview:_cardView];
-
-    // Leading Icon Shell
-    _iconShell = [UIView new];
-    _iconShell.translatesAutoresizingMaskIntoConstraints = NO;
-    PPApplyContinuousCorners(_iconShell, 14.0);
-    [_cardView addSubview:_iconShell];
-
-    _iconView = [UIImageView new];
-    _iconView.translatesAutoresizingMaskIntoConstraints = NO;
-    _iconView.contentMode = UIViewContentModeScaleAspectFit;
-    [_iconShell addSubview:_iconView];
-
-    // Title Label
-    _titleLabel = [UILabel new];
-    _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _titleLabel.font = PPAppFontBold(16.5);
-    _titleLabel.textColor = PPProviderPrimaryTextColor();
-    _titleLabel.textAlignment = [Language alignmentForCurrentLanguage];
-    [_cardView addSubview:_titleLabel];
-
-    // Technical Key Badge
-    _keyLabel = [UILabel new];
-    _keyLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _keyLabel.font = [UIFont monospacedSystemFontOfSize:11.5 weight:UIFontWeightMedium];
-    _keyLabel.textColor = PPProviderSecondaryTextColor();
-    _keyLabel.textAlignment = [Language alignmentForCurrentLanguage];
-    [_cardView addSubview:_keyLabel];
-
-    // Badges Row Stack
-    UIStackView *tagStack = [UIStackView new];
-    tagStack.translatesAutoresizingMaskIntoConstraints = NO;
-    tagStack.axis = UILayoutConstraintAxisHorizontal;
-    tagStack.spacing = 6.0;
-    tagStack.alignment = UIStackViewAlignmentCenter;
-    tagStack.distribution = UIStackViewDistributionEqualSpacing;
-    tagStack.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    [_cardView addSubview:tagStack];
-
-    _typeTag = [self pp_createBadgeLabelWithBg:[PPProviderBrandColor() colorWithAlphaComponent:0.08] textClr:PPProviderBrandColor()];
-    [tagStack addArrangedSubview:_typeTag];
-
-    _planTag = [self pp_createBadgeLabelWithBg:[UIColor.systemGrayColor colorWithAlphaComponent:0.10] textClr:PPProviderPrimaryTextColor()];
-    [tagStack addArrangedSubview:_planTag];
-
-    _limitTag = [self pp_createBadgeLabelWithBg:[UIColor.systemOrangeColor colorWithAlphaComponent:0.10] textClr:UIColor.systemOrangeColor];
-    [tagStack addArrangedSubview:_limitTag];
-
-    // Trailing Status View
-    UIView *statusContainer = [UIView new];
-    statusContainer.translatesAutoresizingMaskIntoConstraints = NO;
-    statusContainer.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    [_cardView addSubview:statusContainer];
-
-    _statusDot = [UIView new];
-    _statusDot.translatesAutoresizingMaskIntoConstraints = NO;
-    _statusDot.layer.cornerRadius = 4.0;
-    _statusDot.clipsToBounds = YES;
-    [statusContainer addSubview:_statusDot];
-
-    _statusLabel = [UILabel new];
-    _statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _statusLabel.font = PPAppFontBold(12.5);
-    [statusContainer addSubview:_statusLabel];
-
-    // Chevron Accessory
-    _chevronView = [UIImageView new];
-    _chevronView.translatesAutoresizingMaskIntoConstraints = NO;
-    _chevronView.contentMode = UIViewContentModeScaleAspectFit;
-    BOOL isRTL = [[Language currentLanguageCode] isEqualToString:@"ar"];
-    UIImageSymbolConfiguration *chvConf = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightBold];
-    _chevronView.image = [[UIImage systemImageNamed:(isRTL ? @"chevron.left" : @"chevron.right") withConfiguration:chvConf]
-                          imageWithTintColor:[PPProviderSecondaryTextColor() colorWithAlphaComponent:0.4] renderingMode:UIImageRenderingModeAlwaysOriginal];
-    [_cardView addSubview:_chevronView];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [_cardView.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:6.0],
-        [_cardView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:PPScreenMargin],
-        [_cardView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-PPScreenMargin],
-        [_cardView.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-6.0],
-
-        [_iconShell.leadingAnchor constraintEqualToAnchor:_cardView.leadingAnchor constant:12.0],
-        [_iconShell.centerYAnchor constraintEqualToAnchor:_cardView.centerYAnchor],
-        [_iconShell.widthAnchor constraintEqualToConstant:44.0],
-        [_iconShell.heightAnchor constraintEqualToConstant:44.0],
-        [_iconView.centerXAnchor constraintEqualToAnchor:_iconShell.centerXAnchor],
-        [_iconView.centerYAnchor constraintEqualToAnchor:_iconShell.centerYAnchor],
-        [_iconView.widthAnchor constraintEqualToConstant:22.0],
-        [_iconView.heightAnchor constraintEqualToConstant:22.0],
-
-        [_titleLabel.topAnchor constraintEqualToAnchor:_cardView.topAnchor constant:12.0],
-        [_titleLabel.leadingAnchor constraintEqualToAnchor:_iconShell.trailingAnchor constant:12.0],
-        [_titleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:statusContainer.leadingAnchor constant:-8.0],
-
-        [_keyLabel.topAnchor constraintEqualToAnchor:_titleLabel.bottomAnchor constant:2.0],
-        [_keyLabel.leadingAnchor constraintEqualToAnchor:_titleLabel.leadingAnchor],
-        [_keyLabel.trailingAnchor constraintLessThanOrEqualToAnchor:statusContainer.leadingAnchor constant:-8.0],
-
-        [tagStack.topAnchor constraintEqualToAnchor:_keyLabel.bottomAnchor constant:8.0],
-        [tagStack.leadingAnchor constraintEqualToAnchor:_titleLabel.leadingAnchor],
-        [tagStack.bottomAnchor constraintEqualToAnchor:_cardView.bottomAnchor constant:-12.0],
-
-        [statusContainer.trailingAnchor constraintEqualToAnchor:_chevronView.leadingAnchor constant:-8.0],
-        [_chevronView.trailingAnchor constraintEqualToAnchor:_cardView.trailingAnchor constant:-12.0],
-        [_chevronView.centerYAnchor constraintEqualToAnchor:_cardView.centerYAnchor],
-        [_chevronView.widthAnchor constraintEqualToConstant:14.0],
-        [_chevronView.heightAnchor constraintEqualToConstant:14.0],
-
-        [_statusDot.leadingAnchor constraintEqualToAnchor:statusContainer.leadingAnchor],
-        [_statusDot.centerYAnchor constraintEqualToAnchor:statusContainer.centerYAnchor],
-        [_statusDot.widthAnchor constraintEqualToConstant:8.0],
-        [_statusDot.heightAnchor constraintEqualToConstant:8.0],
-
-        [_statusLabel.leadingAnchor constraintEqualToAnchor:_statusDot.trailingAnchor constant:5.0],
-        [_statusLabel.trailingAnchor constraintEqualToAnchor:statusContainer.trailingAnchor],
-        [_statusLabel.centerYAnchor constraintEqualToAnchor:statusContainer.centerYAnchor],
-        [statusContainer.centerYAnchor constraintEqualToAnchor:_titleLabel.centerYAnchor]
-    ]];
-}
-
-- (UILabel *)pp_createBadgeLabelWithBg:(UIColor *)bg textClr:(UIColor *)textClr {
-    UILabel *lbl = [UILabel new];
-    lbl.translatesAutoresizingMaskIntoConstraints = NO;
-    lbl.font = PPAppFontBold(11.5);
-    lbl.textColor = textClr;
-    lbl.backgroundColor = bg;
-    lbl.textAlignment = NSTextAlignmentCenter;
-    lbl.layer.cornerRadius = 6.0;
-    lbl.clipsToBounds = YES;
-    lbl.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(2, 6, 2, 6);
-    return lbl;
-}
-
 - (void)configureWithFeature:(NSDictionary *)feature {
-    NSString *featureKey = [feature[@"featureKey"] isKindOfClass:NSString.class] ? feature[@"featureKey"] : @"";
-    NSString *title = PPProviderLocalizedText(feature[@"title"], featureKey);
-    NSString *planName = PPProviderLocalizedText(feature[@"planName"], feature[@"planID"]);
-    NSString *provider = PPProviderLocalizedType(feature[@"providerType"]);
-    NSString *limit = [feature[@"limitValue"] isKindOfClass:NSString.class] ? feature[@"limitValue"] : @"";
-    BOOL enabled = ![feature[@"enabled"] isKindOfClass:NSNumber.class] || [feature[@"enabled"] boolValue];
-    NSString *providerType = [feature[@"providerType"] isKindOfClass:NSString.class] ? feature[@"providerType"] : @"";
-
-    UIColor *typeColor = PPColorForProviderType(providerType);
-    NSString *typeSymbol = PPSymbolForProviderType(providerType);
-
-    _iconShell.backgroundColor = [typeColor colorWithAlphaComponent:0.12];
-    UIImageSymbolConfiguration *symConf = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightBold];
-    _iconView.image = [[UIImage systemImageNamed:typeSymbol withConfiguration:symConf] imageWithTintColor:typeColor renderingMode:UIImageRenderingModeAlwaysOriginal];
-
-    _titleLabel.text = title;
-    _keyLabel.text = [NSString stringWithFormat:@"[ %@ ]", featureKey];
-    _typeTag.text = [NSString stringWithFormat:@" %@ ", provider];
-    _planTag.text = [NSString stringWithFormat:@" %@ ", planName];
-
-    if (limit.length > 0) {
-        _limitTag.hidden = NO;
-        _limitTag.text = [NSString stringWithFormat:@" 🔢 %@ ", limit];
-    } else {
-        _limitTag.hidden = YES;
-    }
-
-    if (enabled) {
-        _statusDot.backgroundColor = [UIColor ppSuccess];
-        _statusLabel.textColor = [UIColor ppSuccess];
-        _statusLabel.text = kLang(@"Providers_Status_Active") ?: @"نشط";
-    } else {
-        _statusDot.backgroundColor = [UIColor ppTextSecondary];
-        _statusLabel.textColor = [UIColor ppTextSecondary];
-        _statusLabel.text = kLang(@"Providers_Status_Inactive") ?: @"معطل";
-    }
+    NSString *key = PPFeatureText(feature[@"featureKey"]);
+    self.titleLabel.text = PPProviderLocalizedText(feature[@"title"], key);
+    self.planLabel.text = [NSString stringWithFormat:@"\u2068%@\u2069 · %@", PPFeaturePlanName(feature), PPProviderLocalizedType(feature[@"providerType"])];
+    self.stateLabel.text = PPFeatureState(feature);
+    self.keyLabel.text = key;
+    self.keyLabel.hidden = !key.length || [key isEqual:self.titleLabel.text];
+    self.accessibilityLabel = self.titleLabel.text;
+    self.accessibilityValue = [@[self.planLabel.text, self.stateLabel.text, self.keyLabel.hidden ? @"" : key] componentsJoinedByString:@", "];
 }
-
-- (void)setHighlighted:(BOOL)highlighted animated:(BOOL)animated {
-    [super setHighlighted:highlighted animated:animated];
-    [UIView animateWithDuration:0.18 delay:0.0 options:UIViewAnimationOptionCurveEaseOut animations:^{
-        self.cardView.transform = highlighted ? CGAffineTransformMakeScale(0.985, 0.985) : CGAffineTransformIdentity;
-        self.cardView.alpha = highlighted ? 0.90 : 1.0;
-    } completion:nil];
-}
-
 @end
 
 #pragma mark - Main View Controller
@@ -707,10 +340,7 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
 @property (nonatomic, strong) UIRefreshControl *refreshControl;
 
 @property (nonatomic, strong) UIView *headerContainer;
-@property (nonatomic, strong) UILabel *totalMetricValue;
-@property (nonatomic, strong) UILabel *activeMetricValue;
-@property (nonatomic, strong) UILabel *typesMetricValue;
-@property (nonatomic, strong) UILabel *limitsMetricValue;
+@property (nonatomic, strong) UILabel *metricsLabel;
 
 @property (nonatomic, strong) UISearchBar *searchBar;
 @property (nonatomic, strong) UIScrollView *chipsScrollView;
@@ -765,10 +395,6 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
     self.customNavBar.translatesAutoresizingMaskIntoConstraints = NO;
     self.customNavBar.backgroundColor = PPProviderSurfaceColor();
     self.customNavBar.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    self.customNavBar.layer.shadowColor = [UIColor.blackColor colorWithAlphaComponent:0.04].CGColor;
-    self.customNavBar.layer.shadowOffset = CGSizeMake(0, 3);
-    self.customNavBar.layer.shadowRadius = 8.0;
-    self.customNavBar.layer.shadowOpacity = 1.0;
     [self.view addSubview:self.customNavBar];
 
     UIView *navBorder = [UIView new];
@@ -787,28 +413,23 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
     UIStackView *titleStack = [UIStackView new];
     titleStack.translatesAutoresizingMaskIntoConstraints = NO;
     titleStack.axis = UILayoutConstraintAxisVertical;
-    titleStack.alignment = [Language isRTL] ? UIStackViewAlignmentTrailing : UIStackViewAlignmentLeading;
+    titleStack.alignment = UIStackViewAlignmentFill;
     titleStack.spacing = 1.0;
     [navContentRow addSubview:titleStack];
 
     self.navTitleLabel = [UILabel new];
     self.navTitleLabel.font = PPAppFontBold(17.5);
     self.navTitleLabel.textColor = PPProviderPrimaryTextColor();
-    self.navTitleLabel.text = kLang(@"Providers_Features_HeroTitle") ?: @"دليل الصلاحيات والميزات";
+    self.navTitleLabel.text = kLang(@"Providers_Features_Title");
     self.navTitleLabel.textAlignment = [Language alignmentForCurrentLanguage];
     self.navTitleLabel.adjustsFontForContentSizeCategory = YES;
     [titleStack addArrangedSubview:self.navTitleLabel];
 
-    self.navSubtitleLabel = [UILabel new];
-    self.navSubtitleLabel.font = PPAppFontRegular(11.5);
-    self.navSubtitleLabel.textColor = PPProviderSecondaryTextColor();
-    self.navSubtitleLabel.text = kLang(@"Providers_Features_HeroSubtitle") ?: @"تراخيص وميزات المزودين";
-    self.navSubtitleLabel.textAlignment = [Language alignmentForCurrentLanguage];
-    self.navSubtitleLabel.adjustsFontForContentSizeCategory = YES;
-    [titleStack addArrangedSubview:self.navSubtitleLabel];
+    self.navTitleLabel.accessibilityTraits |= UIAccessibilityTraitHeader;
 
     self.refreshNavButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.refreshNavButton.translatesAutoresizingMaskIntoConstraints = NO;
+    self.refreshNavButton.accessibilityLabel = kLang(@"Refresh");
     self.refreshNavButton.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
         return tc.userInterfaceStyle == UIUserInterfaceStyleDark
             ? [[UIColor whiteColor] colorWithAlphaComponent:0.08]
@@ -872,7 +493,7 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
     self.tableView.translatesAutoresizingMaskIntoConstraints = NO;
     self.tableView.backgroundColor = PPProviderCanvasColor();
     self.tableView.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 110.0;
     self.tableView.showsVerticalScrollIndicator = NO;
@@ -910,95 +531,19 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
 - (void)pp_buildHeader {
     UIView *container = [UIView new];
     container.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-
-    // Card Surface
-    UIView *card = [UIView new];
-    card.translatesAutoresizingMaskIntoConstraints = NO;
-    card.backgroundColor = PPProviderSurfaceColor();
-    PPApplyContinuousCorners(card, 24.0);
-    card.layer.borderWidth = 1.0;
-    card.layer.borderColor = [PPProviderSeparatorColor() colorWithAlphaComponent:0.15].CGColor;
-    card.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    PPApplyCardShadow(card);
-    [container addSubview:card];
-
-    // Hero Row: Icon + Title + Subtitle
-    UIView *iconShell = [UIView new];
-    iconShell.translatesAutoresizingMaskIntoConstraints = NO;
-    iconShell.backgroundColor = [PPProviderBrandColor() colorWithAlphaComponent:0.12];
-    PPApplyContinuousCorners(iconShell, 18.0);
-    [card addSubview:iconShell];
-
-    UIImageView *iconView = [UIImageView new];
-    iconView.translatesAutoresizingMaskIntoConstraints = NO;
-    iconView.contentMode = UIViewContentModeScaleAspectFit;
-    UIImageSymbolConfiguration *symConf = [UIImageSymbolConfiguration configurationWithPointSize:24 weight:UIImageSymbolWeightBold];
-    iconView.image = [[UIImage systemImageNamed:@"shield.lefthalf.filled.badge.checkmark" withConfiguration:symConf] imageWithTintColor:PPProviderBrandColor() renderingMode:UIImageRenderingModeAlwaysOriginal];
-    [iconShell addSubview:iconView];
-
-    UILabel *badgeLbl = [UILabel new];
-    badgeLbl.translatesAutoresizingMaskIntoConstraints = NO;
-    badgeLbl.font = PPAppFontBold(12.5);
-    badgeLbl.textColor = PPProviderBrandColor();
-    badgeLbl.text = kLang(@"Providers_Features_Tag") ?: @"🛡️ تراخيص وميزات المزودين";
-    badgeLbl.textAlignment = [Language alignmentForCurrentLanguage];
-    [card addSubview:badgeLbl];
-
-    UILabel *titleLabel = [UILabel new];
-    titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    titleLabel.font = PPAppFontBold(22.0);
-    titleLabel.textColor = PPProviderPrimaryTextColor();
-    titleLabel.text = kLang(@"Providers_Features_HeroTitle") ?: @"دليل الصلاحيات والميزات";
-    titleLabel.textAlignment = [Language alignmentForCurrentLanguage];
-    [card addSubview:titleLabel];
-
-    UILabel *subtitleLabel = [UILabel new];
-    subtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    subtitleLabel.font = PPAppFontRegular(13.5);
-    subtitleLabel.textColor = PPProviderSecondaryTextColor();
-    subtitleLabel.numberOfLines = 2;
-    subtitleLabel.text = kLang(@"Providers_Features_HeroSubtitle") ?: @"استعراض وتدقيق قيود وميزات الخطط المعتمدة لجميع أنواع المزودين.";
-    subtitleLabel.textAlignment = [Language alignmentForCurrentLanguage];
-    [card addSubview:subtitleLabel];
-
-    // Bento 4-Metrics Horizon
-    UIStackView *bentoGrid = [UIStackView new];
-    bentoGrid.translatesAutoresizingMaskIntoConstraints = NO;
-    bentoGrid.axis = UILayoutConstraintAxisHorizontal;
-    bentoGrid.spacing = 8.0;
-    bentoGrid.distribution = UIStackViewDistributionFillEqually;
-    bentoGrid.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    [card addSubview:bentoGrid];
-
-    UIView *m1 = [self pp_buildMetricPillWithTitle:(kLang(@"total_features_word") ?: @"الإجمالي") valueRef:&_totalMetricValue tint:PPProviderBrandColor()];
-    UIView *m2 = [self pp_buildMetricPillWithTitle:(kLang(@"active_features_word") ?: @"المفعلة") valueRef:&_activeMetricValue tint:[UIColor ppSuccess]];
-    UIView *m3 = [self pp_buildMetricPillWithTitle:(kLang(@"types_count_word") ?: @"القطاعات") valueRef:&_typesMetricValue tint:UIColor.systemIndigoColor];
-    UIView *m4 = [self pp_buildMetricPillWithTitle:(kLang(@"limits_count_word") ?: @"القيود") valueRef:&_limitsMetricValue tint:UIColor.systemOrangeColor];
-
-    [bentoGrid addArrangedSubview:m1];
-    [bentoGrid addArrangedSubview:m2];
-    [bentoGrid addArrangedSubview:m3];
-    [bentoGrid addArrangedSubview:m4];
-
-    // Search Bar
+    self.metricsLabel = PPFeatureLabel(nil, UIFontTextStyleFootnote, 14, NO);
     _searchBar = [UISearchBar new];
     _searchBar.translatesAutoresizingMaskIntoConstraints = NO;
     _searchBar.searchBarStyle = UISearchBarStyleMinimal;
     _searchBar.placeholder = kLang(@"Providers_Features_Search_Placeholder") ?: @"بحث باسم الميزة، المفتاح، الخطة أو المزود...";
     _searchBar.delegate = self;
     _searchBar.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    if (@available(iOS 13.0, *)) {
-        _searchBar.searchTextField.font = PPAppFontMedium(13.5);
-    }
-    [card addSubview:_searchBar];
-
-    // Category Chips Island
+    _searchBar.searchTextField.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:PPAppFontMedium(17)];
+    _searchBar.searchTextField.adjustsFontForContentSizeCategory = YES;
     _chipsScrollView = [UIScrollView new];
     _chipsScrollView.translatesAutoresizingMaskIntoConstraints = NO;
     _chipsScrollView.showsHorizontalScrollIndicator = NO;
     _chipsScrollView.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    [card addSubview:_chipsScrollView];
-
     _chipsStackView = [UIStackView new];
     _chipsStackView.translatesAutoresizingMaskIntoConstraints = NO;
     _chipsStackView.axis = UILayoutConstraintAxisHorizontal;
@@ -1009,91 +554,33 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
     [_chipsScrollView addSubview:_chipsStackView];
 
     [NSLayoutConstraint activateConstraints:@[
-        [card.topAnchor constraintEqualToAnchor:container.topAnchor constant:8.0],
-        [card.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:PPScreenMargin],
-        [card.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-PPScreenMargin],
-        [card.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-8.0],
-
-        [iconShell.topAnchor constraintEqualToAnchor:card.topAnchor constant:16.0],
-        [iconShell.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16.0],
-        [iconShell.widthAnchor constraintEqualToConstant:50.0],
-        [iconShell.heightAnchor constraintEqualToConstant:50.0],
-        [iconView.centerXAnchor constraintEqualToAnchor:iconShell.centerXAnchor],
-        [iconView.centerYAnchor constraintEqualToAnchor:iconShell.centerYAnchor],
-
-        [badgeLbl.topAnchor constraintEqualToAnchor:iconShell.topAnchor],
-        [badgeLbl.leadingAnchor constraintEqualToAnchor:iconShell.trailingAnchor constant:12.0],
-        [badgeLbl.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16.0],
-
-        [titleLabel.topAnchor constraintEqualToAnchor:badgeLbl.bottomAnchor constant:2.0],
-        [titleLabel.leadingAnchor constraintEqualToAnchor:badgeLbl.leadingAnchor],
-        [titleLabel.trailingAnchor constraintEqualToAnchor:badgeLbl.trailingAnchor],
-
-        [subtitleLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:4.0],
-        [subtitleLabel.leadingAnchor constraintEqualToAnchor:badgeLbl.leadingAnchor],
-        [subtitleLabel.trailingAnchor constraintEqualToAnchor:badgeLbl.trailingAnchor],
-
-        [bentoGrid.topAnchor constraintEqualToAnchor:subtitleLabel.bottomAnchor constant:16.0],
-        [bentoGrid.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
-        [bentoGrid.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
-        [bentoGrid.heightAnchor constraintEqualToConstant:56.0],
-
-        [_searchBar.topAnchor constraintEqualToAnchor:bentoGrid.bottomAnchor constant:10.0],
-        [_searchBar.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:6.0],
-        [_searchBar.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-6.0],
-        [_searchBar.heightAnchor constraintEqualToConstant:44.0],
-
-        [_chipsScrollView.topAnchor constraintEqualToAnchor:_searchBar.bottomAnchor constant:6.0],
-        [_chipsScrollView.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
-        [_chipsScrollView.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
+        [_searchBar.heightAnchor constraintGreaterThanOrEqualToConstant:48],
         [_chipsScrollView.heightAnchor constraintEqualToConstant:44.0],
-        [_chipsScrollView.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-14.0],
-
-        [_chipsStackView.topAnchor constraintEqualToAnchor:_chipsScrollView.topAnchor],
-        [_chipsStackView.leadingAnchor constraintEqualToAnchor:_chipsScrollView.leadingAnchor],
-        [_chipsStackView.trailingAnchor constraintEqualToAnchor:_chipsScrollView.trailingAnchor],
-        [_chipsStackView.bottomAnchor constraintEqualToAnchor:_chipsScrollView.bottomAnchor],
-        [_chipsStackView.heightAnchor constraintEqualToAnchor:_chipsScrollView.heightAnchor]
+        [_chipsStackView.topAnchor constraintEqualToAnchor:_chipsScrollView.contentLayoutGuide.topAnchor],
+        [_chipsStackView.leadingAnchor constraintEqualToAnchor:_chipsScrollView.contentLayoutGuide.leadingAnchor],
+        [_chipsStackView.trailingAnchor constraintEqualToAnchor:_chipsScrollView.contentLayoutGuide.trailingAnchor],
+        [_chipsStackView.bottomAnchor constraintEqualToAnchor:_chipsScrollView.contentLayoutGuide.bottomAnchor],
+        [_chipsStackView.heightAnchor constraintEqualToAnchor:_chipsScrollView.frameLayoutGuide.heightAnchor]
     ]];
-
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[_searchBar, _chipsScrollView, self.metricsLabel]];
+    if (self.isEmbeddedInTab) {
+        UILabel *heading = PPFeatureLabel(kLang(@"Providers_Features_Title"), UIFontTextStyleTitle2, 24, YES);
+        heading.accessibilityTraits |= UIAccessibilityTraitHeader;
+        [stack insertArrangedSubview:heading atIndex:0];
+    }
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 10;
+    [container addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.topAnchor constraintEqualToAnchor:container.topAnchor constant:12],
+        [stack.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:PPScreenMargin],
+        [stack.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-PPScreenMargin],
+        [stack.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-16]
+    ]];
     self.headerContainer = container;
     self.tableView.tableHeaderView = container;
     [self pp_fitTableHeader];
-}
-
-- (UIView *)pp_buildMetricPillWithTitle:(NSString *)title valueRef:(UILabel * __strong *)valueRef tint:(UIColor *)tint {
-    UIView *pill = [UIView new];
-    pill.translatesAutoresizingMaskIntoConstraints = NO;
-    pill.backgroundColor = [tint colorWithAlphaComponent:0.08];
-    PPApplyContinuousCorners(pill, 12.0);
-
-    UILabel *valLbl = [UILabel new];
-    valLbl.translatesAutoresizingMaskIntoConstraints = NO;
-    valLbl.font = PPAppFontBold(16.0);
-    valLbl.textColor = tint;
-    valLbl.textAlignment = NSTextAlignmentCenter;
-    valLbl.text = @"-";
-    [pill addSubview:valLbl];
-    *valueRef = valLbl;
-
-    UILabel *titLbl = [UILabel new];
-    titLbl.translatesAutoresizingMaskIntoConstraints = NO;
-    titLbl.font = PPAppFontMedium(11.5);
-    titLbl.textColor = PPProviderSecondaryTextColor();
-    titLbl.textAlignment = NSTextAlignmentCenter;
-    titLbl.text = title;
-    [pill addSubview:titLbl];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [valLbl.topAnchor constraintEqualToAnchor:pill.topAnchor constant:8.0],
-        [valLbl.centerXAnchor constraintEqualToAnchor:pill.centerXAnchor],
-
-        [titLbl.topAnchor constraintEqualToAnchor:valLbl.bottomAnchor constant:1.0],
-        [titLbl.centerXAnchor constraintEqualToAnchor:pill.centerXAnchor],
-        [titLbl.bottomAnchor constraintEqualToAnchor:pill.bottomAnchor constant:-8.0]
-    ]];
-
-    return pill;
 }
 
 - (void)pp_fitTableHeader {
@@ -1138,14 +625,13 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
     chip.translatesAutoresizingMaskIntoConstraints = NO;
     NSString *btnTitle = [NSString stringWithFormat:@" %@ (%lu) ", title, (unsigned long)count];
     [chip setTitle:btnTitle forState:UIControlStateNormal];
-    chip.titleLabel.font = isSelected ? PPAppFontBold(13.0) : PPAppFontMedium(12.5);
-    [chip setTitleColor:isSelected ? UIColor.whiteColor : PPProviderPrimaryTextColor() forState:UIControlStateNormal];
-    chip.backgroundColor = isSelected ? PPProviderBrandColor() : [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
-        return tc.userInterfaceStyle == UIUserInterfaceStyleDark
-            ? [[UIColor whiteColor] colorWithAlphaComponent:0.07]
-            : [[UIColor blackColor] colorWithAlphaComponent:0.04];
-    }];
-    PPApplyContinuousCorners(chip, 14.0);
+    UIFont *font = isSelected ? PPAppFontBold(15) : PPAppFontMedium(15);
+    chip.titleLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline] scaledFontForFont:font maximumPointSize:22];
+    chip.titleLabel.adjustsFontForContentSizeCategory = YES;
+    chip.accessibilityTraits = UIAccessibilityTraitButton | (isSelected ? UIAccessibilityTraitSelected : 0);
+    [chip setTitleColor:isSelected ? PPProviderBrandColor() : PPProviderSecondaryTextColor() forState:UIControlStateNormal];
+    chip.backgroundColor = isSelected ? [PPProviderBrandColor() colorWithAlphaComponent:0.10] : UIColor.clearColor;
+    PPApplyContinuousCorners(chip, 12.0);
 
     __weak typeof(self) weakSelf = self;
     [chip addAction:[UIAction actionWithHandler:^(UIAction * _Nonnull action) {
@@ -1155,7 +641,8 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
         [self pp_rebuildChips];
         [self pp_applyFiltering];
         [self.tableView reloadData];
-        [self.tableView setContentOffset:CGPointZero animated:YES];
+        [self pp_updateState];
+        [self.tableView setContentOffset:CGPointZero animated:!UIAccessibilityIsReduceMotionEnabled()];
         [PPFunc pp_playSelectionEffect];
     }] forControlEvents:UIControlEventTouchUpInside];
 
@@ -1244,11 +731,22 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
     NSMutableArray<NSDictionary *> *features = [NSMutableArray array];
     for (PPProviderPlan *plan in plans) {
         for (NSDictionary *document in plan.featureDocuments) {
+            if (![document isKindOfClass:NSDictionary.class]) continue;
             NSMutableDictionary *feature = [document mutableCopy];
+            NSString *key = PPFeatureText(document[@"featureKey"]);
+            if (!key.length) key = PPFeatureText(document[@"key"]);
+            if (!key.length) key = PPFeatureText(document[@"id"]);
+            if (!key.length) continue;
+            feature[@"featureKey"] = key;
+            if ([document[@"title"] isKindOfClass:NSString.class]) feature[@"title"] = @{@"en":document[@"title"], @"ar":document[@"title"]};
+            else if (![document[@"title"] isKindOfClass:NSDictionary.class]) feature[@"title"] = @{};
+            id limit = document[@"limitValue"];
+            if (![limit isKindOfClass:NSNumber.class] && !PPFeatureText(limit).length) limit = document[@"limit"];
+            feature[@"limitValue"] = [limit isKindOfClass:NSNumber.class] ? [limit stringValue] : PPFeatureText(limit);
             feature[@"planID"] = plan.planID ?: @"";
             feature[@"planName"] = plan.name ?: @{};
-            feature[@"providerType"] = plan.providerType ?: @"";
-            feature[@"planStatus"] = plan.status ?: @"inactive";
+            feature[@"providerType"] = PPFeatureText(document[@"providerType"]).length ? document[@"providerType"] : (plan.providerType ?: @"");
+            feature[@"planStatus"] = plan.status ?: @"";
             [features addObject:feature.copy];
         }
     }
@@ -1256,23 +754,15 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
 }
 
 - (void)pp_refreshHeaderMetrics {
-    NSUInteger total = self.allFeatures.count;
-    NSUInteger enabled = 0;
-    NSUInteger limits = 0;
-    NSMutableSet<NSString *> *types = [NSMutableSet set];
-
+    NSUInteger enabled = 0, limits = 0;
     for (NSDictionary *feature in self.allFeatures) {
         if (![feature[@"enabled"] isKindOfClass:NSNumber.class] || [feature[@"enabled"] boolValue]) enabled++;
-        NSString *limit = [feature[@"limitValue"] isKindOfClass:NSString.class] ? feature[@"limitValue"] : @"";
-        if (limit.length > 0) limits++;
-        NSString *type = [feature[@"providerType"] isKindOfClass:NSString.class] ? feature[@"providerType"] : @"";
-        if (type.length) [types addObject:type];
+        if (PPFeatureLimit(feature).length) limits++;
     }
-
-    self.totalMetricValue.text = [NSString stringWithFormat:@"%lu", (unsigned long)total];
-    self.activeMetricValue.text = [NSString stringWithFormat:@"%lu", (unsigned long)enabled];
-    self.typesMetricValue.text = [NSString stringWithFormat:@"%lu", (unsigned long)types.count];
-    self.limitsMetricValue.text = [NSString stringWithFormat:@"%lu", (unsigned long)limits];
+    NSString *summary = [NSString stringWithFormat:kLang(@"Providers_Features_Summary_Format"), (unsigned long)self.allFeatures.count, (unsigned long)enabled, (unsigned long)self.availableProviderTypes.count];
+    self.metricsLabel.text = [NSString stringWithFormat:@"%@ · %@ %lu", summary, kLang(@"limits_count_word"), (unsigned long)limits];
+    self.metricsLabel.hidden = !self.allFeatures.count;
+    [self pp_fitTableHeader];
 }
 
 - (void)pp_updateState {
@@ -1292,6 +782,7 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
 - (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText {
     self.searchQuery = [searchText stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     [self pp_applyFiltering];
+    [self pp_updateState];
     [self.tableView reloadData];
 }
 
@@ -1313,11 +804,14 @@ static NSString *PPSymbolForProviderType(NSString *providerType) {
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    [tableView deselectRowAtIndexPath:indexPath animated:!UIAccessibilityIsReduceMotionEnabled()];
+    if ((NSUInteger)indexPath.row >= self.filteredFeatures.count) return;
+    [self.searchBar resignFirstResponder];
     NSDictionary *feature = self.filteredFeatures[(NSUInteger)indexPath.row];
     PPFeatureDetailViewController *detailVC = [PPFeatureDetailViewController new];
     detailVC.feature = feature;
-    [self.navigationController pushViewController:detailVC animated:YES];
+    detailVC.records = self.allFeatures;
+    [self.navigationController pushViewController:detailVC animated:!UIAccessibilityIsReduceMotionEnabled()];
     [PPFunc pp_playSelectionEffect];
 }
 

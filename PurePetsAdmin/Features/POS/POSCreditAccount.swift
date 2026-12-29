@@ -1071,17 +1071,18 @@ struct POSCreditAccountSheet: View {
 
     private var scrollContent: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            POSCreditScrollView(
+                margin: AdminSpacing.screenMargin, compactWidth: 720,
+                canSplit: model.summary != nil && model.pending == nil
+            ) { summaryWidth in
                 VStack(alignment: .leading, spacing: AdminSpacing.lg) {
-                    if model.canRead { accountContent }
+                    if model.canRead { accountContent(summaryWidth: summaryWidth) }
                     else { emptyState("Permission", symbol: "lock.shield") }
                 }
-                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .id("credit.account.top")
-                .padding(.horizontal, AdminSpacing.screenMargin)
                 .padding(.top, AdminSpacing.base)
                 .padding(.bottom, AdminSpacing.lg)
-                .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
             .dismissKeyboardOnTapOutside()
@@ -1190,7 +1191,7 @@ struct POSCreditAccountSheet: View {
         else { model.load(kind: tab == "collect" ? "invoices" : tab) }
     }
 
-    @ViewBuilder private var accountContent: some View {
+    @ViewBuilder private func accountContent(summaryWidth: CGFloat?) -> some View {
         if let error = model.error {
             panel {
                 Label(error, systemImage: "exclamationmark.circle")
@@ -1214,14 +1215,25 @@ struct POSCreditAccountSheet: View {
             if let result = collectionResult { collectionReceipt(result) } else { recovery }
         }
         if tab == "collect" {
-            if model.pending == nil, let summary = model.summary { collectionWorkspace(summary) }
+            if model.pending == nil, let summary = model.summary {
+                collectionWorkspace(summary, summaryWidth: summaryWidth)
+            }
+        } else if let summary = model.summary {
+            POSCreditColumns(summaryWidth: summaryWidth, spacing: AdminSpacing.lg) {
+                accountOverview(summary)
+            } detail: {
+                accountRecords
+            }
         } else {
-            if let summary = model.summary { accountOverview(summary) }
-            recordNavigation
-            if tab == "invoices" { invoiceSection }
-            else if tab == "collections" { collectionHistory }
-            else { administrationSection }
+            accountRecords
         }
+    }
+
+    @ViewBuilder private var accountRecords: some View {
+        recordNavigation
+        if tab == "invoices" { invoiceSection }
+        else if tab == "collections" { collectionHistory }
+        else { administrationSection }
         if model.hasMore, tab != "administration", tab != "collect" {
             action("More", symbol: "arrow.down") { model.load(kind: tab, more: true) }
                 .disabled(model.busy)
@@ -1515,12 +1527,10 @@ struct POSCreditAccountSheet: View {
 
     private var collectionAccent: Color { Color(uiColor: .ppAccentText) }
 
-    private func collectionWorkspace(_ summary: POSCreditAccountSummary) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+    private func collectionWorkspace(_ summary: POSCreditAccountSummary, summaryWidth: CGFloat?) -> some View {
+        POSCreditColumns(summaryWidth: summaryWidth, spacing: 24) {
             collectionIdentity
-            if reviewing {
-                collectionReview(summary)
-            } else {
+            if !reviewing {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(t("Outstanding")).font(AdminType.subheadline)
                         .foregroundStyle(AdminSurface.secondaryText)
@@ -1539,7 +1549,11 @@ struct POSCreditAccountSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
-
+            }
+        } detail: {
+            if reviewing {
+                collectionReview(summary)
+            } else {
                 if !model.permitted("pos.credit.collect") {
                     emptyState("CollectionReadOnly", symbol: "lock.shield")
                 } else if summary.outstandingMinor == 0 {

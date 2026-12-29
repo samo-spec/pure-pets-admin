@@ -1302,158 +1302,24 @@ private struct PPScannerReviewFlightDeck: View {
     @State private var editedBankName: String = ""
     @State private var editedAmount: String = ""
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                // Header Bar
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("PPScanner_ReviewTitle", alter: "مراجعة بيانات الشيك"))
-                            .font(Font.custom("Beiruti-Bold", size: 22, relativeTo: .title3))
-                            .foregroundColor(AdminSurface.primaryText)
-
-                        Text(Language.get("PPScanner_ReviewSubtitle", alter: "تأكد من وضوح صورة الشيك وصحة البيانات"))
-                            .font(Font.custom("Beiruti-Regular", size: 12, relativeTo: .caption))
-                            .foregroundColor(AdminSurface.secondaryText)
+        Group {
+            if isPad {
+                iPadReview
+            } else {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        reviewHeader
+                        chequePreview
+                        reviewFields
+                        Spacer(minLength: 20)
+                        confirmButton
                     }
-
-                    Spacer()
-
-                    Button {
-                        onRetake()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.counterclockwise")
-                                .font(.system(size: 12, weight: .bold))
-                            Text(Language.get("PPScanner_Retake", alter: "إعادة المسح"))
-                                .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .caption))
-                        }
-                        .foregroundColor(AdminSurface.primaryText)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(AdminSurface.control, in: Capsule(style: .continuous))
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 16)
-
-                // High-Fidelity Cropped Cheque Image Preview
-                Image(uiImage: cheque.image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity)
-                    .cornerRadius(16)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(Color(red: 0.96, green: 0.62, blue: 0.04).opacity(0.40), lineWidth: 1)
-                    )
-                    .shadow(color: Color.black.opacity(0.20), radius: 12, x: 0, y: 4)
                     .padding(.horizontal, 18)
-
-                // Financial Data Extraction Card
-                VStack(spacing: 14) {
-                    // Cheque Number
-                    dataInputRow(
-                        title: Language.get("PPScanner_ChequeNumber", alter: "رقم الشيك"),
-                        icon: "number",
-                        text: $editedChequeNumber,
-                        placeholder: Language.get("PPScanner_ChequeNumberPlaceholder", alter: "مثال: 004821")
-                    )
-
-                    Divider().background(AdminSurface.hairline)
-
-                    // Bank Name
-                    dataInputRow(
-                        title: Language.get("PPScanner_BankName", alter: "اسم البنك"),
-                        icon: "building.columns.fill",
-                        text: $editedBankName,
-                        placeholder: Language.get("PPScanner_BankNamePlaceholder", alter: "مثال: بنك قطر الوطني")
-                    )
-
-                    Divider().background(AdminSurface.hairline)
-
-                    // Cheque Amount
-                    VStack(alignment: .leading, spacing: 6) {
-                        dataInputRow(
-                            title: Language.get("PPScanner_Amount", alter: "مبلغ الشيك (ر.ق)"),
-                            icon: "banknote.fill",
-                            text: $editedAmount,
-                            placeholder: String(format: "%.2f", cartTotal)
-                        )
-
-                        // One-Tap Cart Total Match Shortcut
-                        if cartTotal > 0 {
-                            Button {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                editedAmount = String(format: "%.2f", cartTotal)
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundColor(Color(red: 0.96, green: 0.62, blue: 0.04))
-                                    Text("\(Language.get("PPScanner_MatchTotal", alter: "مطابقة إجمالي السلة")): \(String(format: "%.2f", cartTotal)) \(Language.get("QAR", alter: "ر.ق"))")
-                                        .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption2))
-                                        .foregroundColor(Color(red: 0.96, green: 0.62, blue: 0.04))
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(
-                                    Color(red: 0.96, green: 0.62, blue: 0.04).opacity(0.12),
-                                    in: Capsule(style: .continuous)
-                                )
-                            }
-                            .padding(.top, 2)
-                        }
-                    }
                 }
-                .padding(16)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(AdminSurface.hairline, lineWidth: 0.75)
-                )
-                .padding(.horizontal, 18)
-
-                Spacer(minLength: 20)
-
-                // Primary Confirmation Action
-                Button {
-                    var updated = cheque
-                    updated.chequeNumber = editedChequeNumber.trimmingCharacters(in: .whitespacesAndNewlines)
-                    updated.bankName = editedBankName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let normalizedAmount = PPScannerEngine.normalizeArabicNumerals(
-                        editedAmount.trimmingCharacters(in: .whitespacesAndNewlines)
-                    )
-                    let isValidAmountInput = normalizedAmount.allSatisfy {
-                        $0.isNumber || $0 == "." || $0 == "," || $0.isWhitespace
-                    }
-                    updated.amount = isValidAmountInput
-                        ? PPScannerEngine.parsedAmountCandidate(normalizedAmount)?.value
-                        : nil
-                    onConfirm(updated)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.system(size: 16, weight: .bold))
-                        Text(Language.get("PPScanner_Confirm", alter: "اعتماد وإرفاق الشيك بالسلة"))
-                            .font(Font.custom("Beiruti-Bold", size: 16, relativeTo: .headline))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 50)
-                    .foregroundColor(.white)
-                    .background(
-                        LinearGradient(
-                            colors: [Color(red: 0.96, green: 0.62, blue: 0.04), Color(red: 0.85, green: 0.47, blue: 0.02)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
-                    .shadow(color: Color(red: 0.96, green: 0.62, blue: 0.04).opacity(0.35), radius: 10, x: 0, y: 4)
-                }
-                .buttonStyle(ScannerButtonPressStyle())
-                .padding(.horizontal, 18)
-                .padding(.bottom, 24)
             }
         }
         .background(AdminSurface.background.ignoresSafeArea())
@@ -1466,6 +1332,187 @@ private struct PPScannerReviewFlightDeck: View {
                 editedAmount = ""
             }
         }
+    }
+
+    private var iPadReview: some View {
+        GeometryReader { proxy in
+            let width = min(1200, proxy.size.width - 48)
+            let minimum: CGFloat = typeSize > .large ? 900 : 720
+            let wide = width >= minimum && typeSize <= .xxLarge
+            let layout = wide
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
+                : AnyLayout(VStackLayout(spacing: 16))
+
+            ScrollView {
+                VStack(spacing: 20) {
+                    reviewHeader
+                    layout {
+                        chequePreview
+                        VStack(spacing: 16) {
+                            reviewFields
+                            confirmButton
+                        }
+                        .frame(width: wide ? min(440, max(344, width * 0.44)) : nil)
+                    }
+                }
+                .frame(maxWidth: wide ? 1200 : 680)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var reviewHeader: some View {
+        let stack = isPad && typeSize.isAccessibilitySize
+        let layout = stack ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout())
+        return layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Language.get("PPScanner_ReviewTitle", alter: "مراجعة بيانات الشيك"))
+                    .font(Font.custom("Beiruti-Bold", size: 22, relativeTo: .title3))
+                    .foregroundColor(AdminSurface.primaryText)
+
+                Text(Language.get("PPScanner_ReviewSubtitle", alter: "تأكد من وضوح صورة الشيك وصحة البيانات"))
+                    .font(Font.custom("Beiruti-Regular", size: 12, relativeTo: .caption))
+                    .foregroundColor(AdminSurface.secondaryText)
+            }
+
+            if !stack { Spacer() }
+
+            Button {
+                onRetake()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 12, weight: .bold))
+                    Text(Language.get("PPScanner_Retake", alter: "إعادة المسح"))
+                        .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .caption))
+                }
+                .foregroundColor(AdminSurface.primaryText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(minHeight: isPad ? 44 : nil)
+                .background(AdminSurface.control, in: Capsule(style: .continuous))
+            }
+        }
+        .padding(.top, 16)
+    }
+
+    private var chequePreview: some View {
+        Image(uiImage: cheque.image)
+            .resizable()
+            .scaledToFit()
+            .frame(maxWidth: .infinity)
+            .cornerRadius(16)
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color(red: 0.96, green: 0.62, blue: 0.04).opacity(0.40), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.20), radius: 12, x: 0, y: 4)
+    }
+
+    private var reviewFields: some View {
+        VStack(spacing: 14) {
+            // Cheque Number
+            dataInputRow(
+                title: Language.get("PPScanner_ChequeNumber", alter: "رقم الشيك"),
+                icon: "number",
+                text: $editedChequeNumber,
+                placeholder: Language.get("PPScanner_ChequeNumberPlaceholder", alter: "مثال: 004821")
+            )
+
+            Divider().background(AdminSurface.hairline)
+
+            // Bank Name
+            dataInputRow(
+                title: Language.get("PPScanner_BankName", alter: "اسم البنك"),
+                icon: "building.columns.fill",
+                text: $editedBankName,
+                placeholder: Language.get("PPScanner_BankNamePlaceholder", alter: "مثال: بنك قطر الوطني")
+            )
+
+            Divider().background(AdminSurface.hairline)
+
+            // Cheque Amount
+            VStack(alignment: .leading, spacing: 6) {
+                dataInputRow(
+                    title: Language.get("PPScanner_Amount", alter: "مبلغ الشيك (ر.ق)"),
+                    icon: "banknote.fill",
+                    text: $editedAmount,
+                    placeholder: String(format: "%.2f", cartTotal)
+                )
+
+                // One-Tap Cart Total Match Shortcut
+                if cartTotal > 0 {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        editedAmount = String(format: "%.2f", cartTotal)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(Color(red: 0.96, green: 0.62, blue: 0.04))
+                            Text("\(Language.get("PPScanner_MatchTotal", alter: "مطابقة إجمالي السلة")): \(String(format: "%.2f", cartTotal)) \(Language.get("QAR", alter: "ر.ق"))")
+                                .font(Font.custom("Beiruti-Bold", size: 12, relativeTo: .caption2))
+                                .foregroundColor(Color(red: 0.96, green: 0.62, blue: 0.04))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .frame(minHeight: isPad ? 44 : nil)
+                        .background(
+                            Color(red: 0.96, green: 0.62, blue: 0.04).opacity(0.12),
+                            in: Capsule(style: .continuous)
+                        )
+                    }
+                    .padding(.top, 2)
+                }
+            }
+        }
+        .padding(16)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(AdminSurface.hairline, lineWidth: 0.75)
+        )
+    }
+
+    private var confirmButton: some View {
+        // Primary Confirmation Action
+        Button {
+            var updated = cheque
+            updated.chequeNumber = editedChequeNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+            updated.bankName = editedBankName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normalizedAmount = PPScannerEngine.normalizeArabicNumerals(
+                editedAmount.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+            let isValidAmountInput = normalizedAmount.allSatisfy {
+                $0.isNumber || $0 == "." || $0 == "," || $0.isWhitespace
+            }
+            updated.amount = isValidAmountInput
+                ? PPScannerEngine.parsedAmountCandidate(normalizedAmount)?.value
+                : nil
+            onConfirm(updated)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 16, weight: .bold))
+                Text(Language.get("PPScanner_Confirm", alter: "اعتماد وإرفاق الشيك بالسلة"))
+                    .font(Font.custom("Beiruti-Bold", size: 16, relativeTo: .headline))
+            }
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 50)
+            .foregroundColor(.white)
+            .background(
+                LinearGradient(
+                    colors: [Color(red: 0.96, green: 0.62, blue: 0.04), Color(red: 0.85, green: 0.47, blue: 0.02)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
+            .shadow(color: Color(red: 0.96, green: 0.62, blue: 0.04).opacity(0.35), radius: 10, x: 0, y: 4)
+        }
+        .buttonStyle(ScannerButtonPressStyle())
+        .padding(.bottom, 24)
     }
 
     private func dataInputRow(
@@ -1489,6 +1536,7 @@ private struct PPScannerReviewFlightDeck: View {
                     .font(Font.custom("Beiruti-Bold", size: 15, relativeTo: .body))
                     .foregroundColor(AdminSurface.primaryText)
                     .textFieldStyle(.plain)
+                    .frame(minHeight: isPad ? 44 : nil)
             }
         }
     }

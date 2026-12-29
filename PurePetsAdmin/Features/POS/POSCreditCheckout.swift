@@ -190,6 +190,64 @@ private struct PPCreditPressableButtonStyle: ButtonStyle {
     }
 }
 
+// Keep a single scroll position and the same field identities as an iPad window resizes.
+struct POSCreditScrollView<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let margin: CGFloat
+    let compactWidth: CGFloat
+    let canSplit: Bool
+    @ViewBuilder let content: (CGFloat?) -> Content
+
+    var body: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            GeometryReader { proxy in
+                let available = min(1120, proxy.size.width - 2 * margin)
+                let minimum: CGFloat = typeSize > .large ? 920 : 760
+                let wide = canSplit && available >= minimum && typeSize <= .xxLarge
+                scroll(summaryWidth: wide ? max(340, available * 0.39) : nil)
+            }
+        } else {
+            scroll(summaryWidth: nil)
+        }
+    }
+
+    private func scroll(summaryWidth: CGFloat?) -> some View {
+        ScrollView {
+            content(summaryWidth)
+                .frame(maxWidth: summaryWidth == nil ? compactWidth : 1120)
+                .padding(.horizontal, margin)
+                .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+struct POSCreditColumns<Summary: View, Detail: View>: View {
+    let summaryWidth: CGFloat?
+    let spacing: CGFloat
+    var alignment: HorizontalAlignment = .leading
+    @ViewBuilder let summary: () -> Summary
+    @ViewBuilder let detail: () -> Detail
+
+    var body: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let layout = summaryWidth == nil
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 24))
+            layout {
+                VStack(alignment: .leading, spacing: spacing, content: summary)
+                    .frame(width: summaryWidth)
+                VStack(alignment: .leading, spacing: spacing, content: detail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            VStack(alignment: alignment, spacing: spacing) {
+                summary()
+                detail()
+            }
+        }
+    }
+}
+
 struct POSCreditCheckoutSheet: View {
     @ObservedObject var model: POSFastSellViewModel
     @Environment(\.dismiss) private var dismiss
@@ -297,25 +355,29 @@ struct POSCreditCheckoutSheet: View {
     }
 
     private var scrollContent: some View {
-        ScrollView {
+        POSCreditScrollView(margin: 20, compactWidth: 640, canSplit: !isRecovery) { summaryWidth in
             VStack(spacing: 14) {
-                if !isRecovery {
-                    creditOverview
-                }
-
                 if isRecovery {
                     panel { recoverySection }
-                } else if model.isLoadingCreditContext || isRefreshingEligibility {
-                    loadingCard
-                } else if let context = model.creditContext {
-                    customerCard(context: context)
-                    if reviewing {
-                        panel { reviewAgreementSection(context: context) }
-                    } else {
-                        panel { termsAtelierSection(context: context) }
-                    }
                 } else {
-                    unresolvedCustomerCard
+                    POSCreditColumns(summaryWidth: summaryWidth, spacing: 14, alignment: .center) {
+                        creditOverview
+                        if !model.isLoadingCreditContext, !isRefreshingEligibility, let context = model.creditContext {
+                            customerCard(context: context)
+                        }
+                    } detail: {
+                        if model.isLoadingCreditContext || isRefreshingEligibility {
+                            loadingCard
+                        } else if let context = model.creditContext {
+                            if reviewing {
+                                panel { reviewAgreementSection(context: context) }
+                            } else {
+                                panel { termsAtelierSection(context: context) }
+                            }
+                        } else {
+                            unresolvedCustomerCard
+                        }
+                    }
                 }
 
                 if isBusinessDateRolledOver {
@@ -326,11 +388,7 @@ struct POSCreditCheckoutSheet: View {
                     statusMessageNotice(message: message)
                 }
             }
-            .frame(maxWidth: 640)
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 16)
-            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
         }
         .scrollDismissesKeyboard(.interactively)
         .dismissKeyboardOnTapOutside()
@@ -424,7 +482,7 @@ struct POSCreditCheckoutSheet: View {
             .onChange(of: allowedMethods) { methods in
                 if !methods.contains(method) { method = methods.first ?? "" }
             }
-            .sheet(isPresented: $showsCustomerPicker, onDismiss: { model.loadCreditContext() }) {
+            .posRegisterSheet(isPresented: $showsCustomerPicker, onDismiss: { model.loadCreditContext() }) {
                 POSCustomerPickerSheet(currentSelected: model.selectedCustomer, canCreateCustomer: false) { customer in
                     model.selectedCustomer = customer
                     showsCustomerPicker = false
@@ -1564,9 +1622,11 @@ struct POSCreditCheckoutSheet: View {
                 .accessibilityIdentifier("pos.credit.chooseCustomer")
             }
         }
+        .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 640 : nil)
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, 8)
+        .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? .infinity : nil)
         .background(AdminSurface.surface)
         .overlay(alignment: .top) { Rectangle().fill(AdminSurface.hairline.opacity(0.35)).frame(height: 1) }
     }

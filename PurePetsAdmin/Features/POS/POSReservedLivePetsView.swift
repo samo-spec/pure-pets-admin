@@ -335,6 +335,19 @@ struct POSReservedLivePetsView: View {
     @State private var refreshSpinAngle: Double = 0
     @State private var isRefreshSpinning: Bool = false
     @Namespace private var filterNS
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var inspectedHold: HoldIdentity?
+
+    // A unit can return in a different reservation after a refresh.
+    private struct HoldIdentity: Hashable {
+        let reservation: String
+        let unit: String
+
+        init(_ item: POSReservedPetCardModel) {
+            reservation = item.reservationID
+            unit = item.id
+        }
+    }
 
     init(
         session: AdminSession,
@@ -355,7 +368,20 @@ struct POSReservedLivePetsView: View {
                 VStack(spacing: 0) {
                     morphicHeader
                     filterOrb
-                    scrollContent
+                    if UIDevice.current.userInterfaceIdiom == .pad {
+                        GeometryReader { proxy in
+                            if proxy.size.width >= 600 && !typeSize.isAccessibilitySize {
+                                reservationWorkspace(width: min(proxy.size.width, 1080), items: vm.filteredItems)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else {
+                                scrollContent
+                                    .frame(maxWidth: 640)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                    } else {
+                        scrollContent
+                    }
                 }
 
                 // Floating success toast
@@ -694,6 +720,167 @@ struct POSReservedLivePetsView: View {
         }
     }
 
+    // MARK: - iPad reservations
+
+    @ViewBuilder
+    private func reservationWorkspace(width: CGFloat, items: [POSReservedPetCardModel]) -> some View {
+        if vm.isLoading || items.isEmpty {
+            scrollContent.frame(maxWidth: 560)
+        } else {
+            let selected = items.first { HoldIdentity($0) == inspectedHold }
+            let directoryWidth = min(416, width * 0.38)
+            HStack(spacing: 0) {
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        HStack {
+                            Text(vm.activeFilter.title)
+                            Spacer()
+                            Text("\(items.count)").monospacedDigit()
+                        }
+                        .font(Font.custom("Beiruti-Bold", size: 14, relativeTo: .subheadline))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+
+                        ForEach(items) { item in
+                            reservationRow(item, selected: selected?.id == item.id)
+                        }
+                    }
+                    .padding(10)
+                }
+                .refreshable { await vm.loadData() }
+                .frame(width: directoryWidth)
+
+                Divider()
+
+                if let selected {
+                    VStack(spacing: 0) {
+                        POSReservedPetDossierSheet(item: selected, inlineWidth: width - directoryWidth - 1)
+                        Divider()
+                        reservationActions(for: selected)
+                    }
+                    .id(HoldIdentity(selected))
+                } else {
+                    ContentUnavailableView {
+                        Label(Language.get("POS_Action_Dossier", alter: "السجل الكامل"), systemImage: "doc.text.magnifyingglass")
+                    } description: {
+                        Text(Language.get("LivePet_Return_SelectUnitsSub", alter: "اختر الحيوان المطابق لرقم الحجل أو الشريحة"))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(width: width)
+        }
+    }
+
+    private func reservationRow(_ item: POSReservedPetCardModel, selected: Bool) -> some View {
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            inspectedHold = HoldIdentity(item)
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                PetAvatarView(url: item.photoURL, size: 44, cornerRadius: 12)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.animalName)
+                        .font(Font.custom("Beiruti-Bold", size: 17, relativeTo: .headline))
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .lineLimit(2)
+                    Text("#\(item.ringTag.isEmpty ? item.unitID : item.ringTag)")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(AdminSurface.primaryText)
+                    Text(item.customerName.isEmpty ? Language.get("POS_UnnamedCustomer", alter: "بدون اسم") : item.customerName)
+                        .lineLimit(2)
+                    Text(item.remainingTimeDescription)
+                        .foregroundStyle(item.isExpired ? Color(uiColor: .ppError) : AdminSurface.secondaryText)
+                }
+                .font(Font.custom("Beiruti-Regular", size: 14, relativeTo: .subheadline))
+                .foregroundStyle(AdminSurface.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(12)
+            .contentShape(Rectangle())
+            .background(selected ? AdminSurface.primary.opacity(0.1) : .clear,
+                        in: RoundedRectangle(cornerRadius: AdminRadius.medium, style: .continuous))
+            .overlay(alignment: .leading) {
+                if selected {
+                    Capsule().fill(AdminSurface.primary).frame(width: 3, height: 32)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(Text(Language.get("POS_Action_Dossier", alter: "السجل الكامل")))
+    }
+
+    // Reuse the card's checks. An embedded dossier must never dismiss its parent to act.
+    private func reservationActions(for item: POSReservedPetCardModel) -> some View {
+        HStack(spacing: 12) {
+            Button(action: showExtensionUnavailable) {
+                Image(systemName: "calendar.badge.clock")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text(Language.get("POS_Action_Extend", alter: "تمديد الحجز")))
+            Button(role: .destructive) {
+                requestReservationRelease(item)
+            } label: {
+                Image(systemName: "lock.open.fill")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text(Language.get("POS_Action_Release", alter: "إلغاء الحجز")))
+            Button {
+                completeReservationSale(item)
+            } label: {
+                Text(Language.get("POS_Action_CompleteSale", alter: "إتمام البيع"))
+                    .font(Font.custom("Beiruti-Bold", size: 17, relativeTo: .headline))
+                    .frame(maxWidth: .infinity, minHeight: 32)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(AdminSurface.primary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(AdminSurface.surface)
+    }
+
+    private func completeReservationSale(_ item: POSReservedPetCardModel) {
+        guard session.hasPermission("pos.sell") else {
+            vm.errorMessage = Language.get(
+                "PPAlert_Error_Permission_Message",
+                alter: "ليست لديك صلاحية لإكمال هذا الإجراء. اطلب الصلاحية من مسؤول مخوّل."
+            )
+            return
+        }
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        onCompleteSale?(item)
+        dismiss()
+    }
+
+    private func showExtensionUnavailable() {
+        // Infra intentionally has no reservation-extension
+        // command. Keep the control truthful until that
+        // audited server transition is explicitly added.
+        vm.errorMessage = Language.get(
+            "LivePet_Error_ReservationExtensionUnavailable",
+            alter: "لا يمكن تمديد الحجز من هنا لأن الخادم لا يوفّر عملية تمديد معتمدة. حرر الحجز ثم أنشئ حجزاً جديداً إذا لزم الأمر."
+        )
+    }
+
+    private func requestReservationRelease(_ item: POSReservedPetCardModel) {
+        guard session.hasPermission("pos.sell"), session.hasPermission("payments.refund") else {
+            vm.errorMessage = Language.get(
+                "PPAlert_Error_Permission_Message",
+                alter: "ليست لديك صلاحية لإكمال هذا الإجراء. اطلب الصلاحية من مسؤول مخوّل."
+            )
+            return
+        }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        vm.releasingItem = item
+    }
+
     // MARK: - Scroll Content
 
     private var scrollContent: some View {
@@ -725,38 +912,9 @@ struct POSReservedLivePetsView: View {
                         POSReservedPetCard(
                             item: item,
                             index: index,
-                            onCompleteSale: {
-                                guard session.hasPermission("pos.sell") else {
-                                    vm.errorMessage = Language.get(
-                                        "PPAlert_Error_Permission_Message",
-                                        alter: "ليست لديك صلاحية لإكمال هذا الإجراء. اطلب الصلاحية من مسؤول مخوّل."
-                                    )
-                                    return
-                                }
-                                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                                onCompleteSale?(item)
-                                dismiss()
-                            },
-                            onExtend: {
-                                // Infra intentionally has no reservation-extension
-                                // command. Keep the control truthful until that
-                                // audited server transition is explicitly added.
-                                vm.errorMessage = Language.get(
-                                    "LivePet_Error_ReservationExtensionUnavailable",
-                                    alter: "لا يمكن تمديد الحجز من هنا لأن الخادم لا يوفّر عملية تمديد معتمدة. حرر الحجز ثم أنشئ حجزاً جديداً إذا لزم الأمر."
-                                )
-                            },
-                            onRelease: {
-                                guard session.hasPermission("pos.sell"), session.hasPermission("payments.refund") else {
-                                    vm.errorMessage = Language.get(
-                                        "PPAlert_Error_Permission_Message",
-                                        alter: "ليست لديك صلاحية لإكمال هذا الإجراء. اطلب الصلاحية من مسؤول مخوّل."
-                                    )
-                                    return
-                                }
-                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                vm.releasingItem = item
-                            },
+                            onCompleteSale: { completeReservationSale(item) },
+                            onExtend: { showExtensionUnavailable() },
+                            onRelease: { requestReservationRelease(item) },
                             onInspectDossier: {
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 vm.activeDossierItem = item
@@ -1316,6 +1474,8 @@ struct POSReservedPetDossierSheet: View {
     var onCompleteSale: ((POSReservedPetCardModel) -> Void)? = nil
     var isPushMode: Bool = true
     var onBack: (() -> Void)? = nil
+    private let inlineWidth: CGFloat?
+    private var isInline: Bool { inlineWidth != nil }
     @Environment(\.dismiss) private var dismiss
 
     init(
@@ -1323,12 +1483,14 @@ struct POSReservedPetDossierSheet: View {
         viewModel: POSReservedLivePetsViewModel? = nil,
         onCompleteSale: ((POSReservedPetCardModel) -> Void)? = nil,
         isPushMode: Bool = true,
+        inlineWidth: CGFloat? = nil,
         onBack: (() -> Void)? = nil
     ) {
         self.item = item
         self.viewModel = viewModel
         self.onCompleteSale = onCompleteSale
         self.isPushMode = isPushMode
+        self.inlineWidth = inlineWidth
         self.onBack = onBack
     }
 
@@ -1344,14 +1506,16 @@ struct POSReservedPetDossierSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Spatial Sheet Drag Handle & Navigation Header
-            sheetHeader
+            if !isInline { sheetHeader }
 
             ZStack(alignment: .bottom) {
                 ScrollView {
                     VStack(spacing: 18) {
-                        // Hero Studio Identity Showcase
-                        heroShowcaseCard
+                        if isInline {
+                            inlineIdentity
+                        } else {
+                            heroShowcaseCard
+                        }
 
                         // Quick Operational Action Horizon
                         if viewModel != nil {
@@ -1405,6 +1569,7 @@ struct POSReservedPetDossierSheet: View {
         .navigationBarBackButtonHidden(true)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .onAppear {
+            guard !isInline else { return }
             withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
                 pulsePill = true
             }
@@ -1415,6 +1580,51 @@ struct POSReservedPetDossierSheet: View {
     }
 
     // MARK: - Subviews
+
+    private var inlineIdentity: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                PetAvatarView(url: item.photoURL, size: 64, cornerRadius: 16)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(item.animalName)
+                        .font(Font.custom("Beiruti-Bold", size: 22, relativeTo: .title2))
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    let identifier = item.ringTag.isEmpty ? item.unitID : item.ringTag
+                    let identifierLabel = Language.get(item.ringTag.isEmpty ? "POS_UnitID" : "POS_ExactAnimalRingOrTag", alter: nil)
+                    Button {
+                        copyText(identifier, label: identifierLabel)
+                    } label: {
+                        Label(identifier.isEmpty ? "—" : identifier, systemImage: "doc.on.doc")
+                            .font(.subheadline.monospacedDigit())
+                            .frame(minHeight: 44)
+                    }
+                    .disabled(identifier.isEmpty)
+                    .accessibilityLabel(Text(identifierLabel + " " + identifier))
+                    .tint(AdminSurface.primary)
+                }
+                Spacer(minLength: 0)
+                Button(action: copyDossierSummary) {
+                    Image(systemName: "doc.on.clipboard")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text(Language.get("Copy", alter: "نسخ") + " " + Language.get("POS_Action_Dossier", alter: "السجل الكامل")))
+            }
+            HStack {
+                Text(item.remainingTimeDescription)
+                    .font(Font.custom("Beiruti-Bold", size: 15, relativeTo: .callout))
+                    .foregroundStyle(urgencyColor)
+                Spacer()
+                Text(String(format: "%.2f %@", item.sellingPrice, item.currency.isEmpty ? "ر.ق" : item.currency))
+                    .font(Font.custom("Beiruti-Bold", size: 19, relativeTo: .headline))
+                    .monospacedDigit()
+                    .foregroundStyle(AdminSurface.primaryText)
+            }
+        }
+        .padding(.top, 6)
+    }
 
     private var sheetHeader: some View {
         AdminSovereignNavigationBar(
@@ -1725,8 +1935,12 @@ struct POSReservedPetDossierSheet: View {
                     Divider()
                         .overlay(AdminSurface.hairline)
 
-                    // Phone & Direct Comms Row
-                    HStack(spacing: 10) {
+                    // Keep international phone numbers legible in a narrow inspector.
+                    let stackContacts = (inlineWidth ?? .infinity) < 480
+                    let contacts = stackContacts
+                        ? AnyLayout(VStackLayout(spacing: 6))
+                        : AnyLayout(HStackLayout(spacing: 10))
+                    contacts {
                         Button {
                             copyText(item.customerPhone, label: Language.get("POS_Phone", alter: "الهاتف"))
                         } label: {
@@ -1741,10 +1955,11 @@ struct POSReservedPetDossierSheet: View {
                                     .font(.system(size: 11))
                                     .foregroundColor(AdminSurface.secondaryText.opacity(0.7))
                             }
+                            .frame(minHeight: isInline ? 44 : nil)
                         }
                         .buttonStyle(.plain)
 
-                        Spacer()
+                        if !stackContacts { Spacer() }
 
                         // WhatsApp Action
                         Button {
@@ -1764,6 +1979,7 @@ struct POSReservedPetDossierSheet: View {
                             .foregroundColor(Color(uiColor: .ppSuccess))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
+                            .frame(maxWidth: stackContacts ? .infinity : nil, minHeight: isInline ? 44 : nil)
                             .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -1782,6 +1998,7 @@ struct POSReservedPetDossierSheet: View {
                             .foregroundColor(AdminSurface.primary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
+                            .frame(maxWidth: stackContacts ? .infinity : nil, minHeight: isInline ? 44 : nil)
                             .background(AdminSurface.primary.opacity(0.12), in: Capsule())
                         }
                         .buttonStyle(.plain)

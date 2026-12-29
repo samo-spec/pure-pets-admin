@@ -258,29 +258,28 @@ struct POSCompletedReceiptSheet: View {
     @State private var copiedToastTask: Task<Void, Never>?
     @State private var isPreparingWhatsApp = false
 
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     var body: some View {
-        ZStack {
-            AdminSurface.background.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                header
-
-                ScrollView {
-                    VStack(spacing: 14) {
-                        if let notice, !notice.isEmpty {
-                            noticeBanner(notice)
-                        }
-                        receiptPaper
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 8)
-                    .padding(.bottom, 20)
-                }
-
-            }
+        if #available(iOS 18.0, *), isPad {
+            receiptSheet.presentationSizing(.page)
+        } else {
+            receiptSheet
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            actionBar
+    }
+
+    private var receiptSheet: some View {
+        Group {
+            if isPad {
+                GeometryReader { viewport in
+                    let wide = viewport.size.width >= 744
+                        && receiptTypeSize <= .xLarge
+                        && !receipt.lines.isEmpty
+                    receiptLayout(wide: wide)
+                }
+            } else {
+                receiptLayout(wide: false)
+            }
         }
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .sheet(isPresented: $isSharing, onDismiss: removeTemporaryReceipt) {
@@ -298,6 +297,74 @@ struct POSCompletedReceiptSheet: View {
                 feedbackMessage = nil
             }
         }
+    }
+
+    private func receiptLayout(wide: Bool) -> some View {
+        ZStack {
+            AdminSurface.background.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                header
+
+                if wide {
+                    wideReceipt
+                } else {
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            if let notice, !notice.isEmpty {
+                                noticeBanner(notice)
+                            }
+                            receiptPaper
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 8)
+                        .padding(.bottom, 20)
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            actionBar(wide: wide)
+        }
+    }
+
+    // Keep the payment breakdown visible while inspecting a long manifest.
+    private var wideReceipt: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ScrollView {
+                VStack(spacing: 18) {
+                    receiptHeading
+                    Divider().background(AdminSurface.hairline)
+                    receiptLines
+                    Divider().background(AdminSurface.hairline)
+                    receiptFooter
+                }
+                .frame(maxWidth: .infinity)
+                .padding(20)
+            }
+            .background(AdminSurface.surface)
+
+            Divider().overlay(AdminSurface.hairline)
+
+            ScrollView {
+                VStack(spacing: 18) {
+                    if let notice, !notice.isEmpty {
+                        noticeBanner(notice)
+                    }
+                    receiptMetadata
+                    Divider().background(AdminSurface.hairline)
+                    totals
+
+                    if !receipt.customerName.isEmpty || !receipt.customerPhone.isEmpty || !receipt.note.isEmpty {
+                        Divider().background(AdminSurface.hairline)
+                        customerDetails
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(20)
+            }
+        }
+        .frame(maxWidth: 1080)
     }
 
     private var header: some View {
@@ -337,7 +404,7 @@ struct POSCompletedReceiptSheet: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(AdminSurface.primaryText)
-                    .frame(width: 40, height: 40)
+                    .frame(width: isPad ? 44 : 40, height: isPad ? 44 : 40)
                     .background(AdminSurface.control, in: Circle())
             }
             .accessibilityLabel(Language.get("Close", alter: "إغلاق"))
@@ -372,44 +439,7 @@ struct POSCompletedReceiptSheet: View {
 
     private var receiptPaper: some View {
         VStack(spacing: fromQuickSale ? 12 : 16) {
-            let heading = fromQuickSale && !receipt.isRefunded && receiptTypeSize < .xxLarge
-                ? AnyLayout(HStackLayout(alignment: .center, spacing: 10))
-                : AnyLayout(VStackLayout(spacing: 7))
-            heading {
-                Image("LogoV5")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: fromQuickSale ? 40 : 68, height: fromQuickSale ? 40 : 68)
-                    .accessibilityHidden(true)
-
-                Text(Language.isRTL() ? "بيور بتس" : "PURE PETS")
-                    .font(Font.custom("Beiruti-Bold", size: 22, relativeTo: .title3))
-                    .foregroundColor(AdminSurface.primaryText)
-
-                if receipt.isRefunded {
-                    Text(receipt.isFullyRefunded
-                         ? Language.get("POS_Receipt_Refund_Title_Full", alter: "إيصال استرداد مالي (كامل)")
-                         : Language.get("POS_Receipt_Refund_Title_Partial", alter: "إيصال استرداد مالي (جزئي)"))
-                        .font(Font.custom("Beiruti-Bold", size: 16, relativeTo: .callout))
-                        .foregroundColor(receipt.isFullyRefunded ? Color(uiColor: .systemPurple) : Color(uiColor: .systemOrange))
-
-                    Text(receipt.isFullyRefunded
-                         ? Language.get("POS_Receipt_Badge_FullyRefunded", alter: "مسترد بالكامل")
-                         : Language.get("POS_Receipt_Badge_PartiallyRefunded", alter: "مسترد جزئياً"))
-                        .font(Font.custom("Beiruti-Bold", size: 11, relativeTo: .caption2))
-                        .foregroundColor(receipt.isFullyRefunded ? Color(uiColor: .systemPurple) : Color(uiColor: .systemOrange))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 3)
-                        .background(
-                            (receipt.isFullyRefunded ? Color(uiColor: .systemPurple) : Color(uiColor: .systemOrange)).opacity(0.12),
-                            in: Capsule()
-                        )
-                } else {
-                    Text(Language.get("POS_Receipt_Title", alter: "إيصال بيع"))
-                        .font(Font.custom("Beiruti-Medium", size: 15, relativeTo: .callout))
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-            }
+            receiptHeading
 
             receiptMetadata
             Divider().background(AdminSurface.hairline)
@@ -422,49 +452,11 @@ struct POSCompletedReceiptSheet: View {
                 customerDetails
             }
 
-            VStack(spacing: 6) {
-                Text(Language.get("POS_Receipt_ThankYou", alter: "شكرًا لاختياركم بيوربيتس"))
-                    .font(Font.custom("Beiruti-Bold", size: 14, relativeTo: .caption))
-                    .foregroundColor(AdminSurface.primary)
-                    .multilineTextAlignment(.center)
-
-                VStack(spacing: 3) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "globe")
-                            .font(.system(size: 10))
-                        Text("https://pure-pets.net")
-                            .font(Font.custom("Beiruti-Regular", size: 11, relativeTo: .caption2))
-                    }
-                    .foregroundColor(AdminSurface.secondaryText)
-
-                    HStack(spacing: 10) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "envelope.fill")
-                                .font(.system(size: 9))
-                            Text("support@pure-pets.net")
-                                .font(Font.custom("Beiruti-Regular", size: 11, relativeTo: .caption2))
-                        }
-
-                        Text("•")
-                            .foregroundColor(AdminSurface.hairline)
-
-                        HStack(spacing: 4) {
-                            Image(systemName: "phone.fill")
-                                .font(.system(size: 9))
-                            Text("+974 5999 7720")
-                                .font(Font.custom("Beiruti-Bold", size: 11, relativeTo: .caption2))
-                                .monospacedDigit()
-                        }
-                    }
-                    .foregroundColor(AdminSurface.secondaryText)
-                }
-                .padding(.top, 2)
-            }
-            .padding(.top, 2)
+            receiptFooter
         }
         .padding(.horizontal, 18)
         .padding(.vertical, fromQuickSale ? 14 : 22)
-        .frame(maxWidth: 520)
+        .frame(maxWidth: isPad ? 600 : 520)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -472,6 +464,89 @@ struct POSCompletedReceiptSheet: View {
         )
         .shadow(color: Color.black.opacity(0.07), radius: 18, y: 8)
         .accessibilityElement(children: .contain)
+    }
+
+    private var receiptHeading: some View {
+        let heading = fromQuickSale && !receipt.isRefunded && receiptTypeSize < .xxLarge
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+            : AnyLayout(VStackLayout(spacing: 7))
+        return heading {
+            Image("LogoV5")
+                .resizable()
+                .scaledToFit()
+                .frame(width: fromQuickSale ? 40 : 68, height: fromQuickSale ? 40 : 68)
+                .accessibilityHidden(true)
+
+            Text(Language.isRTL() ? "بيور بتس" : "PURE PETS")
+                .font(Font.custom("Beiruti-Bold", size: 22, relativeTo: .title3))
+                .foregroundColor(AdminSurface.primaryText)
+
+            if receipt.isRefunded {
+                Text(receipt.isFullyRefunded
+                     ? Language.get("POS_Receipt_Refund_Title_Full", alter: "إيصال استرداد مالي (كامل)")
+                     : Language.get("POS_Receipt_Refund_Title_Partial", alter: "إيصال استرداد مالي (جزئي)"))
+                    .font(Font.custom("Beiruti-Bold", size: 16, relativeTo: .callout))
+                    .foregroundColor(receipt.isFullyRefunded ? Color(uiColor: .systemPurple) : Color(uiColor: .systemOrange))
+
+                Text(receipt.isFullyRefunded
+                     ? Language.get("POS_Receipt_Badge_FullyRefunded", alter: "مسترد بالكامل")
+                     : Language.get("POS_Receipt_Badge_PartiallyRefunded", alter: "مسترد جزئياً"))
+                    .font(Font.custom("Beiruti-Bold", size: 11, relativeTo: .caption2))
+                    .foregroundColor(receipt.isFullyRefunded ? Color(uiColor: .systemPurple) : Color(uiColor: .systemOrange))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(
+                        (receipt.isFullyRefunded ? Color(uiColor: .systemPurple) : Color(uiColor: .systemOrange)).opacity(0.12),
+                        in: Capsule()
+                    )
+            } else {
+                Text(Language.get("POS_Receipt_Title", alter: "إيصال بيع"))
+                    .font(Font.custom("Beiruti-Medium", size: 15, relativeTo: .callout))
+                    .foregroundColor(AdminSurface.secondaryText)
+            }
+        }
+    }
+
+    private var receiptFooter: some View {
+        VStack(spacing: 6) {
+            Text(Language.get("POS_Receipt_ThankYou", alter: "شكرًا لاختياركم بيوربيتس"))
+                .font(Font.custom("Beiruti-Bold", size: 14, relativeTo: .caption))
+                .foregroundColor(AdminSurface.primary)
+                .multilineTextAlignment(.center)
+
+            VStack(spacing: 3) {
+                HStack(spacing: 5) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 10))
+                    Text("https://pure-pets.net")
+                        .font(Font.custom("Beiruti-Regular", size: 11, relativeTo: .caption2))
+                }
+                .foregroundColor(AdminSurface.secondaryText)
+
+                HStack(spacing: 10) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "envelope.fill")
+                            .font(.system(size: 9))
+                        Text("support@pure-pets.net")
+                            .font(Font.custom("Beiruti-Regular", size: 11, relativeTo: .caption2))
+                    }
+
+                    Text("•")
+                        .foregroundColor(AdminSurface.hairline)
+
+                    HStack(spacing: 4) {
+                        Image(systemName: "phone.fill")
+                            .font(.system(size: 9))
+                        Text("+974 5999 7720")
+                            .font(Font.custom("Beiruti-Bold", size: 11, relativeTo: .caption2))
+                            .monospacedDigit()
+                    }
+                }
+                .foregroundColor(AdminSurface.secondaryText)
+            }
+            .padding(.top, 2)
+        }
+        .padding(.top, 2)
     }
 
     private var receiptMetadata: some View {
@@ -726,6 +801,8 @@ struct POSCompletedReceiptSheet: View {
                                     .foregroundColor(.white)
                             }
                         }
+                        .frame(minWidth: isPad ? 44 : nil, minHeight: isPad ? 44 : nil)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(POSWhatsAppPressButtonStyle())
                     .disabled(isPreparingWhatsApp)
@@ -790,6 +867,8 @@ struct POSCompletedReceiptSheet: View {
                             : AdminSurface.control.opacity(0.60),
                         in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                     )
+                    .frame(minHeight: isPad ? 44 : nil)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(label): \(value)")
@@ -804,8 +883,8 @@ struct POSCompletedReceiptSheet: View {
                 .font(Font.custom("Beiruti-Bold", size: 13, relativeTo: .caption))
                 .foregroundColor(AdminSurface.primaryText)
                 .multilineTextAlignment(.trailing)
-                .lineLimit(3)
-                .minimumScaleFactor(0.72)
+                .lineLimit(isPad ? nil : 3)
+                .minimumScaleFactor(isPad ? 1 : 0.72)
             }
         }
         .accessibilityElement(children: .combine)
@@ -830,8 +909,11 @@ struct POSCompletedReceiptSheet: View {
         }
     }
 
-    private var actionBar: some View {
-        VStack(spacing: 10) {
+    private func actionBar(wide: Bool) -> some View {
+        let actions = wide
+            ? AnyLayout(HStackLayout(spacing: 14))
+            : AnyLayout(VStackLayout(spacing: 10))
+        return actions {
             HStack(spacing: 10) {
                 receiptActionButton(
                     title: Language.get("POS_Receipt_Print", alter: "طباعة"),
@@ -854,13 +936,15 @@ struct POSCompletedReceiptSheet: View {
                 Text(Language.get(fromQuickSale ? "POS_Receipt_NextSale" : "POS_Receipt_Done", alter: nil))
                     .font(Font.custom("Beiruti-Bold", size: 16, relativeTo: .callout))
                     .foregroundColor(AdminSurface.primaryText)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: wide ? 196 : .infinity, minHeight: wide ? 48 : 44)
                     .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
+        .frame(maxWidth: isPad ? (wide ? 1040 : 600) : nil)
         .padding(.horizontal, 18)
         .padding(.top, 12)
         .padding(.bottom, 10)
+        .frame(maxWidth: isPad ? .infinity : nil)
         .background(.ultraThinMaterial)
         .overlay(alignment: .top) {
             Rectangle().fill(AdminSurface.hairline).frame(height: 1)
