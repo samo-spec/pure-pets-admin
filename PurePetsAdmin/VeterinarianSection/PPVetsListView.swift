@@ -323,12 +323,10 @@ struct PPVeterinarianManagementScreen: View {
                     .ignoresSafeArea()
 
                 case .subscription(let vet):
-                    PPVetSubscriptionManagementScreen(
-                        vet: vet,
-                        onDismiss: { presentedSheet = nil },
-                        onSaved: { _ in
-                            Task { await store.refresh() }
-                        }
+                    PPSSubscriptionDetailWrapper(
+                        profileId: PPVetManagedProfile(vet),
+                        actorUid: PPStaffAuth.shared().cachedCurrentStaff?.uid ?? "",
+                        onDismiss: { presentedSheet = nil }
                     )
                     .ignoresSafeArea()
                 }
@@ -914,7 +912,7 @@ struct PPVeterinarianManagementScreen: View {
             case .detail(let vet):
                 pushVC(PPVetDetailDossierHostingController(vet: vet))
             case .subscription(let vet):
-                pushVC(PPVetSubscriptionHostingController(vet: vet))
+                if let target = PPVetSubscriptionDestination(vet) { pushVC(target) }
             }
         } else {
             if presentedSheet != nil {
@@ -1421,4 +1419,20 @@ public class PPVetsListHostingController: UIViewController {
         ])
         hostingController.didMove(toParent: self)
     }
+}
+
+@MainActor
+func PPVetManagedProfile(_ vet: PPVetModel) -> String {
+    let owner = vet.userID.trimmingCharacters(in: .whitespacesAndNewlines)
+    return owner.isEmpty ? "" : owner + "_vet"
+}
+
+@MainActor
+func PPVetSubscriptionDestination(_ vet: PPVetModel) -> UIViewController? {
+    let id = PPVetManagedProfile(vet)
+    guard !id.isEmpty else { return nil }
+    let vc = PPSSubscriptionDetailController(style: .plain)
+    vc.profileID = id
+    vc.actorUID = PPStaffAuth.shared().cachedCurrentStaff?.uid ?? ""
+    return vc
 }

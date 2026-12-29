@@ -173,32 +173,6 @@ static NSError *PPVetError(NSInteger code, NSString *message) {
      completion:completion];
 }
 
-- (void)updateSubscriptionForVetID:(NSString *)vetID
-                              tier:(NSInteger)tier
-                            active:(BOOL)active
-                         startDate:(NSDate *)startDate
-                           endDate:(NSDate *)endDate
-                        completion:(PPVetVoidBlock)completion {
-    if (vetID.length == 0) {
-        if (completion) completion(PPVetError(400, @"Vet ID is missing."));
-        return;
-    }
-    NSMutableDictionary *data = [@{
-        @"subscriptionTier":   @(tier),
-        @"subscriptionActive": @(active),
-        @"updatedAt":          [FIRTimestamp timestamp]
-    } mutableCopy];
-
-    if (startDate) {
-        data[@"subscriptionStartDate"] = startDate;
-    }
-    if (endDate) {
-        data[@"subscriptionEndDate"] = endDate;
-    }
-
-    [[[self col] documentWithPath:vetID] updateData:data completion:completion];
-}
-
 #pragma mark - Image Upload
 
 - (void)uploadImage:(UIImage *)image vetID:(NSString *)vetID completion:(void (^)(NSString *))completion {

@@ -7,7 +7,6 @@
 #import "PPVetModel.h"
 #import "PPVetManager.h"
 #import "PPAddEditVetViewController.h"
-#import "PPVetSubscriptionViewController.h"
 #import "PurePetsAdmin-Swift.h"
 @import Firebase;
 @import FirebaseAuth;

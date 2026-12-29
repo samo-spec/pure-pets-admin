@@ -8,6 +8,9 @@
 
 import SwiftUI
 import UIKit
+import FirebaseAuth
+import FirebaseFunctions
+import UniformTypeIdentifiers
 
 // MARK: - Models
 
@@ -30,7 +33,7 @@ public struct ProviderLedgerSummary: Sendable {
         totalSales > 0 ? min(max(providerNet / totalSales, 0.0), 1.0) : 0
     }
 
-    public static func parse(from totals: [[AnyHashable: Any]], rowCount: Int) -> ProviderLedgerSummary {
+    public static func parse(from totals: [[AnyHashable: Any]], currency: String, rowCount: Int) -> ProviderLedgerSummary {
         var totalSales = 0.0
         var platformShare = 0.0
         var providerNet = 0.0
@@ -38,10 +41,7 @@ public struct ProviderLedgerSummary: Sendable {
         var settledBalance = 0.0
         var voidedSales = 0.0
         var voidedPlatformShare = 0.0
-        var currency = "QAR"
-
-        for dict in totals {
-            if let c = dict["currency"] as? String, !c.isEmpty { currency = c }
+        for dict in totals where dict["currency"] as? String == currency {
             totalSales += (dict["totalSales"] as? NSNumber)?.doubleValue ?? 0.0
             platformShare += (dict["platformShare"] as? NSNumber)?.doubleValue ?? 0.0
             providerNet += (dict["providerNet"] as? NSNumber)?.doubleValue ?? 0.0
@@ -65,6 +65,36 @@ public struct ProviderLedgerSummary: Sendable {
     }
 }
 
+struct ProviderPayoutRecord: Identifiable, Sendable {
+    let id: String
+    let currency: String
+    let reference: String
+    let net: Double
+    let method: String
+    let entryCount: Int
+    let date: Date?
+    let hasReceipt: Bool
+
+    init?(_ row: [String: Any], provider: String, profile: String) {
+        guard row["providerID"] as? String == provider,
+              profile.isEmpty || row["profileId"] as? String == profile,
+              row["status"] as? String == "completed",
+              let id = row["settlementId"] as? String, !id.isEmpty,
+              let code = row["currency"] as? String, !code.isEmpty,
+              let ref = row["transferReference"] as? String, !ref.isEmpty,
+              let amount = row["netPayoutAmount"] as? NSNumber, amount.doubleValue.isFinite else { return nil }
+        self.id = id
+        currency = code
+        reference = ref
+        net = amount.doubleValue
+        let method = row["paymentMethod"] as? String ?? "other"
+        self.method = ["bank_transfer", "instapay", "wallet", "cash_office"].contains(method) ? method : "other"
+        entryCount = (row["entryCount"] as? NSNumber)?.intValue ?? 0
+        hasReceipt = row["hasReceipt"] as? Bool == true
+        date = (row["settledAt"] as? String).flatMap { try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0) }
+    }
+}
+
 public struct ProviderIdentityItem: Identifiable, Hashable, Sendable {
     public let id: String
     public let name: String
@@ -73,9 +103,17 @@ public struct ProviderIdentityItem: Identifiable, Hashable, Sendable {
     public let phone: String?
     public let email: String?
     public let photoURL: String?
+    let profile: String
+    let currency: String
+    let balance: Double
+    var accountKey: String { [id, profile, currency].joined(separator: "|") }
 
     public init(id: String, name: String, providerType: String, status: String,
-                phone: String? = nil, email: String? = nil, photoURL: String? = nil) {
+                phone: String? = nil, email: String? = nil, photoURL: String? = nil,
+                profile: String = "", currency: String = "", balance: Double = 0) {
+        self.profile = profile
+        self.currency = currency
+        self.balance = balance
         self.id = id
         self.name = name
         self.providerType = providerType
@@ -152,156 +190,190 @@ public final class ProviderAccountingViewModel: ObservableObject {
     @Published public var verifiedProviders: [ProviderIdentityItem] = []
     @Published public var isLoadingProviderDirectory = false
     @Published public var providerDirectoryError: String? = nil
-    @Published public var recentProviderIDs: [String] = []
     @Published public var isChangingProvider: Bool = false
     @Published public var expandedRecordIDs: Set<String> = []
     @Published public var toastMessage: String? = nil
     @Published public var showToast: Bool = false
+    @Published private(set) var toastIsWarning = false
 
     private var ledgerRequestGeneration = 0
-    private let recentKey = "PPProviderAccountingRecentListKey"
-    private let lastKey = "PPProviderAccountingLastProviderID"
 
-    public init(initialProviderID: String? = nil) {
-        loadRecents()
+    public init(initialProviderID: String? = nil, initialProfile: String = "") {
+        selectedProfile = initialProfile
         fetchApprovedProviders()
 
         let target = initialProviderID?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let target, !target.isEmpty {
             inputProviderID = target
             loadReport(for: target)
-        } else if let last = UserDefaults.standard.string(forKey: lastKey), !last.isEmpty {
-            inputProviderID = last
-            loadReport(for: last)
         } else {
             isChangingProvider = true
         }
     }
 
-    public func loadRecents() {
-        recentProviderIDs = UserDefaults.standard.stringArray(forKey: recentKey) ?? []
+    @Published var directoryCursor: String?
+    @Published var currencyOptions: [String] = []
+    @Published var currency = ""
+    @Published var range = "All"
+    @Published var startDate = Date()
+    @Published var endDate = Date()
+    @Published private(set) var settlements: [ProviderPayoutRecord] = []
+    var visiblePayouts: [ProviderPayoutRecord] {
+        guard selectedFilter == .all || selectedFilter == .settled else { return [] }
+        return settlements.filter { $0.currency == currency }
+    }
+    private var directoryGeneration = 0
+    private var directoryQuery = ""
+    private var sourceRows: [PPProviderCommissionRecord] = []
+    private var sourceTotals: [[AnyHashable: Any]] = []
+    private(set) var selectedProfile = ""
+    private let actor = Auth.auth().currentUser?.uid ?? ""
+
+    var authorized: Bool {
+        !actor.isEmpty && actor == Auth.auth().currentUser?.uid && PPProviderService.canViewAccounting
     }
 
-    public func saveRecent(providerID: String) {
-        var recents = recentProviderIDs.filter { $0 != providerID }
-        recents.insert(providerID, at: 0)
-        if recents.count > 6 { recents = Array(recents.prefix(6)) }
-        recentProviderIDs = recents
-        UserDefaults.standard.set(recents, forKey: recentKey)
-        UserDefaults.standard.set(providerID, forKey: lastKey)
+    var canPay: Bool {
+        authorized && PPStaffAuth.shared().cachedCurrentStaff?.hasPermission("payments.manage") == true
     }
 
-    public func fetchApprovedProviders() {
+    public func fetchApprovedProviders(search: String = "", more: Bool = false) {
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard authorized else { resetForAccessLoss(); return }
+        directoryGeneration += 1
+        let generation = directoryGeneration
+        var query: [String: Any] = ["sortBy": "pending_desc", "pageSize": 40]
+        if more, let directoryCursor, directoryQuery == term {
+            query["cursor"] = directoryCursor
+        } else {
+            directoryCursor = nil
+            verifiedProviders = []
+        }
+        directoryQuery = term
+        if !term.isEmpty { query["search"] = term }
         isLoadingProviderDirectory = true
         providerDirectoryError = nil
-
-        // Reuse the existing staff-authorized application directory. This
-        // never grants accounting permissions or changes the server contract.
-        PPProviderService.shared().fetchApplications { [weak self] apps, error in
-            let approved = apps.filter { $0.status.lowercased() == "approved" }
-            var seen = Set<String>()
-            let identities: [ProviderIdentityItem] = approved.compactMap { app in
-                let id = app.userId.isEmpty ? app.applicationID : app.userId
-                guard !id.isEmpty, seen.insert(id).inserted else { return nil }
-
-                let nameCandidates = [
-                    app.form["storeName"] as? String,
-                    app.form["businessName"] as? String,
-                    app.form["name"] as? String,
-                    app.userSummary["displayName"] as? String,
-                    app.userSummary["name"] as? String
-                ]
-                let name = nameCandidates.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .first(where: { !$0.isEmpty }) ?? id
-                let phone = app.form["phone"] as? String
-                    ?? app.userSummary["phoneNumber"] as? String
-                    ?? app.userSummary["phone"] as? String
-                let email = app.form["email"] as? String ?? app.userSummary["email"] as? String
-                let photo = app.userSummary["photoURL"] as? String
-                    ?? app.form["storeLogoURL"] as? String
-                return ProviderIdentityItem(
-                    id: id, name: name, providerType: app.providerType,
-                    status: app.status, phone: phone, email: email, photoURL: photo
-                )
+        PPProviderService.shared().accounting("getAdminProviderBalancesDirectory", parameters: query) { [weak self] result, error in
+            guard let self, generation == self.directoryGeneration else { return }
+            self.isLoadingProviderDirectory = false
+            guard self.authorized else { self.resetForAccessLoss(); return }
+            guard error == nil, let rows = result?["rows"] as? [[String: Any]] else {
+                self.providerDirectoryError = fin("Failure")
+                return
             }
-
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.isLoadingProviderDirectory = false
-                if let error = error {
-                    self.providerDirectoryError = error.localizedDescription
-                } else {
-                    self.providerDirectoryError = nil
-                    self.verifiedProviders = identities
-                }
-                self.correlateCurrentIdentity()
+            let page = rows.compactMap { row -> ProviderIdentityItem? in
+                guard let id = row["providerID"] as? String, !id.isEmpty,
+                      let code = row["currency"] as? String, !code.isEmpty else { return nil }
+                let name = row["name"] as? String ?? ""
+                return ProviderIdentityItem(id: id, name: name.isEmpty ? fin("Partner") : name,
+                    providerType: row["providerType"] as? String ?? "", status: row["status"] as? String ?? "unknown",
+                    phone: row["phone"] as? String, photoURL: row["photoURL"] as? String,
+                    profile: row["profileId"] as? String ?? "", currency: code,
+                    balance: (row["pendingBalance"] as? NSNumber)?.doubleValue ?? 0)
             }
+            var seen = Set(self.verifiedProviders.map(\.accountKey))
+            self.verifiedProviders += page.filter { seen.insert($0.accountKey).inserted }
+            self.directoryCursor = (result?["nextCursor"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            self.correlateCurrentIdentity()
         }
+    }
+
+    private func resetForAccessLoss() {
+        directoryGeneration += 1
+        ledgerRequestGeneration += 1
+        sourceRows = []; sourceTotals = []; records = []; settlements = []
+        currentIdentity = nil; summary = nil; currentProviderID = ""; selectedProfile = ""
+        verifiedProviders = []; isLoadingProviderDirectory = false; isLoading = false
+        errorMessage = fin("Access"); providerDirectoryError = errorMessage
     }
 
     public func correlateCurrentIdentity() {
-        guard !currentProviderID.isEmpty else {
-            currentIdentity = nil
-            return
-        }
-        if let match = verifiedProviders.first(where: { $0.id == currentProviderID }) {
+        guard !currentProviderID.isEmpty else { currentIdentity = nil; return }
+        if let match = verifiedProviders.first(where: {
+            $0.id == currentProviderID && (selectedProfile.isEmpty || $0.profile == selectedProfile)
+                && (currency.isEmpty || $0.currency == currency)
+        }) {
             currentIdentity = match
-        } else {
-            currentIdentity = ProviderIdentityItem(
-                id: currentProviderID,
-                name: currentProviderID,
-                providerType: "",
-                status: "unknown"
-            )
+        } else if currentIdentity?.id != currentProviderID {
+            currentIdentity = ProviderIdentityItem(id: currentProviderID, name: fin("Partner"), providerType: "", status: "unknown")
         }
     }
 
-    public func loadReport(for providerID: String) {
-        let cleanID = providerID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanID.isEmpty else {
-            triggerToast(Language.get("Providers_Accounting_ProviderRequired", alter: "أدخل معرّف المزود أولاً"))
-            return
-        }
+    func selectAccount(_ account: ProviderIdentityItem) {
+        selectedProfile = account.profile
+        currency = account.currency
+        currentIdentity = account
+        selectedFilter = .all
+        range = "All"
+        inLedgerSearchText = ""
+        loadReport(for: account.id)
+    }
 
+    func useCurrency(_ iso: String) {
+        guard currencyOptions.contains(iso) else { return }
+        currency = iso
+        records = sourceRows.filter { $0.currency == iso }
+        let scoped = sourceTotals.filter { ($0["currency"] as? String) == iso }
+        summary = scoped.isEmpty ? nil : ProviderLedgerSummary.parse(from: scoped, currency: iso, rowCount: records.count)
+        expandedRecordIDs = []
+    }
+
+    public func loadReport(for providerID: String, resetProfile: Bool = false) {
+        let cleanID = providerID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard authorized else { resetForAccessLoss(); return }
+        guard !cleanID.isEmpty else { return }
+        if resetProfile { selectedProfile = ""; currency = ""; currentIdentity = nil }
         ledgerRequestGeneration += 1
         let requestGeneration = ledgerRequestGeneration
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-            isLoading = true
-            errorMessage = nil
-            currentProviderID = cleanID
-            inputProviderID = cleanID
-            isChangingProvider = false
-        }
+        isLoading = true
+        errorMessage = nil
+        currentProviderID = cleanID
+        inputProviderID = cleanID
+        isChangingProvider = false
+        records = []; sourceRows = []; sourceTotals = []; summary = nil; settlements = []
         correlateCurrentIdentity()
-        saveRecent(providerID: cleanID)
-
-        PPProviderService.shared().fetchCommissionReport(forProviderID: cleanID) { [weak self] fetchedRecords, fetchedTotals, error in
-            let parsedSummary: ProviderLedgerSummary?
-            if error == nil {
-                let dicts = (fetchedTotals as? [[AnyHashable: Any]]) ?? []
-                parsedSummary = ProviderLedgerSummary.parse(from: dicts, rowCount: fetchedRecords.count)
-            } else {
-                parsedSummary = nil
+        var query: [String: Any] = ["providerID": cleanID]
+        if !selectedProfile.isEmpty { query["profileId"] = selectedProfile }
+        if selectedFilter != .all { query["status"] = selectedFilter.rawValue }
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let from: Date?
+        switch range {
+        case "Week": from = calendar.date(byAdding: .day, value: -6, to: today)
+        case "Month": from = calendar.date(byAdding: .day, value: -29, to: today)
+        case "CurrentMonth": from = calendar.dateInterval(of: .month, for: today)?.start
+        case "Custom": from = calendar.startOfDay(for: startDate)
+        default: from = nil
+        }
+        if let from, let until = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: range == "Custom" ? endDate : today)) {
+            query["fromDate"] = formatter.string(from: from)
+            query["toDate"] = formatter.string(from: until.addingTimeInterval(-0.001))
+        }
+        PPProviderService.shared().accounting("getProviderCommissionReport", parameters: query) { [weak self] result, error in
+            guard let self else { return }
+            guard requestGeneration == self.ledgerRequestGeneration else { return }
+            self.isLoading = false
+            self.isRefreshing = false
+            guard self.authorized else { self.resetForAccessLoss(); return }
+            guard error == nil, let rows = result?["rows"] as? [[String: Any]],
+                  let totals = result?["totals"] as? [[AnyHashable: Any]] else {
+                self.errorMessage = fin("Failure")
+                return
             }
-            let errText = error?.localizedDescription
-
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                guard requestGeneration == self.ledgerRequestGeneration else { return }
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                    self.isLoading = false
-                    self.isRefreshing = false
-                    if let errText = errText {
-                        self.errorMessage = errText
-                        self.records = []
-                        self.summary = nil
-                    } else {
-                        self.records = fetchedRecords
-                        self.summary = parsedSummary
-                        self.correlateCurrentIdentity()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    }
-                }
+            guard rows.allSatisfy({ row in
+                let owner = (row["providerID"] ?? row["providerId"]) as? String
+                return (owner == nil || owner == cleanID) && !(row["currency"] as? String ?? "").isEmpty
+            }) else { self.errorMessage = fin("Failure"); return }
+            self.sourceRows = rows.map { PPProviderCommissionRecord(dictionary: $0) }
+            self.sourceTotals = totals
+            self.settlements = (result?["settlements"] as? [[String: Any]] ?? []).compactMap {
+                ProviderPayoutRecord($0, provider: cleanID, profile: self.selectedProfile)
+            }
+            self.currencyOptions = Array(Set(totals.compactMap { $0["currency"] as? String }).filter { !$0.isEmpty }).sorted()
+            if let code = self.currencyOptions.contains(self.currency) ? self.currency : self.currencyOptions.first {
+                self.useCurrency(code)
             }
         }
     }
@@ -358,43 +430,35 @@ public final class ProviderAccountingViewModel: ObservableObject {
         }
     }
 
+    private func copyToClipboard(_ lines: [String]) {
+        guard authorized else { return }
+        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: lines.joined(separator: "\n")]],
+                                      options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+        triggerToast(Language.get("Copied_To_Clipboard", alter: ""))
+    }
+
     public func copyRecordSummary(_ record: PPProviderCommissionRecord) {
-        let text = """
-        قيد دفتر الأستاذ المالي • PurePets MIS-CTL
-        • رقم القيد: \(record.recordID)
-        • الطلب المرجعي: \(record.orderID.isEmpty ? "—" : record.orderID)
-        • إجمالي البيع: \(formatMoney(record.grossSaleAmount, currency: record.currency))
-        • حصة المنصة (\(String(format: "%.1f", record.commissionRate * 100))%): \(formatMoney(record.platformCommissionAmount, currency: record.currency))
-        • صافي المزود: \(formatMoney(record.providerNetAmount, currency: record.currency))
-        • الحالة: \(record.status)
-        • التوقيت: \(formatDate(record.createdAt))
-        """
-        UIPasteboard.general.string = text
-        triggerToast(Language.get("Copied_To_Clipboard", alter: "تم نسخ تفاصيل القيد المالي"))
+        guard record.currency == currency else { return }
+        copyToClipboard([fin("Deck"), fin("Sale") + "  " + record.orderID,
+            fin("Gross") + "  " + formatMoney(record.grossSaleAmount, currency: record.currency),
+            fin("Commission") + "  " + formatMoney(record.platformCommissionAmount, currency: record.currency),
+            fin("Net") + "  " + formatMoney(record.providerNetAmount, currency: record.currency),
+            LedgerStatusFilter(rawValue: record.status)?.title ?? record.status, formatDate(record.createdAt)])
     }
 
     public func copyExecutiveSummary() {
         guard let s = summary else { return }
-        let name = currentIdentity?.name ?? currentProviderID
-        let text = """
-        تقرير دفتر أستاذ العمولات • PurePets Flagship MIS-CTL
-        ━━━━━━━━━━━━━━━━━━━━━━━━━━
-        المزود: \(name) (\(currentProviderID))
-        عدد العمليات: \(s.count) قيداً مصدقاً
-        إجمالي المبيعات: \(formatMoney(s.totalSales, currency: s.currency))
-        صافي استحقاق المزود: \(formatMoney(s.providerNet, currency: s.currency))
-        عمولات المنصة: \(formatMoney(s.platformShare, currency: s.currency))
-        الرصيد المسوى: \(formatMoney(s.settledBalance, currency: s.currency))
-        الرصيد المعلق: \(formatMoney(s.pendingBalance, currency: s.currency))
-        ━━━━━━━━━━━━━━━━━━━━━━━━━━
-        دليل مالي خادم محصّن للقراءة فقط • READONLY_SERVER_LEDGER
-        """
-        UIPasteboard.general.string = text
-        triggerToast(Language.get("Copied_To_Clipboard", alter: "تم نسخ التقرير المالي للأستاذ بنجاح"))
+        copyToClipboard([fin("Deck"), currentIdentity?.name ?? fin("Partner"),
+            fin("Gross") + "  " + formatMoney(s.totalSales, currency: s.currency),
+            fin("Net") + "  " + formatMoney(s.providerNet, currency: s.currency),
+            fin("Commission") + "  " + formatMoney(s.platformShare, currency: s.currency),
+            fin("Settled") + "  " + formatMoney(s.settledBalance, currency: s.currency),
+            fin("PendingBalance") + "  " + formatMoney(s.pendingBalance, currency: s.currency)])
     }
 
-    public func triggerToast(_ message: String) {
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    public func triggerToast(_ message: String, warning: Bool = false) {
+        toastIsWarning = warning
+        UINotificationFeedbackGenerator().notificationOccurred(warning ? .warning : .success)
         withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
             toastMessage = message
             showToast = true
@@ -410,9 +474,10 @@ public final class ProviderAccountingViewModel: ObservableObject {
         let curr = currency ?? summary?.currency ?? "QAR"
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 2
-        formatter.maximumFractionDigits = 2
-        let formatted = formatter.string(from: NSNumber(value: amount)) ?? String(format: "%.2f", amount)
+        let precision = ["BHD", "KWD", "OMR", "JOD", "IQD", "LYD", "TND"].contains(curr.uppercased()) ? 3 : 2
+        formatter.minimumFractionDigits = precision
+        formatter.maximumFractionDigits = precision
+        let formatted = formatter.string(from: NSNumber(value: amount)) ?? String(format: "%.*f", precision, amount)
         return "\(formatted) \(curr)"
     }
 
@@ -426,7 +491,31 @@ public final class ProviderAccountingViewModel: ObservableObject {
     }
 }
 
-// MARK: - Main Flagship View
+// Keep currency amounts and audit references readable at accessibility sizes.
+private struct LedgerValueLine: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(title).foregroundStyle(.secondary).fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                Text(verbatim: value).fontWeight(.semibold).fixedSize(horizontal: true, vertical: false)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).foregroundStyle(.secondary)
+                Text(verbatim: value).fontWeight(.semibold)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(.subheadline.monospacedDigit())
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Accounting
 
 public struct AdminProviderAccountingView: View {
     @StateObject private var viewModel: ProviderAccountingViewModel
@@ -439,10 +528,11 @@ public struct AdminProviderAccountingView: View {
 
     public init(
         initialProviderID: String? = nil,
+        initialProfile: String = "",
         isEmbeddedInTab: Bool = false,
         onDismiss: (() -> Void)? = nil
     ) {
-        _viewModel = StateObject(wrappedValue: ProviderAccountingViewModel(initialProviderID: initialProviderID))
+        _viewModel = StateObject(wrappedValue: ProviderAccountingViewModel(initialProviderID: initialProviderID, initialProfile: initialProfile))
         self.isEmbeddedInTab = isEmbeddedInTab
         self.onDismiss = onDismiss
     }
@@ -463,20 +553,28 @@ public struct AdminProviderAccountingView: View {
 
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(spacing: 16) {
-                            providerRadarCapsule
-
+                            if !viewModel.currentProviderID.isEmpty {
+                                accountHeader
+                                reportActions
+                            }
                             if viewModel.isLoading {
                                 shimmerLoadingSkeleton
                             } else if let error = viewModel.errorMessage {
                                 errorStateCard(message: error)
                             } else if viewModel.currentProviderID.isEmpty {
                                 zeroStateWelcomeHero
+                            } else if viewModel.records.isEmpty && !viewModel.visiblePayouts.isEmpty {
+                                Text(fin("TransfersOnly")).font(.subheadline).foregroundStyle(.secondary)
+                                payoutHistory
                             } else if let summary = viewModel.summary {
-                                apexTelemetryHero(summary: summary, isRegular: isRegular)
+                                balanceStatement(summary)
+                                payoutHistory
                                 ledgerControlsStrip(isRegular: isRegular)
-                                ledgerStreamSection(isRegular: isRegular)
+                                ledgerStreamSection(isRegular: isRegular && !dynamicTypeSize.isAccessibilitySize)
                             } else {
                                 emptyLedgerStateCard
+                                recordTransferAction
+                                payoutHistory
                             }
                         }
                         .padding(.horizontal, horizontalMargin)
@@ -490,17 +588,267 @@ public struct AdminProviderAccountingView: View {
 
                 if viewModel.showToast, let msg = viewModel.toastMessage {
                     floatingToastPill(msg)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
                         .padding(.bottom, 24)
                 }
             }
         }
         .ignoresSafeArea()
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .privacySensitive()
+        .sheet(isPresented: $showingSettlement) {
+            AdminSettlementSheet(model: viewModel, provider: viewModel.currentProviderID, profile: viewModel.selectedProfile,
+                name: viewModel.currentIdentity?.name ?? fin("Partner"), currency: viewModel.currency, candidates: pendingRows)
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        }
+        .sheet(isPresented: $showingPlan) {
+            PPSSubscriptionDetailWrapper(profileId: viewModel.selectedProfile, actorUid: PPStaffAuth.shared().cachedCurrentStaff?.uid ?? "") {
+                showingPlan = false
+            }
+        }
+        .sheet(isPresented: $showingDocuments) { PPPartnerFile(initialID: viewModel.selectedProfile) }
+        .sheet(isPresented: $showingRange) { rangeSheet.environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight) }
+        .sheet(item: $exported) { AdminLedgerShare(export: $0) }
+        .onChange(of: phase) { if $0 == .active && !showingSettlement { viewModel.refreshCurrent() } }
         .sheet(isPresented: $isProviderPickerPresented) {
             providerPickerSheet
                 .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
+    }
+
+
+    @State private var showingSettlement = false
+    @State private var showingTransfers = false
+    @State private var showingPlan = false
+    @State private var showingDocuments = false
+    @State private var showingRange = false
+    @State private var exported: AdminLedgerExport?
+    @Environment(\.scenePhase) private var phase
+
+    private var pendingRows: [PPProviderCommissionRecord] {
+        viewModel.records.filter { $0.currency == viewModel.currency && !$0.recordID.isEmpty && $0.status == "pending" }
+    }
+    private var reportActions: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    if viewModel.currencyOptions.count > 1 {
+                        Menu {
+                            ForEach(viewModel.currencyOptions, id: \.self) { code in
+                                Button(code) { viewModel.useCurrency(code) }
+                            }
+                        } label: { Label(viewModel.currency, systemImage: "banknote") }
+                    }
+                    Menu {
+                        ForEach(["All", "Week", "Month", "CurrentMonth", "Custom"], id: \.self) { range in
+                            Button(fin(range)) {
+                                if range == "Custom" { showingRange = true }
+                                else { viewModel.range = range; viewModel.refreshCurrent() }
+                            }
+                        }
+                    } label: { Label(fin(viewModel.range), systemImage: "calendar") }
+                    if viewModel.selectedFilter != .all {
+                        Button { viewModel.selectedFilter = .all; viewModel.refreshCurrent() } label: {
+                            Label(viewModel.selectedFilter.title, systemImage: "xmark.circle")
+                        }
+                    }
+                    if !viewModel.records.isEmpty || !viewModel.visiblePayouts.isEmpty || (isEmbeddedInTab && viewModel.summary != nil) {
+                        Menu {
+                            if isEmbeddedInTab && viewModel.authorized && viewModel.summary != nil {
+                                Button {
+                                    viewModel.copyExecutiveSummary()
+                                } label: {
+                                    Label(Language.get("Copy", alter: "نسخ") + " · " +
+                                          Language.get("Providers_Accounting_HeroTitle", alter: "ملخص الرصيد"),
+                                          systemImage: "doc.on.doc")
+                                }
+                            }
+                            Button(fin("Csv")) { exportRows(pdf: false) }
+                                .disabled(viewModel.filteredRecords.isEmpty)
+                            Button(fin("Pdf")) { exportRows(pdf: true) }
+                                .disabled(viewModel.filteredRecords.isEmpty && viewModel.visiblePayouts.isEmpty)
+                        } label: { Label(fin("Export"), systemImage: "square.and.arrow.up") }
+                    }
+                }.buttonStyle(.bordered).frame(minHeight: 48)
+            }
+            if !viewModel.selectedProfile.isEmpty,
+               let staff = PPStaffAuth.shared().cachedCurrentStaff,
+               staff.hasPermission("providers.view") || staff.hasPermission("providers.manage") {
+                ViewThatFits {
+                    HStack { dossierLinks }
+                    VStack(alignment: .leading) { dossierLinks }
+                }.buttonStyle(.bordered)
+            }
+        }
+        .font(.subheadline)
+        .disabled(!viewModel.authorized || viewModel.isLoading)
+    }
+
+    @ViewBuilder private var recordTransferAction: some View {
+        if viewModel.canPay && !pendingRows.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(fin("RecordedOnly"))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { showingSettlement = true } label: {
+                    Text(fin("Settle"))
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(AdminSurface.primary)
+                .accessibilityIdentifier("AdminSettlePayout")
+                .accessibilityHint(fin("RecordedOnly"))
+            }
+        }
+    }
+
+    @ViewBuilder private var payoutHistory: some View {
+        if viewModel.authorized && !viewModel.visiblePayouts.isEmpty {
+            let history = viewModel.visiblePayouts.sorted {
+                ($0.date ?? .distantPast) > ($1.date ?? .distantPast)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                Text(fin("Transfers"))
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(history.prefix(2)) { payout in
+                    payoutEntry(payout)
+                }
+                if history.count > 2 {
+                    DisclosureGroup(isExpanded: $showingTransfers) {
+                        LazyVStack(alignment: .leading, spacing: 12) {
+                            ForEach(history.dropFirst(2)) { payout in
+                                payoutEntry(payout)
+                            }
+                        }
+                    } label: {
+                        Text(Language.get(showingTransfers ? "Less_Details" : "More_Details",
+                            alter: showingTransfers ? "إخفاء التفاصيل" : "عرض التفاصيل"))
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44)
+                    }
+                }
+            }
+            .tint(AdminSurface.primary)
+            .padding(16)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
+            .accessibilityIdentifier("AdminPayoutHistory")
+        }
+    }
+
+    private func payoutEntry(_ payout: ProviderPayoutRecord) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Divider()
+            DisclosureGroup {
+                LedgerValueLine(title: fin("Reference"), value: payout.reference)
+                    .textSelection(.enabled)
+                if payout.hasReceipt {
+                    Label(fin("Attached"), systemImage: "paperclip")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(viewModel.formatMoney(payout.net, currency: payout.currency))
+                        .font(.headline.monospacedDigit())
+                    Text(payoutDetails(payout))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    @ViewBuilder private var dossierLinks: some View {
+        Button(fin("Subscription")) { showingPlan = true }
+        Button(fin("Documents")) { showingDocuments = true }
+    }
+
+    private var rangeSheet: some View {
+        NavigationStack {
+            Form {
+                DatePicker(fin("From"), selection: $viewModel.startDate, in: ...viewModel.endDate, displayedComponents: .date)
+                DatePicker(fin("To"), selection: $viewModel.endDate, in: viewModel.startDate...max(viewModel.startDate, Date()), displayedComponents: .date)
+                Button(fin("Apply")) {
+                    viewModel.range = "Custom"
+                    showingRange = false
+                    viewModel.refreshCurrent()
+                }
+            }.navigationTitle(fin("Custom"))
+        }
+    }
+
+    private func payoutDetails(_ payout: ProviderPayoutRecord) -> String {
+        [viewModel.formatDate(payout.date), fin(payout.method), fin("SalesCount") + " " + String(payout.entryCount)]
+            .joined(separator: " · ")
+    }
+
+    private func exportRows(pdf: Bool) {
+        guard viewModel.authorized, let summary = viewModel.summary else { return }
+        let code = summary.currency
+        let rows = viewModel.filteredRecords.filter { $0.currency == code }
+        let payouts = viewModel.visiblePayouts
+        guard !rows.isEmpty || (pdf && !payouts.isEmpty) else { return }
+        let headers = ["Date", "Sale", "Gross", "Commission", "Net", "State", "Currency"].map(fin)
+        let data = rows.map { row in
+            [viewModel.formatDate(row.createdAt), row.orderID, String(row.grossSaleAmount),
+                String(row.platformCommissionAmount), String(row.providerNetAmount), statusTitleFor(row.status), code]
+        }
+        let name = viewModel.currentIdentity?.name ?? fin("Partner")
+        let content: Data
+        if pdf {
+            let bounds = CGRect(x: 0, y: 0, width: 595, height: 842)
+            content = UIGraphicsPDFRenderer(bounds: bounds).pdfData { renderer in
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.alignment = Language.isRTL() ? .right : .left
+                paragraph.baseWritingDirection = Language.isRTL() ? .rightToLeft : .leftToRight
+                var y: CGFloat = 0
+                func line(_ value: String, bold: Bool = false) {
+                    let font = bold ? UIFont.boldSystemFont(ofSize: 15) : UIFont.systemFont(ofSize: 11)
+                    let attributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraph]
+                    let text = value as NSString
+                    let rect = text.boundingRect(with: CGSize(width: 523, height: 600), options: [.usesLineFragmentOrigin], attributes: attributes, context: nil)
+                    let height = ceil(rect.height) + 8
+                    if y + height > 802 { renderer.beginPage(); y = 36 }
+                    text.draw(in: CGRect(x: 36, y: y, width: 523, height: height), withAttributes: attributes)
+                    y += height
+                }
+                renderer.beginPage()
+                y = 36
+                line(fin("Pdf") + " · " + name + " · " + code, bold: true)
+                for record in data {
+                    if y > 706 { renderer.beginPage(); y = 36 }
+                    line(record[0] + "   " + record[1] + "   " + record[5], bold: true)
+                    line((2...4).map { headers[$0] + "  " + record[$0] }.joined(separator: "      "))
+                }
+                if !rows.isEmpty {
+                    let net = rows.filter { $0.status != "voided" }.reduce(0.0) { $0 + $1.providerNetAmount }
+                    line(fin("Net") + "  " + viewModel.formatMoney(net, currency: code), bold: true)
+                }
+                if !payouts.isEmpty { line(fin("Transfers"), bold: true) }
+                for payout in payouts {
+                    if y > 700 { renderer.beginPage(); y = 36 }
+                    line(payoutDetails(payout) + "   " + viewModel.formatMoney(payout.net, currency: code), bold: true)
+                    line(fin("Reference") + "  " + payout.reference)
+                    if payout.hasReceipt { line(fin("Attached")) }
+                }
+            }
+        } else {
+            let csv = ([headers] + data).map { columns in
+                columns.map { raw -> String in
+                    let value = raw.replacingOccurrences(of: "\"", with: "\"\"")
+                    let first = value.trimmingCharacters(in: .whitespacesAndNewlines).first ?? " "
+                    return "\"" + ("=+-@".contains(first) ? "'" : "") + value + "\""
+                }.joined(separator: ",")
+            }.joined(separator: "\r\n")
+            content = Data(("\u{FEFF}" + csv).utf8)
+        }
+        exported = AdminLedgerExport(data: content, fileName: "\(code)-\(pdf ? "statement.pdf" : "ledger.csv")", pdf: pdf)
     }
 
     // MARK: - Navigation Bar
@@ -508,7 +856,7 @@ public struct AdminProviderAccountingView: View {
     private var sovereignNavigationBar: some View {
         AdminSovereignNavigationBar(
             title: Language.get("Providers_Accounting_Title", alter: "دفتر العمولات المحاسبي"),
-            subtitle: Language.get("Providers_Accounting_SecureLedger", alter: "READONLY_SERVER_LEDGER • سجل مالي خادم محصّن"),
+            subtitle: fin("Deck"),
             statusDotColor: Color(red: 0.08, green: 0.74, blue: 0.48),
             onBack: {
                 if let onDismiss = onDismiss {
@@ -538,15 +886,15 @@ public struct AdminProviderAccountingView: View {
                 }
                 .accessibilityLabel(Language.get("DC_Refresh", alter: "تحديث"))
 
-                // Export / Summary Copy Action
-                if viewModel.summary != nil {
+                // Copy the summary. File exports stay in the report menu.
+                if viewModel.authorized && viewModel.summary != nil {
                     Button {
                         viewModel.copyExecutiveSummary()
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "doc.on.doc.fill")
                                 .font(.system(size: 12, weight: .bold))
-                            Text(Language.get("Export", alter: "تصدير"))
+                            Text(Language.get("Copy", alter: "نسخ"))
                                 .font(AdminType.captionBold)
                         }
                         .foregroundColor(AdminSurface.primary)
@@ -589,7 +937,7 @@ public struct AdminProviderAccountingView: View {
                     Circle()
                         .fill(Color(red: 0.08, green: 0.74, blue: 0.48))
                         .frame(width: 6, height: 6)
-                    Text(Language.get("Providers_Accounting_SecureLedger", alter: "READONLY_SERVER_LEDGER"))
+                    Text(fin("Deck"))
                         .font(AdminType.caption2)
                         .foregroundColor(AdminSurface.secondaryText)
                 }
@@ -663,34 +1011,19 @@ public struct AdminProviderAccountingView: View {
     private func selectProvider(_ provider: ProviderIdentityItem) {
         providerSearchFocused = false
         isProviderPickerPresented = false
-        viewModel.loadReport(for: provider.id)
+        viewModel.selectAccount(provider)
     }
 
     private var filteredProviderDirectory: [ProviderIdentityItem] {
-        let query = providerSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let providers = viewModel.verifiedProviders
-        if !query.isEmpty {
-            return providers.filter { provider in
-                [provider.name, provider.id, provider.providerType,
-                 provider.phone ?? "", provider.email ?? ""]
-                    .contains(where: { $0.localizedStandardContains(query) })
-            }
-        }
-        return providers.sorted { left, right in
-            let leftIndex = viewModel.recentProviderIDs.firstIndex(of: left.id)
-            let rightIndex = viewModel.recentProviderIDs.firstIndex(of: right.id)
-            if let l = leftIndex, let r = rightIndex { return l < r }
-            if leftIndex != nil { return true }
-            if rightIndex != nil { return false }
-            return left.name.localizedStandardCompare(right.name) == .orderedAscending
-        }
+        viewModel.verifiedProviders
     }
 
     private func providerTypeTitle(_ type: String) -> String {
         switch type.lowercased() {
         case "veterinarian", "vet": return Language.get("Veterinarian", alter: "طبيب بيطري")
         case "pharmacy": return Language.get("Pharmacy", alter: "صيدلية")
-        case "delivery": return Language.get("Delivery", alter: "توصيل")
+        case "organization": return fin("Organization")
+        case "delivery", "delivery_company": return Language.get("Delivery", alter: "توصيل")
         case "store", "shop", "marketplace": return Language.get("Store", alter: "متجر")
         case "services", "service": return Language.get("Services", alter: "خدمات")
         default: return type.isEmpty
@@ -726,120 +1059,51 @@ public struct AdminProviderAccountingView: View {
         .accessibilityHidden(true)
     }
 
-    private var providerRadarCapsule: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(Language.get("Providers_Accounting_SelectedProvider", alter: "حساب المزود"))
-                        .font(AdminType.headline)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("Providers_Accounting_SelectionHint", alter: "اختر مزوداً لعرض دفتره المالي المعتمد"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                Spacer(minLength: 0)
-                Button(action: showProviderPicker) {
-                    Label(
-                        Language.get("Providers_Accounting_PickProvider", alter: "اختيار مزود"),
-                        systemImage: "magnifyingglass"
-                    )
-                    .font(AdminType.captionBold)
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 13)
-                    .frame(minHeight: 44)
-                    .background(AdminSurface.primary,
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .accessibilityHint(Language.get("Providers_Accounting_SearchByNameHint",
-                    alter: "بحث باسم المزود أو رقم التعريف ثم اختيار حسابه"))
-            }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-            if let identity = viewModel.currentIdentity {
-                HStack(alignment: .center, spacing: 12) {
-                    providerAvatar(identity, size: 56)
-
-                    VStack(alignment: .leading, spacing: 5) {
+    private var accountHeader: some View {
+        Button(action: showProviderPicker) {
+            HStack(alignment: .center, spacing: 12) {
+                if let identity = viewModel.currentIdentity {
+                    providerAvatar(identity, size: 52)
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(identity.name)
-                            .font(AdminType.headline)
-                            .foregroundColor(AdminSurface.primaryText)
-                            .lineLimit(2)
+                            .font(.title3.bold())
+                            .foregroundStyle(AdminSurface.primaryText)
                         HStack(spacing: 6) {
                             Text(providerTypeTitle(identity.providerType))
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(AdminSurface.secondaryText)
                             if identity.status.lowercased() == "approved" {
-                                Image(systemName: "checkmark.seal.fill")
-                                    .foregroundColor(Color(red: 0.08, green: 0.63, blue: 0.43))
+                                Image(systemName: "checkmark.seal")
                                     .accessibilityLabel(Language.get("Approved", alter: "معتمد"))
                             }
                         }
+                        .font(.subheadline)
                         if let phone = identity.phone, !phone.isEmpty {
-                            Text(phone)
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                                .lineLimit(1)
+                            Text(verbatim: "\u{2066}\(phone)\u{2069}").font(.footnote)
+                        }
+                        if identity.status.lowercased() == "unknown" {
+                            Text(verbatim: identity.id).font(.footnote.monospaced())
                         }
                     }
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AdminSurface.primary)
+                        .accessibilityHidden(true)
+                } else {
+                    Label(Language.get("Providers_Accounting_PickProvider", alter: "اختيار مزود"),
+                          systemImage: "magnifyingglass")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                HStack(spacing: 8) {
-                    Text(Language.get("Providers_Accounting_ProviderID", alter: "معرّف الحساب"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                    Text(identity.id)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundColor(AdminSurface.primaryText)
-                        .textSelection(.enabled)
-                    Spacer(minLength: 0)
-                    Button {
-                        UIPasteboard.general.string = identity.id
-                        viewModel.triggerToast(Language.get("Copied_To_Clipboard", alter: "تم نسخ معرّف المزود"))
-                    } label: {
-                        Image(systemName: "doc.on.doc")
-                            .frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel(Language.get("Copy_ID", alter: "نسخ معرّف المزود"))
-                }
-                .padding(.leading, 10)
-                .background(AdminSurface.control,
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            } else {
-                Button(action: showProviderPicker) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "person.crop.rectangle.stack")
-                            .font(.system(size: 25, weight: .light))
-                            .foregroundColor(AdminSurface.primary)
-                            .frame(width: 52, height: 52)
-                            .background(AdminSurface.primary.opacity(0.08),
-                                        in: RoundedRectangle(cornerRadius: 14))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(Language.get("Providers_Accounting_ChooseFirst", alter: "لم يتم اختيار مزود بعد"))
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-                            Text(Language.get("Providers_Accounting_FindProvider", alter: "ابحث بالاسم أو رقم المعرف للبدء"))
-                                .font(AdminType.caption1)
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.forward")
-                            .foregroundColor(AdminSurface.primary)
-                    }
-                }
-                .buttonStyle(.plain)
-                .frame(minHeight: 72)
             }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .padding(16)
-        .background(AdminSurface.surface,
-                    in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.35), lineWidth: 0.7)
-        )
+        .buttonStyle(.plain)
+        .accessibilityHint(Language.get("Providers_Accounting_SearchByNameHint", alter: "البحث عن شريك بالاسم"))
     }
 
     private var providerPickerSheet: some View {
@@ -927,7 +1191,7 @@ public struct AdminProviderAccountingView: View {
                                     .foregroundColor(AdminSurface.secondaryText)
                                     .multilineTextAlignment(.center)
                                 Button(Language.get("Retry", alter: "إعادة المحاولة")) {
-                                    viewModel.fetchApprovedProviders()
+                                    viewModel.fetchApprovedProviders(search: providerSearchText)
                                 }
                                 .font(AdminType.captionBold)
                             }
@@ -948,8 +1212,13 @@ public struct AdminProviderAccountingView: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 140)
                         } else {
-                            ForEach(filteredProviderDirectory) { provider in
+                            ForEach(filteredProviderDirectory, id: \.accountKey) { provider in
                                 providerDirectoryRow(provider)
+                            }
+                            if viewModel.directoryCursor != nil {
+                                Button(fin("More")) {
+                                    viewModel.fetchApprovedProviders(search: providerSearchText, more: true)
+                                }.frame(minHeight: 44)
                             }
                         }
                     }
@@ -978,7 +1247,7 @@ public struct AdminProviderAccountingView: View {
                                 guard !id.isEmpty else { return }
                                 providerSearchFocused = false
                                 isProviderPickerPresented = false
-                                viewModel.loadReport(for: id)
+                                viewModel.loadReport(for: id, resetProfile: true)
                             } label: {
                                 Text(Language.get("Providers_Accounting_LoadReport", alter: "عرض دفتر المزود"))
                                     .font(AdminType.captionBold)
@@ -1005,10 +1274,15 @@ public struct AdminProviderAccountingView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
+        .task(id: providerSearchText) {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            viewModel.fetchApprovedProviders(search: providerSearchText)
+        }
     }
 
     private func providerDirectoryRow(_ provider: ProviderIdentityItem) -> some View {
-        let selected = viewModel.currentProviderID == provider.id
+        let selected = viewModel.currentProviderID == provider.id && viewModel.selectedProfile == provider.profile && viewModel.currency == provider.currency
         return Button {
             UISelectionFeedbackGenerator().selectionChanged()
             selectProvider(provider)
@@ -1017,26 +1291,20 @@ public struct AdminProviderAccountingView: View {
                 providerAvatar(provider, size: 50)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(provider.name)
-                        .font(AdminType.headline)
-                        .foregroundColor(AdminSurface.primaryText)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    HStack(spacing: 6) {
-                        Text(providerTypeTitle(provider.providerType))
-                            .font(AdminType.caption2Bold)
-                        if let phone = provider.phone, !phone.isEmpty {
-                            Text("•")
-                            Text(phone)
-                                .lineLimit(1)
-                        }
+                        .font(.headline)
+                        .foregroundStyle(AdminSurface.primaryText)
+                    Text(providerTypeTitle(provider.providerType))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if let phone = provider.phone, !phone.isEmpty {
+                        Text(verbatim: "\u{2066}\(phone)\u{2069}")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    .foregroundColor(AdminSurface.secondaryText)
-                    Text(provider.id)
-                        .font(.system(size: 11, weight: .regular, design: .monospaced))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundColor(AdminSurface.secondaryText)
+                    LedgerValueLine(title: fin("PendingBalance"),
+                                    value: viewModel.formatMoney(provider.balance, currency: provider.currency))
                 }
+                .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 Image(systemName: selected ? "checkmark.circle.fill" : "chevron.forward")
                     .font(.system(size: 18, weight: .medium))
@@ -1053,276 +1321,98 @@ public struct AdminProviderAccountingView: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(provider.name), \(providerTypeTitle(provider.providerType)), \(provider.id)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel("\(provider.name), \(providerTypeTitle(provider.providerType)), \(fin("PendingBalance")), \(viewModel.formatMoney(provider.balance, currency: provider.currency))")
         .accessibilityHint(Language.get("Providers_Accounting_SelectAccountHint",
                                        alter: "عرض السجل المالي لهذا المزود"))
     }
 
-    // MARK: - Apex Financial Telemetry Hero
+    // MARK: - Balance and sales reconciliation
 
-    private func apexTelemetryHero(summary: ProviderLedgerSummary, isRegular: Bool) -> some View {
-        let settledGreen = Color(red: 0.08, green: 0.63, blue: 0.43)
-
-        return VStack(alignment: .leading, spacing: 17) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Label(
-                        Language.get("Providers_Accounting_SecureLedger", alter: "سجل مالي معتمد للقراءة فقط"),
-                        systemImage: "lock.shield"
-                    )
-                    .font(AdminType.caption2Bold)
-                    .foregroundColor(settledGreen)
-
-                    Text(Language.get("Providers_Accounting_HeroTitle", alter: "ملخص العمولات والتسوية"))
-                        .font(AdminType.title2)
-                        .foregroundColor(AdminSurface.primaryText)
-                }
-                Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(summary.count)")
-                        .font(.system(size: 21, weight: .bold, design: .rounded))
-                        .foregroundColor(AdminSurface.primaryText)
-                        .monospacedDigit()
-                    Text(Language.get("Entries", alter: "قيد مالي"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(AdminSurface.control,
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    private func balanceStatement(_ summary: ProviderLedgerSummary) -> some View {
+        return VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(fin("PendingBalance"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(viewModel.formatMoney(summary.pendingBalance, currency: summary.currency))
+                    .font(.largeTitle.bold().monospacedDigit())
+                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            // One dominant number answers the provider's central question.
-            if isRegular {
-                HStack(alignment: .top, spacing: 10) {
-                    providerNetCard(summary: summary)
-                    grossVolumeCard(summary: summary)
-                    platformCommissionCard(summary: summary)
-                }
-            } else {
-                providerNetCard(summary: summary)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 10) {
-                        grossVolumeCard(summary: summary)
-                        platformCommissionCard(summary: summary)
-                    }
-                    VStack(spacing: 10) {
-                        grossVolumeCard(summary: summary)
-                        platformCommissionCard(summary: summary)
-                    }
-                }
-            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
 
             Divider()
-                .overlay(AdminSurface.control)
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text(Language.get("Financial_Distribution", alter: "توزيع قيمة المبيعات"))
-                    .font(AdminType.captionBold)
-                    .foregroundColor(AdminSurface.primaryText)
-
-                if summary.totalSales > 0 {
-                    let providerPercent = summary.providerRatio * 100
-                    let platformRatio = min(
-                        max(summary.platformShare / summary.totalSales, 0.0),
-                        max(0.0, 1.0 - summary.providerRatio)
-                    )
-                    GeometryReader { bar in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(AdminSurface.control)
-                            HStack(spacing: 0) {
-                                settledGreen
-                                    .frame(width: bar.size.width * CGFloat(summary.providerRatio))
-                                AdminSurface.primary
-                                    .frame(width: bar.size.width * CGFloat(platformRatio))
-                            }
-                            .clipShape(Capsule())
-                        }
+            if dynamicTypeSize.isAccessibilitySize {
+                reportBreakdown(summary)
+                balanceBreakdown(summary)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 24) {
+                        reportBreakdown(summary).frame(minWidth: 300)
+                        balanceBreakdown(summary).frame(minWidth: 300)
                     }
-                    .frame(height: 9)
-                    .accessibilityHidden(true)
-
-                    HStack(spacing: 12) {
-                        Label(String(format: "%.1f%%", providerPercent), systemImage: "circle.fill")
-                            .foregroundColor(settledGreen)
-                        Spacer()
-                        Label(String(format: "%.1f%%", summary.effectiveTakeRate), systemImage: "circle.fill")
-                            .foregroundColor(AdminSurface.primary)
+                    VStack(alignment: .leading, spacing: 12) {
+                        reportBreakdown(summary)
+                        balanceBreakdown(summary)
                     }
-                    .font(AdminType.caption2Bold)
-                    .accessibilityElement(children: .combine)
-                } else {
-                    HStack(spacing: 7) {
-                        Image(systemName: "chart.bar.xaxis")
-                            .foregroundColor(AdminSurface.secondaryText)
-                        Text(Language.get("Providers_Accounting_NoSalesSplit",
-                             alter: "لا توجد مبيعات لتحديد نسب التوزيع بعد"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
                 }
             }
+            recordTransferAction
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
+    }
 
-            HStack(alignment: .top, spacing: 10) {
-                settlementPill(
-                    title: Language.get("Settled_Balance", alter: "تمت التسوية"),
-                    amount: summary.settledBalance,
-                    currency: summary.currency,
-                    color: settledGreen,
-                    symbol: "checkmark.circle.fill"
-                )
-                settlementPill(
-                    title: Language.get("Pending_Balance", alter: "قيد المعالجة"),
-                    amount: summary.pendingBalance,
-                    currency: summary.currency,
-                    color: Color(red: 0.81, green: 0.52, blue: 0.12),
-                    symbol: "clock"
-                )
+    private func reportBreakdown(_ summary: ProviderLedgerSummary) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            LedgerValueLine(title: fin("Gross"), value: viewModel.formatMoney(summary.totalSales, currency: summary.currency))
+            LedgerValueLine(title: fin("Commission"), value: viewModel.formatMoney(summary.platformShare, currency: summary.currency))
+            LedgerValueLine(title: fin("Net"), value: viewModel.formatMoney(summary.providerNet, currency: summary.currency))
+            if summary.totalSales > 0 {
+                let net = summary.providerRatio
+                let fee = min(max(summary.platformShare / summary.totalSales, 0), 1 - net)
+                GeometryReader { proxy in
+                    HStack(spacing: 0) {
+                        AdminSurface.primaryText.frame(width: proxy.size.width * CGFloat(net))
+                        AdminSurface.secondaryText.frame(width: proxy.size.width * CGFloat(fee))
+                    }
+                    .clipShape(Capsule())
+                }
+                .frame(height: 5)
+                .accessibilityHidden(true)
+                Text(fin("Net") + " " + String(format: "%.1f%%", net * 100)
+                    + " · " + fin("Commission") + " " + String(format: "%.1f%%", summary.effectiveTakeRate))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(Language.get("Providers_Accounting_NoSalesSplit", alter: "لا توجد مبيعات لتحديد نسب التوزيع بعد"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
+        }
+    }
 
+    private func balanceBreakdown(_ summary: ProviderLedgerSummary) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            LedgerValueLine(title: fin("Settled"), value: viewModel.formatMoney(summary.settledBalance, currency: summary.currency))
             if summary.voidedSales > 0 {
-                settlementPill(
-                    title: Language.get("Voided_Sales", alter: "مبيعات ملغاة"),
-                    amount: summary.voidedSales,
-                    currency: summary.currency,
-                    color: Color(red: 0.82, green: 0.29, blue: 0.37),
-                    symbol: "xmark.circle"
-                )
+                LedgerValueLine(title: Language.get("Voided_Sales", alter: "مبيعات ملغاة"),
+                                value: viewModel.formatMoney(summary.voidedSales, currency: summary.currency))
             }
+            LedgerValueLine(title: Language.get("Providers_Accounting_Entries", alter: "الحركات المالية"),
+                            value: String(summary.count))
         }
-        .padding(16)
-        .background(AdminSurface.surface,
-                    in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.35), lineWidth: 0.7)
-        )
-    }
-
-    private func grossVolumeCard(summary: ProviderLedgerSummary) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(Language.get("Gross_Volume", alter: "إجمالي المبيعات"))
-                    .font(AdminType.caption2Bold)
-                    .foregroundColor(AdminSurface.secondaryText)
-                Spacer()
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.system(size: 12))
-                    .foregroundColor(AdminSurface.primary)
-            }
-
-            Text(viewModel.formatMoney(summary.totalSales, currency: summary.currency))
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundColor(AdminSurface.primaryText)
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-
-            Text(Language.get("Gross_Volume_Desc", alter: "حجم التداولات الكلي"))
-                .font(.system(size: 10))
-                .foregroundColor(AdminSurface.secondaryText.opacity(0.8))
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    private func providerNetCard(summary: ProviderLedgerSummary) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(Language.get("Provider_Net", alter: "صافي المزود"))
-                    .font(AdminType.caption2Bold)
-                    .foregroundColor(Color(red: 0.08, green: 0.74, blue: 0.48))
-                Spacer()
-                Image(systemName: "banknote.fill")
-                    .font(.system(size: 12))
-                    .foregroundColor(Color(red: 0.08, green: 0.74, blue: 0.48))
-            }
-
-            Text(viewModel.formatMoney(summary.providerNet, currency: summary.currency))
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundColor(Color(red: 0.08, green: 0.74, blue: 0.48))
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-
-            Text(Language.get("Provider_Net_Desc", alter: "مستحقات الشريك المعتمدة"))
-                .font(.system(size: 10))
-                .foregroundColor(Color(red: 0.08, green: 0.74, blue: 0.48).opacity(0.8))
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(red: 0.08, green: 0.74, blue: 0.48).opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color(red: 0.08, green: 0.74, blue: 0.48).opacity(0.25), lineWidth: 0.75)
-        )
-    }
-
-    private func platformCommissionCard(summary: ProviderLedgerSummary) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(Language.get("Platform_Share", alter: "عمولة المنصة"))
-                    .font(AdminType.caption2Bold)
-                    .foregroundColor(AdminSurface.primary)
-                Spacer()
-                HStack(spacing: 3) {
-                    Image(systemName: "percent")
-                        .font(.system(size: 9, weight: .bold))
-                    Text(String(format: "%.1f%%", summary.effectiveTakeRate))
-                        .font(.system(size: 10, weight: .bold))
-                }
-                .foregroundColor(AdminSurface.primary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(AdminSurface.primary.opacity(0.12), in: Capsule())
-            }
-
-            Text(viewModel.formatMoney(summary.platformShare, currency: summary.currency))
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundColor(AdminSurface.primary)
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-
-            Text(Language.get("Platform_Share_Desc", alter: "إيرادات الرسوم المقتطعة"))
-                .font(.system(size: 10))
-                .foregroundColor(AdminSurface.primary.opacity(0.8))
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(AdminSurface.primary.opacity(0.20), lineWidth: 0.75)
-        )
-    }
-
-    private func settlementPill(title: String, amount: Double, currency: String, color: Color, symbol: String) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(AdminSurface.secondaryText)
-                Text(viewModel.formatMoney(amount, currency: currency))
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundColor(color)
-                    .lineLimit(1)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     // MARK: - Ledger Controls & Filter Strip
 
     private func ledgerControlsStrip(isRegular: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let tools = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(Language.get("Providers_Accounting_Entries", alter: "الحركات المالية"))
                     .font(AdminType.title3)
@@ -1333,15 +1423,15 @@ public struct AdminProviderAccountingView: View {
                     .foregroundColor(AdminSurface.secondaryText)
                     .monospacedDigit()
             }
-            HStack(spacing: 8) {
+            tools {
                 // In-Ledger Search Field
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 13))
+                        .font(.subheadline)
                         .foregroundColor(AdminSurface.secondaryText)
 
                     TextField(Language.get("Search_In_Ledger", alter: "بحث برقم الطلب أو القيد…"), text: $viewModel.inLedgerSearchText)
-                        .font(AdminType.caption1)
+                        .font(.body)
                         .foregroundColor(AdminSurface.primaryText)
 
                     if !viewModel.inLedgerSearchText.isEmpty {
@@ -1349,13 +1439,14 @@ public struct AdminProviderAccountingView: View {
                             viewModel.inLedgerSearchText = ""
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 12))
+                                .font(.body)
+                                .frame(width: 44, height: 44)
                                 .foregroundColor(AdminSurface.secondaryText)
                         }
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .frame(minHeight: 44)
                 .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 // Sort Menu
@@ -1377,11 +1468,11 @@ public struct AdminProviderAccountingView: View {
                         Image(systemName: "arrow.up.arrow.down")
                             .font(.system(size: 12, weight: .semibold))
                         Text(viewModel.sortOption.title)
-                            .font(AdminType.caption2Bold)
+                            .font(.subheadline.weight(.semibold))
                     }
                     .foregroundColor(AdminSurface.primaryText)
                     .padding(.horizontal, 10)
-                    .frame(height: 36)
+                    .frame(minHeight: 44)
                     .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
             }
@@ -1395,48 +1486,25 @@ public struct AdminProviderAccountingView: View {
 
                         Button {
                             UISelectionFeedbackGenerator().selectionChanged()
-                            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                                 viewModel.selectedFilter = filter
+                                viewModel.refreshCurrent()
                             }
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: filter.icon)
-                                    .font(.system(size: 11, weight: isSelected ? .bold : .medium))
-
                                 Text(filter.title)
-                                    .font(isSelected ? AdminType.captionBold : AdminType.caption1)
-
-                                Text("\(count)")
-                                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(
-                                        isSelected
-                                            ? Color.white.opacity(0.25)
-                                            : Color(uiColor: .ppSurfaceBorder).opacity(0.35),
-                                        in: Capsule()
-                                    )
+                                if viewModel.selectedFilter == .all || isSelected {
+                                    Text("\(count)").monospacedDigit()
+                                }
                             }
-                            .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
+                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? AdminSurface.primary : AdminSurface.primaryText)
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(
-                                isSelected
-                                    ? AnyView(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(filter.color)
-                                            .shadow(color: filter.color.opacity(0.3), radius: 4, x: 0, y: 2)
-                                    )
-                                    : AnyView(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(AdminSurface.control)
-                                    )
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(isSelected ? 0 : 0.35), lineWidth: 0.5)
-                            )
+                            .frame(minHeight: 44)
+                            .background(isSelected ? AdminSurface.primary.opacity(0.09) : AdminSurface.control,
+                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
                 .padding(.horizontal, 2)
@@ -1496,104 +1564,37 @@ public struct AdminProviderAccountingView: View {
         let statusTitle = statusTitleFor(record.status)
 
         return VStack(spacing: 0) {
-            // Card Header
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "cart.fill")
-                            .font(.system(size: 11))
-                            .foregroundColor(AdminSurface.primary)
-
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(record.orderID.isEmpty ? record.recordID : "#\(record.orderID)")
-                            .font(.system(size: 14, weight: .bold, design: .monospaced))
-                            .foregroundColor(AdminSurface.primaryText)
-
-                        Button {
-                            UIPasteboard.general.string = record.orderID.isEmpty ? record.recordID : record.orderID
-                            viewModel.triggerToast(Language.get("Copied_To_Clipboard", alter: "تم نسخ معرّف الطلب"))
-                        } label: {
-                            Image(systemName: "doc.on.doc")
-                                .font(.system(size: 10))
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
+                            .font(.headline)
+                        Text(viewModel.formatDate(record.createdAt))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Text(statusTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(statusColor)
                     }
-
-                    Text(viewModel.formatDate(record.createdAt))
-                        .font(.system(size: 11))
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-
-                Spacer()
-
-                // Status Badge
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 6, height: 6)
-                    Text(statusTitle)
-                        .font(AdminType.caption2Bold)
-                        .foregroundColor(statusColor)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(statusColor.opacity(0.12), in: Capsule())
-                .overlay(
-                    Capsule().strokeBorder(statusColor.opacity(0.3), lineWidth: 0.5)
-                )
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-
-            Divider()
-                .background(Color(uiColor: .ppSurfaceBorder).opacity(0.3))
-
-            // Financial Waterfall Metrics
-            HStack(spacing: 8) {
-                // Gross Sale
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("Gross", alter: "الإجمالي"))
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(AdminSurface.secondaryText)
-                    Text(viewModel.formatMoney(record.grossSaleAmount, currency: record.currency))
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundColor(AdminSurface.primaryText)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                // Platform Cut
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 2) {
-                        Text(Language.get("Commission", alter: "العمولة"))
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(AdminSurface.primary)
-                        Text("(\(String(format: "%.0f", record.commissionRate * 100))%)")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 0)
+                    Button {
+                        UIPasteboard.general.string = record.orderID.isEmpty ? record.recordID : record.orderID
+                        viewModel.triggerToast(Language.get("Copied_To_Clipboard", alter: "تم نسخ معرّف الطلب"))
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                            .frame(width: 44, height: 44)
                     }
-                    Text(viewModel.formatMoney(record.platformCommissionAmount, currency: record.currency))
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundColor(AdminSurface.primary)
-                        .lineLimit(1)
+                    .accessibilityLabel(Language.get("Copy", alter: "نسخ"))
+                    .accessibilityValue(record.orderID.isEmpty ? record.recordID : record.orderID)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                // Provider Net
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("Net", alter: "الصافي"))
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(Color(red: 0.08, green: 0.74, blue: 0.48))
-                    Text(viewModel.formatMoney(record.providerNetAmount, currency: record.currency))
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundColor(Color(red: 0.08, green: 0.74, blue: 0.48))
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Divider()
+                LedgerValueLine(title: fin("Gross"), value: viewModel.formatMoney(record.grossSaleAmount, currency: record.currency))
+                LedgerValueLine(title: fin("Commission") + " · " + String(format: "%.2f%%", record.commissionRate * 100),
+                                value: viewModel.formatMoney(record.platformCommissionAmount, currency: record.currency))
+                LedgerValueLine(title: fin("Net"), value: viewModel.formatMoney(record.providerNetAmount, currency: record.currency))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(AdminSurface.control.opacity(0.5))
+            .padding(14)
 
             // Expandable Audit Drawer
             if isExpanded {
@@ -1630,10 +1631,10 @@ public struct AdminProviderAccountingView: View {
                             Image(systemName: "doc.on.doc.fill")
                                 .font(.system(size: 11))
                             Text(Language.get("Copy_Audit_Evidence", alter: "نسخ بطاقة الإثبات المحاسبي"))
-                                .font(AdminType.caption2Bold)
+                                .font(.subheadline.weight(.semibold))
                         }
                         .foregroundColor(AdminSurface.primary)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .padding(.vertical, 8)
                         .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
@@ -1648,12 +1649,12 @@ public struct AdminProviderAccountingView: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(isExpanded ? Language.get("Less_Details", alter: "إخفاء التفاصيل") : Language.get("More_Details", alter: "تفاصيل القيد الخادم"))
-                        .font(AdminType.caption2)
+                        .font(.subheadline)
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 9, weight: .bold))
                 }
                 .foregroundColor(AdminSurface.secondaryText)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .padding(.vertical, 7)
                 .background(AdminSurface.surface)
             }
@@ -1661,7 +1662,6 @@ public struct AdminProviderAccountingView: View {
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(AdminSurface.surface)
-                .shadow(color: Color.black.opacity(0.02), radius: 6, x: 0, y: 2)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -1670,16 +1670,7 @@ public struct AdminProviderAccountingView: View {
     }
 
     private func auditInfoRow(label: String, value: String) -> some View {
-        HStack {
-            Text(label)
-                .font(AdminType.caption2)
-                .foregroundColor(AdminSurface.secondaryText)
-            Spacer()
-            Text(value)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundColor(AdminSurface.primaryText)
-                .lineLimit(1)
-        }
+        LedgerValueLine(title: label, value: value)
     }
 
     private func statusColorFor(_ status: String) -> Color {
@@ -1790,12 +1781,12 @@ public struct AdminProviderAccountingView: View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 34))
-                .foregroundColor(Color(red: 0.94, green: 0.28, blue: 0.34))
+                .foregroundColor(Color(uiColor: .systemRed))
             Text(Language.get("Providers_Accounting_LoadFailed", alter: "تعذر تحميل تقرير العمولات"))
                 .font(AdminType.headline)
                 .foregroundColor(AdminSurface.primaryText)
             Text(message)
-                .font(AdminType.caption1)
+                .font(.body)
                 .foregroundColor(AdminSurface.secondaryText)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 20)
@@ -1807,11 +1798,11 @@ public struct AdminProviderAccountingView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12, weight: .bold))
                     Text(Language.get("Retry", alter: "إعادة المحاولة"))
-                        .font(AdminType.captionBold)
+                        .font(.headline)
                 }
                 .foregroundColor(.white)
                 .padding(.horizontal, 20)
-                .frame(height: 38)
+                .frame(minHeight: 44)
                 .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
@@ -1824,32 +1815,23 @@ public struct AdminProviderAccountingView: View {
     }
 
     private var shimmerLoadingSkeleton: some View {
-        VStack(spacing: 14) {
-            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .fill(AdminSurface.control)
-                .frame(height: 180)
-                .overlay(
-                    ProgressView()
-                        .scaleEffect(1.2)
-                )
-
-            VStack(spacing: 10) {
-                ForEach(0..<3) { _ in
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(AdminSurface.control)
-                        .frame(height: 80)
-                }
-            }
+        ProgressView {
+            Text(Language.get("Providers_Accounting_Loading", alter: "جارٍ تحميل تقرير العمولات"))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
+        .frame(maxWidth: .infinity, minHeight: 160)
     }
 
     // MARK: - Toast Pill
 
     private func floatingToastPill(_ message: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill")
+            Image(systemName: viewModel.toastIsWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundColor(Color(red: 0.08, green: 0.74, blue: 0.48))
+                .foregroundColor(viewModel.toastIsWarning ? Color.yellow : Color(red: 0.08, green: 0.74, blue: 0.48))
+                .accessibilityHidden(true)
             Text(message)
                 .font(AdminType.captionBold)
                 .foregroundColor(.white)
@@ -1870,7 +1852,12 @@ public struct AdminProviderAccountingView: View {
 public final class AdminProviderAccountingHostingController: UIViewController {
     private let initialProviderID: String?
 
-    @objc public init(providerID: String? = nil) {
+    // Dashboard and route factory construct this controller with Objective-C +new.
+    @objc public convenience init() {
+        self.init(providerID: nil)
+    }
+
+    @objc public init(providerID: String?) {
         self.initialProviderID = providerID
         super.init(nibName: nil, bundle: nil)
     }
@@ -1916,5 +1903,526 @@ public final class AdminProviderAccountingHostingController: UIViewController {
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: animated)
+    }
+}
+
+
+private func fin(_ key: String) -> String {
+    Language.get("Fin_" + key, alter: nil)
+}
+
+struct ProviderTransferFields {
+    let reference: String
+    let notes: String
+
+    init(reference: String, notes: String) {
+        self.reference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+    }
+
+    var valid: Bool {
+        (1...180).contains(reference.utf16.count) && (3...700).contains(notes.utf16.count)
+            && !reference.unicodeScalars.contains { $0.value < 32 || $0.value == 127 || CharacterSet.newlines.contains($0) }
+            && !notes.unicodeScalars.contains { ($0.value < 32 && $0.value != 10) || $0.value == 127 }
+    }
+}
+
+private struct AdminSettlementSheet: View {
+    @ObservedObject var model: ProviderAccountingViewModel
+    let provider: String
+    let profile: String
+    let name: String
+    let currency: String
+    let candidates: [PPProviderCommissionRecord]
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+    @State private var chosen = Set<String>()
+    @State private var method = "bank_transfer"
+    @State private var reference = ""
+    @State private var notes = ""
+    @State private var receipt: Data?
+    @State private var mime = ""
+    @State private var picking = false
+    @State private var reading = false
+    @State private var confirming = false
+    @State private var saving = false
+    @State private var frozen: [String: Any]?
+    @State private var error: String?
+
+    private var amount: Decimal {
+        candidates.filter { chosen.contains($0.recordID) }.reduce(Decimal.zero) {
+            $0 + NSNumber(value: $1.providerNetAmount).decimalValue
+        }
+    }
+    private var total: String { model.formatMoney(NSDecimalNumber(decimal: amount).doubleValue, currency: currency) }
+    private var fields: ProviderTransferFields { ProviderTransferFields(reference: reference, notes: notes) }
+    private var valid: Bool {
+        !reading && !saving && !chosen.isEmpty && chosen.count <= 200 && amount > 0 &&
+        fields.valid &&
+        model.canPay && model.currentProviderID == provider && model.currency == currency && model.selectedProfile == profile
+    }
+    private var selectedBreakdown: some View {
+        let rows = candidates.filter { chosen.contains($0.recordID) }
+        let gross = rows.reduce(Decimal.zero) { $0 + NSNumber(value: $1.grossSaleAmount).decimalValue }
+        let fee = rows.reduce(Decimal.zero) { $0 + NSNumber(value: $1.platformCommissionAmount).decimalValue }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(name).font(.headline).accessibilityAddTraits(.isHeader)
+            Text(fin("RecordedOnly")).font(.subheadline).foregroundStyle(.secondary)
+            Divider()
+            LedgerValueLine(title: fin("SalesCount"), value: String(rows.count))
+            if !rows.isEmpty {
+                LedgerValueLine(title: fin("Gross"),
+                                value: model.formatMoney(NSDecimalNumber(decimal: gross).doubleValue, currency: currency))
+                LedgerValueLine(title: fin("Commission"),
+                                value: model.formatMoney(NSDecimalNumber(decimal: fee).doubleValue, currency: currency))
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(fin("Chosen")).font(.subheadline).foregroundStyle(.secondary)
+                Text(total).font(.title.bold().monospacedDigit()).accessibilityIdentifier("PayoutTotal")
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func saleSelection(_ row: PPProviderCommissionRecord) -> some View {
+        let selected = chosen.contains(row.recordID)
+        return Button {
+            if selected { chosen.remove(row.recordID) }
+            else if chosen.count < 200 { chosen.insert(row.recordID) }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? AdminSurface.primary : AdminSurface.secondaryText)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(row.orderID.isEmpty ? fin("Sale") : row.orderID)
+                        .font(.headline)
+                    Text(model.formatDate(row.createdAt)).font(.subheadline).foregroundStyle(.secondary)
+                    LedgerValueLine(title: fin("Net"), value: model.formatMoney(row.providerNetAmount, currency: currency))
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section { selectedBreakdown }
+                Section(fin("Transfer")) {
+                    Picker(fin("Method"), selection: $method) {
+                        ForEach(["bank_transfer", "instapay", "wallet", "cash_office", "other"], id: \.self) {
+                            Text(fin($0)).tag($0)
+                        }
+                    }
+                    TextField(fin("RefHint"), text: $reference).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField(fin("Notes"), text: $notes, axis: .vertical).lineLimit(2...5)
+                    if (!reference.isEmpty || !notes.isEmpty) && !fields.valid {
+                        Text(fin("FieldHelp")).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if receipt != nil {
+                        Button(fin("RemoveReceipt"), role: .destructive) { receipt = nil; mime = "" }
+                    } else {
+                        Button { picking = true } label: { Label(fin("Attach"), systemImage: "paperclip") }
+                            .disabled(reading)
+                    }
+                    if reading { ProgressView().accessibilityLabel(fin("Attach")) }
+                }.privacySensitive()
+                Section(fin("Pending")) {
+                    Button(chosen.isEmpty ? fin("Select") : fin("Clear")) {
+                        chosen = chosen.isEmpty ? Set(candidates.prefix(200).map(\.recordID)) : []
+                    }
+                    if candidates.count > 200 { Text(fin("Limit")).font(.footnote) }
+                    ForEach(candidates, id: \.recordID) { row in
+                        saleSelection(row)
+                    }
+                }
+            }
+            .disabled(saving || frozen != nil || reading)
+            .safeAreaInset(edge: .bottom) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let error { Text(error).font(.footnote).accessibilityAddTraits(.isStaticText) }
+                    if saving { ProgressView().accessibilityLabel(fin("Settle")) }
+                    if !chosen.isEmpty {
+                        LedgerValueLine(title: fin("SalesCount"), value: String(chosen.count))
+                    }
+                    Button { confirming = true } label: {
+                        Text((frozen == nil ? fin("Settle") : fin("Retry")) + " · " + total)
+                            .font(.headline.monospacedDigit())
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(AdminSurface.primary)
+                    .disabled(!valid)
+                    .accessibilityHint(fin("RecordedOnly"))
+                }.padding().background(AdminSurface.surface)
+            }
+            .navigationTitle(fin("Settle")).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(fin("Close")) {
+                        if frozen != nil { model.refreshCurrent() }
+                        dismiss()
+                    }.disabled(saving)
+                }
+            }
+            .confirmationDialog(fin("Confirm"), isPresented: $confirming, titleVisibility: .visible) {
+                Button(fin("Settle") + " · " + total) { commit() }
+            } message: {
+                Text(verbatim: [name, fin(method), fields.reference,
+                                fin("SalesCount") + " · " + String(chosen.count), total,
+                                fin("RecordedOnly")].joined(separator: "\n"))
+            }
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.pdf, .jpeg, .png]) { result in
+                guard case .success(let url) = result else { return }
+                reading = true
+                error = nil
+                Task {
+                    defer { reading = false }
+                    guard let parsed = await Self.readReceipt(url), model.canPay, phase != .background else {
+                        error = fin("InvalidReceipt"); return
+                    }
+                    receipt = parsed.0; mime = parsed.1
+                }
+            }
+            .onChange(of: phase) { state in
+                if state == .background {
+                    receipt = nil; mime = ""; reference = ""; notes = ""; frozen = nil
+                    if !saving { model.refreshCurrent(); dismiss() }
+                }
+            }
+        }
+        .privacySensitive()
+        .interactiveDismissDisabled(saving || frozen != nil)
+    }
+
+    nonisolated static func readReceipt(_ url: URL) async -> (Data, String)? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        let maximum = 2 * 1024 * 1024
+        guard let data = try? file.read(upToCount: maximum + 1), data.count <= maximum else { return nil }
+        if data.starts(with: [0xff, 0xd8, 0xff]) { return (data, "image/jpeg") }
+        if data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) { return (data, "image/png") }
+        if data.starts(with: Data("%PDF-".utf8)) { return (data, "application/pdf") }
+        return nil
+    }
+
+    private func commit() {
+        guard valid else { return }
+        var request: [String: Any] = ["providerID": provider, "currency": currency, "ledgerEntryIds": chosen.sorted(),
+            "expectedNetPayoutAmount": NSDecimalNumber(decimal: amount).doubleValue,
+            "paymentMethod": method, "transferReference": fields.reference, "notes": fields.notes,
+            "idempotencyKey": UUID().uuidString.lowercased()]
+        if !profile.isEmpty { request["profileId"] = profile }
+        if let receipt { request["receiptContentType"] = mime; request["receiptBase64"] = receipt.base64EncodedString() }
+        if let frozen { request = frozen } else { frozen = request }
+        saving = true; error = nil
+        PPProviderService.shared().accounting("createProviderSettlementBatch", parameters: request) { result, failure in
+            saving = false
+            guard model.canPay else { dismiss(); return }
+            if let problem = failure as NSError?,
+               problem.domain == FunctionsErrorDomain || problem.domain == "com.firebase.functions" {
+                switch problem.code {
+                case FunctionsErrorCode.invalidArgument.rawValue:
+                    // The server rejected this input. The user can correct it before confirming again.
+                    frozen = nil
+                    error = fin("InvalidTransfer")
+                    return
+                case FunctionsErrorCode.failedPrecondition.rawValue, FunctionsErrorCode.alreadyExists.rawValue:
+                    model.refreshCurrent()
+                    model.triggerToast(fin("Recheck"), warning: true)
+                    dismiss()
+                    return
+                case FunctionsErrorCode.unauthenticated.rawValue, FunctionsErrorCode.permissionDenied.rawValue:
+                    model.refreshCurrent()
+                    model.triggerToast(fin("Access"), warning: true)
+                    dismiss()
+                    return
+                default: break
+                }
+            }
+            guard failure == nil, result?["ok"] as? Bool == true,
+                  let id = result?["settlementId"] as? String, !id.isEmpty else {
+                // An uncertain outcome must retain the exact key, selection, receipt and amount.
+                error = fin("Uncertain")
+                return
+            }
+            frozen = nil; receipt = nil
+            model.triggerToast(fin("Success"))
+            model.refreshCurrent()
+            model.fetchApprovedProviders()
+            dismiss()
+        }
+    }
+}
+
+@objc(PPFinanceNavigation)
+final class PPFinanceNavigation: NSObject {
+    @MainActor @objc(accounting:profile:)
+    static func accounting(_ owner: String, profile: String) -> UIViewController {
+        UIHostingController(rootView: AdminProviderAccountingView(initialProviderID: owner, initialProfile: profile))
+    }
+
+    @MainActor @objc(dossier:)
+    static func dossier(_ profile: String) -> UIViewController {
+        UIHostingController(rootView: PPPartnerFile(initialID: profile))
+    }
+}
+
+private struct PPPartnerFile: View {
+    @Environment(\.dismiss) private var dismiss
+    let initialID: String
+    var body: some View {
+        AdminProvidersView(initialTab: .applications, initialApplicationID: initialID) { dismiss() }
+    }
+}
+
+private struct AdminLedgerExport: Identifiable {
+    let id = UUID()
+    let data: Data
+    let fileName: String
+    let pdf: Bool
+}
+private struct AdminLedgerShare: UIViewControllerRepresentable {
+    let export: AdminLedgerExport
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let provider = NSItemProvider()
+        provider.suggestedName = export.fileName
+        let data = export.data
+        provider.registerDataRepresentation(forTypeIdentifier: (export.pdf ? UTType.pdf : UTType.commaSeparatedText).identifier,
+                                            visibility: .all) { done in done(data, nil); return nil }
+        return UIActivityViewController(activityItemsConfiguration: UIActivityItemsConfiguration(itemProviders: [provider]))
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+
+@objc(PPPlanFeatureEditor)
+final class PPPlanFeatureEditor: NSObject {
+    @MainActor @objc(editor:save:)
+    static func editor(_ features: [[String: Any]], save: @escaping ([[String: Any]]) -> Void) -> UIViewController {
+        let original = features.map(PlanFeatureDraft.init)
+        let editor = FeatureForm(rows: original, original: original, save: save)
+            .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        return UIHostingController(rootView: editor)
+    }
+}
+
+struct PlanFeatureDraft: Identifiable {
+    let id: String
+    let originalOrder: Int?
+    var key: String
+    var enabled: Bool
+    var english: String
+    var arabic: String
+    var detailEN: String
+    var detailAR: String
+    var limit: String
+
+    init(_ record: [String: Any]) {
+        let title = record["title"] as? [String: String]
+        let description = record["description"] as? [String: String]
+        id = record["featureId"] as? String ?? UUID().uuidString.lowercased()
+        originalOrder = record["sortOrder"] as? Int
+        key = record["featureKey"] as? String ?? ""
+        enabled = record["enabled"] as? Bool ?? true
+        english = title?["en"] ?? ""
+        arabic = title?["ar"] ?? ""
+        detailEN = description?["en"] ?? ""
+        detailAR = description?["ar"] ?? ""
+        limit = record["limitValue"] as? String ?? ""
+    }
+
+    var trimmedKey: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var valid: Bool {
+        !id.isEmpty && (1...80).contains(trimmedKey.utf16.count) && limit.utf16.count <= 128 &&
+        [english, arabic].allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } &&
+        [english, arabic, detailEN, detailAR].allSatisfy { $0.utf16.count <= 160 }
+    }
+
+    func payload(at position: Int) -> [String: Any] {
+        ["featureId": id, "featureKey": trimmedKey, "enabled": enabled, "sortOrder": position,
+         "title": ["en": english, "ar": arabic], "description": ["en": detailEN, "ar": detailAR],
+         "limitValue": limit]
+    }
+}
+
+private struct FeatureForm: View {
+    @State var rows: [PlanFeatureDraft]
+    let original: [PlanFeatureDraft]
+    let save: ([[String: Any]]) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirming = false
+    @State private var saving = false
+
+    private var valid: Bool {
+        rows.count <= 20 && rows.allSatisfy(\.valid) && Set(rows.map(\.trimmedKey)).count == rows.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(fin("Locked")).foregroundStyle(.secondary)
+                    if !valid { Text(fin("FeatureHelp")).font(.footnote) }
+                }
+                ForEach($rows) { $row in
+                    Section {
+                        Toggle(fin("Enabled"), isOn: $row.enabled)
+                        TextField(fin("FeatureKey"), text: $row.key)
+                            .autocorrectionDisabled().textInputAutocapitalization(.never)
+                        TextField(fin("NameEN"), text: $row.english)
+                            .environment(\.layoutDirection, .leftToRight)
+                        TextField(fin("NameAR"), text: $row.arabic)
+                            .environment(\.layoutDirection, .rightToLeft)
+                        TextField(fin("DescriptionEN"), text: $row.detailEN, axis: .vertical)
+                            .environment(\.layoutDirection, .leftToRight)
+                        TextField(fin("DescriptionAR"), text: $row.detailAR, axis: .vertical)
+                            .environment(\.layoutDirection, .rightToLeft)
+                        TextField(fin("FeatureLimit"), text: $row.limit)
+                        Button(fin("Remove"), role: .destructive) {
+                            let id = row.id
+                            rows.removeAll { $0.id == id }
+                        }
+                    }
+                }
+                if rows.count < 20 {
+                    Button(fin("AddFeature")) { rows.append(PlanFeatureDraft([:])) }
+                        .frame(minHeight: 44)
+                }
+            }
+            .navigationTitle(fin("Features"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(fin("Close")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Language.get("Service_Workspace_Review", alter: nil)) { confirming = true }
+                        .disabled(!valid || saving)
+                }
+            }
+            .navigationDestination(isPresented: $confirming) {
+                FeatureReview(original: original, proposed: rows) {
+                    guard valid, !saving else { return }
+                    saving = true
+                    let pending = rows.enumerated().map { $0.element.payload(at: $0.offset) }
+                    dismiss()
+                    save(pending)
+                }
+                .disabled(!valid || saving)
+            }
+        }
+        .tint(AdminSurface.primary)
+    }
+}
+
+private struct FeatureReview: View {
+    let original: [PlanFeatureDraft]
+    let proposed: [PlanFeatureDraft]
+    let confirm: () -> Void
+
+    private struct Field: Identifiable {
+        let id: String
+        let before: String
+        let after: String
+    }
+
+    private struct Change: Identifiable {
+        let id: String
+        let title: String
+        let fields: [Field]
+    }
+
+    // Match by document ID so a renamed key remains a single edit.
+    private var changes: [Change] {
+        let removed = original.filter { old in !proposed.contains { $0.id == old.id } }
+        return (proposed + removed).compactMap { row -> Change? in
+            let old = original.first { $0.id == row.id }
+            let new = proposed.first { $0.id == row.id }
+            var fields: [Field] = []
+            func compare(_ key: String, _ before: String?, _ after: String?) {
+                let lhs = before ?? ""
+                let rhs = after ?? ""
+                guard lhs != rhs else { return }
+                fields.append(Field(id: key, before: lhs, after: rhs))
+            }
+            func availability(_ item: PlanFeatureDraft) -> String {
+                item.enabled ? fin("Enabled") : Language.get("Disabled", alter: nil)
+            }
+            compare("Enabled", old.map(availability), new.map(availability))
+            compare("FeatureKey", old?.key, new?.trimmedKey)
+            compare("FeatureLimit", old?.limit, new?.limit)
+            if let order = old?.originalOrder, let position = proposed.firstIndex(where: { $0.id == row.id }) {
+                compare("Position", String(order), String(position))
+            }
+            compare("NameAR", old?.arabic, new?.arabic)
+            compare("NameEN", old?.english, new?.english)
+            compare("DescriptionAR", old?.detailAR, new?.detailAR)
+            compare("DescriptionEN", old?.detailEN, new?.detailEN)
+            guard !fields.isEmpty else { return nil }
+            let name = Language.isRTL() ? row.arabic : row.english
+            let heading = name.isEmpty ? row.trimmedKey : name
+            let kind = old == nil ? "Options_Already_Added" : new == nil ? "LivePet_Status_Removed" : "RoleRank_Modified_Badge"
+            let title = heading + " · " + Language.get(kind, alter: nil)
+            return Change(id: row.id, title: title, fields: fields)
+        }
+    }
+
+    private func value(_ key: String, _ text: String) -> String {
+        let display = text.isEmpty ? Language.get("None", alter: nil) : text
+        return Language.get(key, alter: nil) + " · \u{2068}" + display + "\u{2069}"
+    }
+
+    var body: some View {
+        let edits = changes
+        List {
+            Section {
+                Text(fin("ConfirmFeatures")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(fin("Locked")).font(.subheadline).foregroundStyle(.secondary)
+                if edits.isEmpty {
+                    Text(Language.get("NoChangesMade", alter: nil)).foregroundStyle(.secondary)
+                }
+            }
+            ForEach(edits) { change in
+                Section {
+                    ForEach(change.fields) { field in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(field.id == "Position" ? Language.get("Position", alter: nil) : fin(field.id))
+                                .font(.footnote).foregroundStyle(.secondary)
+                            Text(verbatim: value("Audit_Before", field.before)).foregroundStyle(.secondary)
+                            Text(verbatim: value("Audit_After", field.after)).fontWeight(.semibold)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .combine)
+                    }
+                } header: {
+                    Text(verbatim: change.title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .textCase(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            Section {
+                Button(action: confirm) {
+                    Text(fin("Save")).font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+        }
+        .navigationTitle(fin("Features"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

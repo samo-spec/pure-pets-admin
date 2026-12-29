@@ -14,43 +14,145 @@
 static NSString * const PPPlanCellIdentifier = @"PPProviderPlanCardCell";
 static const NSUInteger PPPlanLimitPerProviderType = 5;
 
-static UIColor *PPSectorThemeColor(NSString * _Nullable providerType) {
-    NSString *type = [providerType lowercaseString];
-    if ([type isEqualToString:@"delivery_company"]) {
-        return [UIColor colorWithRed:0.12 green:0.53 blue:0.90 alpha:1.0]; // Blue
-    } else if ([type isEqualToString:@"marketplace"]) {
-        return [UIColor colorWithRed:0.40 green:0.31 blue:0.89 alpha:1.0]; // Indigo
-    } else if ([type isEqualToString:@"pharmacy"]) {
-        return [UIColor colorWithRed:0.65 green:0.25 blue:0.82 alpha:1.0]; // Purple
-    } else if ([type isEqualToString:@"vet"]) {
-        return [UIColor colorWithRed:0.15 green:0.68 blue:0.38 alpha:1.0]; // Green
-    } else if ([type isEqualToString:@"service"]) {
-        return [UIColor colorWithRed:0.92 green:0.46 blue:0.14 alpha:1.0]; // Orange
-    }
-    return [UIColor colorWithRed:0.75 green:0.15 blue:0.30 alpha:1.0]; // Berry Primary
+// Shared typography and terms keep the same reading order in the list, detail and review.
+static UILabel *PPPlanLabel(NSString *text, UIFontTextStyle style, CGFloat size, BOOL bold) {
+    UILabel *label = [UILabel new];
+    UIFont *base = [UIFont fontWithName:bold ? @"Beiruti-Bold" : @"Beiruti-Medium" size:size]
+        ?: [UIFont systemFontOfSize:size weight:bold ? UIFontWeightBold : UIFontWeightMedium];
+    label.font = [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:base];
+    label.adjustsFontForContentSizeCategory = YES;
+    label.textColor = bold ? PPProviderPrimaryTextColor() : PPProviderSecondaryTextColor();
+    label.textAlignment = [Language alignmentForCurrentLanguage];
+    label.numberOfLines = 0;
+    label.text = text;
+    return label;
 }
 
-static NSString *PPSectorSymbolName(NSString * _Nullable providerType) {
-    NSString *type = [providerType lowercaseString];
-    if ([type isEqualToString:@"delivery_company"]) {
-        return @"box.truck.fill";
-    } else if ([type isEqualToString:@"marketplace"]) {
-        return @"storefront.fill";
-    } else if ([type isEqualToString:@"pharmacy"]) {
-        return @"pills.fill";
-    } else if ([type isEqualToString:@"vet"]) {
-        return @"stethoscope";
-    } else if ([type isEqualToString:@"service"]) {
-        return @"cross.case.fill";
-    }
-    if ([type isEqualToString:@"organization"]) return @"building.2";
-    return @"sparkles.rectangle.stack.fill";
+static NSString *PPPlanPercent(double value) {
+    return [NSString stringWithFormat:@"%@%%", @(value).stringValue];
 }
 
-// MARK: - Forward Declarations
+static NSString *PPPlanFee(PPProviderPlan *plan) {
+    return [plan.costType isEqualToString:@"percentage"] ? PPPlanPercent(plan.costValue)
+        : PPProviderMoneyText(plan.costValue, plan.currency);
+}
 
-@class PPProviderPlanDetailViewController;
-@class PPProviderPlanEditViewController;
+static NSString *PPPlanCaption(PPProviderPlan *plan) {
+    NSString *type = PPProviderLocalizedType(plan.providerType);
+    NSString *status = PPProviderLocalizedStatus(plan.status);
+    return [(plan.isRecommended ? @[type, status, kLang(@"Providers_Plans_Recommended")] : @[type, status])
+        componentsJoinedByString:@" · "];
+}
+
+static NSString *PPPlanSubscribers(NSNumber *count) {
+    return count ? [NSString stringWithFormat:@"%@ · %@", kLang(@"Fin_Subscribers"), count] : kLang(@"Fin_NoCount");
+}
+
+static BOOL PPPlanHasFeatures(PPProviderPlan *plan) {
+    return plan.featureDocumentsLoaded && plan.featureDocuments.count >= plan.features.count;
+}
+
+static NSString *PPPlanBenefitSummary(PPProviderPlan *plan) {
+    if (!PPPlanHasFeatures(plan)) return kLang(@"Providers_NotAvailable");
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSDictionary *item in plan.featureDocuments) {
+        NSString *key = PPSafeString(item[@"featureKey"]);
+        NSString *name = PPProviderLocalizedText(item[@"title"], key.length ? key : PPSafeString(item[@"featureId"]));
+        BOOL enabled = ![item[@"enabled"] isKindOfClass:NSNumber.class] || [item[@"enabled"] boolValue];
+        NSString *limit = PPSafeString(item[@"limitValue"]);
+        if (limit.length) name = [NSString stringWithFormat:@"%@ · %@", name, limit];
+        if (!enabled) name = [NSString stringWithFormat:@"%@ · %@", name, kLang(@"Disabled")];
+        [names addObject:name];
+    }
+    return names.count ? [names componentsJoinedByString:@"\n"] : kLang(@"Providers_Plans_No_Features");
+}
+
+static UIButton *PPPlanPrimary(NSString *title) {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setTitle:title forState:UIControlStateNormal];
+    [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    button.titleLabel.font = PPPlanLabel(@"", UIFontTextStyleHeadline, 19, YES).font;
+    button.titleLabel.adjustsFontForContentSizeCategory = YES;
+    button.titleLabel.numberOfLines = 0;
+    button.titleLabel.textAlignment = NSTextAlignmentCenter;
+    button.backgroundColor = PPProviderBrandColor();
+    button.layer.cornerRadius = 15;
+    button.contentEdgeInsets = UIEdgeInsetsMake(12, 18, 12, 18);
+    [button.heightAnchor constraintGreaterThanOrEqualToConstant:52].active = YES;
+    return button;
+}
+
+// This read-only surface never owns a payload or issues a service call.
+@interface PPProviderPlanDetailViewController : UIViewController
+@property (nonatomic, strong) UIStackView *rows;
+@end
+
+@implementation PPProviderPlanDetailViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = PPProviderCanvasColor();
+    self.view.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    UIScrollView *scroll = [UIScrollView new];
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:scroll];
+    self.rows = [UIStackView new];
+    self.rows.axis = UILayoutConstraintAxisVertical;
+    self.rows.spacing = 14;
+    self.rows.translatesAutoresizingMaskIntoConstraints = NO;
+    [scroll addSubview:self.rows];
+    UILayoutGuide *content = scroll.contentLayoutGuide;
+    UILayoutGuide *frame = scroll.frameLayoutGuide;
+    NSLayoutConstraint *width = [self.rows.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-40];
+    width.priority = UILayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        [scroll.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [scroll.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor],
+        [content.widthAnchor constraintEqualToAnchor:frame.widthAnchor],
+        [self.rows.topAnchor constraintEqualToAnchor:content.topAnchor constant:18],
+        [self.rows.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-24],
+        [self.rows.centerXAnchor constraintEqualToAnchor:content.centerXAnchor],
+        [self.rows.widthAnchor constraintLessThanOrEqualToAnchor:frame.widthAnchor constant:-40],
+        [self.rows.widthAnchor constraintLessThanOrEqualToConstant:600], width
+    ]];
+}
+
+- (void)showIdentity:(NSString *)name context:(NSString *)context {
+    [self loadViewIfNeeded];
+    UILabel *heading = PPPlanLabel(name, UIFontTextStyleTitle1, 29, YES);
+    heading.accessibilityTraits |= UIAccessibilityTraitHeader;
+    [self.rows addArrangedSubview:heading];
+    [self.rows setCustomSpacing:2 afterView:heading];
+    [self.rows addArrangedSubview:PPPlanLabel(context, UIFontTextStyleSubheadline, 16, NO)];
+}
+
+- (void)addTerm:(NSString *)title value:(NSString *)value previous:(NSString *)previous {
+    if (!value.length) return;
+    BOOL changed = previous && ![previous isEqualToString:value];
+    UILabel *caption = PPPlanLabel(title, UIFontTextStyleFootnote, 15, NO);
+    UIStackView *term = [[UIStackView alloc] initWithArrangedSubviews:@[caption]];
+    term.axis = UILayoutConstraintAxisVertical;
+    term.spacing = 3;
+    NSString *result = value;
+    if (changed) {
+        NSString *before = [NSString stringWithFormat:@"%@ · %@", kLang(@"Audit_Before"), previous.length ? previous : kLang(@"Providers_NotAvailable")];
+        [term addArrangedSubview:PPPlanLabel(before, UIFontTextStyleBody, 18, NO)];
+        result = [NSString stringWithFormat:@"%@ · %@", kLang(@"Audit_After"), value];
+    }
+    UILabel *after = PPPlanLabel(result, UIFontTextStyleBody, 19, YES);
+    [term addArrangedSubview:after];
+    term.isAccessibilityElement = YES;
+    term.accessibilityLabel = title;
+    term.accessibilityValue = changed ? [NSString stringWithFormat:@"%@, %@", [(UILabel *)term.arrangedSubviews[1] text], result] : value;
+    [self.rows addArrangedSubview:term];
+}
+
+- (void)close {
+    [self dismissViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled() completion:nil];
+}
+@end
 
 static BOOL PPPlanMayManage(void) {
     PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
@@ -92,15 +194,7 @@ static double PPPlanAmount(NSString *text) {
 @implementation PPProviderPlanEditViewController
 
 - (UILabel *)studioLabel:(NSString *)text size:(CGFloat)size bold:(BOOL)bold style:(UIFontTextStyle)style {
-    UILabel *label = [UILabel new];
-    UIFont *font = [UIFont fontWithName:bold ? @"Beiruti-Bold" : @"Beiruti-Medium" size:size] ?: [UIFont systemFontOfSize:size weight:bold ? UIFontWeightBold : UIFontWeightMedium];
-    label.font = [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:font];
-    label.adjustsFontForContentSizeCategory = YES;
-    label.text = text;
-    label.textColor = PPProviderPrimaryTextColor();
-    label.numberOfLines = 0;
-    label.textAlignment = NSTextAlignmentNatural;
-    return label;
+    return PPPlanLabel(text, style, size, bold);
 }
 
 - (UITextField *)studioField:(NSString *)label value:(NSString *)value keyboard:(UIKeyboardType)keyboard rtl:(BOOL)rtl {
@@ -139,7 +233,7 @@ static double PPPlanAmount(NSString *text) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.existingPlan ? kLang(@"Providers_Plans_Edit_Title") : kLang(@"Providers_Plans_Create_Title");
+    self.title = self.existingPlan ? kLang(@"Providers_Plans_Edit_Action") : kLang(@"Providers_Plans_New");
     self.view.backgroundColor = PPProviderCanvasColor();
     self.view.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
@@ -154,26 +248,14 @@ static double PPPlanAmount(NSString *text) {
     [self.view addSubview:self.scrollView];
 
     NSString *typeTitle = PPProviderLocalizedType(self.providerType);
-    UIColor *sectorColor = PPSectorThemeColor(self.providerType);
-    UIImageView *emblem = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:PPSectorSymbolName(self.providerType)]];
-    emblem.tintColor = sectorColor;
-    emblem.contentMode = UIViewContentModeCenter;
-    emblem.backgroundColor = [sectorColor colorWithAlphaComponent:0.12];
-    emblem.layer.cornerRadius = 14;
-    emblem.accessibilityElementsHidden = YES;
-    [emblem.widthAnchor constraintEqualToConstant:50].active = YES;
-    [emblem.heightAnchor constraintEqualToConstant:50].active = YES;
+    if (self.existingPlan) typeTitle = PPPlanCaption(self.existingPlan);
     UILabel *sector = [self studioLabel:typeTitle size:14 bold:YES style:UIFontTextStyleSubheadline];
     sector.textColor = PPProviderSecondaryTextColor();
     UILabel *plan = [self studioLabel:(self.existingPlan ? PPProviderLocalizedText(self.existingPlan.name, self.existingPlan.planID) : self.title) size:26 bold:YES style:UIFontTextStyleTitle2];
     plan.accessibilityTraits |= UIAccessibilityTraitHeader;
-    UIStackView *identity = [[UIStackView alloc] initWithArrangedSubviews:@[sector, plan]];
-    identity.axis = UILayoutConstraintAxisVertical;
-    identity.spacing = 2;
-    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[emblem, identity]];
-    header.axis = UILayoutConstraintAxisHorizontal;
-    header.alignment = UIStackViewAlignmentCenter;
-    header.spacing = 12;
+    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[plan, sector]];
+    header.axis = UILayoutConstraintAxisVertical;
+    header.spacing = 2;
 
     NSString *en = kLang(@"Providers_Plans_NameEn");
     NSString *ar = kLang(@"Providers_Plans_NameAr");
@@ -192,6 +274,7 @@ static double PPPlanAmount(NSString *text) {
     UIView *commissionRow = [self studioRow:commission field:self.commissionField];
     BOOL rtl = [Language isRTL];
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[header, rtl ? arRow : enRow, rtl ? enRow : arRow, priceRow, commissionRow]];
+    [stack addArrangedSubview:[self studioLabel:kLang(@"Fin_Locked") size:15 bold:NO style:UIFontTextStyleFootnote]];
     self.billingInterval = self.existingPlan.billingInterval.length ? self.existingPlan.billingInterval : @"monthly";
     if ([self.providerType isEqualToString:@"organization"]) {
         UILabel *label = [self studioLabel:kLang(@"Providers_ApplicationDetail_Field_BillingInterval")
@@ -234,16 +317,8 @@ static double PPPlanAmount(NSString *text) {
     dock.translatesAutoresizingMaskIntoConstraints = NO;
     dock.backgroundColor = PPProviderCanvasColor();
     [self.view addSubview:dock];
-    self.saveButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.saveButton = PPPlanPrimary(kLang(@"Service_Workspace_Review"));
     self.saveButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.saveButton setTitle:kLang(@"Save") forState:UIControlStateNormal];
-    [self.saveButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    self.saveButton.titleLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleHeadline] scaledFontForFont:([UIFont fontWithName:@"Beiruti-Bold" size:19] ?: [UIFont boldSystemFontOfSize:19])];
-    self.saveButton.titleLabel.adjustsFontForContentSizeCategory = YES;
-    self.saveButton.titleLabel.numberOfLines = 0;
-    self.saveButton.backgroundColor = PPProviderBrandColor();
-    self.saveButton.layer.cornerRadius = 15;
-    self.saveButton.contentEdgeInsets = UIEdgeInsetsMake(12, 18, 12, 18);
     [self.saveButton addTarget:self action:@selector(commit) forControlEvents:UIControlEventTouchUpInside];
     [dock addSubview:self.saveButton];
 
@@ -306,7 +381,7 @@ static double PPPlanAmount(NSString *text) {
     [self.scrollView scrollRectToVisible:rect animated:!UIAccessibilityIsReduceMotionEnabled()];
 }
 - (void)commit {
-    if (self.committing) return;
+    if (self.committing || self.navigationController.topViewController != self) return;
     NSString *nameEn = [self.englishField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
     NSString *nameAr = [self.arabicField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
     double amount = PPPlanAmount(self.priceField.text);
@@ -318,339 +393,102 @@ static double PPPlanAmount(NSString *text) {
         [PPAlertHelper showWarningIn:self title:kLang(@"Error_Title") subtitle:kLang(@"Providers_Plans_Invalid_Form")];
         return;
     }
-    self.committing = YES;
-    self.saveButton.enabled = NO;
-    self.navigationItem.leftBarButtonItem.enabled = NO;
-    self.modalInPresentation = YES;
-    self.navigationController.modalInPresentation = YES;
     [self endEditing];
     NSString *interval = self.billingInterval;
-    void (^callback)(NSString *, NSString *, double, double, NSString *) = self.onSave;
-    [self dismissViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled() completion:^{
-        if (callback) callback(nameEn, nameAr, amount, commission, interval);
-    }];
+    PPProviderPlan *plan = self.existingPlan;
+    PPProviderPlanDetailViewController *review = [PPProviderPlanDetailViewController new];
+    review.title = kLang(@"PartnerSub_ReviewChange");
+    [review showIdentity:[Language isRTL] ? nameAr : nameEn context:PPProviderLocalizedType(self.providerType)];
+    BOOL percentage = [plan.costType isEqualToString:@"percentage"];
+    NSString *currency = plan.currency ?: @"QAR";
+    NSString *fee = percentage ? PPPlanPercent(amount) : PPProviderMoneyText(amount, currency);
+    NSString *oldFee = plan ? PPPlanFee(plan) : nil;
+    // If two distinct amounts round to the same display value, show the exact input.
+    if (plan && amount != plan.costValue && [fee isEqualToString:oldFee]) {
+        oldFee = [NSString stringWithFormat:@"%@ %@", @(plan.costValue), currency];
+        fee = [NSString stringWithFormat:@"%@ %@", @(amount), currency];
+    }
+    [review addTerm:kLang(@"Providers_Plans_Tier_Fee") value:fee previous:oldFee];
+    [review addTerm:kLang(@"Providers_ApplicationDetail_Field_BillingInterval")
+              value:PPProviderLocalizedBillingInterval(interval) previous:plan ? PPProviderLocalizedBillingInterval(plan.billingInterval) : nil];
+    [review addTerm:kLang(@"Providers_Plans_Commission_Tag") value:PPPlanPercent(commission) previous:plan ? PPPlanPercent(plan.commissionRate) : nil];
+    [review addTerm:kLang(@"Providers_Plans_NameAr") value:nameAr previous:plan ? PPSafeString(plan.name[@"ar"]) : nil];
+    [review addTerm:kLang(@"Providers_Plans_NameEn") value:nameEn previous:plan ? PPSafeString(plan.name[@"en"]) : nil];
+    [review addTerm:kLang(@"Fin_Features") value:plan ? PPPlanBenefitSummary(plan) : kLang(@"Providers_Plans_No_Features") previous:nil];
+    [review.rows addArrangedSubview:PPPlanLabel(kLang(@"Fin_Locked"), UIFontTextStyleFootnote, 16, NO)];
+    UIButton *save = PPPlanPrimary(kLang(@"Save"));
+    [review.rows addArrangedSubview:save];
+    __weak typeof(self) weakSelf = self;
+    [save addAction:[UIAction actionWithHandler:^(UIAction *action) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self || self.committing) return;
+        UIViewController *visible = self.navigationController.topViewController;
+        if (!PPPlanMayManage() || (plan && !PPPlanHasFeatures(plan))) {
+            [PPAlertHelper showWarningIn:visible title:kLang(@"Error_Title") subtitle:!PPPlanMayManage() ? kLang(@"Fin_Access") : kLang(@"Providers_Plans_LoadFailed")];
+            return;
+        }
+        self.committing = YES;
+        self.saveButton.enabled = NO;
+        visible.navigationItem.hidesBackButton = YES;
+        self.navigationController.modalInPresentation = YES;
+        void (^callback)(NSString *, NSString *, double, double, NSString *) = self.onSave;
+        [self.navigationController dismissViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled() completion:^{
+            if (callback) callback(nameEn, nameAr, amount, commission, interval);
+        }];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [self.navigationController pushViewController:review animated:!UIAccessibilityIsReduceMotionEnabled()];
 }
 @end
 
-// MARK: - NextGen V6 Plan Card Cell
-
 @interface PPProviderPlanCardCell : UITableViewCell
-@property (nonatomic, strong) UIView *cardContainer;
-@property (nonatomic, strong) UIView *iconContainer;
-@property (nonatomic, strong) UIImageView *iconImageView;
-@property (nonatomic, strong) UILabel *titleLabel;
-@property (nonatomic, strong) UILabel *sectorBadgeLabel;
-@property (nonatomic, strong) UIView *sectorBadgeView;
-@property (nonatomic, strong) UILabel *statusBadgeLabel;
-@property (nonatomic, strong) UIView *statusBadgeView;
-@property (nonatomic, strong) UIView *statusBeaconDot;
-@property (nonatomic, strong) UILabel *recommendedBadgeLabel;
-@property (nonatomic, strong) UIView *recommendedBadgeView;
-
-// Financial Horizon Strip
-@property (nonatomic, strong) UIView *financialBox;
-@property (nonatomic, strong) UILabel *priceLabel;
-@property (nonatomic, strong) UILabel *commissionBadgeLabel;
-@property (nonatomic, strong) UIView *commissionBadgeView;
-@property (nonatomic, strong) UILabel *featuresBadgeLabel;
-@property (nonatomic, strong) UIView *featuresBadgeView;
-
-// Action Indicator
-@property (nonatomic, strong) UIImageView *chevronImageView;
-
-- (void)configureWithPlan:(PPProviderPlan *)plan actionable:(BOOL)actionable;
+@property (nonatomic, strong) UILabel *nameLabel;
+@property (nonatomic, strong) UILabel *contextLabel;
+@property (nonatomic, strong) UILabel *termsLabel;
+@property (nonatomic, strong) UILabel *benefitsLabel;
+@property (nonatomic, strong) UILabel *subscribersLabel;
 @end
 
 @implementation PPProviderPlanCardCell
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
-    if (self) {
-        self.backgroundColor = [UIColor clearColor];
-        self.selectionStyle = UITableViewCellSelectionStyleNone;
-        [self setupSubviews];
-    }
+    if (!self) return nil;
+    self.backgroundColor = PPProviderCanvasColor();
+    self.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    self.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    _nameLabel = PPPlanLabel(@"", UIFontTextStyleTitle3, 22, YES);
+    _contextLabel = PPPlanLabel(@"", UIFontTextStyleSubheadline, 16, NO);
+    _termsLabel = PPPlanLabel(@"", UIFontTextStyleBody, 18, YES);
+    _benefitsLabel = PPPlanLabel(@"", UIFontTextStyleSubheadline, 16, NO);
+    _subscribersLabel = PPPlanLabel(@"", UIFontTextStyleFootnote, 15, NO);
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[_nameLabel, _contextLabel, _termsLabel, _benefitsLabel, _subscribersLabel]];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 2;
+    [stack setCustomSpacing:9 afterView:_contextLabel];
+    [self.contentView addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:16],
+        [stack.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:20],
+        [stack.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-6],
+        [stack.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-16]
+    ]];
     return self;
 }
 
-- (void)setupSubviews {
-    self.cardContainer = [UIView new];
-    self.cardContainer.translatesAutoresizingMaskIntoConstraints = NO;
-    self.cardContainer.backgroundColor = [UIColor ppSurface];
-    self.cardContainer.layer.cornerRadius = 20.0;
-    self.cardContainer.layer.borderWidth = 0.5;
-    self.cardContainer.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.14].CGColor;
-    self.cardContainer.layer.shadowColor = [UIColor.blackColor colorWithAlphaComponent:0.04].CGColor;
-    self.cardContainer.layer.shadowOffset = CGSizeMake(0, 4);
-    self.cardContainer.layer.shadowRadius = 10.0;
-    self.cardContainer.layer.shadowOpacity = 0.35;
-    [self.contentView addSubview:self.cardContainer];
-
-    // Sector Icon Emblem
-    self.iconContainer = [UIView new];
-    self.iconContainer.translatesAutoresizingMaskIntoConstraints = NO;
-    self.iconContainer.layer.cornerRadius = 16.0;
-    [self.cardContainer addSubview:self.iconContainer];
-
-    self.iconImageView = [UIImageView new];
-    self.iconImageView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.iconImageView.contentMode = UIViewContentModeScaleAspectFit;
-    [self.iconContainer addSubview:self.iconImageView];
-
-    // Title
-    self.titleLabel = [UILabel new];
-    self.titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.titleLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:17.0] ?: [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
-    self.titleLabel.textColor = [UIColor ppTextPrimary];
-    self.titleLabel.numberOfLines = 0;
-    self.titleLabel.textAlignment = [Language isRTL] ? NSTextAlignmentRight : NSTextAlignmentLeft;
-    [self.cardContainer addSubview:self.titleLabel];
-
-    // Sector Badge
-    self.sectorBadgeView = [UIView new];
-    self.sectorBadgeView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.sectorBadgeView.layer.cornerRadius = 8.0;
-    [self.cardContainer addSubview:self.sectorBadgeView];
-
-    self.sectorBadgeLabel = [UILabel new];
-    self.sectorBadgeLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.sectorBadgeLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:11.5] ?: [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
-    [self.sectorBadgeView addSubview:self.sectorBadgeLabel];
-
-    // Status Badge & Beacon
-    self.statusBadgeView = [UIView new];
-    self.statusBadgeView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.statusBadgeView.layer.cornerRadius = 8.0;
-    [self.cardContainer addSubview:self.statusBadgeView];
-
-    self.statusBeaconDot = [UIView new];
-    self.statusBeaconDot.translatesAutoresizingMaskIntoConstraints = NO;
-    self.statusBeaconDot.layer.cornerRadius = 3.5;
-    [self.statusBadgeView addSubview:self.statusBeaconDot];
-
-    self.statusBadgeLabel = [UILabel new];
-    self.statusBadgeLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.statusBadgeLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:11.0] ?: [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
-    [self.statusBadgeView addSubview:self.statusBadgeLabel];
-
-    // Recommended Star Badge
-    self.recommendedBadgeView = [UIView new];
-    self.recommendedBadgeView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.recommendedBadgeView.backgroundColor = [[UIColor systemYellowColor] colorWithAlphaComponent:0.15];
-    self.recommendedBadgeView.layer.cornerRadius = 8.0;
-    self.recommendedBadgeView.layer.borderColor = [[UIColor systemYellowColor] colorWithAlphaComponent:0.4].CGColor;
-    self.recommendedBadgeView.layer.borderWidth = 0.75;
-    [self.cardContainer addSubview:self.recommendedBadgeView];
-
-    self.recommendedBadgeLabel = [UILabel new];
-    self.recommendedBadgeLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.recommendedBadgeLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:10.5] ?: [UIFont systemFontOfSize:10.5 weight:UIFontWeightBold];
-    self.recommendedBadgeLabel.textColor = [UIColor systemOrangeColor];
-    self.recommendedBadgeLabel.text = kLang(@"Providers_Plans_Recommended_Badge");
-    [self.recommendedBadgeView addSubview:self.recommendedBadgeLabel];
-
-    // Financial Horizon Strip
-    self.financialBox = [UIView new];
-    self.financialBox.translatesAutoresizingMaskIntoConstraints = NO;
-    self.financialBox.backgroundColor = [[UIColor ppBackground] colorWithAlphaComponent:0.65];
-    self.financialBox.layer.cornerRadius = 14.0;
-    self.financialBox.layer.borderWidth = 0;
-    self.financialBox.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.5].CGColor;
-    [self.cardContainer addSubview:self.financialBox];
-
-    self.priceLabel = [UILabel new];
-    self.priceLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.priceLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:15.5] ?: [UIFont systemFontOfSize:15.5 weight:UIFontWeightBold];
-    self.priceLabel.textColor = [UIColor ppTextPrimary];
-    self.priceLabel.numberOfLines = 0;
-    self.priceLabel.font = [UIFontMetrics.defaultMetrics scaledFontForFont:self.priceLabel.font];
-    self.priceLabel.adjustsFontForContentSizeCategory = YES;
-    [self.financialBox addSubview:self.priceLabel];
-
-    // Commission Badge
-    self.commissionBadgeView = [UIView new];
-    self.commissionBadgeView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.commissionBadgeView.backgroundColor = [[UIColor ppPrimary] colorWithAlphaComponent:0.10];
-    self.commissionBadgeView.layer.cornerRadius = 8.0;
-    [self.financialBox addSubview:self.commissionBadgeView];
-
-    self.commissionBadgeLabel = [UILabel new];
-    self.commissionBadgeLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.commissionBadgeLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:11.5] ?: [UIFont systemFontOfSize:11.5 weight:UIFontWeightBold];
-    self.commissionBadgeLabel.textColor = [UIColor ppPrimary];
-    [self.commissionBadgeView addSubview:self.commissionBadgeLabel];
-
-    // Features Badge
-    self.featuresBadgeView = [UIView new];
-    self.featuresBadgeView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.featuresBadgeView.backgroundColor = [[UIColor systemTealColor] colorWithAlphaComponent:0.12];
-    self.featuresBadgeView.layer.cornerRadius = 8.0;
-    [self.financialBox addSubview:self.featuresBadgeView];
-
-    self.featuresBadgeLabel = [UILabel new];
-    self.featuresBadgeLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.featuresBadgeLabel.font = [UIFont fontWithName:@"Beiruti-Medium" size:11.5] ?: [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
-    self.featuresBadgeLabel.textColor = [UIColor ppTextPrimary];
-    [self.featuresBadgeView addSubview:self.featuresBadgeLabel];
-
-    // Chevron
-    self.chevronImageView = [UIImageView new];
-    self.chevronImageView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.chevronImageView.image = [UIImage systemImageNamed:[Language isRTL] ? @"chevron.left" : @"chevron.right"];
-    self.chevronImageView.tintColor = [[UIColor ppTextSecondary] colorWithAlphaComponent:0.4];
-    self.chevronImageView.contentMode = UIViewContentModeScaleAspectFit;
-    [self.cardContainer addSubview:self.chevronImageView];
-
-    // Content has an explicit leading/trailing boundary in both language directions.
-    self.cardContainer.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    for (UILabel *label in @[self.sectorBadgeLabel, self.statusBadgeLabel, self.recommendedBadgeLabel, self.featuresBadgeLabel, self.commissionBadgeLabel]) {
-        label.lineBreakMode = NSLineBreakByTruncatingTail;
-        [label setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    }
-    // Auto Layout
-    [NSLayoutConstraint activateConstraints:@[
-        [self.cardContainer.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:6.0],
-        [self.cardContainer.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16.0],
-        [self.cardContainer.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16.0],
-        [self.cardContainer.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-6.0],
-
-        // Icon
-        [self.iconContainer.topAnchor constraintEqualToAnchor:self.cardContainer.topAnchor constant:14.0],
-        [self.iconContainer.leadingAnchor constraintEqualToAnchor:self.cardContainer.leadingAnchor constant:14.0],
-        [self.iconContainer.widthAnchor constraintEqualToConstant:46.0],
-        [self.iconContainer.heightAnchor constraintEqualToConstant:46.0],
-
-        [self.iconImageView.centerXAnchor constraintEqualToAnchor:self.iconContainer.centerXAnchor],
-        [self.iconImageView.centerYAnchor constraintEqualToAnchor:self.iconContainer.centerYAnchor],
-        [self.iconImageView.widthAnchor constraintEqualToConstant:24.0],
-        [self.iconImageView.heightAnchor constraintEqualToConstant:24.0],
-
-        // Chevron
-        [self.chevronImageView.centerYAnchor constraintEqualToAnchor:self.iconContainer.centerYAnchor],
-        [self.chevronImageView.trailingAnchor constraintEqualToAnchor:self.cardContainer.trailingAnchor constant:-14.0],
-        [self.chevronImageView.widthAnchor constraintEqualToConstant:14.0],
-        [self.chevronImageView.heightAnchor constraintEqualToConstant:14.0],
-
-        // Title & Badges
-        [self.titleLabel.topAnchor constraintEqualToAnchor:self.cardContainer.topAnchor constant:12.0],
-        [self.titleLabel.leadingAnchor constraintEqualToAnchor:self.iconContainer.trailingAnchor constant:12.0],
-        [self.titleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.chevronImageView.leadingAnchor constant:-8.0],
-
-        [self.sectorBadgeView.topAnchor constraintEqualToAnchor:self.titleLabel.bottomAnchor constant:3.0],
-        [self.sectorBadgeView.leadingAnchor constraintEqualToAnchor:self.iconContainer.trailingAnchor constant:12.0],
-        [self.sectorBadgeView.heightAnchor constraintEqualToConstant:20.0],
-
-        [self.sectorBadgeLabel.leadingAnchor constraintEqualToAnchor:self.sectorBadgeView.leadingAnchor constant:6.0],
-        [self.sectorBadgeLabel.trailingAnchor constraintEqualToAnchor:self.sectorBadgeView.trailingAnchor constant:-6.0],
-        [self.sectorBadgeLabel.centerYAnchor constraintEqualToAnchor:self.sectorBadgeView.centerYAnchor],
-
-        [self.statusBadgeView.centerYAnchor constraintEqualToAnchor:self.sectorBadgeView.centerYAnchor],
-        [self.statusBadgeView.leadingAnchor constraintEqualToAnchor:self.sectorBadgeView.trailingAnchor constant:6.0],
-        [self.statusBadgeView.heightAnchor constraintEqualToConstant:20.0],
-
-        [self.statusBeaconDot.leadingAnchor constraintEqualToAnchor:self.statusBadgeView.leadingAnchor constant:6.0],
-        [self.statusBeaconDot.centerYAnchor constraintEqualToAnchor:self.statusBadgeView.centerYAnchor],
-        [self.statusBeaconDot.widthAnchor constraintEqualToConstant:7.0],
-        [self.statusBeaconDot.heightAnchor constraintEqualToConstant:7.0],
-
-        [self.statusBadgeLabel.leadingAnchor constraintEqualToAnchor:self.statusBeaconDot.trailingAnchor constant:4.0],
-        [self.statusBadgeLabel.trailingAnchor constraintEqualToAnchor:self.statusBadgeView.trailingAnchor constant:-6.0],
-        [self.statusBadgeLabel.centerYAnchor constraintEqualToAnchor:self.statusBadgeView.centerYAnchor],
-
-        [self.recommendedBadgeView.centerYAnchor constraintEqualToAnchor:self.sectorBadgeView.centerYAnchor],
-        [self.recommendedBadgeView.leadingAnchor constraintEqualToAnchor:self.statusBadgeView.trailingAnchor constant:6.0],
-        [self.recommendedBadgeView.heightAnchor constraintEqualToConstant:20.0],
-        [self.recommendedBadgeView.trailingAnchor constraintLessThanOrEqualToAnchor:self.chevronImageView.leadingAnchor constant:-4.0],
-
-        [self.recommendedBadgeLabel.leadingAnchor constraintEqualToAnchor:self.recommendedBadgeView.leadingAnchor constant:6.0],
-        [self.recommendedBadgeLabel.trailingAnchor constraintEqualToAnchor:self.recommendedBadgeView.trailingAnchor constant:-6.0],
-        [self.recommendedBadgeLabel.centerYAnchor constraintEqualToAnchor:self.recommendedBadgeView.centerYAnchor],
-
-        // Financial Box
-        [self.financialBox.topAnchor constraintGreaterThanOrEqualToAnchor:self.iconContainer.bottomAnchor constant:10.0],
-        [self.financialBox.topAnchor constraintGreaterThanOrEqualToAnchor:self.sectorBadgeView.bottomAnchor constant:10.0],
-        [self.financialBox.leadingAnchor constraintEqualToAnchor:self.cardContainer.leadingAnchor constant:12.0],
-        [self.financialBox.trailingAnchor constraintEqualToAnchor:self.cardContainer.trailingAnchor constant:-12.0],
-        [self.financialBox.bottomAnchor constraintEqualToAnchor:self.cardContainer.bottomAnchor constant:-12.0],
-
-        [self.priceLabel.topAnchor constraintEqualToAnchor:self.financialBox.topAnchor constant:8.0],
-        [self.priceLabel.leadingAnchor constraintEqualToAnchor:self.financialBox.leadingAnchor constant:10.0],
-        [self.priceLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.financialBox.trailingAnchor constant:-10.0],
-
-        [self.commissionBadgeView.topAnchor constraintEqualToAnchor:self.priceLabel.bottomAnchor constant:6.0],
-        [self.commissionBadgeView.bottomAnchor constraintEqualToAnchor:self.financialBox.bottomAnchor constant:-8.0],
-        [self.commissionBadgeView.leadingAnchor constraintEqualToAnchor:self.financialBox.leadingAnchor constant:10.0],
-        [self.commissionBadgeView.trailingAnchor constraintLessThanOrEqualToAnchor:self.featuresBadgeView.leadingAnchor constant:-6.0],
-        [self.commissionBadgeView.heightAnchor constraintEqualToConstant:24.0],
-
-        [self.commissionBadgeLabel.leadingAnchor constraintEqualToAnchor:self.commissionBadgeView.leadingAnchor constant:8.0],
-        [self.commissionBadgeLabel.trailingAnchor constraintEqualToAnchor:self.commissionBadgeView.trailingAnchor constant:-8.0],
-        [self.commissionBadgeLabel.centerYAnchor constraintEqualToAnchor:self.commissionBadgeView.centerYAnchor],
-
-        [self.featuresBadgeView.centerYAnchor constraintEqualToAnchor:self.commissionBadgeView.centerYAnchor],
-        [self.featuresBadgeView.trailingAnchor constraintEqualToAnchor:self.financialBox.trailingAnchor constant:-10.0],
-        [self.featuresBadgeView.heightAnchor constraintEqualToConstant:24.0],
-
-        [self.featuresBadgeLabel.leadingAnchor constraintEqualToAnchor:self.featuresBadgeView.leadingAnchor constant:8.0],
-        [self.featuresBadgeLabel.trailingAnchor constraintEqualToAnchor:self.featuresBadgeView.trailingAnchor constant:-8.0],
-        [self.featuresBadgeLabel.centerYAnchor constraintEqualToAnchor:self.featuresBadgeView.centerYAnchor],
-    ]];
+- (void)configureWithPlan:(PPProviderPlan *)plan count:(NSNumber *)count {
+    self.nameLabel.text = PPProviderLocalizedText(plan.name, plan.planID);
+    self.contextLabel.text = PPPlanCaption(plan);
+    self.termsLabel.text = [NSString stringWithFormat:@"%@ · %@", PPPlanFee(plan), PPProviderLocalizedBillingInterval(plan.billingInterval)];
+    NSString *benefits = PPPlanHasFeatures(plan) ? @(plan.featureDocuments.count).stringValue : kLang(@"Providers_NotAvailable");
+    self.benefitsLabel.text = [NSString stringWithFormat:@"%@ %@ · %@ %@", kLang(@"Fin_Commission"),
+                               PPPlanPercent(plan.commissionRate), kLang(@"Providers_ApplicationDetail_Field_Features"), benefits];
+    self.subscribersLabel.text = PPPlanSubscribers(count);
+    self.accessibilityLabel = [@[self.nameLabel.text, self.contextLabel.text, self.termsLabel.text,
+                                 self.benefitsLabel.text, self.subscribersLabel.text] componentsJoinedByString:@", "];
 }
-
-- (void)configureWithPlan:(PPProviderPlan *)plan actionable:(BOOL)actionable {
-    (void)actionable;
-    NSString *name = PPProviderLocalizedText(plan.name, plan.planID);
-    self.titleLabel.text = name;
-
-    // Sector Styling
-    UIColor *sectorColor = PPSectorThemeColor(plan.providerType);
-    self.iconContainer.backgroundColor = [sectorColor colorWithAlphaComponent:0.12];
-    self.iconImageView.tintColor = sectorColor;
-    self.iconImageView.image = [UIImage systemImageNamed:PPSectorSymbolName(plan.providerType)];
-
-    self.sectorBadgeView.backgroundColor = [sectorColor colorWithAlphaComponent:0.10];
-    self.sectorBadgeLabel.textColor = sectorColor;
-    self.sectorBadgeLabel.text = PPProviderLocalizedType(plan.providerType);
-
-    // Status
-    BOOL isActive = [plan.status.lowercaseString isEqualToString:@"active"];
-    UIColor *statusColor = isActive ? [UIColor systemGreenColor] : [UIColor systemOrangeColor];
-    self.statusBadgeView.backgroundColor = [statusColor colorWithAlphaComponent:0.12];
-    self.statusBeaconDot.backgroundColor = statusColor;
-    self.statusBadgeLabel.textColor = statusColor;
-    self.statusBadgeLabel.text = PPProviderLocalizedStatus(plan.status);
-
-    // Recommended
-    self.recommendedBadgeView.hidden = !plan.isRecommended;
-
-    // Price & Billing
-    NSString *costText = [plan.costType isEqualToString:@"percentage"]
-        ? [NSString stringWithFormat:kLang(@"Providers_Percentage_Format"), plan.costValue]
-        : PPProviderMoneyText(plan.costValue, plan.currency);
-    NSString *intervalText = PPProviderLocalizedBillingInterval(plan.billingInterval);
-    self.priceLabel.text = [NSString stringWithFormat:@"%@ / %@", costText, intervalText];
-
-    // Commission
-    self.commissionBadgeLabel.text = [NSString stringWithFormat:@"%@ · %@", kLang(@"Providers_Plans_Commission_Tag"), [NSString stringWithFormat:kLang(@"Providers_Percentage_Format"), plan.commissionRate]];
-
-    // Features
-    if (plan.featureCount > 0) {
-        self.featuresBadgeView.hidden = NO;
-        self.featuresBadgeLabel.text = [NSString stringWithFormat:kLang(@"Providers_Plans_Features_Included"), (long)plan.featureCount];
-    } else {
-        self.featuresBadgeView.hidden = NO;
-        self.featuresBadgeLabel.text = kLang(@"Providers_Plans_No_Features");
-    }
-}
-
-- (void)setHighlighted:(BOOL)highlighted animated:(BOOL)animated {
-    [super setHighlighted:highlighted animated:animated];
-    [UIView animateWithDuration:0.15 animations:^{
-        self.cardContainer.transform = highlighted && !UIAccessibilityIsReduceMotionEnabled() ? CGAffineTransformMakeScale(0.98, 0.98) : CGAffineTransformIdentity;
-        self.cardContainer.backgroundColor = highlighted ? [UIColor ppElevatedSurface] : [UIColor ppSurface];
-    }];
-}
-
 @end
 
 // MARK: - PPProviderPlansViewController Implementation
@@ -659,37 +497,30 @@ static double PPPlanAmount(NSString *text) {
 
 // Navigation Bar
 @property (nonatomic, strong) UIView *customNavBar;
-@property (nonatomic, strong) UILabel *navTitleLabel;
-@property (nonatomic, strong) UILabel *navSubtitleLabel;
+@property (nonatomic, weak) UILabel *detailCountLabel;
+@property (nonatomic, copy) NSString *detailPlanID;
 @property (nonatomic, strong) UIButton *backButton;
 @property (nonatomic, strong) UIButton *addPlanButton;
 
 // Main Content
 @property (nonatomic, strong) UITableView *tableView;
 @property (nonatomic, strong) UIRefreshControl *refreshControl;
-@property (nonatomic, strong) PPProviderStateView *stateView;
+@property (nonatomic, strong) UILabel *stateLabel;
+@property (nonatomic, strong) UIButton *retryButton;
+@property (nonatomic, strong) UIActivityIndicatorView *spinner;
 
 // Header Components
 @property (nonatomic, strong) UIView *tableHeaderView;
-@property (nonatomic, strong) UIView *bentoHorizonView;
-@property (nonatomic, strong) UILabel *totalPlansMetricLabel;
-@property (nonatomic, strong) UILabel *activePlansMetricLabel;
-@property (nonatomic, strong) UILabel *featuresMetricLabel;
-@property (nonatomic, strong) UILabel *commissionMetricLabel;
-
-// Filter Segment Carousel
-@property (nonatomic, strong) UIScrollView *filterScrollView;
-@property (nonatomic, strong) UIStackView *filterStackView;
-@property (nonatomic, copy) NSString *selectedSectorFilter; // nil = all
-
-// Search Bar
-@property (nonatomic, strong) UIView *searchContainerView;
+@property (nonatomic, strong) UILabel *summaryLabel;
+@property (nonatomic, strong) UIButton *filterButton;
+@property (nonatomic, copy) NSString *selectedSectorFilter;
 @property (nonatomic, strong) UITextField *searchTextField;
-@property (nonatomic, strong) UIButton *searchClearButton;
 @property (nonatomic, strong) UILabel *searchCountLabel;
 
 // State Data
 @property (nonatomic, strong) NSArray<PPProviderPlan *> *allPlans;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *subscriberCounts;
+@property (nonatomic, assign) NSUInteger metadataGeneration;
 @property (nonatomic, strong) NSArray<PPProviderPlan *> *filteredPlans;
 @property (nonatomic, strong) NSError *currentError;
 @property (nonatomic, assign) BOOL isLoading;
@@ -747,105 +578,33 @@ static double PPPlanAmount(NSString *text) {
 #pragma mark - Navigation Bar
 
 - (void)pp_setupCustomNavBar {
-    if (self.isEmbeddedInTab) {
-        return;
-    }
-    self.customNavBar = [UIView new];
-    self.customNavBar.translatesAutoresizingMaskIntoConstraints = NO;
-    self.customNavBar.backgroundColor = [UIColor ppSurface];
-    self.customNavBar.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    self.customNavBar.layer.shadowColor = [UIColor.blackColor colorWithAlphaComponent:0.04].CGColor;
-    self.customNavBar.layer.shadowOffset = CGSizeMake(0, 3);
-    self.customNavBar.layer.shadowRadius = 8.0;
-    self.customNavBar.layer.shadowOpacity = 1.0;
-    [self.view addSubview:self.customNavBar];
-
-    // Border
-    UIView *navBorder = [UIView new];
-    navBorder.translatesAutoresizingMaskIntoConstraints = NO;
-    navBorder.backgroundColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.6];
-    [self.customNavBar addSubview:navBorder];
-
-    // Content container row strictly positioned inside safe area
-    UIView *navContentRow = [UIView new];
-    navContentRow.translatesAutoresizingMaskIntoConstraints = NO;
-    navContentRow.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    [self.customNavBar addSubview:navContentRow];
-
-    // Back Button
+    if (self.isEmbeddedInTab) return;
     self.backButton = [self pp_BackButtonWithSystemName:PPNavBackSymbolName() action:@selector(pp_handleBackAction)];
-    [navContentRow addSubview:self.backButton];
-
-    // Titles Container
-    UIStackView *titleStack = [UIStackView new];
-    titleStack.translatesAutoresizingMaskIntoConstraints = NO;
-    titleStack.axis = UILayoutConstraintAxisVertical;
-    titleStack.alignment = [Language isRTL] ? UIStackViewAlignmentTrailing : UIStackViewAlignmentLeading;
-    titleStack.spacing = 1.0;
-    [navContentRow addSubview:titleStack];
-
-    self.navTitleLabel = [UILabel new];
-    self.navTitleLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:17.5] ?: [UIFont systemFontOfSize:17.5 weight:UIFontWeightBold];
-    self.navTitleLabel.textColor = [UIColor ppTextPrimary];
-    self.navTitleLabel.text = kLang(@"Providers_Plans_Nav_Title");
-    self.navTitleLabel.textAlignment = [Language alignmentForCurrentLanguage];
-    self.navTitleLabel.adjustsFontForContentSizeCategory = YES;
-    [titleStack addArrangedSubview:self.navTitleLabel];
-
-    self.navSubtitleLabel = [UILabel new];
-    self.navSubtitleLabel.font = [UIFont fontWithName:@"Beiruti-Regular" size:11.5] ?: [UIFont systemFontOfSize:11.5 weight:UIFontWeightRegular];
-    self.navSubtitleLabel.textColor = [UIColor ppTextSecondary];
-    self.navSubtitleLabel.text = kLang(@"Providers_Plans_Nav_Subtitle");
-    self.navSubtitleLabel.textAlignment = [Language alignmentForCurrentLanguage];
-    self.navSubtitleLabel.adjustsFontForContentSizeCategory = YES;
-    [titleStack addArrangedSubview:self.navSubtitleLabel];
-
-    // Add Plan Action Pill Button
+    self.backButton.accessibilityLabel = kLang(@"Back");
+    UILabel *heading = PPPlanLabel(kLang(@"Providers_Plans_Title"), UIFontTextStyleHeadline, 19, YES);
+    heading.accessibilityTraits |= UIAccessibilityTraitHeader;
+    heading.textAlignment = NSTextAlignmentCenter;
     self.addPlanButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.addPlanButton.translatesAutoresizingMaskIntoConstraints = NO;
-    self.addPlanButton.backgroundColor = [UIColor ppPrimary];
-    self.addPlanButton.tintColor = [UIColor whiteColor];
-    self.addPlanButton.layer.cornerRadius = 16.0;
-    self.addPlanButton.layer.shadowColor = [[UIColor ppPrimary] colorWithAlphaComponent:0.3].CGColor;
-    self.addPlanButton.layer.shadowOffset = CGSizeMake(0, 3);
-    self.addPlanButton.layer.shadowRadius = 6.0;
-    self.addPlanButton.layer.shadowOpacity = 1.0;
-    [self.addPlanButton setTitle:[NSString stringWithFormat:@"+ %@", kLang(@"Providers_Plans_New")] forState:UIControlStateNormal];
-    self.addPlanButton.titleLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:13.5] ?: [UIFont systemFontOfSize:13.5 weight:UIFontWeightBold];
-    self.addPlanButton.contentEdgeInsets = UIEdgeInsetsMake(6, 12, 6, 12);
+    self.addPlanButton.tintColor = PPProviderBrandColor();
+    self.addPlanButton.accessibilityLabel = kLang(@"Providers_Plans_New");
+    [self.addPlanButton setImage:[UIImage systemImageNamed:@"plus"] forState:UIControlStateNormal];
     [self.addPlanButton addTarget:self action:@selector(pp_presentNewPlanForm) forControlEvents:UIControlEventTouchUpInside];
     self.addPlanButton.hidden = !self.canManage;
-    [navContentRow addSubview:self.addPlanButton];
-
+    UIStackView *bar = [[UIStackView alloc] initWithArrangedSubviews:@[self.backButton, heading, self.addPlanButton]];
+    self.customNavBar = bar;
+    bar.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    bar.translatesAutoresizingMaskIntoConstraints = NO;
+    bar.alignment = UIStackViewAlignmentCenter;
+    [self.view addSubview:bar];
     [NSLayoutConstraint activateConstraints:@[
-        [self.customNavBar.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [self.customNavBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [self.customNavBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [self.customNavBar.bottomAnchor constraintEqualToAnchor:navContentRow.bottomAnchor constant:10.0],
-
-        [navContentRow.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:4.0],
-        [navContentRow.leadingAnchor constraintEqualToAnchor:self.customNavBar.leadingAnchor constant:16.0],
-        [navContentRow.trailingAnchor constraintEqualToAnchor:self.customNavBar.trailingAnchor constant:-16.0],
-        [navContentRow.heightAnchor constraintEqualToConstant:44.0],
-
-        [self.backButton.leadingAnchor constraintEqualToAnchor:navContentRow.leadingAnchor],
-        [self.backButton.centerYAnchor constraintEqualToAnchor:navContentRow.centerYAnchor],
-        [self.backButton.widthAnchor constraintEqualToConstant:44.0],
-        [self.backButton.heightAnchor constraintEqualToConstant:44.0],
-
-        [titleStack.leadingAnchor constraintEqualToAnchor:self.backButton.trailingAnchor constant:12.0],
-        [titleStack.trailingAnchor constraintLessThanOrEqualToAnchor:self.addPlanButton.leadingAnchor constant:-12.0],
-        [titleStack.centerYAnchor constraintEqualToAnchor:navContentRow.centerYAnchor],
-
-        [self.addPlanButton.trailingAnchor constraintEqualToAnchor:navContentRow.trailingAnchor],
-        [self.addPlanButton.centerYAnchor constraintEqualToAnchor:navContentRow.centerYAnchor],
-        [self.addPlanButton.heightAnchor constraintEqualToConstant:44.0],
-
-        [navBorder.leadingAnchor constraintEqualToAnchor:self.customNavBar.leadingAnchor],
-        [navBorder.trailingAnchor constraintEqualToAnchor:self.customNavBar.trailingAnchor],
-        [navBorder.bottomAnchor constraintEqualToAnchor:self.customNavBar.bottomAnchor],
-        [navBorder.heightAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale],
+        [bar.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [bar.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:10],
+        [bar.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-10],
+        [self.backButton.heightAnchor constraintEqualToConstant:44],
+        [self.backButton.widthAnchor constraintEqualToConstant:44],
+        [self.addPlanButton.heightAnchor constraintEqualToConstant:44]
     ]];
+    if (self.canManage) [self.addPlanButton.widthAnchor constraintEqualToConstant:44].active = YES;
 }
 
 - (void)pp_handleBackAction {
@@ -869,7 +628,9 @@ static double PPPlanAmount(NSString *text) {
     self.tableView.translatesAutoresizingMaskIntoConstraints = NO;
     self.tableView.backgroundColor = [UIColor ppBackground];
     self.tableView.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
+    self.tableView.separatorColor = UIColor.separatorColor;
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 145.0;
     self.tableView.showsVerticalScrollIndicator = NO;
@@ -885,11 +646,7 @@ static double PPPlanAmount(NSString *text) {
     [self.refreshControl addTarget:self action:@selector(loadData) forControlEvents:UIControlEventValueChanged];
     self.tableView.refreshControl = self.refreshControl;
 
-    // State View
-    self.stateView = [PPProviderStateView new];
-    __weak typeof(self) weakSelf = self;
-    self.stateView.retryHandler = ^{ [weakSelf loadData]; };
-    self.tableView.backgroundView = self.stateView;
+
 
     NSLayoutYAxisAnchor *topTarget = (self.isEmbeddedInTab || !self.customNavBar)
         ? self.view.topAnchor
@@ -903,341 +660,103 @@ static double PPPlanAmount(NSString *text) {
     ]];
 }
 
-#pragma mark - Header & Bento Horizon
+#pragma mark - Catalog overview
 
 - (void)pp_buildTableHeader {
-    self.tableHeaderView = [UIView new];
-    self.tableHeaderView.backgroundColor = [UIColor clearColor];
-    self.tableHeaderView.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-
-    // 1. Bento Grid Container
-    self.bentoHorizonView = [UIView new];
-    self.bentoHorizonView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.bentoHorizonView.backgroundColor = [UIColor ppSurface];
-    self.bentoHorizonView.layer.cornerRadius = 22.0;
-    self.bentoHorizonView.layer.borderWidth = 0.5;
-    self.bentoHorizonView.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.15].CGColor;
-    self.bentoHorizonView.layer.shadowColor = [UIColor.blackColor colorWithAlphaComponent:0.03].CGColor;
-    self.bentoHorizonView.layer.shadowOffset = CGSizeMake(0, 4);
-    self.bentoHorizonView.layer.shadowRadius = 8.0;
-    self.bentoHorizonView.layer.shadowOpacity = 1.0;
-    [self.tableHeaderView addSubview:self.bentoHorizonView];
-
-    // 4 Bento Tiles (2x2 Grid)
-    self.totalPlansMetricLabel = [UILabel new];
-    self.activePlansMetricLabel = [UILabel new];
-    self.featuresMetricLabel = [UILabel new];
-    self.commissionMetricLabel = [UILabel new];
-
-    UIView *tile1 = [self pp_createBentoTileWithIcon:@"rectangle.3.group.fill"
-                                               color:[UIColor colorWithRed:0.40 green:0.31 blue:0.89 alpha:1.0]
-                                               title:kLang(@"Providers_Plans_Bento_Total")
-                                               label:self.totalPlansMetricLabel];
-
-    UIView *tile2 = [self pp_createBentoTileWithIcon:@"checkmark.seal.fill"
-                                               color:[UIColor systemGreenColor]
-                                               title:kLang(@"Providers_Plans_Bento_Active")
-                                               label:self.activePlansMetricLabel];
-
-    UIView *tile3 = [self pp_createBentoTileWithIcon:@"sparkles.rectangle.stack.fill"
-                                               color:[UIColor systemOrangeColor]
-                                               title:kLang(@"Providers_Plans_Bento_Features")
-                                               label:self.featuresMetricLabel];
-
-    UIView *tile4 = [self pp_createBentoTileWithIcon:@"percent"
-                                               color:[UIColor ppPrimary]
-                                               title:kLang(@"Providers_Plans_Bento_AvgCommission")
-                                               label:self.commissionMetricLabel];
-
-    UIStackView *topRowStack = [[UIStackView alloc] initWithArrangedSubviews:@[tile1, tile2]];
-    topRowStack.translatesAutoresizingMaskIntoConstraints = NO;
-    topRowStack.axis = UILayoutConstraintAxisHorizontal;
-    topRowStack.distribution = UIStackViewDistributionFillEqually;
-    topRowStack.spacing = 10.0;
-
-    UIStackView *bottomRowStack = [[UIStackView alloc] initWithArrangedSubviews:@[tile3, tile4]];
-    bottomRowStack.translatesAutoresizingMaskIntoConstraints = NO;
-    bottomRowStack.axis = UILayoutConstraintAxisHorizontal;
-    bottomRowStack.distribution = UIStackViewDistributionFillEqually;
-    bottomRowStack.spacing = 10.0;
-
-    UIStackView *bentoStack = [[UIStackView alloc] initWithArrangedSubviews:@[topRowStack, bottomRowStack]];
-    bentoStack.translatesAutoresizingMaskIntoConstraints = NO;
-    bentoStack.axis = UILayoutConstraintAxisVertical;
-    bentoStack.distribution = UIStackViewDistributionFill;
-    bentoStack.spacing = 10.0;
-    // Sovereign overview: editorial heading, actual plan metrics, one permission-bound action.
-    UILabel *overviewTitle = [UILabel new];
-    overviewTitle.font = [UIFontMetrics.defaultMetrics scaledFontForFont:([UIFont fontWithName:@"Beiruti-Bold" size:22] ?: [UIFont boldSystemFontOfSize:22])];
-    overviewTitle.adjustsFontForContentSizeCategory = YES;
-    overviewTitle.numberOfLines = 0;
-    overviewTitle.textColor = [UIColor ppTextPrimary];
-    overviewTitle.text = kLang(@"Providers_Plans_Nav_Title");
-    overviewTitle.textAlignment = [Language alignmentForCurrentLanguage];
-    UILabel *overviewSubtitle = [UILabel new];
-    overviewSubtitle.font = [UIFontMetrics.defaultMetrics scaledFontForFont:([UIFont fontWithName:@"Beiruti-Regular" size:13] ?: [UIFont systemFontOfSize:13])];
-    overviewSubtitle.adjustsFontForContentSizeCategory = YES;
-    overviewSubtitle.numberOfLines = 0;
-    overviewSubtitle.textColor = [UIColor ppTextSecondary];
-    overviewSubtitle.text = kLang(@"Providers_Plans_Nav_Subtitle");
-    overviewSubtitle.textAlignment = [Language alignmentForCurrentLanguage];
-    UIStackView *overview = [[UIStackView alloc] initWithArrangedSubviews:@[overviewTitle, overviewSubtitle, bentoStack]];
-    overview.translatesAutoresizingMaskIntoConstraints = NO;
+    UIStackView *overview = [UIStackView new];
     overview.axis = UILayoutConstraintAxisVertical;
-    overview.spacing = 10.0;
-    [self.bentoHorizonView addSubview:overview];
-    [overview setCustomSpacing:16.0 afterView:overviewSubtitle];
+    overview.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    overview.spacing = 10;
+    overview.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(12, 20, 6, 20);
+    overview.layoutMarginsRelativeArrangement = YES;
+    overview.backgroundColor = PPProviderCanvasColor();
+    self.tableHeaderView = overview;
 
-    // 2. Sector Filter Horizontal Carousel
-    self.filterScrollView = [UIScrollView new];
-    self.filterScrollView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.filterScrollView.showsHorizontalScrollIndicator = NO;
-    self.filterScrollView.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    [self.tableHeaderView addSubview:self.filterScrollView];
-
-    self.filterStackView = [UIStackView new];
-    self.filterStackView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.filterStackView.axis = UILayoutConstraintAxisHorizontal;
-    self.filterStackView.spacing = 8.0;
-    self.filterStackView.alignment = UIStackViewAlignmentCenter;
-    [self.filterScrollView addSubview:self.filterStackView];
-
-    [self pp_populateFilterChips];
-
-    // 3. Search & Filter Bar
-    self.searchContainerView = [UIView new];
-    self.searchContainerView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.searchContainerView.backgroundColor = [UIColor ppSurface];
-    self.searchContainerView.layer.cornerRadius = 16.0;
-    self.searchContainerView.layer.borderWidth = 1.0;
-    self.searchContainerView.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.15].CGColor;
-    [self.tableHeaderView addSubview:self.searchContainerView];
-
-    UIImageView *searchIcon = [UIImageView new];
-    searchIcon.translatesAutoresizingMaskIntoConstraints = NO;
-    searchIcon.image = [UIImage systemImageNamed:@"magnifyingglass"];
-    searchIcon.tintColor = [UIColor ppTextSecondary];
-    searchIcon.contentMode = UIViewContentModeScaleAspectFit;
-    [self.searchContainerView addSubview:searchIcon];
-
-    self.searchTextField = [UITextField new];
-    self.searchTextField.translatesAutoresizingMaskIntoConstraints = NO;
-    self.searchTextField.font = [UIFont fontWithName:@"Beiruti-Medium" size:14.5] ?: [UIFont systemFontOfSize:14.5];
-    self.searchTextField.textColor = [UIColor ppTextPrimary];
-    self.searchTextField.placeholder = kLang(@"Providers_Plans_SearchPlaceholder");
-    self.searchTextField.textAlignment = [Language isRTL] ? NSTextAlignmentRight : NSTextAlignmentLeft;
-    self.searchTextField.delegate = self;
-    [self.searchTextField addTarget:self action:@selector(pp_searchTextChanged:) forControlEvents:UIControlEventEditingChanged];
-    [self.searchContainerView addSubview:self.searchTextField];
-
-    self.searchClearButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.searchClearButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.searchClearButton setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
-    self.searchClearButton.tintColor = [[UIColor ppTextSecondary] colorWithAlphaComponent:0.6];
-    self.searchClearButton.hidden = YES;
-    self.searchClearButton.accessibilityLabel = kLang(@"Clear");
-    [self.searchClearButton addTarget:self action:@selector(pp_clearSearch) forControlEvents:UIControlEventTouchUpInside];
-    [self.searchContainerView addSubview:self.searchClearButton];
-
-    // Count Pill
-    self.searchCountLabel = [UILabel new];
-    self.searchCountLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.searchCountLabel.font = [UIFont fontWithName:@"Beiruti-Medium" size:12.0] ?: [UIFont systemFontOfSize:12.0 weight:UIFontWeightMedium];
-    self.searchCountLabel.textColor = [UIColor ppTextSecondary];
-    self.searchCountLabel.textAlignment = [Language isRTL] ? NSTextAlignmentRight : NSTextAlignmentLeft;
-    [self.tableHeaderView addSubview:self.searchCountLabel];
-
-    // Create is placed inside the overview only for authorized staff; standalone nav retains its action.
+    if (self.isEmbeddedInTab) {
+        UILabel *heading = PPPlanLabel(kLang(@"Providers_Plans_Title"), UIFontTextStyleTitle1, 30, YES);
+        heading.accessibilityTraits |= UIAccessibilityTraitHeader;
+        [overview addArrangedSubview:heading];
+        [overview setCustomSpacing:3 afterView:heading];
+    }
+    self.summaryLabel = PPPlanLabel(@"", UIFontTextStyleSubheadline, 16, NO);
+    self.summaryLabel.hidden = YES;
+    [overview addArrangedSubview:self.summaryLabel];
     if (self.isEmbeddedInTab && self.canManage) {
-        self.addPlanButton = [UIButton buttonWithType:UIButtonTypeSystem];
-        self.addPlanButton.translatesAutoresizingMaskIntoConstraints = NO;
-        self.addPlanButton.backgroundColor = [UIColor ppPrimary];
-        self.addPlanButton.tintColor = UIColor.whiteColor;
-        self.addPlanButton.layer.cornerRadius = 13.0;
-        [self.addPlanButton setTitle:[NSString stringWithFormat:@"+ %@", kLang(@"Providers_Plans_New")] forState:UIControlStateNormal];
-        self.addPlanButton.titleLabel.font = [UIFontMetrics.defaultMetrics scaledFontForFont:([UIFont fontWithName:@"Beiruti-Bold" size:15] ?: [UIFont boldSystemFontOfSize:15])];
-        self.addPlanButton.titleLabel.adjustsFontForContentSizeCategory = YES;
-        self.addPlanButton.contentEdgeInsets = UIEdgeInsetsMake(10, 16, 10, 16);
+        self.addPlanButton = PPPlanPrimary(kLang(@"Providers_Plans_New"));
         [self.addPlanButton addTarget:self action:@selector(pp_presentNewPlanForm) forControlEvents:UIControlEventTouchUpInside];
         [overview addArrangedSubview:self.addPlanButton];
-        [self.addPlanButton.heightAnchor constraintGreaterThanOrEqualToConstant:44.0].active = YES;
     }
+    UISearchTextField *search = [UISearchTextField new];
+    search.placeholder = kLang(@"Providers_Plans_SearchPlaceholder");
+    search.accessibilityLabel = search.placeholder;
+    search.textAlignment = [Language alignmentForCurrentLanguage];
+    search.font = PPPlanLabel(@"", UIFontTextStyleBody, 17, NO).font;
+    search.adjustsFontForContentSizeCategory = YES;
+    search.autocorrectionType = UITextAutocorrectionTypeNo;
+    search.returnKeyType = UIReturnKeySearch;
+    search.delegate = self;
+    [search addTarget:self action:@selector(pp_searchTextChanged:) forControlEvents:UIControlEventEditingChanged];
+    [search.heightAnchor constraintGreaterThanOrEqualToConstant:46].active = YES;
+    self.searchTextField = search;
+    [overview addArrangedSubview:search];
 
-    [NSLayoutConstraint activateConstraints:@[
-        [self.bentoHorizonView.topAnchor constraintEqualToAnchor:self.tableHeaderView.topAnchor constant:8.0],
-        [self.bentoHorizonView.leadingAnchor constraintEqualToAnchor:self.tableHeaderView.leadingAnchor constant:16.0],
-        [self.bentoHorizonView.trailingAnchor constraintEqualToAnchor:self.tableHeaderView.trailingAnchor constant:-16.0],
-        [overview.topAnchor constraintEqualToAnchor:self.bentoHorizonView.topAnchor constant:16.0],
-        [overview.leadingAnchor constraintEqualToAnchor:self.bentoHorizonView.leadingAnchor constant:16.0],
-        [overview.trailingAnchor constraintEqualToAnchor:self.bentoHorizonView.trailingAnchor constant:-16.0],
-        [overview.bottomAnchor constraintEqualToAnchor:self.bentoHorizonView.bottomAnchor constant:-16.0],
+    self.filterButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.filterButton.showsMenuAsPrimaryAction = YES;
+    [self.filterButton setImage:[UIImage systemImageNamed:@"line.3.horizontal.decrease.circle"] forState:UIControlStateNormal];
+    self.filterButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+    self.filterButton.titleLabel.font = PPPlanLabel(@"", UIFontTextStyleHeadline, 17, YES).font;
+    self.filterButton.titleLabel.adjustsFontForContentSizeCategory = YES;
+    self.filterButton.titleLabel.numberOfLines = 0;
+    self.filterButton.tintColor = PPProviderBrandColor();
+    [self.filterButton.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    [overview addArrangedSubview:self.filterButton];
+    [self pp_updateFilterMenu];
 
-        // Filter ScrollView
-        [self.filterScrollView.topAnchor constraintEqualToAnchor:self.bentoHorizonView.bottomAnchor constant:12.0],
-        [self.filterScrollView.leadingAnchor constraintEqualToAnchor:self.tableHeaderView.leadingAnchor],
-        [self.filterScrollView.trailingAnchor constraintEqualToAnchor:self.tableHeaderView.trailingAnchor],
-        [self.filterScrollView.heightAnchor constraintEqualToConstant:48.0],
-
-        [self.filterStackView.topAnchor constraintEqualToAnchor:self.filterScrollView.topAnchor],
-        [self.filterStackView.leadingAnchor constraintEqualToAnchor:self.filterScrollView.leadingAnchor constant:16.0],
-        [self.filterStackView.trailingAnchor constraintEqualToAnchor:self.filterScrollView.trailingAnchor constant:-16.0],
-        [self.filterStackView.bottomAnchor constraintEqualToAnchor:self.filterScrollView.bottomAnchor],
-        [self.filterStackView.heightAnchor constraintEqualToAnchor:self.filterScrollView.heightAnchor],
-
-        // Search Bar
-        [self.searchContainerView.topAnchor constraintEqualToAnchor:self.filterScrollView.bottomAnchor constant:12.0],
-        [self.searchContainerView.leadingAnchor constraintEqualToAnchor:self.tableHeaderView.leadingAnchor constant:16.0],
-        [self.searchContainerView.trailingAnchor constraintEqualToAnchor:self.tableHeaderView.trailingAnchor constant:-16.0],
-        [self.searchContainerView.heightAnchor constraintEqualToConstant:44.0],
-
-        [searchIcon.leadingAnchor constraintEqualToAnchor:self.searchContainerView.leadingAnchor constant:12.0],
-        [searchIcon.centerYAnchor constraintEqualToAnchor:self.searchContainerView.centerYAnchor],
-        [searchIcon.widthAnchor constraintEqualToConstant:18.0],
-        [searchIcon.heightAnchor constraintEqualToConstant:18.0],
-
-        [self.searchTextField.leadingAnchor constraintEqualToAnchor:searchIcon.trailingAnchor constant:10.0],
-        [self.searchTextField.trailingAnchor constraintEqualToAnchor:self.searchClearButton.leadingAnchor constant:-8.0],
-        [self.searchTextField.centerYAnchor constraintEqualToAnchor:self.searchContainerView.centerYAnchor],
-
-        [self.searchClearButton.trailingAnchor constraintEqualToAnchor:self.searchContainerView.trailingAnchor constant:-12.0],
-        [self.searchClearButton.centerYAnchor constraintEqualToAnchor:self.searchContainerView.centerYAnchor],
-        [self.searchClearButton.widthAnchor constraintEqualToConstant:44.0],
-        [self.searchClearButton.heightAnchor constraintEqualToConstant:44.0],
-
-        // Count Label
-        [self.searchCountLabel.topAnchor constraintEqualToAnchor:self.searchContainerView.bottomAnchor constant:8.0],
-        [self.searchCountLabel.leadingAnchor constraintEqualToAnchor:self.tableHeaderView.leadingAnchor constant:20.0],
-        [self.searchCountLabel.trailingAnchor constraintEqualToAnchor:self.tableHeaderView.trailingAnchor constant:-20.0],
-        [self.searchCountLabel.bottomAnchor constraintEqualToAnchor:self.tableHeaderView.bottomAnchor constant:-6.0],
-    ]];
-
-    self.tableView.tableHeaderView = self.tableHeaderView;
+    self.searchCountLabel = PPPlanLabel(@"", UIFontTextStyleFootnote, 15, NO);
+    self.searchCountLabel.hidden = YES;
+    [overview addArrangedSubview:self.searchCountLabel];
+    self.spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    self.spinner.hidesWhenStopped = YES;
+    self.stateLabel = PPPlanLabel(@"", UIFontTextStyleBody, 18, NO);
+    self.stateLabel.textAlignment = NSTextAlignmentCenter;
+    self.retryButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.retryButton.tintColor = PPProviderBrandColor();
+    [self.retryButton setTitle:kLang(@"Providers_TryAgain") forState:UIControlStateNormal];
+    self.retryButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+    self.retryButton.titleLabel.adjustsFontForContentSizeCategory = YES;
+    self.retryButton.titleLabel.numberOfLines = 0;
+    [self.retryButton addTarget:self action:@selector(loadData) forControlEvents:UIControlEventTouchUpInside];
+    NSLayoutConstraint *retryHeight = [self.retryButton.heightAnchor constraintGreaterThanOrEqualToConstant:44];
+    retryHeight.priority = UILayoutPriorityDefaultHigh;
+    retryHeight.active = YES;
+    [overview addArrangedSubview:self.spinner];
+    [overview addArrangedSubview:self.stateLabel];
+    [overview addArrangedSubview:self.retryButton];
+    self.tableView.tableHeaderView = overview;
 }
 
-- (UIView *)pp_createBentoTileWithIcon:(NSString *)symbol color:(UIColor *)color title:(NSString *)title label:(UILabel *)metricLabel {
-    UIView *tile = [UIView new];
-    tile.backgroundColor = [color colorWithAlphaComponent:0.065];
-    tile.layer.cornerRadius = 14.0;
-    tile.layer.borderWidth = 0;
-    tile.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.4].CGColor;
-
-    UIView *iconBg = [UIView new];
-    iconBg.translatesAutoresizingMaskIntoConstraints = NO;
-    iconBg.backgroundColor = [color colorWithAlphaComponent:0.12];
-    iconBg.layer.cornerRadius = 10.0;
-    [tile addSubview:iconBg];
-
-    UIImageView *iconView = [UIImageView new];
-    iconView.translatesAutoresizingMaskIntoConstraints = NO;
-    iconView.image = [UIImage systemImageNamed:symbol];
-    iconView.tintColor = color;
-    iconView.contentMode = UIViewContentModeScaleAspectFit;
-    [iconBg addSubview:iconView];
-
-    metricLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    metricLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:23.0] ?: [UIFont systemFontOfSize:18.0 weight:UIFontWeightBold];
-    metricLabel.textColor = [UIColor ppTextPrimary];
-    metricLabel.text = @"0";
-    [tile addSubview:metricLabel];
-
-    UILabel *titleLabel = [UILabel new];
-    titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    titleLabel.font = [UIFont fontWithName:@"Beiruti-Medium" size:11.5] ?: [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
-    titleLabel.textColor = [UIColor ppTextSecondary];
-    titleLabel.text = title;
-    titleLabel.numberOfLines = 0;
-    titleLabel.textAlignment = [Language alignmentForCurrentLanguage];
-    titleLabel.adjustsFontForContentSizeCategory = YES;
-    [tile addSubview:titleLabel];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [iconBg.topAnchor constraintEqualToAnchor:tile.topAnchor constant:10.0],
-        [iconBg.leadingAnchor constraintEqualToAnchor:tile.leadingAnchor constant:10.0],
-        [iconBg.widthAnchor constraintEqualToConstant:32.0],
-        [iconBg.heightAnchor constraintEqualToConstant:32.0],
-
-        [iconView.centerXAnchor constraintEqualToAnchor:iconBg.centerXAnchor],
-        [iconView.centerYAnchor constraintEqualToAnchor:iconBg.centerYAnchor],
-        [iconView.widthAnchor constraintEqualToConstant:18.0],
-        [iconView.heightAnchor constraintEqualToConstant:18.0],
-
-        [metricLabel.centerYAnchor constraintEqualToAnchor:iconBg.centerYAnchor],
-        [metricLabel.leadingAnchor constraintEqualToAnchor:iconBg.trailingAnchor constant:8.0],
-        [metricLabel.trailingAnchor constraintLessThanOrEqualToAnchor:tile.trailingAnchor constant:-8.0],
-
-        [titleLabel.topAnchor constraintEqualToAnchor:iconBg.bottomAnchor constant:4.0],
-        [titleLabel.leadingAnchor constraintEqualToAnchor:tile.leadingAnchor constant:10.0],
-        [titleLabel.trailingAnchor constraintEqualToAnchor:tile.trailingAnchor constant:-10.0],
-        [titleLabel.bottomAnchor constraintEqualToAnchor:tile.bottomAnchor constant:-8.0],
-    ]];
-
-    return tile;
-}
-
-- (void)pp_populateFilterChips {
-    for (UIView *v in self.filterStackView.arrangedSubviews) {
-        [self.filterStackView removeArrangedSubview:v];
-        [v removeFromSuperview];
-    }
-
-    NSArray<NSDictionary *> *filters = @[
-        @{@"key": @"", @"title": kLang(@"Providers_Plans_Filter_All")},
-        @{@"key": @"delivery_company", @"title": kLang(@"Providers_Plans_Filter_Delivery")},
-        @{@"key": @"marketplace", @"title": kLang(@"Providers_Plans_Filter_Marketplace")},
-        @{@"key": @"pharmacy", @"title": kLang(@"Providers_Plans_Filter_Pharmacy")},
-        @{@"key": @"vet", @"title": kLang(@"Providers_Plans_Filter_Vet")},
-        @{@"key": @"service", @"title": kLang(@"Providers_Plans_Filter_Service")},
-        @{@"key": @"organization", @"title": PPProviderLocalizedType(@"organization")},
-    ];
-
-    for (NSDictionary *filter in filters) {
-        NSString *key = filter[@"key"];
-        NSString *title = filter[@"title"];
-        BOOL isSelected = (self.selectedSectorFilter == nil && key.length == 0) || [self.selectedSectorFilter isEqualToString:key];
-
-        UIButton *chip = [UIButton buttonWithType:UIButtonTypeSystem];
-        chip.layer.cornerRadius = 13.0;
-        chip.layer.borderWidth = 0.5;
-        chip.contentEdgeInsets = UIEdgeInsetsMake(6, 14, 6, 14);
-
-        if (isSelected) {
-            chip.backgroundColor = [UIColor ppPrimary];
-            chip.tintColor = [UIColor whiteColor];
-            chip.layer.borderColor = [UIColor ppPrimary].CGColor;
-            chip.titleLabel.font = [UIFont fontWithName:@"Beiruti-Bold" size:13.0] ?: [UIFont systemFontOfSize:13.0 weight:UIFontWeightBold];
-        } else {
-            chip.backgroundColor = [UIColor ppSurface];
-            chip.tintColor = [UIColor ppTextSecondary];
-            chip.layer.borderColor = [[UIColor ppSurfaceBorder] colorWithAlphaComponent:0.15].CGColor;
-            chip.titleLabel.font = [UIFont fontWithName:@"Beiruti-Medium" size:13.0] ?: [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
+- (void)pp_updateFilterMenu {
+    NSArray *types = @[@"", @"delivery_company", @"marketplace", @"pharmacy", @"vet", @"service", @"organization"];
+    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    __weak typeof(self) weakSelf = self;
+    for (NSString *key in types) {
+        NSString *title = key.length ? PPProviderLocalizedType(key) : kLang(@"Providers_Plans_Filter_All");
+        UIAction *action = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__unused UIAction *sender) {
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self) return;
+            self.selectedSectorFilter = key.length ? key : nil;
+            [self pp_updateFilterMenu];
+            [self pp_applyFiltersAndReload];
+        }];
+        if ([key isEqualToString:self.selectedSectorFilter ?: @""]) {
+            action.state = UIMenuElementStateOn;
+            [self.filterButton setTitle:title forState:UIControlStateNormal];
+            self.filterButton.accessibilityLabel = kLang(@"Providers_Type_Title");
+            self.filterButton.accessibilityValue = title;
         }
-
-        [chip setTitle:title forState:UIControlStateNormal];
-        chip.tag = [filters indexOfObject:filter];
-        [chip addTarget:self action:@selector(pp_filterChipTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [self.filterStackView addArrangedSubview:chip];
-        [chip.heightAnchor constraintGreaterThanOrEqualToConstant:44.0].active = YES;
-        if (isSelected) chip.accessibilityTraits |= UIAccessibilityTraitSelected;
+        [actions addObject:action];
     }
-}
-
-- (void)pp_filterChipTapped:(UIButton *)sender {
-    [PPFunc pp_playSelectionEffect];
-    NSArray<NSDictionary *> *filters = @[
-        @{@"key": @""},
-        @{@"key": @"delivery_company"},
-        @{@"key": @"marketplace"},
-        @{@"key": @"pharmacy"},
-        @{@"key": @"vet"},
-        @{@"key": @"service"},
-        @{@"key": @"organization"},
-    ];
-    if (sender.tag < (NSInteger)filters.count) {
-        NSString *key = filters[sender.tag][@"key"];
-        self.selectedSectorFilter = key.length > 0 ? key : nil;
-        [self pp_populateFilterChips];
-        [self pp_applyFiltersAndReload];
-    }
+    self.filterButton.menu = [UIMenu menuWithTitle:kLang(@"Providers_Type_Title") image:nil identifier:nil options:UIMenuOptionsSingleSelection children:actions];
 }
 
 - (void)pp_updateHeaderFrame {
@@ -1256,13 +775,6 @@ static double PPPlanAmount(NSString *text) {
 #pragma mark - Search & Filtering
 
 - (void)pp_searchTextChanged:(UITextField *)sender {
-    self.searchClearButton.hidden = sender.text.length == 0;
-    [self pp_applyFiltersAndReload];
-}
-
-- (void)pp_clearSearch {
-    self.searchTextField.text = @"";
-    self.searchClearButton.hidden = YES;
     [self pp_applyFiltersAndReload];
 }
 
@@ -1300,14 +812,32 @@ static double PPPlanAmount(NSString *text) {
     }
 
     self.filteredPlans = results.copy;
-    self.searchCountLabel.text = [NSString stringWithFormat:@"عرض %lu من إجمالي %lu باقات",
-                                  (unsigned long)self.filteredPlans.count,
-                                  (unsigned long)self.allPlans.count];
+    self.searchCountLabel.hidden = !query.length && !sector.length;
+    self.searchCountLabel.text = [NSString stringWithFormat:kLang(@"Providers_Visible_Format"), (long long)self.filteredPlans.count];
     [self pp_updateState];
     [self.tableView reloadData];
 }
 
 #pragma mark - Data Loading
+
+- (void)loadSubscriberCounts {
+    self.subscriberCounts = NSMutableDictionary.dictionary;
+    NSUInteger generation = ++self.metadataGeneration;
+    NSArray *ids = [self.allPlans valueForKey:@"planID"];
+    __weak typeof(self) weakSelf = self;
+    for (NSUInteger offset = 0; offset < ids.count; offset += 30) {
+        NSArray *page = [ids subarrayWithRange:NSMakeRange(offset, MIN(30, ids.count - offset))];
+        [[PPProviderService shared] fetchSubscriptionWorkspace:@{@"planIds":page} shouldContinue:^BOOL{
+            return weakSelf && generation == weakSelf.metadataGeneration;
+        } completion:^(NSDictionary *result, NSError *error) {
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self || generation != self.metadataGeneration || error) return;
+            for (NSDictionary *item in result[@"plans"]) self.subscriberCounts[item[@"id"]] = item[@"subscriberCount"];
+            if (self.detailCountLabel) self.detailCountLabel.text = PPPlanSubscribers(self.subscriberCounts[self.detailPlanID]);
+            [self.tableView reloadData];
+        }];
+    }
+}
 
 - (void)loadData {
     if (self.isLoading || self.isMutating) return;
@@ -1325,7 +855,8 @@ static double PPPlanAmount(NSString *text) {
             self.currentError = error;
             if (!error) {
                 self.allPlans = plans ?: @[];
-                [self pp_updateBentoMetrics];
+                [self loadSubscriberCounts];
+                [self pp_updateSummary];
                 [self pp_applyFiltersAndReload];
             } else {
                 [self pp_updateState];
@@ -1337,7 +868,7 @@ static double PPPlanAmount(NSString *text) {
     }];
 }
 
-- (void)pp_updateBentoMetrics {
+- (void)pp_updateSummary {
     NSUInteger total = self.allPlans.count;
     NSUInteger active = 0;
     NSUInteger totalFeatures = 0;
@@ -1351,23 +882,29 @@ static double PPPlanAmount(NSString *text) {
 
     double avgCommission = total > 0 ? (commissionSum / (double)total) : 0.0;
 
-    self.totalPlansMetricLabel.text = [NSString stringWithFormat:@"%lu", (unsigned long)total];
-    self.activePlansMetricLabel.text = [NSString stringWithFormat:@"%lu", (unsigned long)active];
-    self.featuresMetricLabel.text = [NSString stringWithFormat:@"%lu", (unsigned long)totalFeatures];
-    self.commissionMetricLabel.text = [NSString stringWithFormat:@"%.1f%%", avgCommission];
+    NSString *summary = [NSString stringWithFormat:kLang(@"Providers_Plans_Summary_Format"),
+                         (unsigned long)total, (unsigned long)active, (unsigned long)totalFeatures];
+    self.summaryLabel.text = [NSString stringWithFormat:@"%@\n%@ · %.1f%%", summary,
+                              kLang(@"Providers_Plans_Bento_AvgCommission"), avgCommission];
+    self.summaryLabel.hidden = total == 0;
 }
 
 - (void)pp_updateState {
     self.addPlanButton.enabled = self.canManage && !self.isLoading && !self.isMutating;
-    self.stateView.hidden = self.filteredPlans.count > 0;
-    if (self.filteredPlans.count > 0) return;
+    self.retryButton.hidden = !self.currentError || self.isLoading;
+    self.stateLabel.hidden = self.filteredPlans.count > 0 && !self.currentError;
+    if (self.isLoading && self.allPlans.count == 0) [self.spinner startAnimating];
+    else [self.spinner stopAnimating];
     if (self.isLoading) {
-        [self.stateView showLoadingWithTitle:kLang(@"Providers_Plans_Loading") subtitle:kLang(@"Providers_Plans_Subtitle")];
+        self.stateLabel.text = kLang(@"Providers_Plans_Loading");
     } else if (self.currentError) {
-        [self.stateView showErrorWithTitle:kLang(@"Providers_Plans_LoadFailed") subtitle:kLang(@"Providers_Load_Error_Subtitle")];
+        self.stateLabel.text = kLang(@"Providers_Plans_LoadFailed");
+    } else if (!self.searchCountLabel.hidden) {
+        self.stateLabel.text = kLang(@"Branches_NoResults_Title");
     } else {
-        [self.stateView showEmptyWithTitle:kLang(@"Providers_Plans_Empty") subtitle:kLang(@"Providers_Plans_Empty_Subtitle") symbol:@"sparkles.rectangle.stack"];
+        self.stateLabel.text = self.canManage ? [NSString stringWithFormat:@"%@\n%@", kLang(@"Providers_Plans_Empty"), kLang(@"Providers_Plans_Empty_Subtitle")] : kLang(@"Providers_Plans_Empty");
     }
+    [self pp_updateHeaderFrame];
 }
 
 #pragma mark - Table View Data Source & Delegate
@@ -1381,7 +918,7 @@ static double PPPlanAmount(NSString *text) {
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     PPProviderPlanCardCell *cell = [tableView dequeueReusableCellWithIdentifier:PPPlanCellIdentifier forIndexPath:indexPath];
     PPProviderPlan *plan = self.filteredPlans[(NSUInteger)indexPath.row];
-    [cell configureWithPlan:plan actionable:self.canManage];
+    [cell configureWithPlan:plan count:self.subscriberCounts[plan.planID]];
     return cell;
 }
 
@@ -1396,31 +933,84 @@ static double PPPlanAmount(NSString *text) {
 
 - (void)pp_presentPlanDetailViewController:(PPProviderPlan *)plan {
     [PPFunc pp_playSelectionEffect];
+    [self.view endEditing:YES];
     NSString *title = PPProviderLocalizedText(plan.name, plan.planID);
-    NSString *subtitle = kLang(@"Providers_Plans_Actions");
+    PPProviderPlanDetailViewController *detail = [PPProviderPlanDetailViewController new];
+    detail.title = kLang(@"Details");
+    detail.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:detail action:@selector(close)];
+    [detail showIdentity:title context:PPPlanCaption(plan)];
+    UILabel *countLabel = PPPlanLabel(PPPlanSubscribers(self.subscriberCounts[plan.planID]), UIFontTextStyleSubheadline, 16, NO);
+    self.detailCountLabel = countLabel;
+    self.detailPlanID = plan.planID;
+    [detail.rows addArrangedSubview:countLabel];
+    [detail addTerm:kLang(@"Providers_Plans_Tier_Fee") value:PPPlanFee(plan) previous:nil];
+    [detail addTerm:kLang(@"Providers_ApplicationDetail_Field_BillingInterval") value:PPProviderLocalizedBillingInterval(plan.billingInterval) previous:nil];
+    [detail addTerm:kLang(@"Providers_Plans_Commission_Tag") value:PPPlanPercent(plan.commissionRate) previous:nil];
+    if (plan.trialDays > 0) [detail addTerm:kLang(@"Providers_Plans_Trial_Days") value:@(plan.trialDays).stringValue previous:nil];
+    if (self.canManage && PPPlanMayManage()) {
+        UIButton *actions = PPPlanPrimary(kLang(@"Providers_Plans_Actions"));
+        [detail.rows addArrangedSubview:actions];
+        __weak typeof(self) weakSelf = self;
+        __weak PPProviderPlanDetailViewController *weakDetail = detail;
+        [actions addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
+            [weakSelf pp_showActionsForPlan:plan in:weakDetail];
+        }] forControlEvents:UIControlEventTouchUpInside];
+    }
+    [detail addTerm:kLang(@"Fin_Features") value:PPPlanBenefitSummary(plan) previous:nil];
+    [detail.rows addArrangedSubview:PPPlanLabel(kLang(@"Fin_Locked"), UIFontTextStyleFootnote, 16, NO)];
+    [detail addTerm:kLang(@"Providers_ApplicationDetail_Field_PlanCode") value:plan.code previous:nil];
+    [detail addTerm:kLang(@"Providers_ApplicationDetail_Field_PlanID") value:plan.planID previous:nil];
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:detail];
+    navigation.modalPresentationStyle = UIModalPresentationPageSheet;
+    navigation.navigationBar.tintColor = PPProviderBrandColor();
+    navigation.view.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    navigation.sheetPresentationController.prefersGrabberVisible = YES;
+    [self presentViewController:navigation animated:!UIAccessibilityIsReduceMotionEnabled() completion:nil];
+}
+
+- (void)pp_showActionsForPlan:(PPProviderPlan *)plan in:(UIViewController *)detail {
+    if (!detail || !self.canManage || !PPPlanMayManage() || self.isMutating) return;
+    if (self.isLoading || self.currentError || ![self.allPlans containsObject:plan]) {
+        [PPAlertHelper showWarningIn:detail title:kLang(@"Providers_Plans_LoadFailed") subtitle:kLang(@"PartnerSub_PlanChanged")];
+        return;
+    }
     BOOL isActive = [plan.status.lowercaseString isEqualToString:@"active"];
-    NSString *toggleTitle = isActive ? kLang(@"Providers_Plans_Toggle_Suspend") : kLang(@"Providers_Plans_Toggle_Active");
-    NSArray<NSString *> *options = self.canManage ? @[toggleTitle, kLang(@"Providers_Plans_Edit_Action"), kLang(@"Delete")] : @[];
+    NSString *toggleTitle = isActive ? kLang(@"Fin_Archive") : kLang(@"Fin_Restore");
+    NSNumber *count = self.subscriberCounts[plan.planID];
+    NSMutableArray *options = [@[kLang(@"Providers_Plans_Edit_Action"), kLang(@"Fin_Features"), toggleTitle] mutableCopy];
+    if ([plan.status.lowercaseString isEqual:@"inactive"] && count && count.integerValue == 0) [options addObject:kLang(@"Delete")];
     __weak typeof(self) weakSelf = self;
-    [PPAlertHelper showOptionsIn:self
-                           title:title
-                        subtitle:subtitle
-                         options:options
-                     cancelTitle:kLang(@"Cancel")
-                       selection:^(NSUInteger index) {
-        __strong typeof(weakSelf) self = weakSelf;
-        if (!self || !self.canManage || self.isMutating) return;
-        switch (index) {
-            case 0: [self pp_togglePlanStatus:plan]; break;
-            case 1: [self pp_presentEditPlanForm:plan]; break;
-            case 2: [self pp_confirmDeletePlan:plan]; break;
-            default: break;
-        }
+    __weak UIViewController *weakDetail = detail;
+    [PPAlertHelper showOptionsIn:detail title:PPProviderLocalizedText(plan.name, plan.planID)
+                        subtitle:PPPlanSubscribers(count) options:options cancelTitle:kLang(@"Cancel") selection:^(NSUInteger index) {
+        [weakDetail.navigationController dismissViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled() completion:^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self || !self.canManage || !PPPlanMayManage() || self.isMutating || ![self.allPlans containsObject:plan]) return;
+            switch (index) {
+                case 0: [self pp_presentEditPlanForm:plan]; break;
+                case 1: [self pp_editFeatures:plan]; break;
+                case 2: [self pp_togglePlanStatus:plan]; break;
+                case 3: [self pp_confirmDeletePlan:plan]; break;
+                default: break;
+            }
+        }];
     }];
 }
 
-// The callable accepts the existing document as "id" and rewrites the feature
-// collection. Never re-save a partial feature read, even for a status change.
+- (void)pp_editFeatures:(PPProviderPlan *)plan {
+    NSMutableDictionary *payload = [self pp_editablePlanPayload:plan];
+    if (!payload) return;
+    __weak typeof(self) weakSelf = self;
+    UIViewController *editor = [PPPlanFeatureEditor editor:payload[@"features"] save:^(NSArray *features) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self || !self.canManage || self.isMutating || ![self.allPlans containsObject:plan]) return;
+        payload[@"features"] = features;
+        [self pp_savePlanPayload:payload];
+    }];
+    [self presentViewController:editor animated:!UIAccessibilityIsReduceMotionEnabled() completion:nil];
+}
+
+// Full edits must preserve every field and never overwrite an incomplete feature read.
 - (NSMutableDictionary *)pp_editablePlanPayload:(PPProviderPlan *)plan {
     if (!PPPlanMayManage()) return nil;
     if (!plan) return [NSMutableDictionary dictionary];
@@ -1447,12 +1037,9 @@ static double PPPlanAmount(NSString *text) {
 
 - (void)pp_togglePlanStatus:(PPProviderPlan *)plan {
     BOOL isActive = [plan.status.lowercaseString isEqualToString:@"active"];
-    NSString *newStatus = isActive ? @"inactive" : @"active";
-
-    NSMutableDictionary *payload = [self pp_editablePlanPayload:plan];
-    if (!payload) return;
-    payload[@"status"] = newStatus;
-    [self pp_savePlanPayload:payload];
+    if (plan.planID.length && PPPlanMayManage()) {
+        [self pp_savePlanPayload:@{@"id":plan.planID, @"isActive":@(!isActive)}];
+    }
 }
 
 - (NSUInteger)pp_planCountForType:(NSString *)providerType {
@@ -1520,6 +1107,10 @@ static double PPPlanAmount(NSString *text) {
     editor.onSave = ^(NSString *nameEn, NSString *nameAr, double amount, double commission, NSString *interval) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self || !self.canManage || self.isMutating) return;
+        if (existingPlan && ![self.allPlans containsObject:existingPlan]) {
+            [PPAlertHelper showWarningIn:self title:kLang(@"Providers_Plans_LoadFailed") subtitle:kLang(@"PartnerSub_PlanChanged")];
+            return;
+        }
         NSMutableDictionary *payload = [self pp_editablePlanPayload:existingPlan];
         if (!payload) return;
         if (!existingPlan) {
@@ -1536,6 +1127,7 @@ static double PPPlanAmount(NSString *text) {
     };
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:editor];
     navigation.modalPresentationStyle = UIModalPresentationPageSheet;
+    navigation.view.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
     navigation.sheetPresentationController.detents = @[UISheetPresentationControllerDetent.largeDetent];
     navigation.sheetPresentationController.prefersGrabberVisible = YES;
     [self presentViewController:navigation animated:!UIAccessibilityIsReduceMotionEnabled() completion:nil];
@@ -1584,6 +1176,8 @@ static double PPPlanAmount(NSString *text) {
 }
 
 - (void)pp_deletePlan:(PPProviderPlan *)plan {
+    NSNumber *count = self.subscriberCounts[plan.planID];
+    if (!count || count.integerValue != 0 || ![plan.status.lowercaseString isEqual:@"inactive"]) return;
     if (!PPPlanMayManage() || self.isMutating) return;
     self.isMutating = YES;
     __weak typeof(self) weakSelf = self;

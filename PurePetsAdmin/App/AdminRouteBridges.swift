@@ -677,12 +677,11 @@ extension UIViewController {
     private var priorNavigationBarHidden: Bool?
 
     private func openRequests(canManage: Bool) {
-        // The legacy services list embeds this host as a child of the stack's top controller.
-        guard let navigation = navigationController, let top = navigation.topViewController,
-              top === self || top === parent, navigation.transitionCoordinator == nil else { return }
+        let presenter = parent ?? self
+        guard presenter.presentedViewController == nil else { return }
         let requests = AdminServiceRequestsHostingController(canManage: canManage)
-        requests.hidesBottomBarWhenPushed = true
-        navigation.pushViewController(requests, animated: true)
+        requests.modalPresentationStyle = .fullScreen
+        presenter.present(requests, animated: true)
     }
 
     public override func viewDidLoad() {
@@ -768,10 +767,14 @@ private final class AdminServiceRequestsHostingController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .ppBackground
         let requests = PPAdminServiceRequestsView(canManage: canManage) { [weak self] in
-            // The workflow dismissal helper would also close the underlying Services screen.
-            guard let self, let navigation = self.navigationController,
-                  navigation.topViewController === self, navigation.transitionCoordinator == nil else { return }
-            navigation.popViewController(animated: true)
+            guard let self else { return }
+            if self.presentingViewController != nil {
+                self.dismiss(animated: true)
+            } else if let navigation = self.navigationController,
+                      navigation.topViewController === self,
+                      navigation.transitionCoordinator == nil {
+                navigation.popViewController(animated: true)
+            }
         }
         pp_embedSwiftUI(requests, respectsSafeArea: true)
     }

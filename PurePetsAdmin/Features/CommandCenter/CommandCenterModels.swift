@@ -44,6 +44,39 @@ struct BusinessSnapshot: Equatable {
     let accessories: Int?
 }
 
+/// Immutable display fields only. The authorized payments route reloads the
+/// current record on selection. No raw payment or customer documents persist here.
+struct AdminDeskOrder: Identifiable, Equatable {
+    let id: String
+    let reference: String
+    let customer: String
+    let thumbnail: String?
+    let area: String?
+    let workflowKey: String
+    let parcelTitle: String?
+    let amount: String
+
+    @MainActor
+    init(_ record: PPPaymentAdminRecord) {
+        id = record.orderId
+        reference = record.displayOrderReference()
+        customer = (record.userDisplayName as String? ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let items = record.officialOrderItems as? [[String: Any]] ?? []
+        thumbnail = items.first.flatMap { AdminOrderItemSnapshot.imageURL($0) }
+        // Project only the district used by the wide order row. Keep street,
+        // recipient contact details and the address snapshot in order details.
+        let shipping = record.shippingAddressSnapshot as? [String: Any]
+        area = (shipping?["area"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        workflowKey = record.workflowStatusKey()
+        parcelTitle = record.parcelProgressTitle
+            ?? record.singleParcelStatus.map { PPPaymentAdminDisplayTitleForOrderStatus($0) }
+        let total = PaymentListFormatters.formatCurrency(
+            record.reviewedTotal?.doubleValue ?? record.totalAmount, currencyCode: record.currency
+        )
+        amount = record.reviewedTotal == nil ? total : Language.get("OrderReview_revised", alter: nil) + " " + total
+    }
+}
+
 struct AdminCommandSnapshot: Equatable {
     let generatedAt: Date
     let health: OperationalHealth
@@ -53,6 +86,8 @@ struct AdminCommandSnapshot: Equatable {
     let requestedAreas: [String]
     let failedAreas: [String]
     let partialAreas: [String]
+    var recentOrders: [AdminDeskOrder] = []
+    var deskBranchID: String?
 
     var degradedAreas: [String] {
         failedAreas + partialAreas.filter { !failedAreas.contains($0) }

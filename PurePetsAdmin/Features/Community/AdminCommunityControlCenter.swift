@@ -1229,11 +1229,13 @@ private final class StaffAdoptionReviewStore: ObservableObject {
             result += ["approved", "rejected"]
         }
         if permits("community.organization.verify"),
-           text("organizationStatus") == "pending", text("providerStatus") != "rejected",
+           text("organizationStatus") == "pending", ["pending", "approved"].contains(text("providerStatus")),
            ["pending", "needs_information"].contains(text("verificationStatus")) {
             if text("verificationStatus") == "pending" {
                 if hasReviewed { result.append("verify") }
-                result.append("request_info")
+                // Restored organizations that already activated can be reverified,
+                // but the owner cannot replace their active application.
+                if text("operationalState") != "active" { result.append("request_info") }
             }
             result.append("reject")
         }

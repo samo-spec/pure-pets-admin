@@ -309,6 +309,16 @@ static void PPAdminCommandCenterLogSourceError(NSString *traceID,
 
 - (void)loadSnapshotForSession:(PPAdminSessionSnapshot *)session
                     completion:(PPAdminCommandSnapshotCompletion)completion {
+    [self loadSnapshotForSession:session deskBranchID:nil completion:^(PPAdminCommandSnapshot *snapshot,
+                                                                       NSArray<PPPaymentAdminRecord *> * _Nullable unused) {
+        if (completion) completion(snapshot);
+    }];
+}
+
+- (void)loadSnapshotForSession:(PPAdminSessionSnapshot *)session
+                  deskBranchID:(NSString * _Nullable)deskBranchID
+                    completion:(PPAdminDeskSnapshotCompletion)completion {
+    __block NSArray<PPPaymentAdminRecord *> *deskOrders = nil;
     NSString *traceID = NSUUID.UUID.UUIDString.lowercaseString;
     NSDate *snapshotStartedAt = [NSDate date];
     PPAdminCommandSnapshot *snapshot = [PPAdminCommandSnapshot new];
@@ -338,10 +348,15 @@ static void PPAdminCommandCenterLogSourceError(NSString *traceID,
     BOOL canViewStock = [session hasAnyPermission:@[@"stock.view", @"stock.manage"]];
 
     PPStaffDoc *cachedStaff = [PPStaffAuth shared].cachedCurrentStaff;
+    NSDictionary *cachedScope = [cachedStaff.scope copy] ?: @{};
+    NSSet *cachedPermissions = [NSSet setWithArray:cachedStaff.permissions ?: @[]];
     BOOL cachedStaffMatchesSession = cachedStaff.uid.length > 0 && session.uid.length > 0 &&
                                      [cachedStaff.uid isEqualToString:session.uid];
     BOOL cachedPermissionsMatchSession = cachedStaff != nil &&
-        [[NSSet setWithArray:cachedStaff.permissions ?: @[]] isEqualToSet:[NSSet setWithArray:session.permissions ?: @[]]];
+        [cachedPermissions isEqualToSet:[NSSet setWithArray:session.permissions ?: @[]]];
+    BOOL includeDeskOrders = deskBranchID != nil && (deskBranchID.length > 0 || session.hasGlobalScope) &&
+        cachedStaffMatchesSession && cachedPermissionsMatchSession && cachedStaff.isActive &&
+        [cachedScope isEqual:session.scope] && [cachedStaff.role isEqualToString:session.roleIdentifier];
     os_log_with_type(PPAdminCommandCenterDiagnosticLog(), OS_LOG_TYPE_INFO,
                      "trace=%{public}@ event=snapshot.start role=%{private}@ sessionPermissions=%{public}lu grantsAll=%{public}d globalScope=%{public}d branchScopes=%{public}lu regionScopes=%{public}lu cachedStaffPresent=%{public}d cachedStaffActive=%{public}d cachedStaffMatchesSession=%{public}d cachedPermissionsMatchSession=%{public}d cachedStaffPermissions=%{public}lu cachedGlobalScope=%{public}d cachedBranchScopes=%{public}lu cachedRegionScopes=%{public}lu gates=payments:%{public}d,fulfillment:%{public}d,delivery:%{public}d,providers:%{public}d,listings:%{public}d,users:%{public}d,stock:%{public}d",
                      traceID, session.roleIdentifier ?: @"",
@@ -393,6 +408,20 @@ static void PPAdminCommandCenterLogSourceError(NSString *traceID,
                     }
                 }
                 snapshot.activeOrdersCount = active;
+                // Never issue a second read for the desk. Only narrow the existing
+                // payment result, leaving the staff-wide counters unchanged.
+                if (includeDeskOrders) {
+                    NSMutableArray<PPPaymentAdminRecord *> *recent = [NSMutableArray arrayWithCapacity:5];
+                    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+                    for (PPPaymentAdminRecord *record in records) {
+                        if (!record.orderId.length || [seen containsObject:record.orderId]) continue;
+                        if (deskBranchID.length && ![deskBranchID isEqualToString:record.branchId]) continue;
+                        [seen addObject:record.orderId];
+                        [recent addObject:record];
+                        if (recent.count == 5) break;
+                    }
+                    deskOrders = recent.copy;
+                }
                 PPAdminCommandCenterLogSourceResult(traceID, @"payments",
                                                      isPartialRead ? @"partial" : @"success",
                                                      sourceStartedAt, records.count, active,
@@ -555,7 +584,17 @@ static void PPAdminCommandCenterLogSourceError(NSString *traceID,
                          PPAdminCommandCenterPublicList(snapshot.requestedAreas),
                          PPAdminCommandCenterPublicList(snapshot.failedAreas),
                          PPAdminCommandCenterPublicList(snapshot.partialAreas));
-        if (completion) completion(snapshot);
+        if (deskOrders != nil) {
+            PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
+            if (!staff.isActive || ![staff.uid isEqualToString:session.uid] ||
+                ![staff.role isEqualToString:session.roleIdentifier] ||
+                ![[PPPaymentManagementService shared] currentAdminCanViewPayments] ||
+                ![(staff.scope ?: @{}) isEqual:cachedScope] ||
+                ![[NSSet setWithArray:staff.permissions ?: @[]] isEqualToSet:cachedPermissions]) {
+                deskOrders = nil;
+            }
+        }
+        if (completion) completion(snapshot, deskOrders);
     });
 }
 

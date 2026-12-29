@@ -15,7 +15,7 @@ extension PPPaymentAdminRecord: @unchecked Sendable {}
 // MARK: - Cached Financial Formatters (Zero Per-Cell Scroll Allocation)
 
 @MainActor
-private enum PaymentListFormatters {
+enum PaymentListFormatters {
     private static var currencyCache: [String: NumberFormatter] = [:]
     private static var relativeDateCache: [String: RelativeDateTimeFormatter] = [:]
 
@@ -1077,7 +1077,7 @@ struct ReviewedOrderRefundSummary: View {
     }
 }
 
-private struct OrderWorkflowLabel: View {
+struct OrderWorkflowLabel: View {
     let key: String
     let parcelTitle: String?
     @Environment(\.colorScheme) private var colorScheme

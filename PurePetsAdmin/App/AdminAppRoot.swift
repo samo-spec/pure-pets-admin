@@ -445,6 +445,10 @@ struct AdminAppRoot: View {
     // Notification details can open before their parent list is mounted.
     private var rootIgnoredEdges: Edge.Set {
         if sessionStore.state == .unauthenticated { return [] }
+        // Branch Desk owns its edge-to-edge backgrounds. Give its controls the
+        // current iPad window's safe area, including during Stage Manager resizing.
+        if UIDevice.current.userInterfaceIdiom == .pad, router.presentedRoute == nil,
+           case .authenticated = sessionStore.state { return [] }
         if case .paymentOrder(_)? = router.presentedRoute { return [] }
         if case .serviceRequest(_)? = router.presentedRoute { return [] }
         if case .moderationReport(_)? = router.presentedRoute { return [] }
@@ -631,6 +635,12 @@ final class AdminAppRootHostingController: UIViewController {
     func routeToPaymentOrderID(_ orderID: String, context: PPAdminNotificationContext) {
         guard !context.isOrderSupport, AdminRouter.validDocumentID(orderID), orderID == context.orderID else { return }
         enqueueNotification(.paymentOrder(orderID), context: context)
+    }
+
+    @objc(routeToSubscriptionProfile:context:)
+    func routeToSubscriptionProfile(_ profile: String, context: PPAdminNotificationContext) {
+        guard AdminRouter.validDocumentID(profile, maximum: 240) else { return }
+        enqueueNotification(.providerSubscription(profile), context: context)
     }
 
     @objc(routeToProviderApplicationID:context:)

@@ -23,7 +23,10 @@ final class CommandCenterState: ObservableObject {
     private var session: AdminSession
     private var requestID = UUID()
 
-    init(session: AdminSession) {
+    private let includesDeskOrders: Bool
+
+    init(session: AdminSession, includesDeskOrders: Bool = false) {
+        self.includesDeskOrders = includesDeskOrders
         self.session = session
     }
 
@@ -47,6 +50,28 @@ final class CommandCenterState: ObservableObject {
 
     func loadIfNeeded() {
         guard case .idle = phase else { return }
+        load(retainingContent: false)
+    }
+
+    func deskSnapshot(for currentSession: AdminSession) -> AdminCommandSnapshot? {
+        guard includesDeskOrders, currentSession == session else { return nil }
+        return currentSnapshot
+    }
+
+    static func deskScope(for session: AdminSession) -> String? {
+        let context = BranchContextStore.shared
+        if let id = context.activeBranch?.branchID, !id.isEmpty { return id }
+        return context.isGlobalAccess && session.hasGlobalScope ? "" : nil
+    }
+
+    private var deskBranchID: String? {
+        guard includesDeskOrders, AdminRoute.payments.isAuthorized(for: session) else { return nil }
+        return Self.deskScope(for: session)
+    }
+
+    func reloadForBranchChange() {
+        // Invalidate an in-flight response before it can restore the previous branch.
+        guard AdminTab.command.isAuthorized(for: session) else { return }
         load(retainingContent: false)
     }
 
@@ -87,7 +112,8 @@ final class CommandCenterState: ObservableObject {
             "event=refresh.start request=\(currentRequestID.uuidString, privacy: .public) retainingContent=\(retainingContent, privacy: .public) permissionCount=\(self.session.permissions.count, privacy: .public)"
         )
 
-        PPAdminCommandCenterService.shared().loadSnapshot(for: session.source) { [weak self] rawSnapshot in
+        let branchID = deskBranchID
+        PPAdminCommandCenterService.shared().loadSnapshot(for: session.source, deskBranchID: branchID) { [weak self] rawSnapshot, recentOrders in
             Task { @MainActor in
                 guard let self else {
                     Self.diagnosticLog.notice("event=refresh.discard request=\(currentRequestID.uuidString, privacy: .public) reason=state_released trace=\(rawSnapshot.diagnosticTraceID, privacy: .public)")
@@ -97,7 +123,12 @@ final class CommandCenterState: ObservableObject {
                     Self.diagnosticLog.notice("event=refresh.discard request=\(currentRequestID.uuidString, privacy: .public) reason=stale_callback trace=\(rawSnapshot.diagnosticTraceID, privacy: .public)")
                     return
                 }
-                let mapped = self.map(rawSnapshot)
+                var mapped = self.map(rawSnapshot)
+                if let branchID, let recentOrders, self.deskBranchID == branchID,
+                   rawSnapshot.requestedAreas.contains("payments"), !rawSnapshot.failedAreas.contains("payments") {
+                    mapped.deskBranchID = branchID
+                    mapped.recentOrders = recentOrders.map { AdminDeskOrder($0) }
+                }
                 let allRequestedAreasFailed = !rawSnapshot.requestedAreas.isEmpty &&
                     rawSnapshot.requestedAreas.allSatisfy { rawSnapshot.failedAreas.contains($0) }
                 if allRequestedAreasFailed {

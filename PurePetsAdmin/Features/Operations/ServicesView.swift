@@ -1871,7 +1871,7 @@ struct PPAdminServiceRequestsView: View {
     private var filterTitle: some View {
         let title = PPServiceText("svc_requests")
         let selection = PPServiceText("svc_" + lane)
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = Capsule()
         let choices = lanes.map { value in
             PPMenuHelperItem(id: value, title: PPServiceText("svc_" + value), isSelected: value == lane)
         }
@@ -1924,7 +1924,7 @@ struct PPAdminServiceRequestsView: View {
             .foregroundStyle(accent)
         }
         .multilineTextAlignment(.center)
-        .padding(.horizontal, compact ? 8 : 14)
+        .padding(.horizontal, compact ? 10 : 16)
     }
 
     @ViewBuilder private var queue: some View {

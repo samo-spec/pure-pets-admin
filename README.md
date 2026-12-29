@@ -153,7 +153,7 @@ Pure Pets Admin/
 │   │   ├── PPVetsListViewController/
 │   │   ├── PPVetDetailViewController/
 │   │   ├── PPAddEditVetViewController/
-│   │   └── PPVetSubscriptionViewController/
+│   │   └── PPProviderSubscriptionsViewController/
 │   ├── NotificationsSection/
 │   │   ├── PPNotificationsManager/
 │   │   ├── NotificationManager/
@@ -372,7 +372,7 @@ Management of veterinarian profiles.
 - **PPVetsListViewController**: Paginated vet list.
 - **PPVetDetailViewController**: Vet detail view.
 - **PPAddEditVetViewController**: Vet creation/editing form.
-- **PPVetSubscriptionViewController**: Subscription plan management UI.
+- **PPProviderSubscriptionsViewController**: Subscription plan management UI.
 
 ### NotificationsSection (`NotificationsSection/`)
 

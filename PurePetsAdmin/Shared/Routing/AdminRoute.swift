@@ -24,6 +24,7 @@ enum AdminRoute: Hashable, Identifiable {
     case driverTask(String)
     case providerApplications
     case providerApplication(String)
+    case providerSubscription(String)
     case deliveryAccessRequest(String)
     case providerPlans
     case providerFeatures
@@ -79,6 +80,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .delivery: return "delivery"
         case .providerApplications: return "providerApplications"
         case .providerApplication: return "providerApplication"
+        case .providerSubscription: return "providerSubscription"
         case .deliveryAccessRequest: return "deliveryAccessRequest"
         case .providerPlans: return "providerPlans"
         case .providerFeatures: return "providerFeatures"
@@ -130,6 +132,7 @@ enum AdminRoute: Hashable, Identifiable {
         if case let .driverTask(task) = self { return task }
         if case let .adoptionCase(destination) = self { return destination.id }
         if case let .providerApplication(applicationID) = self { return applicationID }
+        if case let .providerSubscription(profile) = self { return profile }
         if case let .deliveryAccessRequest(requestUID) = self { return requestUID }
         if case let .supportThread(threadID) = self { return threadID }
         return nil
@@ -142,6 +145,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .fulfillment: return "Fulfillment_Title"
         case .driverWorkspace, .driverTask: return "Driver_Title"
         case .delivery: return "Delivery_Title"
+        case .providerSubscription: return "PartnerSub_DetailTitle"
         case .providerApplications, .providerApplication, .deliveryAccessRequest: return "Providers_Applications_Title"
         case .providerPlans: return "Providers_Plans_Title"
         case .providerFeatures: return "Providers_Features_Title"
@@ -193,7 +197,7 @@ enum AdminRoute: Hashable, Identifiable {
             return "CommandCenter_Work_Title"
         case .driverWorkspace, .driverTask:
             return "Driver_Title"
-        case .delivery, .providerApplications, .providerApplication, .deliveryAccessRequest, .providerPlans, .providerFeatures, .providerAccounting,
+        case .delivery, .providerApplications, .providerApplication, .providerSubscription, .deliveryAccessRequest, .providerPlans, .providerFeatures, .providerAccounting,
              .branches, .agents, .homeControl, .services, .serviceRequest, .veterinarians, .moderation, .moderationReport, .community, .adoptionCase, .adoptionManager, .hotel, .pury:
             return "CommandCenter_Operations_Title"
         case .customerManagement, .users:
@@ -215,6 +219,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .fulfillment: return "shippingbox"
         case .driverWorkspace, .driverTask: return "location.north.line"
         case .delivery: return "truck.box"
+        case .providerSubscription: return "calendar"
         case .providerApplications, .providerApplication, .deliveryAccessRequest: return "person.badge.plus"
         case .providerPlans: return "list.clipboard"
         case .providerFeatures: return "gearshape.2"
@@ -263,7 +268,7 @@ enum AdminRoute: Hashable, Identifiable {
         // New staff grants must use the dedicated delivery permission.
         case .driverWorkspace, .driverTask: return ["delivery.tasks.manage"]
         case .delivery: return ["delivery.view", "delivery.dispatch", "delivery.override", "delivery.cod.reconcile", "payments.manage"]
-        case .providerApplications, .providerApplication, .providerPlans, .providerFeatures: return ["providers.view", "providers.manage"]
+        case .providerApplications, .providerApplication, .providerSubscription, .providerPlans, .providerFeatures: return ["providers.view", "providers.manage"]
         case .deliveryAccessRequest: return ["iam.staff.create", "delivery.driver.manage"]
         case .providerAccounting: return ["payments.view", "payments.manage"]
         case .pointOfSale: return ["pos.view", "pos.sell"]
@@ -336,7 +341,7 @@ enum AdminRoute: Hashable, Identifiable {
 
     var requiredAllPermissions: [String] {
         switch self {
-        case .adoptionCase, .moderationReport: return ["notifications.view"]
+        case .adoptionCase, .moderationReport, .providerSubscription: return ["notifications.view"]
         case .serviceRequest: return ["services.manage", "notifications.view"]
         default:
             return []
@@ -348,6 +353,10 @@ enum AdminRoute: Hashable, Identifiable {
             return context.isCurrent && context.targetUID == session.uid && session.hasGlobalScope &&
                 ["content_report", "chat_report"].contains(context.moderationReportType) &&
                 session.hasAnyPermission(requiredPermissions) && requiredAllPermissions.allSatisfy(session.hasPermission)
+        }
+        if case .providerSubscription = self {
+            return session.hasGlobalScope && session.hasAnyPermission(requiredPermissions)
+                && requiredAllPermissions.allSatisfy(session.hasPermission)
         }
         if case .adoptionCase = self {
             return session.hasGlobalScope && session.hasAnyPermission(requiredPermissions)

@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 
 @class PPAdminSessionSnapshot;
+@class PPPaymentAdminRecord;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -24,12 +25,23 @@ NS_SWIFT_SENDABLE
 
 typedef void (^PPAdminCommandSnapshotCompletion)(PPAdminCommandSnapshot *snapshot) NS_SWIFT_SENDABLE;
 
+typedef void (^PPAdminDeskSnapshotCompletion)(PPAdminCommandSnapshot *snapshot,
+                                               NSArray<PPPaymentAdminRecord *> * _Nullable recentOrders) NS_SWIFT_SENDABLE;
+
 @interface PPAdminCommandCenterService : NSObject
 
 + (instancetype)shared;
 - (void)loadSnapshotForSession:(PPAdminSessionSnapshot *)session
                     completion:(PPAdminCommandSnapshotCompletion)completion
     NS_SWIFT_NAME(loadSnapshot(for:completion:));
+
+/// Reuse the authorized first page. A nil branch disables previews, an empty
+/// branch is accepted only for staff with global scope. A nil result means no
+/// preview was authorized/available. An empty array means a confirmed empty page.
+- (void)loadSnapshotForSession:(PPAdminSessionSnapshot *)session
+                  deskBranchID:(nullable NSString *)deskBranchID
+                    completion:(PPAdminDeskSnapshotCompletion)completion
+    NS_SWIFT_NAME(loadSnapshot(for:deskBranchID:completion:));
 
 @end
 

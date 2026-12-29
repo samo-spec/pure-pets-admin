@@ -166,6 +166,11 @@ struct AdminRouteDestinationView: View {
             AdminProvidersView(initialTab: .applications) {
                 router.presentedRoute = nil
             }
+        case .providerSubscription(let profile):
+            PPSSubscriptionDetailWrapper(profileId: profile, actorUid: session.uid) {
+                router.presentedRoute = nil
+            }
+            .id(session.uid + "|" + profile)
         case .providerApplication(let applicationID):
             AdminProvidersView(initialTab: .applications, initialApplicationID: applicationID) {
                 router.presentedRoute = nil

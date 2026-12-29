@@ -10,8 +10,50 @@ class PlanEditorContract(unittest.TestCase):
         self.assertIn("PPProviderPlanEditViewController", body)
         self.assertIn("pp_savePlanPayload:payload", body)
         self.assertIn("self.canManage", body)
-        for key in ("planId", "providerType", "status", "name", "costType", "costValue", "priceAmount", "currency", "billingInterval", "platformCommissionRate", "features"):
-            self.assertIn('payload[@"' + key + '"]', body)
+        self.assertIn("payload = [self pp_editablePlanPayload:existingPlan]", body)
+        self.assertIn("if (!payload) return", body)
+        new = body[body.index("if (!existingPlan)"):body.index('payload[@"name"]')]
+        for key in ("providerType", "status", "costType", "currency", "features"):
+            self.assertIn('@"' + key + '":', new)
+        self.assertNotIn('@"id"', new)
+        for key in ("name", "costValue", "priceAmount", "billingInterval", "platformCommissionRate"):
+            self.assertIn('payload[@"' + key + '"] =', body)
+
+    def test_edit_preserves_plan_identity_terms_and_loaded_features(self):
+        start = SOURCE.index("- (NSMutableDictionary *)pp_editablePlanPayload:")
+        edit = SOURCE[start:SOURCE.index("- (void)pp_togglePlanStatus:", start)]
+        self.assertIn("if (!PPPlanMayManage()) return nil", edit)
+        self.assertIn("if (!plan) return [NSMutableDictionary dictionary]", edit)
+        self.assertIn("!plan.featureDocumentsLoaded", edit)
+        self.assertIn("plan.featureDocuments.count < plan.features.count", edit)
+        self.assertIn('@"id": plan.planID', edit)
+        self.assertNotIn('@"planId"', edit)
+        for key in ("providerType", "status", "name", "description", "code", "costType", "costValue",
+                    "priceAmount", "currency", "billingInterval", "platformCommissionRate", "trialDays",
+                    "percentageBasis", "percentageCustomLabel", "rank", "recommended", "features"):
+            self.assertIn('@"' + key + '":', edit)
+
+    def test_save_request_id_and_response_plan_id_are_distinct(self):
+        service = (ROOT / "PurePetsAdmin/Providers/PPProviderService.m").read_text()
+        save = service[service.index("- (void)savePlan:"):service.index("- (void)deletePlan:")]
+        self.assertIn('HTTPSCallableWithName:@"saveProviderPlan"', save)
+        self.assertIn("callWithObject:planData", save)
+        self.assertIn('data[@"planId"]', save)
+        submit = SOURCE[SOURCE.index("- (void)pp_savePlanPayload:"):SOURCE.index("- (void)pp_confirmDeletePlan:")]
+        self.assertIn('![payload[@"id"] length]', submit)
+        self.assertIn("savePlan:payload", submit)
+
+    def test_archiving_is_a_partial_update_and_deletion_requires_known_zero(self):
+        start = SOURCE.index("- (void)pp_togglePlanStatus:")
+        toggle = SOURCE[start:SOURCE.index("- (NSUInteger)pp_planCountForType:", start)]
+        self.assertIn('pp_savePlanPayload:@{@"id":plan.planID, @"isActive":@(!isActive)}', toggle)
+        self.assertNotIn("deletePlan:", toggle)
+        start = SOURCE.index("- (void)pp_deletePlan:")
+        delete = SOURCE[start:SOURCE.index("@end", start)]
+        self.assertIn('!count || count.integerValue != 0 || ![plan.status.lowercaseString isEqual:@"inactive"]', delete)
+        self.assertIn("PPPlanMayManage()", delete)
+        self.assertIn("deletePlan:plan.planID", delete)
+
     def test_editor_keeps_validation_feedback_and_keyboard_access(self):
         start = SOURCE.index("@implementation PPProviderPlanEditViewController")
         body = SOURCE[start:SOURCE.index("@end", start)]

@@ -32,7 +32,6 @@
 		37053D1B0B8C47789DD2F6E3 /* Features/Operations/HomeControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 906191B1195A44C48F903980 /* Features/Operations/HomeControlView.swift */; };
 		3BD8F1CA9FFD4985928844B0 /* Features/More/NotificationComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5C4EF51A2F4831BE0C1FA2 /* Features/More/NotificationComposerView.swift */; };
 		425C070B41FB46F2A28B098B /* PPPaymentManagementService.m in Sources */ = {isa = PBXBuildFile; fileRef = AFB8946774C24C23A585F8C5 /* PPPaymentManagementService.m */; };
-		46E5A999B95D4FD8BDD6A964 /* PPVetSubscriptionViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = EF6EFC6E14664F16AB54D315 /* PPVetSubscriptionViewController.m */; };
 		48ACE98451E14BD29F239486 /* Shared/Components/AdminSharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF6A30E2669147BEB8C4CBC6 /* Shared/Components/AdminSharedComponents.swift */; };
 		48ACE98451E14BD29F239487 /* Shared/Components/PPPeekabooLoading.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF6A30E2669147BEB8C4CBC7 /* Shared/Components/PPPeekabooLoading.swift */; };
 		4A10BD8B38924554A193EEA1 /* Features/More/NotificationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E7F8CC8A13C484C95016649 /* Features/More/NotificationSettingsView.swift */; };
@@ -70,6 +69,7 @@
 		A5E100042FF1000100A5E004 /* PPHeroApexBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = A5E100032FF1000100A5E003 /* PPHeroApexBridge.m */; };
 		A6C000012FA9000100A6C001 /* App/AdminAppRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C001012FA9000100A6C001 /* App/AdminAppRoot.swift */; };
 		A6C000022FA9000100A6C002 /* App/AdminAppShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C001022FA9000100A6C002 /* App/AdminAppShell.swift */; };
+		D2A6357D04744A6ABE987163 /* App/AdminBranchDesk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02F8DA683D3E4709AE2BB92A /* App/AdminBranchDesk.swift */; };
 		A6C000032FA9000100A6C003 /* App/AdminTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C001032FA9000100A6C003 /* App/AdminTab.swift */; };
 		A6C000042FA9000100A6C004 /* Features/Authentication/AuthenticationState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C001042FA9000100A6C004 /* Features/Authentication/AuthenticationState.swift */; };
 		A6C000052FA9000100A6C005 /* Features/Authentication/AdminLoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C001052FA9000100A6C005 /* Features/Authentication/AdminLoginView.swift */; };
@@ -92,6 +92,7 @@
 		A6C000392FA9000100A6C039 /* Features/Hotel/AdminHotelDateRangePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C001392FA9000100A6C039 /* Features/Hotel/AdminHotelDateRangePicker.swift */; };
 		A6C000992FA9000100A6C099 /* App/PPSessionRestorationGatewayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C001992FA9000100A6C099 /* App/PPSessionRestorationGatewayView.swift */; };
 		A6C0F0012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C0F1012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift */; };
+		A6C0E7002FA9000100A6CF01 /* AdminPartnerAccountingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C0E7012FA9000100A6CF01 /* AdminPartnerAccountingTests.swift */; };
 		A6C0F0022FA9000100A6CF02 /* Features/Hotel/AdminHotelOperationalPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C0F1022FA9000100A6CF02 /* Features/Hotel/AdminHotelOperationalPolicy.swift */; };
 		A72D13A3A310632E0D519B88 /* QBAssetsViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 7A00759CF4579FBA409A2847 /* QBAssetsViewController.m */; };
 		C6ED1400A1000000C6ED1401 /* Features/POS/POSCreditCheckout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6ED1400A1000000C6ED1402 /* Features/POS/POSCreditCheckout.swift */; };
@@ -131,7 +132,6 @@
 		B0A100022FAA000100B0A002 /* PPVetsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0A100012FAA000100B0A001 /* PPVetsListView.swift */; };
 		B0A100042FAA000100B0A002 /* PPVetDetailDossierScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0A100032FAA000100B0A001 /* PPVetDetailDossierScreen.swift */; };
 		B0A100062FAA000100B0A002 /* PPVetEditorStudioScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0A100052FAA000100B0A001 /* PPVetEditorStudioScreen.swift */; };
-		B0A100082FAA000100B0A002 /* PPVetSubscriptionManagementScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0A100072FAA000100B0A001 /* PPVetSubscriptionManagementScreen.swift */; };
 		B0A200022FAA000100B0A002 /* PPInventoryListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0A200012FAA000100B0A001 /* PPInventoryListView.swift */; };
 		B0A200042FAA000100B0A002 /* PPAccessoryEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0A200032FAA000100B0A001 /* PPAccessoryEditorView.swift */; };
 		B0A200062FAA000100B0A002 /* PPLivePetBasicDataEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0A200052FAA000100B0A001 /* PPLivePetBasicDataEditorView.swift */; };
@@ -519,7 +519,6 @@
 		41F4A8E0233E4B8689550C9F /* PPPaymentManagementModels.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPPaymentManagementModels.h; sourceTree = "<group>"; };
 		42DA80A39BF64129B96DBB84 /* Features/Payments/PaymentListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Payments/PaymentListView.swift; sourceTree = "<group>"; };
 		458FA916CB944554AF3741C4 /* PPVetDetailViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPVetDetailViewController.h; sourceTree = "<group>"; };
-		45D8EF9E5C16403AA9701DB1 /* PPVetSubscriptionViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPVetSubscriptionViewController.h; sourceTree = "<group>"; };
 		48315371333844CE99A6638A /* PPVetModel.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPVetModel.m; sourceTree = "<group>"; };
 		4869E8934E399602C4C8FC68 /* QBVideoIndicatorView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QBVideoIndicatorView.h; sourceTree = "<group>"; };
 		49E8B035587D46E78C90A618 /* Features/More/AuditLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/More/AuditLogView.swift; sourceTree = "<group>"; };
@@ -556,6 +555,7 @@
 		A5E100032FF1000100A5E003 /* PPHeroApexBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPHeroApexBridge.m; sourceTree = "<group>"; };
 		A6C001012FA9000100A6C001 /* App/AdminAppRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/AdminAppRoot.swift; sourceTree = "<group>"; };
 		A6C001022FA9000100A6C002 /* App/AdminAppShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/AdminAppShell.swift; sourceTree = "<group>"; };
+		02F8DA683D3E4709AE2BB92A /* App/AdminBranchDesk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/AdminBranchDesk.swift; sourceTree = "<group>"; };
 		A6C001032FA9000100A6C003 /* App/AdminTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/AdminTab.swift; sourceTree = "<group>"; };
 		A6C001042FA9000100A6C004 /* Features/Authentication/AuthenticationState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Authentication/AuthenticationState.swift; sourceTree = "<group>"; };
 		A6C001052FA9000100A6C005 /* Features/Authentication/AdminLoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Authentication/AdminLoginView.swift; sourceTree = "<group>"; };
@@ -581,6 +581,7 @@
 		A6C001392FA9000100A6C039 /* Features/Hotel/AdminHotelDateRangePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Hotel/AdminHotelDateRangePicker.swift; sourceTree = "<group>"; };
 		A6C001992FA9000100A6C099 /* App/PPSessionRestorationGatewayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/PPSessionRestorationGatewayView.swift; sourceTree = "<group>"; };
 		A6C0F1012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPetsHotelDomainPolicyTests.swift; sourceTree = "<group>"; };
+		A6C0E7012FA9000100A6CF01 /* AdminPartnerAccountingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPartnerAccountingTests.swift; sourceTree = "<group>"; };
 		A6C0F1022FA9000100A6CF02 /* Features/Hotel/AdminHotelOperationalPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Hotel/AdminHotelOperationalPolicy.swift; sourceTree = "<group>"; };
 		C6ED1400A1000000C6ED1402 /* Features/POS/POSCreditCheckout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/POS/POSCreditCheckout.swift; sourceTree = "<group>"; };
 		C6ED1600A1000000C6ED1602 /* Features/POS/POSCreditAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/POS/POSCreditAccount.swift; sourceTree = "<group>"; };
@@ -619,7 +620,6 @@
 		B0A100012FAA000100B0A001 /* PPVetsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PPVetsListView.swift; sourceTree = "<group>"; };
 		B0A100032FAA000100B0A001 /* PPVetDetailDossierScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PPVetDetailDossierScreen.swift; sourceTree = "<group>"; };
 		B0A100052FAA000100B0A001 /* PPVetEditorStudioScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PPVetEditorStudioScreen.swift; sourceTree = "<group>"; };
-		B0A100072FAA000100B0A001 /* PPVetSubscriptionManagementScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PPVetSubscriptionManagementScreen.swift; sourceTree = "<group>"; };
 		B0A200012FAA000100B0A001 /* PPInventoryListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PPInventoryListView.swift; sourceTree = "<group>"; };
 		B0A200032FAA000100B0A001 /* PPAccessoryEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PPAccessoryEditorView.swift; sourceTree = "<group>"; };
 		B0A200052FAA000100B0A001 /* PPLivePetBasicDataEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PPLivePetBasicDataEditorView.swift; sourceTree = "<group>"; };
@@ -671,7 +671,6 @@
 		E6564A1528C24320B208A2D2 /* Features/Operations/BranchesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Operations/BranchesView.swift; sourceTree = "<group>"; };
 		EC26493C439637AD9C289661 /* Pods-PurePetsAdmin.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-PurePetsAdmin.release.xcconfig"; path = "Target Support Files/Pods-PurePetsAdmin/Pods-PurePetsAdmin.release.xcconfig"; sourceTree = "<group>"; };
 		ECD890CCB8754E2E867F436C /* Features/Customers/StaffManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Customers/StaffManagementView.swift; sourceTree = "<group>"; };
-		EF6EFC6E14664F16AB54D315 /* PPVetSubscriptionViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPVetSubscriptionViewController.m; sourceTree = "<group>"; };
 		EFBAA62442349371CE398FC6 /* PPPickerAssetManager.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPPickerAssetManager.m; sourceTree = "<group>"; };
 		F18B2ED8BBF11FC7A093DEDC /* QBImagePicker.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = QBImagePicker.storyboard; sourceTree = "<group>"; };
 		"F1AC7A8D-0C09-4E55-9691-547F4EAE3272" /* PPAgentEditorViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPAgentEditorViewController.m; sourceTree = "<group>"; };
@@ -1492,6 +1491,7 @@
 				A6C001012FA9000100A6C001 /* App/AdminAppRoot.swift */,
 				A6C001992FA9000100A6C099 /* App/PPSessionRestorationGatewayView.swift */,
 				A6C001022FA9000100A6C002 /* App/AdminAppShell.swift */,
+				02F8DA683D3E4709AE2BB92A /* App/AdminBranchDesk.swift */,
 				A6C001032FA9000100A6C003 /* App/AdminTab.swift */,
 				A6C001042FA9000100A6C004 /* Features/Authentication/AuthenticationState.swift */,
 				A6C001052FA9000100A6C005 /* Features/Authentication/AdminLoginView.swift */,
@@ -1659,6 +1659,7 @@
 			isa = PBXGroup;
 			children = (
 				A6C0F1012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift */,
+				A6C0E7012FA9000100A6CF01 /* AdminPartnerAccountingTests.swift */,
 				D7000F112FA9000100D7001F /* PuryAnswerProjectionTests.swift */,
 				D7000F122FA9000100D7001F /* POSMoneyTests.swift */,
 				F28AE13B2E569031007279F5 /* PurePetsAdminTests.m */,
@@ -2350,13 +2351,10 @@
 				B0A100012FAA000100B0A001 /* PPVetsListView.swift */,
 				B0A100032FAA000100B0A001 /* PPVetDetailDossierScreen.swift */,
 				B0A100052FAA000100B0A001 /* PPVetEditorStudioScreen.swift */,
-				B0A100072FAA000100B0A001 /* PPVetSubscriptionManagementScreen.swift */,
 				09ACEFCC8F7A4CF99078A5AF /* PPAddEditVetViewController.h */,
 				2C97DB99BC4542DD8F31D494 /* PPAddEditVetViewController.m */,
 				458FA916CB944554AF3741C4 /* PPVetDetailViewController.h */,
 				CEFE7BC8BF5E4D1DA7960E4A /* PPVetDetailViewController.m */,
-				45D8EF9E5C16403AA9701DB1 /* PPVetSubscriptionViewController.h */,
-				EF6EFC6E14664F16AB54D315 /* PPVetSubscriptionViewController.m */,
 			);
 			path = VeterinarianSection;
 			sourceTree = "<group>";
@@ -2608,6 +2606,7 @@
 				A6C000012FA9000100A6C001 /* App/AdminAppRoot.swift in Sources */,
 				A6C000992FA9000100A6C099 /* App/PPSessionRestorationGatewayView.swift in Sources */,
 				A6C000022FA9000100A6C002 /* App/AdminAppShell.swift in Sources */,
+				D2A6357D04744A6ABE987163 /* App/AdminBranchDesk.swift in Sources */,
 				A6C000032FA9000100A6C003 /* App/AdminTab.swift in Sources */,
 				A6C000042FA9000100A6C004 /* Features/Authentication/AuthenticationState.swift in Sources */,
 				A6C000052FA9000100A6C005 /* Features/Authentication/AdminLoginView.swift in Sources */,
@@ -2643,7 +2642,6 @@
 				6C65E6AFB8534ED2B64E8AC0 /* PPVetManager.m in Sources */,
 				66213DB3EE11415A8153A6AA /* PPAddEditVetViewController.m in Sources */,
 				86200C95A3CA4EA2AD869767 /* PPVetDetailViewController.m in Sources */,
-				46E5A999B95D4FD8BDD6A964 /* PPVetSubscriptionViewController.m in Sources */,
 				F3C100012F9A000100000001 /* PPServiceModel.m in Sources */,
 				F3C100022F9A000100000001 /* PPServiceManager.m in Sources */,
 				F3C100032F9A000100000001 /* PPServiceCell.m in Sources */,
@@ -2792,7 +2790,6 @@
 				B0A100022FAA000100B0A002 /* PPVetsListView.swift in Sources */,
 				B0A100042FAA000100B0A002 /* PPVetDetailDossierScreen.swift in Sources */,
 				B0A100062FAA000100B0A002 /* PPVetEditorStudioScreen.swift in Sources */,
-				B0A100082FAA000100B0A002 /* PPVetSubscriptionManagementScreen.swift in Sources */,
 				B0A200022FAA000100B0A002 /* PPInventoryListView.swift in Sources */,
 				F518A0013018000100F51801 /* PPPharmacyInventoryView.swift in Sources */,
 				B0A200042FAA000100B0A002 /* PPAccessoryEditorView.swift in Sources */,
@@ -2989,6 +2986,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A6C0F0012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift in Sources */,
+				A6C0E7002FA9000100A6CF01 /* AdminPartnerAccountingTests.swift in Sources */,
 				D7000F012FA9000100D7000F /* PuryAnswerProjectionTests.swift in Sources */,
 				D7000F022FA9000100D7000F /* POSMoneyTests.swift in Sources */,
 				F28AE13D2E569031007279F5 /* PurePetsAdminTests.m in Sources */,

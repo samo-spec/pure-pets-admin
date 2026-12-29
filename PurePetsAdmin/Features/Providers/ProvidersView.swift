@@ -92,9 +92,9 @@ public enum ProviderTab: String, CaseIterable, Sendable {
         switch self {
         case .subscriptions: return "calendar.badge.clock"
         case .applications: return "tray.full.fill"
-        case .plans: return "sparkles.rectangle.stack.fill"
+        case .plans: return "square.stack.3d.up"
         case .features: return "slider.horizontal.3"
-        case .accounting: return "banknote.fill"
+        case .accounting: return "building.columns"
         }
     }
 }
@@ -125,6 +125,11 @@ public struct AdminProvidersView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedTab: ProviderTab
+    @State private var ledgerReaderUID: String?
+
+    private var visibleProviderTabs: [ProviderTab] {
+        ProviderTab.allCases.filter { $0 != .accounting || (ledgerReaderUID != nil && PPProviderService.canViewAccounting) }
+    }
     @StateObject private var sharedViewModel = ProviderApplicationsViewModel()
     @State private var deliveryAccessPresentation: AdminDeliveryReviewerPresentation? = nil
     @State private var deliveryReviewerUID: String? = nil
@@ -139,9 +144,9 @@ public struct AdminProvidersView: View {
     private func refreshDeliveryReviewerAccess(for uid: String) {
         PPStaffAuth.shared().refreshCurrentStaff { staff, error in
             DispatchQueue.main.async {
-                guard Auth.auth().currentUser?.uid == uid,
-                      error == nil,
-                      let staff,
+                guard Auth.auth().currentUser?.uid == uid else { return }
+                self.ledgerReaderUID = error == nil && PPProviderService.canViewAccounting ? uid : nil
+                guard error == nil, let staff,
                       AdminDeliveryAccessReviewerPolicy.allows(uid: uid, staff: staff) else {
                     self.deliveryReviewerUID = nil
                     return
@@ -175,37 +180,30 @@ public struct AdminProvidersView: View {
                 AdminSurface.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    // Sovereign Navigation Bar (Hugs status bar with zero excess gap)
                     Color.clear.frame(height: PPStatusBarHelper.statusBarHeight)
-
-                    if isRegular {
-                        ipadHeaderBar
-                    } else {
-                        iphoneHeaderBar
-                        providerTabPicker
-                            .padding(.bottom, 8)
-                    }
-
-                    if deliveryReviewerUID != nil {
-                        deliveryReviewAction
-                            .frame(maxWidth: containerMaxWidth)
-                            .padding(.horizontal, AdminSpacing.screenMargin)
-                            .padding(.bottom, 10)
-                    }
+                    workspaceHeader(isRegular: isRegular)
+                    Divider()
                     // Tab Content
                     providerTabContent(isRegular: isRegular)
                         .frame(maxWidth: containerMaxWidth)
                         .frame(maxWidth: .infinity)
+                    if !isRegular {
+                        Divider()
+                        providerTabPicker
+                    }
                 }
             }
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(.container, edges: .top)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .onAppear {
             if deliveryReviewerAuthListener == nil {
                 deliveryReviewerAuthListener = Auth.auth().addStateDidChangeListener { _, user in
                     guard let uid = user?.uid else {
-                        DispatchQueue.main.async { self.deliveryReviewerUID = nil }
+                        DispatchQueue.main.async {
+                            self.deliveryReviewerUID = nil
+                            self.ledgerReaderUID = nil
+                        }
                         return
                     }
                     self.refreshDeliveryReviewerAccess(for: uid)
@@ -218,200 +216,60 @@ public struct AdminProvidersView: View {
             }
             deliveryReviewerAuthListener = nil
             deliveryReviewerUID = nil
+            ledgerReaderUID = nil
         }
         .sheet(item: $deliveryAccessPresentation) { presentation in
-            AdminDeliveryAccessReviewSheet(uid: presentation.id).id(presentation.id)
+            AdminDeliveryAccessReviewSheet(uid: presentation.id)
+                .id(presentation.id)
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
     }
 
-    // MARK: - AION · Compact provider workspace
-    private var iphoneHeaderBar: some View {
-        HStack(alignment: .center, spacing: 12) {
+    private func workspaceHeader(isRegular: Bool) -> some View {
+        HStack(spacing: 8) {
             Button(action: handleDismiss) {
                 Image(systemName: "chevron.backward")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(AdminSurface.primaryText)
+                    .font(.headline)
                     .frame(width: 44, height: 44)
-                    .background(AdminSurface.control,
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(ProviderPressStyle())
             .accessibilityLabel(Language.get("Back", alter: "رجوع"))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Language.get("Providers_Management_Title", alter: "إدارة منظومة المزودين"))
-                    .font(PPBrandFont.bold(size: 22, relativeTo: .title3))
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(AdminSurface.primary)
-                        .frame(width: 13, height: 3)
-                        .accessibilityHidden(true)
-                    Text(Language.get("CommandCenter_Operations_Workspace", alter: "مساحة العمليات"))
-                        .font(PPBrandFont.medium(size: 13, relativeTo: .caption))
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+            if isRegular {
+                scrollingProviderRail
+                Button { sharedViewModel.fetch() } label: {
+                    Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, AdminSpacing.screenMargin)
-        .padding(.top, 6)
-        .padding(.bottom, 12)
-    }
-
-    private var deliveryReviewAction: some View {
-        Button {
-            UISelectionFeedbackGenerator().selectionChanged()
-            guard let uid = deliveryReviewerUID else { return }
-            deliveryAccessPresentation = AdminDeliveryReviewerPresentation(id: uid)
-        } label: {
-            HStack(spacing: 11) {
-                Image(systemName: "person.badge.shield.checkmark")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(AdminSurface.primary)
-                    .frame(width: 40, height: 40)
-                    .background(AdminSurface.primary.opacity(0.10),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .accessibilityHidden(true)
-
-                Text(Language.get("AccessReview_title", alter: nil))
-                    .font(PPBrandFont.bold(size: 16, relativeTo: .body))
-                    .foregroundStyle(AdminSurface.primaryText)
+                .accessibilityLabel(Language.get("Refresh", alter: "تحديث") + " " + ProviderTab.applications.localizedTitle)
+                .keyboardShortcut("r", modifiers: .command)
+            } else {
+                Text(Language.get("Providers_Management_Title", alter: "إدارة منظومة المزودين"))
+                    .font(PPBrandFont.bold(size: 17, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-
-                Image(systemName: "chevron.forward")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AdminSurface.secondaryText)
-                    .accessibilityHidden(true)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(minHeight: 56)
-            .background(AdminSurface.surface,
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(ProviderPressStyle())
-        .accessibilityHint(Language.get("AccessReview_subtitle", alter: nil))
-    }
-
-    // MARK: - iPad Aerospace Command Bar
-    private var ipadHeaderBar: some View {
-        HStack(alignment: .center, spacing: 14) {
-            // Wing 1: Back + Brand Title
-            HStack(spacing: 10) {
-                AdminSquircleBackButton {
-                    handleDismiss()
-                }
-
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(AdminSurface.primary.opacity(0.12))
-                    Image(systemName: "storefront.fill")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(AdminSurface.primary)
-                }
-                .frame(width: 36, height: 36)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Language.get("Providers_Management_Title", alter: "إدارة منظومة المزودين"))
-                        .font(PPBrandFont.bold(size: 18, relativeTo: .headline))
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
-
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(Color(uiColor: .ppSuccess))
-                            .frame(width: 6, height: 6)
-                        Text(Language.get("CommandCenter_Operations_Workspace", alter: "مساحة العمليات • تفعيل وإشراف المزودين"))
-                            .font(PPBrandFont.medium(size: 11, relativeTo: .caption2))
-                            .foregroundStyle(AdminCommandInk.secondary)
-                    }
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            // Center: Integrated Workspace Tabs inside Header Bar
-            ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(Array(ProviderTab.allCases.enumerated()), id: \.element) { index, tab in
-                    let isSelected = selectedTab == tab
-                    Button {
-                        UISelectionFeedbackGenerator().selectionChanged()
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                            selectedTab = tab
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 12, weight: isSelected ? .bold : .medium))
-                            Text(tab.localizedTitle)
-                                .font(PPBrandFont.bold(size: 12.5, relativeTo: .caption))
-                        }
-                        .foregroundStyle(isSelected ? Color.white : AdminSurface.primaryText)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .frame(minHeight: 44)
-                        .background(
-                            isSelected ? AdminSurface.primary : AdminSurface.control,
-                            in: Capsule(style: .continuous)
-                        )
-                    }
-                    .buttonStyle(ProviderPressStyle())
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-                }
-            }
-            .padding(4)
-            .background(AdminSurface.control, in: Capsule(style: .continuous))
-            .overlay(
-                Capsule(style: .continuous)
-                    .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.4), lineWidth: 0.75)
-            )
-            }
-
-            Spacer(minLength: 8)
-
-            // Wing 2: Telemetry Capsule + Refresh Action
-            HStack(spacing: 8) {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(ProviderTheme.approved)
-                        .frame(width: 6, height: 6)
-                    Text("\(sharedViewModel.applications.count) " + Language.get("Providers_TotalApps_Short", alter: "طلب مزود"))
-                        .font(PPBrandFont.bold(size: 12, relativeTo: .caption))
-                        .foregroundStyle(AdminSurface.primaryText)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(AdminSurface.control, in: Capsule(style: .continuous))
-
+            if deliveryReviewerUID != nil {
                 Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    sharedViewModel.fetch()
+                    guard let uid = deliveryReviewerUID else { return }
+                    deliveryAccessPresentation = AdminDeliveryReviewerPresentation(id: uid)
                 } label: {
-                    ZStack {
-                        Circle()
-                            .fill(AdminSurface.control)
-                            .frame(width: 36, height: 36)
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(AdminSurface.primary)
-                    }
+                    Image(systemName: "person.badge.shield.checkmark")
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(ProviderPressStyle())
-                .keyboardShortcut("r", modifiers: .command)
+                .accessibilityLabel(Language.get("AccessReview_title", alter: nil))
+                .accessibilityHint(Language.get("AccessReview_subtitle", alter: nil))
+                .accessibilityIdentifier("admin.providers.delivery")
+            } else if !isRegular {
+                Color.clear.frame(width: 44, height: 1).accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, AdminSpacing.screenMargin)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
-        .background(AdminSurface.background)
+        .foregroundStyle(AdminSurface.primaryText)
+        .buttonStyle(ProviderPressStyle())
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(AdminSurface.surface)
     }
 
     private func handleDismiss() {
@@ -432,7 +290,7 @@ public struct AdminProvidersView: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 2) {
-                        ForEach(ProviderTab.allCases, id: \.self) { tab in
+                        ForEach(visibleProviderTabs, id: \.self) { tab in
                             providerRailButton(tab, expands: true)
                         }
                     }
@@ -440,23 +298,25 @@ public struct AdminProvidersView: View {
                 }
             }
         }
-        .padding(4)
-        .background(AdminSurface.surface,
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .padding(.horizontal, AdminSpacing.screenMargin)
+        .padding(.horizontal, 4)
+        .background(AdminSurface.surface)
     }
 
     private var scrollingProviderRail: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
-                    ForEach(ProviderTab.allCases, id: \.self) { tab in
+                    ForEach(Array(visibleProviderTabs.enumerated()), id: \.element) { index, tab in
                         providerRailButton(tab, expands: false)
+                            .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
                             .id(tab)
                     }
                 }
             }
             .onAppear { proxy.scrollTo(selectedTab, anchor: .center) }
+            .onChange(of: visibleProviderTabs) { _, _ in
+                proxy.scrollTo(selectedTab, anchor: .center)
+            }
             .onChange(of: selectedTab) { _, tab in
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                     proxy.scrollTo(tab, anchor: .center)
@@ -491,20 +351,15 @@ public struct AdminProvidersView: View {
                 Text(tab.localizedTitle)
                     .font(PPBrandFont.bold(size: 12.5, relativeTo: .caption))
                     .fixedSize(horizontal: true, vertical: false)
-                Capsule()
-                    .fill(isSelected ? AdminSurface.primary : Color.clear)
-                    .frame(width: 18, height: 3)
-                    .accessibilityHidden(true)
             }
             .foregroundStyle(isSelected ? AdminSurface.primary : AdminSurface.secondaryText)
-            .padding(.horizontal, 5)
+            .padding(.horizontal, expands ? 2 : 9)
             .padding(.vertical, 6)
-            .frame(minWidth: 54, maxWidth: expands ? .infinity : nil, minHeight: 54)
-            .background(isSelected ? AdminSurface.primary.opacity(0.10) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(minWidth: 44, maxWidth: expands ? .infinity : nil, minHeight: 52)
             .contentShape(Rectangle())
         }
         .buttonStyle(ProviderPressStyle())
+        .accessibilityIdentifier("admin.providers.tab." + tab.rawValue)
         .accessibilityLabel(tab.localizedTitle)
         .accessibilityValue(pendingCount > 0 ? String(pendingCount) : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -526,7 +381,12 @@ public struct AdminProvidersView: View {
         case .features:
             AdminProviderFeaturesView(isRegular: isRegular)
         case .accounting:
-            AdminProviderAccountingView(isEmbeddedInTab: true)
+            if let ledgerReaderUID, ledgerReaderUID == Auth.auth().currentUser?.uid, PPProviderService.canViewAccounting {
+                AdminProviderAccountingView(isEmbeddedInTab: true).id(ledgerReaderUID)
+            } else {
+                Text(Language.get("Fin_Access", alter: nil))
+                    .font(AdminType.body)
+            }
         }
     }
 }
@@ -884,16 +744,16 @@ public struct AdminProviderFeaturesView: View {
         ZStack(alignment: .bottom) {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 12) {
-                    // 1. Apex Hero & Telemetry Bento Deck
-                    heroTelemetryBentoDeck
-
-                    // 2. Precision Search & Controls Deck
+                    catalogOverview
                     searchAndControlHorizon
-
-                    // 3. Dynamic Sector Carousel Bar
                     sectorCarouselBar
 
-                    // 4. Main Feature Entitlements Grid / Stack
+                    if viewModel.error != nil && !viewModel.allFeatures.isEmpty {
+                        Label(Language.get("ProviderFile_LastLoaded", alter: "تعذر التحديث. تُعرض آخر بيانات محمّلة."), systemImage: "exclamationmark.circle")
+                            .font(AdminType.footnote)
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     mainCatalogContent
                         .padding(.bottom, 40)
                 }
@@ -917,74 +777,66 @@ public struct AdminProviderFeaturesView: View {
             }
         }
         .sheet(item: $viewModel.selectedFeatureForDetail) { feature in
-            AdminFeatureInspectorSheet(feature: feature) {
+            AdminFeatureInspectorSheet(feature: feature, records: viewModel.allFeatures) {
                 viewModel.copyFeatureKey(feature.featureKey)
             }
+            .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
     }
 
-    // MARK: - 1. Hero & Telemetry Bento Deck
-    private var heroTelemetryBentoDeck: some View {
+    private var catalogOverview: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "square.grid.2x2")
-                    .font(.system(size: 23, weight: .medium))
-                    .foregroundStyle(AdminSurface.primary)
-                    .frame(width: 48, height: 48)
-                    .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(Language.get("Providers_Features_HeroTitle", alter: "دليل الصلاحيات والميزات"))
-                        .font(AdminType.title2).foregroundStyle(AdminSurface.primaryText)
-                    Text(Language.get("Providers_Features_HeroSubtitle", alter: "استعراض وتدقيق قيود وميزات الخطط المعتمدة لجميع أنواع المزودين."))
-                        .font(AdminType.footnote).foregroundStyle(AdminCommandInk.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Divider()
+            Text(Language.get("Providers_Features_HeroTitle", alter: "دليل الصلاحيات والميزات"))
+                .font(AdminType.title2)
+                .foregroundStyle(AdminSurface.primaryText)
+                .accessibilityAddTraits(.isHeader)
             if viewModel.isLoading && viewModel.allFeatures.isEmpty {
                 ProgressView()
-            } else if viewModel.error == nil {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 3), spacing: 8) {
+            } else if !viewModel.allFeatures.isEmpty {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 230 : 98), spacing: 6)], spacing: 6) {
                     catalogMetrics
                 }
-                Label(String(viewModel.sectorsCount) + " " + Language.get("types_count_word", alter: "القطاعات"), systemImage: "building.2")
-                    .font(AdminType.caption).foregroundStyle(AdminCommandInk.secondary)
+                Text(String(viewModel.sectorsCount) + " " + Language.get("types_count_word", alter: "القطاعات"))
+                    .font(AdminType.caption)
+                    .foregroundStyle(AdminCommandInk.secondary)
             }
         }
-        .padding(14)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var catalogMetrics: some View {
-        telemetryPill(title: Language.get("total_features_word", alter: "الإجمالي"), value: viewModel.totalCount, icon: "square.grid.2x2", selected: viewModel.activeFilter == .all && viewModel.selectedProviderType == nil) {
+        telemetryPill(title: Language.get("total_features_word", alter: "الإجمالي"), value: viewModel.totalCount, selected: viewModel.activeFilter == .all && viewModel.selectedProviderType == nil) {
             viewModel.activeFilter = .all
             viewModel.selectedProviderType = nil
         }
-        telemetryPill(title: Language.get("active_features_word", alter: "المفعلة"), value: viewModel.activeCount, icon: "checkmark.circle", selected: viewModel.activeFilter == .activeOnly) {
+        telemetryPill(title: Language.get("active_features_word", alter: "المفعلة"), value: viewModel.activeCount, selected: viewModel.activeFilter == .activeOnly) {
             viewModel.activeFilter = viewModel.activeFilter == .activeOnly ? .all : .activeOnly
         }
-        telemetryPill(title: Language.get("limits_count_word", alter: "القيود"), value: viewModel.limitsCount, icon: "gauge.with.needle", selected: viewModel.activeFilter == .limitsOnly) {
+        telemetryPill(title: Language.get("limits_count_word", alter: "القيود"), value: viewModel.limitsCount, selected: viewModel.activeFilter == .limitsOnly) {
             viewModel.activeFilter = viewModel.activeFilter == .limitsOnly ? .all : .limitsOnly
         }
     }
 
-    private func telemetryPill(title: String, value: Int, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func telemetryPill(title: String, value: Int, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 4) {
-                Image(systemName: icon).font(.system(size: 14, weight: .medium))
-                Text(String(value)).font(AdminType.title2).monospacedDigit()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(String(value)).font(AdminType.headline).monospacedDigit()
                 Text(title).font(AdminType.captionBold).fixedSize(horizontal: false, vertical: true)
-            }.frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-                .padding(9)
-                .foregroundStyle(selected ? Color.white : AdminSurface.primaryText)
-                .background(selected ? AdminSurface.primary : AdminSurface.control, in: RoundedRectangle(cornerRadius: 11))
-        }.buttonStyle(ProviderPressStyle())
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            .foregroundStyle(selected ? AdminSurface.primary : AdminSurface.primaryText)
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(alignment: .bottom) {
+                if selected { Capsule().fill(AdminSurface.primary).frame(height: 2).padding(.horizontal, 10) }
+            }
+        }
+        .buttonStyle(ProviderPressStyle())
+        .accessibilityLabel(title)
+        .accessibilityValue(String(value))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    // MARK: - 2. Precision Search & Controls Deck
     private var searchAndControlHorizon: some View {
         HStack(spacing: 10) {
             // Search Bar Field
@@ -1021,7 +873,7 @@ public struct AdminProviderFeaturesView: View {
                     .background(AdminSurface.primary.opacity(0.10), in: Capsule())
             }
             .padding(.horizontal, 12)
-            .frame(height: 44)
+            .frame(minHeight: 44)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(AdminSurface.control)
@@ -1300,9 +1152,9 @@ private struct AdminFeatureCardView: View {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: feature.sectorIcon)
                             .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(feature.sectorColor)
+                            .foregroundStyle(AdminSurface.primaryText)
                             .frame(width: 38, height: 38)
-                            .background(feature.sectorColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
+                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 11))
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(feature.localizedTitle).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
@@ -1310,7 +1162,7 @@ private struct AdminFeatureCardView: View {
                                 .font(AdminType.caption).foregroundStyle(AdminCommandInk.secondary)
                         }.fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                        Image(systemName: "chevron.forward")
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(AdminCommandInk.secondary)
                             .accessibilityHidden(true)
                     }
@@ -1364,11 +1216,12 @@ private struct AdminFeatureCardView: View {
 
 private struct AdminFeatureInspectorSheet: View {
     let feature: ProviderFeatureModel
+    let records: [ProviderFeatureModel]
     let onCopyKey: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
 
-    private var planState: String {
+    private func planState(for feature: ProviderFeatureModel) -> String {
         switch feature.planStatus.lowercased() {
         case "active": return Language.get("Providers_Status_Active", alter: "نشط")
         case "inactive", "disabled": return Language.get("Providers_Status_Inactive", alter: "معطل")
@@ -1386,9 +1239,9 @@ private struct AdminFeatureInspectorSheet: View {
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: feature.sectorIcon)
                             .font(.system(size: 24, weight: .semibold))
-                            .foregroundStyle(feature.sectorColor)
+                            .foregroundStyle(AdminSurface.primaryText)
                             .frame(width: 52, height: 52)
-                            .background(feature.sectorColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 15))
+                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 15))
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 5) {
                             Text(feature.localizedTitle).font(AdminType.title2).foregroundStyle(AdminSurface.primaryText)
@@ -1412,8 +1265,9 @@ private struct AdminFeatureInspectorSheet: View {
                         Divider()
                         specRow(title: Language.get("Providers_Limit_Title", alter: "سقف الاستخدام والقيود"), value: feature.isUnlimited ? Language.get("unlimited_limit", alter: "غير محدود") : feature.limitValue, icon: "gauge.with.needle")
                         Divider()
-                        specRow(title: Language.get("Providers_Plan_Status", alter: "حالة الخطة"), value: planState, icon: "checkmark.shield")
+                        specRow(title: Language.get("Providers_Plan_Status", alter: "حالة الخطة"), value: planState(for: feature), icon: "checkmark.shield")
                     }.padding(16).background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
+                    planComparison
                     VStack(alignment: .leading, spacing: 10) {
                         Text(Language.get("Providers_FeatureKey_Title", alter: "المفتاح البرمجي للصلاحية"))
                             .font(AdminType.captionBold).foregroundStyle(AdminCommandInk.secondary)
@@ -1440,6 +1294,36 @@ private struct AdminFeatureInspectorSheet: View {
         }
         .background(AdminSurface.background)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+    }
+
+    // Only compare actual feature records. Missing plan data cannot establish a denial.
+    @ViewBuilder private var planComparison: some View {
+        let matches = records.filter { $0.featureKey == feature.featureKey && $0.planID != feature.planID }
+            .sorted { $0.localizedPlanName.localizedStandardCompare($1.localizedPlanName) == .orderedAscending }
+        if !matches.isEmpty {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                Text(Language.get("ProviderFile_OtherPlans", alter: "الميزة في الباقات الأخرى"))
+                    .font(AdminType.headline).accessibilityAddTraits(.isHeader)
+                ForEach(matches) { entry in
+                    Divider()
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(entry.localizedPlanName).font(AdminType.calloutBold)
+                        Text(entry.localizedProviderType + " · " + planState(for: entry))
+                            .font(AdminType.caption).foregroundStyle(AdminCommandInk.secondary)
+                        let state = entry.enabled ? Language.get("Providers_Status_Active", alter: "نشط") : Language.get("Providers_Status_Inactive", alter: "معطل")
+                        let limit = entry.isUnlimited ? Language.get("unlimited_limit", alter: "غير محدود") : entry.limitValue
+                        Label(entry.enabled ? state + " · " + limit : state,
+                              systemImage: entry.enabled ? "checkmark.circle" : "pause.circle")
+                            .font(AdminType.captionBold)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .foregroundStyle(AdminSurface.primaryText)
+            .padding(16)
+            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
+        }
     }
 
     private func specRow(title: String, value: String, icon: String) -> some View {
@@ -1787,7 +1671,7 @@ final class ProviderApplicationsViewModel: ObservableObject {
     private func selectPendingDeepLinkApplicationIfAvailable() {
         guard let pending = pendingDeepLinkApplicationID else { return }
         guard let match = applications.first(where: {
-            $0.applicationID == pending
+            $0.applicationID == pending || $0.profileId == pending
         }) else { return }
         selectedDetailApp = match
         pendingDeepLinkApplicationID = nil
@@ -1959,6 +1843,8 @@ final class ProviderApplicationsViewModel: ObservableObject {
 // MARK: - Reimagined Provider Applications Queue Screen
 
 struct AdminProviderApplicationsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject var viewModel: ProviderApplicationsViewModel
     var isRegular: Bool = false
     var initialApplicationID: String? = nil
@@ -1999,13 +1885,13 @@ struct AdminProviderApplicationsView: View {
                             .padding(.bottom, 48)
                         }
                     }
-                    .frame(width: 410)
+                    .frame(minWidth: 320, idealWidth: 360, maxWidth: 395)
                     .background(AdminSurface.background)
                     .overlay(
                         Rectangle()
                             .fill(Color(uiColor: .ppSurfaceBorder).opacity(0.65))
                             .frame(width: 1),
-                        alignment: Language.isRTL() ? .leading : .trailing
+                        alignment: .trailing
                     )
 
                     // Right Wing: Live Application Dossier Inspector
@@ -2016,13 +1902,13 @@ struct AdminProviderApplicationsView: View {
                                 viewModel: viewModel,
                                 isPushMode: false,
                                 onBack: {
-                                    withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                                         viewModel.selectedDetailApp = nil
                                     }
                                 }
                             )
                             .id(selectedApp.id)
-                            .transition(.opacity.combined(with: .move(edge: Language.isRTL() ? .leading : .trailing)))
+                            .transition(reduceMotion ? .identity : .opacity)
                         } else {
                             emptyInspectorPlaceholder
                         }
@@ -2094,6 +1980,7 @@ struct AdminProviderApplicationsView: View {
         )
         .sheet(item: $viewModel.reviewTargetApp) { app in
             ProviderReviewDecisionSheet(application: app, viewModel: viewModel)
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
         .alert(Language.get("Providers_Batch_AssignReviewer", alter: "تعيين مراجع"), isPresented: $showAssignReviewerAlert) {
             TextField(Language.get("Providers_Batch_EnterReviewerUid", alter: "معرّف المراجع"), text: $reviewerUidInput)
@@ -2175,18 +2062,23 @@ struct AdminProviderApplicationsView: View {
 
             if viewModel.isLoading && viewModel.applications.isEmpty {
                 ProgressView().frame(maxWidth: .infinity, alignment: .center)
-            } else if viewModel.error == nil {
-                if !viewModel.applications.isEmpty { distributionSpectrum }
             }
 
-            // Status counters are the filters; no duplicated status rail.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 6, alignment: .top)], spacing: 6) {
-                ForEach([ProviderApplicationsViewModel.AppFilter.all, .pending, .approved, .changesRequested, .resubmitted, .rejected], id: \.self) { filter in
-                    statusControl(filter)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach([ProviderApplicationsViewModel.AppFilter.all, .pending, .approved, .changesRequested, .resubmitted, .rejected], id: \.self) { filter in
+                            statusControl(filter).id(filter)
+                        }
+                    }
+                }
+                .onAppear { proxy.scrollTo(viewModel.selectedFilter, anchor: .center) }
+                .onChange(of: viewModel.selectedFilter) { _, newValue in
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                        proxy.scrollTo(newValue, anchor: .center)
+                    }
                 }
             }
-
-            Divider()
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { applicationSearchField; batchToggle }
                 VStack(alignment: .leading, spacing: 6) { applicationSearchField; batchToggle }
@@ -2216,73 +2108,34 @@ struct AdminProviderApplicationsView: View {
         }
     }
 
-    private func statusColor(_ filter: ProviderApplicationsViewModel.AppFilter) -> Color {
-        switch filter {
-        case .pending, .changesRequested: return ProviderTheme.pending
-        case .approved: return ProviderTheme.approved
-        case .rejected: return ProviderTheme.rejected
-        default: return AdminSurface.primary
-        }
-    }
-
     private func statusControl(_ filter: ProviderApplicationsViewModel.AppFilter) -> some View {
         let selected = viewModel.selectedFilter == filter
-        let color = statusColor(filter)
+        let unavailable = viewModel.error != nil || (viewModel.isLoading && viewModel.applications.isEmpty)
+        let count = unavailable ? "—" : String(statusCount(filter))
         return Button {
+            guard !selected else { return }
             UISelectionFeedbackGenerator().selectionChanged()
             viewModel.selectedFilter = filter
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 4) {
-                    Image(systemName: filter.icon)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(color)
-                        .accessibilityHidden(true)
-                    Spacer(minLength: 0)
-                    if selected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(AdminSurface.primary)
-                            .accessibilityHidden(true)
-                    }
-                }
-                Text(viewModel.error != nil || (viewModel.isLoading && viewModel.applications.isEmpty) ? "—" : String(statusCount(filter)))
-                    .font(AdminType.title2).monospacedDigit()
-                    .foregroundStyle(AdminSurface.primaryText)
-                Text(filter.localizedTitle)
-                    .font(AdminType.caption2Bold)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                Text(filter.localizedTitle).font(AdminType.captionBold)
+                Text(count).font(AdminType.caption).monospacedDigit()
             }
-            .padding(8)
-            .frame(maxWidth: .infinity, minHeight: 65, alignment: .topLeading)
-            .background(selected ? AdminSurface.primary.opacity(0.10) : AdminSurface.control, in: RoundedRectangle(cornerRadius: 11))
-            .overlay(RoundedRectangle(cornerRadius: 11)
-                .strokeBorder(selected ? AdminSurface.primary : Color.clear, lineWidth: 1))
+            .fixedSize(horizontal: true, vertical: false)
+            .foregroundStyle(selected ? AdminSurface.primary : AdminSurface.primaryText)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(selected ? AdminSurface.primary.opacity(0.09) : AdminSurface.control,
+                        in: RoundedRectangle(cornerRadius: 12))
+            .overlay(alignment: .bottom) {
+                if selected { Capsule().fill(AdminSurface.primary).frame(height: 2).padding(.horizontal, 10) }
+            }
         }
         .buttonStyle(ProviderPressStyle())
+        .accessibilityLabel(filter.localizedTitle)
+        .accessibilityValue(count)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("admin.providers.status." + filter.rawValue)
-    }
-
-    private var distributionSpectrum: some View {
-        let total = viewModel.applications.count
-        let other = max(0, total - viewModel.pendingCount - viewModel.approvedCount - viewModel.rejectedCount)
-        let segments: [(Int, Color)] = [(viewModel.pendingCount, ProviderTheme.pending),
-                                        (viewModel.approvedCount, ProviderTheme.approved),
-                                        (viewModel.rejectedCount, ProviderTheme.rejected),
-                                        (other, AdminCommandInk.tertiary)]
-        return GeometryReader { proxy in
-            HStack(spacing: 0) {
-                ForEach(segments.indices, id: \.self) { index in
-                    Rectangle().fill(segments[index].1)
-                        .frame(width: proxy.size.width * CGFloat(segments[index].0) / CGFloat(max(1, total)))
-                }
-            }
-        }
-        .frame(height: 5)
-        .clipShape(Capsule())
-        .accessibilityHidden(true)
     }
 
     private var totalApplicationsLabel: some View {
@@ -2323,7 +2176,7 @@ struct AdminProviderApplicationsView: View {
     private var batchToggle: some View {
         Button {
             UISelectionFeedbackGenerator().selectionChanged()
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { viewModel.toggleBatchMode() }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { viewModel.toggleBatchMode() }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: viewModel.isBatchMode ? "checkmark.circle.fill" : "checklist")
@@ -2433,7 +2286,7 @@ struct AdminProviderApplicationsView: View {
                         }
                     ) {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                             viewModel.selectedDetailApp = app
                         }
                     } onReviewAction: {
@@ -2476,7 +2329,7 @@ struct AdminProviderApplicationsView: View {
             }) ?? viewModel.filteredApps.first {
                 Button {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                         viewModel.selectedDetailApp = firstPending
                     }
                 } label: {
@@ -2682,190 +2535,78 @@ private struct PPProviderApplicationCard: View {
         let dateText = resolvedDateText
         let isPending = application.status.lowercased() == "pending" || application.status.lowercased() == "under_review" || application.status.isEmpty
         
-        VStack(alignment: .leading, spacing: 10) {
-        Button(action: {
-            if isBatchMode {
-                onToggleBatchSelect?()
-            } else {
-                onTap()
-            }
-        }) {
-            VStack(alignment: .leading, spacing: 12) {
-                // Top Header Row: (Batch Checkbox) + Emblem + Name + Type + Status Pill
-                HStack(alignment: .center, spacing: 12) {
-                    if isBatchMode {
-                        ZStack {
-                                Circle()
-                                    .strokeBorder(isBatchSelected ? AdminSurface.primary : Color(uiColor: .ppSurfaceBorder), lineWidth: 1.5)
-                                    .frame(width: 22, height: 22)
-                                if isBatchSelected {
-                                    Circle()
-                                        .fill(AdminSurface.primary)
-                                        .frame(width: 22, height: 22)
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(.white)
-                                }
-                            }
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                if isBatchMode { onToggleBatchSelect?() } else { onTap() }
+            } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: isBatchMode ? (isBatchSelected ? "checkmark.circle.fill" : "circle") : typeInfo.icon)
+                        .font(.headline)
+                        .foregroundStyle(isBatchSelected ? AdminSurface.primary : AdminSurface.primaryText)
+                        .frame(width: 36, height: 36)
+                        .background(AdminSurface.control, in: Circle())
                         .accessibilityHidden(true)
-                    }
-                    
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(statusTone.color.opacity(0.12))
-                            .frame(width: 46, height: 46)
-                        Image(systemName: typeInfo.icon)
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(statusTone.color)
-                    }
-                    
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 5) {
                         Text(name)
                             .font(PPBrandFont.bold(size: 18, relativeTo: .headline))
                             .foregroundStyle(AdminSurface.primaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                        
-                        HStack(spacing: 6) {
-                            Text(typeInfo.text)
-                                .font(AdminType.caption2Bold)
-                                .foregroundStyle(AdminSurface.primary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(AdminSurface.primary.opacity(0.10), in: Capsule(style: .continuous))
-                            
-                            if let city = resolvedCity, !city.isEmpty {
-                                Text("•")
-                                    .font(.system(size: 8, weight: .bold))
-                                    .foregroundStyle(AdminCommandInk.tertiary)
-                                Text(city)
-                                    .font(AdminType.caption2)
-                                    .foregroundStyle(AdminCommandInk.secondary)
+                        Text([typeInfo.text, resolvedCity ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(AdminType.footnote)
+                        Label(statusTone.text, systemImage: statusTone.symbol)
+                            .font(AdminType.captionBold)
+                            .foregroundStyle(AdminSurface.primaryText)
+                        Text(isOrganization ? dateText : "\u{2068}\(shortenedID)\u{2069} · \(dateText)")
+                            .font(AdminType.caption).monospacedDigit()
+                        if !isOrganization {
+                            if application.resubmissionCount > 1 {
+                                Label(String(application.resubmissionCount) + " × " + Language.get("Providers_Resubmitted", alter: "معاد تقديمه"), systemImage: "arrow.counterclockwise")
+                                    .font(AdminType.caption)
+                            }
+                            if !application.reviewedBy.isEmpty {
+                                Label(application.reviewedBy, systemImage: "person.crop.circle")
+                                    .font(AdminType.caption)
+                            }
+                            if !application.tags.isEmpty {
+                                Text(application.tags.prefix(2).map { "#" + $0 }.joined(separator: "  "))
+                                    .font(AdminType.caption)
                             }
                         }
                     }
-                    
-                    Spacer(minLength: 4)
-                    
-                    // Status Badge
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(statusTone.color)
-                            .frame(width: 6, height: 6)
-                        Text(statusTone.text)
-                            .font(AdminType.caption2Bold)
-                            .foregroundStyle(statusTone.color)
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(statusTone.color.opacity(0.12), in: Capsule(style: .continuous))
-                }
-                
-                // Telemetry Badges (Tags, Reviewer, High Resubmissions)
-                if !isOrganization && (!application.tags.isEmpty || !application.reviewedBy.isEmpty || application.resubmissionCount > 1) {
-                    HStack(spacing: 5) {
-                        if application.resubmissionCount > 1 {
-                            HStack(spacing: 3) {
-                                Image(systemName: "arrow.counterclockwise")
-                                    .font(.system(size: 9, weight: .bold))
-                                Text("\(application.resubmissionCount)x")
-                                    .font(AdminType.caption2Bold)
-                            }
-                            .foregroundStyle(Color(uiColor: .ppWarning))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(uiColor: .ppWarning).opacity(0.12), in: Capsule())
-                        }
-                        if !application.reviewedBy.isEmpty {
-                            HStack(spacing: 3) {
-                                Image(systemName: "person.badge.shield.checkmark.fill")
-                                    .font(.system(size: 9))
-                                Text(application.reviewedBy)
-                                    .font(AdminType.caption2)
-                                    .lineLimit(1)
-                            }
-                            .foregroundStyle(AdminSurface.primary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(AdminSurface.primary.opacity(0.08), in: Capsule())
-                        }
-                        ForEach(application.tags.prefix(2), id: \.self) { tag in
-                            Text("#\(tag)")
-                                .font(AdminType.caption2Bold)
-                                .foregroundStyle(AdminCommandInk.secondary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(AdminSurface.control, in: Capsule())
-                        }
-                    }
-                }
-                
-                Divider()
-                    .background(Color(uiColor: .ppSurfaceBorder).opacity(0.5))
-                
-                // Bottom Telemetry Row: ID Pill + Date + Chevron / Review CTA
-                HStack(alignment: .center, spacing: 8) {
-                    // ID Pill with 1-tap copy
-                    HStack(spacing: 4) {
-                        Image(systemName: "number")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(AdminCommandInk.tertiary)
-                        Text(shortenedID)
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(AdminCommandInk.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !isBatchMode {
+                        Image(systemName: "chevron.forward")
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(AdminCommandInk.secondary)
+                            .padding(.top, 10)
+                            .accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    
-                    Text("•")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(AdminCommandInk.tertiary)
-                    
-                    HStack(spacing: 3) {
-                        Image(systemName: "calendar")
-                            .font(.system(size: 10))
-                            .foregroundStyle(AdminCommandInk.tertiary)
-                        Text(dateText)
-                            .font(AdminType.caption2)
-                            .foregroundStyle(AdminCommandInk.secondary)
-                    }
-                    
-                    Spacer()
-                    
-                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(AdminCommandInk.secondary)
-                        .accessibilityHidden(true)
                 }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(ProviderPressStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isBatchSelected ? .isSelected : [])
-        if isPending && application.providerType != "organization" {
-            Button(action: { onReviewAction() }) {
-                Label(Language.get("Providers_Decide", alter: "اتخاذ القرار"), systemImage: "checkmark.seal")
-                    .font(AdminType.captionBold)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(ProviderTheme.pending.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(ProviderPressStyle())
-        }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits((isBatchMode ? isBatchSelected : isSelected) ? .isSelected : [])
+            if isPending && !isOrganization && !isBatchMode {
+                Divider()
+                Button(action: { onReviewAction() }) {
+                    Text(Language.get("Providers_Decide", alter: "اتخاذ القرار"))
+                        .font(AdminType.calloutBold)
+                        .foregroundStyle(AdminSurface.primary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(ProviderPressStyle())
+            }
         }
         .padding(14)
-        .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(isSelected ? AdminSurface.primary.opacity(0.08) : AdminSurface.surface)
-
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(isSelected ? AdminSurface.primary : Color.clear, lineWidth: 1)
-            )
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16)
+            .strokeBorder((isBatchMode ? isBatchSelected : isSelected) ? AdminSurface.primary : AdminSurface.hairline, lineWidth: 1))
     }
-    
+
     private var resolvedName: String {
         ProviderApplicationsViewModel.resolveDisplayName(for: application)
     }
@@ -2923,6 +2664,7 @@ public struct AdminProviderApplicationDetailView: View {
     var onBack: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingReviewSheet = false
     @State private var copiedField: String? = nil
     @State private var selectedInspectionDoc: PPDocumentInspectionItem? = nil
@@ -2930,6 +2672,7 @@ public struct AdminProviderApplicationDetailView: View {
     @State private var isLoadingSubscription: Bool = false
     @State private var subscriptionError: String? = nil
     @State private var activeSubscriptionActionItem: SubscriptionActionItem? = nil
+    @State private var showingFinance = false
     @State private var showingAdvancedSubscriptionDossier: Bool = false
     @State private var organizationTermRefresh = 0
     @State private var subscriptionSuccessBanner: String? = nil
@@ -3008,9 +2751,11 @@ public struct AdminProviderApplicationDetailView: View {
         }
         .sheet(isPresented: $showingReviewSheet) {
             ProviderReviewDecisionSheet(application: application, viewModel: viewModel)
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
         .sheet(item: $selectedInspectionDoc) { docItem in
             PPDocumentInspectionSheet(application: application, documentItem: docItem, viewModel: viewModel)
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
         .sheet(item: $activeSubscriptionActionItem) { actionItem in
             ProviderSubscriptionActionSheet(
@@ -3030,6 +2775,12 @@ public struct AdminProviderApplicationDetailView: View {
                     }
                 }
             )
+            .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+            .environment(\.locale, Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA"))
+        }
+        .sheet(isPresented: $showingFinance) {
+            AdminProviderAccountingView(initialProviderID: application.userId, initialProfile: resolvedProfileId,
+                                        onDismiss: { showingFinance = false })
         }
         .sheet(isPresented: $showingAdvancedSubscriptionDossier, onDismiss: {
             if application.providerType == "organization" { organizationTermRefresh += 1 }
@@ -3038,6 +2789,7 @@ public struct AdminProviderApplicationDetailView: View {
             PPSSubscriptionDetailWrapper(profileId: resolvedProfileId, actorUid: actorUid) {
                 loadSubscription()
             }
+            .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
@@ -3093,6 +2845,12 @@ public struct AdminProviderApplicationDetailView: View {
             
             Spacer(minLength: 4)
             
+            if application.status == "approved", !application.userId.isEmpty,
+               PPProviderService.canViewAccounting {
+                Button { showingFinance = true } label: {
+                    Image(systemName: "banknote").frame(width: 44, height: 44)
+                }.accessibilityLabel(Language.get("Fin_Accounting", alter: ""))
+            }
             // Status Tag in Navigation Header
             HStack(spacing: 5) {
                 Circle()
@@ -3118,91 +2876,59 @@ public struct AdminProviderApplicationDetailView: View {
 
     // MARK: - iPhone Layout Stack
     private var iphoneDossierLayout: some View {
-        LazyVStack(spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 18) {
             heroDossierCard
-            identifiersMatrix
-            applicantAndBusinessSection
-            commercialSection
-            documentsInspectionSection
-            planSection
+            if isPending {
+                documentsInspectionSection
+                commercialSection
+                planSection
+            } else {
+                planSection
+                documentsInspectionSection
+                commercialSection
+            }
             reviewHistorySection
+            applicantAndBusinessSection
+            identifiersMatrix
         }
     }
 
-    // MARK: - iPad 2-Column Asymmetric Flight Deck
     private var ipadDossierLayout: some View {
-        HStack(alignment: .top, spacing: 18) {
-            // Leading Wing (410pt): Identity, Quick Contact, Review History & Action Dock
-            VStack(spacing: 16) {
+        HStack(alignment: .top, spacing: 20) {
+            VStack(alignment: .leading, spacing: 16) {
                 heroDossierCard
-                if isPending {
-                    decisionCardIPad
-                }
+                if isPending { reviewButton }
                 reviewHistorySection
             }
-            .frame(width: 410)
-
-            // Trailing Wing (Flexible): Identifiers, Commercial Credentials, Documents, Plans & Contact Details
-            VStack(spacing: 16) {
-                identifiersMatrix
-                commercialSection
-                documentsInspectionSection
+            .frame(minWidth: 270, idealWidth: 320, maxWidth: 360)
+            VStack(alignment: .leading, spacing: 16) {
+                if isPending { documentsInspectionSection }
                 planSection
+                if !isPending { documentsInspectionSection }
+                commercialSection
                 applicantAndBusinessSection
+                identifiersMatrix
             }
             .frame(maxWidth: .infinity)
         }
     }
 
-    private var decisionCardIPad: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(ProviderTheme.pending)
-                Text(Language.get("Providers_Decision_Title", alter: "اتخاذ القرار الإداري"))
-                    .font(AdminType.caption2Bold)
-                    .foregroundStyle(AdminCommandInk.secondary)
-            }
-
-            Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                showingReviewSheet = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 16, weight: .bold))
-                    Text(Language.get("Providers_TakeDecision_CTA", alter: "إصدار القرار الإداري الآن"))
-                        .font(AdminType.headline)
-                }
+    private var reviewButton: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            showingReviewSheet = true
+        } label: {
+            Text(Language.get("Providers_TakeDecision_CTA", alter: "مراجعة القرار"))
+                .font(AdminType.headline)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 50)
                 .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(
-                    LinearGradient(
-                        colors: [ProviderTheme.pending, ProviderTheme.pending.opacity(0.85)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .shadow(color: ProviderTheme.pending.opacity(0.30), radius: 8, x: 0, y: 3)
-            }
-            .buttonStyle(ProviderPressStyle())
+                .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 14))
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(AdminSurface.surface)
-                .shadow(color: Color.black.opacity(0.03), radius: 6, x: 0, y: 2)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(ProviderTheme.pending.opacity(0.35), lineWidth: 0.75)
-        )
+        .buttonStyle(ProviderPressStyle())
+        .accessibilityIdentifier("admin.providers.review")
     }
-    
-    // MARK: - Hero Dossier Card
-    
+
     private var heroDossierCard: some View {
         let statusTone = ProviderTheme.tone(for: application.status)
         let typeInfo = ProviderTheme.localizedType(application.providerType)
@@ -3210,88 +2936,39 @@ public struct AdminProviderApplicationDetailView: View {
         let phone = (application.form["phone"] as? String) ?? (application.userSummary["phone"] as? String) ?? ""
         let email = (application.form["email"] as? String) ?? (application.userSummary["email"] as? String) ?? ""
         
-        return VStack(spacing: 14) {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(statusTone.color.opacity(0.14))
-                        .frame(width: 58, height: 58)
-                    Image(systemName: typeInfo.icon)
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(statusTone.color)
-                }
-                
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(Language.get("Providers_Applicant_Title", alter: "طلب انضمام مقدم خدمة"))
-                            .font(AdminType.caption2Bold)
-                            .foregroundStyle(AdminCommandInk.secondary)
-                        
-                        if application.status.lowercased() == "approved" {
-                            Image(systemName: "checkmark.seal.fill")
-                                .font(.system(size: 13))
-                                .foregroundStyle(ProviderTheme.approved)
-                        }
-                    }
-                    
-                    Text(name)
-                        .font(PPBrandFont.bold(size: 20, relativeTo: .title3))
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    
-                    Text(typeInfo.text)
-                        .font(AdminType.caption1)
-                        .foregroundStyle(AdminSurface.primary)
-                }
-                
-                Spacer(minLength: 4)
+        return VStack(spacing: 12) {
+            VStack(spacing: 6) {
+                Image(systemName: typeInfo.icon)
+                    .font(.title2.weight(.medium))
+                    .foregroundStyle(AdminSurface.surface)
+                    .frame(width: 60, height: 60)
+                    .background(AdminSurface.primaryText, in: Circle())
+                    .accessibilityHidden(true)
+                Text(name)
+                    .font(PPBrandFont.bold(size: 27, relativeTo: .title2))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+                Text(typeInfo.text)
+                    .font(AdminType.callout)
+                    .foregroundStyle(AdminCommandInk.secondary)
+                Label(statusTone.text, systemImage: statusTone.symbol)
+                    .font(AdminType.captionBold)
+                    .foregroundStyle(AdminSurface.primaryText)
             }
-            
-            // Status Banner Capsule
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(statusTone.color)
-                    .frame(width: 8, height: 8)
-                Text(statusTone.text)
-                    .font(AdminType.headline)
-                    .foregroundStyle(statusTone.color)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(9)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(statusTone.color.opacity(0.10))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(statusTone.color.opacity(0.30), lineWidth: 0.75)
-            )
-            
-            // Next Move Guidance Banner
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: nextMoveIcon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(statusTone.color)
-                    .padding(.top, 2)
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("NextAction", alter: "الإجراء والخطوة التالية:"))
-                        .font(AdminType.caption2Bold)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                    Text(nextMoveText)
-                        .font(AdminType.caption1)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            Divider()
+            Label(nextMoveText, systemImage: nextMoveIcon)
+                .font(AdminType.footnote)
+                .foregroundStyle(AdminCommandInk.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             // Direct Contact Launchpad (Call, WhatsApp, Email)
-            HStack(spacing: 8) {
+            let contacts = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            contacts {
                 if !phone.isEmpty && phone != "—" {
                     let cleanPhone = phone.replacingOccurrences(of: " ", with: "")
                     if let telURL = URL(string: "tel://\(cleanPhone)") {
@@ -3900,17 +3577,13 @@ public struct AdminProviderApplicationDetailView: View {
     private var planSection: some View {
         let partner = subscriptionWorkspace?["partner"] as? [String: Any]
         let sub = partner?["subscription"] as? [String: Any]
-        let planSnapshot = (sub?["planSnapshot"] as? [String: Any]) ?? (application.planSnapshot as? [String: Any] ?? [:])
+        let snapshot = sub?["planSnapshot"] as? [String: Any]
         let rawStatus = (partner?["status"] as? String) ?? (sub?["status"] as? String) ?? "unverified"
         let statusTone = subscriptionStatusTone(for: rawStatus)
-        
-        let planName = localizedPlanName(planSnapshot["name"]) ?? (application.planId.isEmpty ? "—" : application.planId)
-        let commission = (planSnapshot["commissionRate"] as? Double) ?? (planSnapshot["platformCommissionRate"] as? Double) ?? 0
-        let price = (planSnapshot["price"] as? Double) ?? (planSnapshot["priceAmount"] as? Double) ?? (planSnapshot["price"] as? NSNumber)?.doubleValue ?? 0
-        let currency = (planSnapshot["currency"] as? String) ?? "QAR"
-        let billingInterval = (planSnapshot["billingInterval"] as? String) ?? "monthly"
-        let intervalText = localizedBillingInterval(billingInterval)
-        
+        let verified = partner != nil && subscriptionError == nil && !isLoadingSubscription
+        let terms = ProviderFileTerms(snapshot ?? [:])
+        let recordedName = localizedPlanName(application.planSnapshot["name"]) ?? application.planId
+
         let rawAllowed = partner?["allowedActions"] as? [String] ?? []
         let effectiveAllowedActions = !isLoadingSubscription && subscriptionError == nil &&
             (subscriptionWorkspace?["canManage"] as? Bool == true)
@@ -3934,7 +3607,7 @@ public struct AdminProviderApplicationDetailView: View {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(AdminCommandInk.secondary)
-                            .padding(6)
+                            .frame(width: 44, height: 44)
                             .background(AdminSurface.control, in: Circle())
                     }
                     .buttonStyle(ProviderPressStyle())
@@ -3964,108 +3637,35 @@ public struct AdminProviderApplicationDetailView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 
-                // Top Row: Plan Name, Sparkle Icon, Status Badge
-                HStack(alignment: .center, spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(statusTone.color.opacity(0.12))
-                            .frame(width: 44, height: 44)
-                        Image(systemName: statusTone.symbol)
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(statusTone.color)
-                    }
-                    
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(planName)
-                            .font(AdminType.headline)
-                            .foregroundStyle(AdminSurface.primaryText)
-                        
-                        Text(partner == nil || subscriptionError != nil ? Language.get("V10_Provider_Unverified", alter: "غير متحقق") : intervalText)
-                            .font(AdminType.caption2)
-                            .foregroundStyle(AdminCommandInk.secondary)
-                    }
-                    
-                    Spacer()
-                    
-                    // Live Status Capsule
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(statusTone.color)
-                            .frame(width: 6, height: 6)
-                        Text(statusTone.text)
-                            .font(AdminType.caption2Bold)
-                            .foregroundStyle(statusTone.color)
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(statusTone.color.opacity(0.12), in: Capsule(style: .continuous))
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .strokeBorder(statusTone.color.opacity(0.25), lineWidth: 0.75)
-                    )
-                }
-                
-                // Terms & Dates Grid
-                HStack(spacing: 12) {
-                    // Commercial Rate Metric Card
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Language.get("Providers_CommercialTerms", alter: "العمولة / الرسوم"))
-                            .font(AdminType.caption2)
-                            .foregroundStyle(AdminCommandInk.secondary)
-                        
-                        if partner == nil || subscriptionError != nil {
-                            Text(Language.get("V10_Provider_Unverified", alter: "غير متحقق"))
-                                .font(AdminType.captionBold).foregroundStyle(AdminCommandInk.secondary)
-                        } else if commission > 0 {
-                            Text("\(String(format: "%.1f", commission))% " + Language.get("Commission", alter: "عمولة"))
-                                .font(AdminType.calloutBold)
-                                .foregroundStyle(ProviderTheme.approved)
-                        } else if price > 0 {
-                            Text("\(String(format: "%.2f", price)) \(currency)")
-                                .font(AdminType.calloutBold)
-                                .foregroundStyle(AdminSurface.primary)
-                        } else {
-                            Text(Language.get("Providers_ZeroCommission", alter: "بدون عمولة / مجاني"))
-                                .font(AdminType.calloutBold)
-                                .foregroundStyle(AdminSurface.primaryText)
+                VStack(alignment: .leading, spacing: 10) {
+                    if verified, snapshot != nil {
+                        Text(terms.title).font(AdminType.title2).accessibilityAddTraits(.isHeader)
+                        Label(statusTone.text, systemImage: statusTone.symbol)
+                            .font(AdminType.captionBold)
+                        Divider()
+                        fileFact(Language.get("ProviderFile_Fee", alter: "الرسوم"), terms.fee)
+                        fileFact(Language.get("Commission", alter: "عمولة"), terms.commission)
+                        fileFact(Language.get("PartnerSub_Period", alter: "مدة الاشتراك"), terms.period)
+                        if let expiry = sub?["expiresAt"], !(expiry is NSNull) {
+                            fileFact(Language.get("PartnerSub_TermEnds", alter: "تنتهي المدة"), formatSubscriptionDate(expiry))
                         }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(AdminSurface.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    
-                    // Period / Dates Metric Card
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Language.get("Providers_SubscriptionPeriod", alter: "فترة الصلاحية"))
-                            .font(AdminType.caption2)
-                            .foregroundStyle(AdminCommandInk.secondary)
-                        
-                        if partner == nil || subscriptionError != nil {
-                            Text(Language.get("V10_Provider_Unverified", alter: "غير متحقق"))
-                                .font(AdminType.captionBold).foregroundStyle(AdminCommandInk.secondary)
-                        } else if let expiresAt = sub?["expiresAt"], !(expiresAt is NSNull) {
-                            Text(formatSubscriptionDate(expiresAt))
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundStyle(AdminSurface.primaryText)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        } else {
-                            Text(Language.get("PartnerSub_NoEnd", alter: "غير محددة المدة"))
-                                .font(AdminType.captionBold)
-                                .foregroundStyle(AdminCommandInk.secondary)
+                    } else if !isLoadingSubscription {
+                        if !recordedName.isEmpty {
+                            fileFact(Language.get("ProviderFile_ApplicationPlan", alter: "الباقة في الطلب"), recordedName)
                         }
+                        Label(verified ? statusTone.text : Language.get("V10_Provider_Unverified", alter: "غير متحقق"), systemImage: verified ? statusTone.symbol : "questionmark.circle")
+                            .font(AdminType.footnote)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(AdminSurface.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                
+                .foregroundStyle(AdminSurface.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
                 Divider()
-                    .padding(.vertical, 2)
-                
+
                 // MARK: Subscription Control Action Deck
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(Language.get("Providers_SubscriptionActions", alter: "إجراءات وحوكمة الاشتراك"))
+                    if !effectiveAllowedActions.isEmpty {
+                        Text(Language.get("Providers_SubscriptionActions", alter: "إجراءات وحوكمة الاشتراك"))
                         .font(AdminType.caption2Bold)
                         .foregroundStyle(AdminCommandInk.secondary)
                     
@@ -4089,17 +3689,18 @@ public struct AdminProviderApplicationDetailView: View {
                                 }
                                 .padding(.horizontal, 12)
                                 .frame(minHeight: 44)
-                                .background(config.color.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(config.color.opacity(0.30), lineWidth: 0.75)
+                                        .strokeBorder(AdminSurface.hairline, lineWidth: 0.75)
                                 )
                             }
                             .buttonStyle(ProviderPressStyle())
                         }
                     }
                     
-                    // Advanced Full Dossier Link Button
+                    }
+                    // The existing dossier owns agreement history and audited actions.
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         showingAdvancedSubscriptionDossier = true
@@ -4110,11 +3711,11 @@ public struct AdminProviderApplicationDetailView: View {
                             Text(Language.get("Providers_FullSubscriptionDossier", alter: "سجل العمليات والتدقيق الموسّع للاشتراك"))
                                 .font(AdminType.caption2Bold)
                             Spacer()
-                            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
+                            Image(systemName: "chevron.forward")
                                 .font(.system(size: 10, weight: .bold))
                         }
                         .foregroundStyle(AdminCommandInk.secondary)
-                        .padding(.top, 4)
+                        .frame(minHeight: 44)
                     }
                     .buttonStyle(ProviderPressStyle())
                 }
@@ -4132,116 +3733,103 @@ public struct AdminProviderApplicationDetailView: View {
         }
     }
     
+    private func fileFact(_ label: String, _ value: String) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        return layout {
+            Text(label).font(AdminType.footnote).foregroundStyle(AdminCommandInk.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(verbatim: value).font(AdminType.calloutBold).monospacedDigit()
+                .multilineTextAlignment(.leading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
     // MARK: - Review History
     
-    @ViewBuilder
     private var reviewHistorySection: some View {
-        if application.reviewedAt != nil || !application.reviewNotes.isEmpty || !application.rejectionReason.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(
-                    title: Language.get("Providers_ReviewHistory_Title", alter: "سجل التدقيق والملاحظات"),
-                    detail: Language.get("Providers_ReviewHistory_Detail", alter: "سجل القرارات الإدارية السابقة الصادرة على الطلب.")
-                )
-                
-                VStack(alignment: .leading, spacing: 10) {
-                    if let date = application.reviewedAt {
-                        HStack {
-                            Image(systemName: "calendar.badge.clock")
-                                .font(.system(size: 13))
-                                .foregroundStyle(AdminCommandInk.secondary)
-                            Text(Language.get("ReviewedAt", alter: "تاريخ القرار: ") + formatDate(date))
-                                .font(AdminType.caption1)
-                                .foregroundStyle(AdminCommandInk.secondary)
-                        }
-                    }
-                    
-                    if !application.reviewedBy.isEmpty {
-                        HStack {
-                            Image(systemName: "person.badge.shield.checkmark.fill")
-                                .font(.system(size: 13))
-                                .foregroundStyle(AdminSurface.primary)
-                            Text(Language.get("ReviewedBy", alter: "المشرف: ") + application.reviewedBy)
-                                .font(AdminType.caption1)
-                                .foregroundStyle(AdminSurface.primaryText)
-                        }
-                    }
-                    
-                    if !application.reviewNotes.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(Language.get("ReviewNotes", alter: "ملاحظات المراجعة:"))
-                                .font(AdminType.caption2Bold)
-                                .foregroundStyle(AdminCommandInk.secondary)
-                            Text(application.reviewNotes)
-                                .font(AdminType.callout)
-                                .foregroundStyle(AdminSurface.primaryText)
-                                .padding(10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
+        let events = providerEvents
+        return VStack(alignment: .leading, spacing: 14) {
+            Text(Language.get("Providers_ReviewHistory_Title", alter: "سجل الطلب"))
+                .font(AdminType.headline)
+                .foregroundStyle(AdminSurface.primaryText)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(events) { event in
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: event.symbol)
+                        .font(.body)
+                        .foregroundStyle(AdminCommandInk.secondary)
+                        .frame(width: 22, height: 22)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(event.title).font(AdminType.calloutBold)
+                        Text(formatDate(event.date)).font(AdminType.caption)
+                            .foregroundStyle(AdminCommandInk.secondary)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .background(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(AdminSurface.surface)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+            }
+            if !application.reviewedBy.isEmpty {
+                historyNote(Language.get("ReviewedBy", alter: "المراجع"), application.reviewedBy)
+            }
+            if !application.reviewNotes.isEmpty {
+                historyNote(Language.get("Providers_ReviewNotes", alter: "ملاحظات المراجعة"), application.reviewNotes)
+            }
+            if !application.rejectionReason.isEmpty && application.rejectionReason != application.reviewNotes {
+                historyNote(Language.get("ProviderFile_RejectionReason", alter: "سبب الرفض"), application.rejectionReason)
+            }
+            if events.isEmpty && application.reviewNotes.isEmpty && application.reviewedBy.isEmpty && application.rejectionReason.isEmpty {
+                Text(Language.get("ProviderFile_NoHistory", alter: "لا يوجد سجل لهذا الطلب بعد."))
+                    .font(AdminType.footnote).foregroundStyle(AdminCommandInk.secondary)
+            }
+        }
+        .foregroundStyle(AdminSurface.primaryText)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
+    }
 
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.55), lineWidth: 0.75)
-                )
-            }
-        }
+    private struct FileEvent: Identifiable {
+        let id: String
+        let title: String
+        let date: Date
+        let symbol: String
     }
-    
-    // MARK: - Tactical Decision Dock
-    
+
+    private var providerEvents: [FileEvent] {
+        var events = [FileEvent]()
+        if let date = application.reviewedAt {
+            events.append(FileEvent(id: "review", title: Language.get("ProviderFile_Reviewed", alter: "تمت المراجعة"), date: date, symbol: "doc.text.magnifyingglass"))
+        }
+        if let date = application.submittedAt {
+            events.append(FileEvent(id: "submission", title: Language.get("ProviderFile_Submitted", alter: "تقديم الطلب"), date: date, symbol: "tray.and.arrow.down"))
+        }
+        if let date = application.createdAt, date != application.submittedAt {
+            events.append(FileEvent(id: "creation", title: Language.get("ProviderFile_Created", alter: "إنشاء الطلب"), date: date, symbol: "doc.badge.plus"))
+        }
+        return events.sorted { $0.date > $1.date }
+    }
+
+    private func historyNote(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Divider()
+            Text(title).font(AdminType.captionBold).foregroundStyle(AdminCommandInk.secondary)
+            Text(verbatim: text).font(AdminType.callout).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private var decisionDock: some View {
-        HStack(spacing: 12) {
-            Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                showingReviewSheet = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 16, weight: .bold))
-                    Text(Language.get("Providers_TakeDecision_CTA", alter: "اتخاذ القرار الإداري"))
-                        .font(AdminType.headline)
-                }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .background(
-                    LinearGradient(
-                        colors: [
-                            ProviderTheme.pending,
-                            ProviderTheme.pending.opacity(0.85)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .shadow(color: ProviderTheme.pending.opacity(0.35), radius: 10, x: 0, y: 4)
-            }
-            .buttonStyle(ProviderPressStyle())
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 20)
-        .background(
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .ignoresSafeArea()
-                .overlay(alignment: .top) {
-                    Divider()
-                        .background(Color(uiColor: .ppSurfaceBorder).opacity(0.7))
-                }
-        )
+        reviewButton
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(AdminSurface.surface)
+            .overlay(alignment: .top) { Divider() }
     }
-    
-    // MARK: - Helpers
-    
+
     private var isPending: Bool {
         let s = application.status.lowercased()
         return s == "pending" || s == "under_review" || s == "submitted" || s == "changes_requested" || s == "resubmitted" || s.isEmpty
@@ -4316,7 +3904,7 @@ public struct AdminProviderApplicationDetailView: View {
                 return
             }
             if let workspace = workspace as? [String: Any] {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                     subscriptionWorkspace = workspace
                 }
             }
@@ -4386,13 +3974,7 @@ public struct AdminProviderApplicationDetailView: View {
     }
     
     private func localizedBillingInterval(_ interval: String) -> String {
-        switch interval.lowercased() {
-        case "monthly": return Language.get("Monthly", alter: "شهري")
-        case "quarterly": return Language.get("Quarterly", alter: "ربع سنوي")
-        case "semiannual": return Language.get("Semiannual", alter: "نصف سنوي")
-        case "annual", "yearly": return Language.get("Yearly", alter: "سنوي")
-        default: return interval
-        }
+        providerLocalizedBillingInterval(interval)
     }
     
     private func formatSubscriptionDate(_ raw: Any) -> String {
@@ -4436,29 +4018,97 @@ private struct SubscriptionActionItem: Identifiable {
     let action: String
 }
 
+private func providerLocalizedBillingInterval(_ rawInterval: String) -> String {
+    switch rawInterval.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+    case "monthly":
+        return Language.get("Providers_Billing_Monthly", alter: "شهري")
+    case "quarterly":
+        return Language.get("Quarterly", alter: "ربع سنوي")
+    case "semiannual":
+        return Language.get("Semiannual", alter: "نصف سنوي")
+    case "annual", "yearly":
+        return Language.get("Providers_Billing_Yearly", alter: "سنوي")
+    case "one_time":
+        return Language.get("Providers_Billing_OneTime", alter: "مرة واحدة")
+    default:
+        return rawInterval
+    }
+}
+
 // MARK: - UIKit PPSubscriptionDetailController Wrapper
 
-private struct PPSSubscriptionDetailWrapper: UIViewControllerRepresentable {
+struct PPSSubscriptionDetailWrapper: UIViewControllerRepresentable {
     let profileId: String
     var actorUid: String = ""
     let onDismiss: () -> Void
     
     func makeUIViewController(context: Context) -> UINavigationController {
+        let semantic: UISemanticContentAttribute = Language.isRTL() ? .forceRightToLeft : .forceLeftToRight
         let vc = PPSSubscriptionDetailController()
         vc.profileID = profileId
         vc.actorUID = actorUid
         vc.didClose = {
             onDismiss()
         }
+        vc.view.semanticContentAttribute = semantic
         let nav = UINavigationController(rootViewController: vc)
+        nav.view.semanticContentAttribute = semantic
+        nav.navigationBar.semanticContentAttribute = semantic
         nav.modalPresentationStyle = .pageSheet
         return nav
     }
     
-    func updateUIViewController(_ uiViewController: UINavigationController, context: Context) {}
+    func updateUIViewController(_ uiViewController: UINavigationController, context: Context) {
+        let semantic: UISemanticContentAttribute = Language.isRTL() ? .forceRightToLeft : .forceLeftToRight
+        uiViewController.view.semanticContentAttribute = semantic
+        uiViewController.navigationBar.semanticContentAttribute = semantic
+        uiViewController.topViewController?.view.semanticContentAttribute = semantic
+    }
 }
 
 // MARK: - Provider Plan Selection Row View
+
+// Keep absent numbers distinct from a confirmed zero. Never price an agreement from a live catalog entry.
+private struct ProviderFileTerms {
+    let title: String
+    let fee: String
+    let commission: String
+    let period: String
+
+    init(_ plan: [String: Any]) {
+        let names = plan["name"] as? [String: Any]
+        let primary = Language.isRTL() ? "ar" : "en"
+        let fallback = Language.isRTL() ? "en" : "ar"
+        let options: [String?] = [names?[primary] as? String, names?[fallback] as? String,
+                                  plan["name"] as? String, plan["id"] as? String, plan["planId"] as? String]
+        title = options.compactMap { $0 }.first { !$0.isEmpty } ?? "—"
+        let interval = plan["billingInterval"] as? String ?? ""
+        period = interval.isEmpty ? "—" : providerLocalizedBillingInterval(interval)
+        func number(_ keys: [String]) -> NSNumber? {
+            for key in keys {
+                if let value = plan[key] as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(),
+                   value.doubleValue.isFinite, value.doubleValue >= 0 { return value }
+            }
+            return nil
+        }
+        func isolated(_ value: String) -> String { "\u{2068}\(value)\u{2069}" }
+        if let rate = number(["platformCommissionRate", "commissionRate"]), rate.doubleValue <= 100 {
+            commission = isolated(rate.stringValue + "%")
+        } else { commission = "—" }
+        if (plan["costType"] as? String)?.lowercased() == "percentage" {
+            fee = number(["costValue"]).map { isolated($0.stringValue + "%") } ?? "—"
+        } else if let amount = number(["priceAmount", "price", "costValue"]),
+                  let code = plan["currency"] as? String, !code.isEmpty {
+            let currency = code.uppercased()
+            let formatter = NumberFormatter()
+            formatter.locale = Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA")
+            formatter.numberStyle = .currencyISOCode
+            formatter.currencyCode = currency
+            formatter.maximumFractionDigits = max(formatter.maximumFractionDigits, 3)
+            fee = isolated(formatter.string(from: amount) ?? currency + " " + amount.stringValue)
+        } else { fee = "—" }
+    }
+}
 
 private struct ProviderPlanSelectionRow: View {
     let plan: [String: Any]
@@ -4469,38 +4119,11 @@ private struct ProviderPlanSelectionRow: View {
         (plan["id"] as? String) ?? ""
     }
     
-    private var planName: String {
-        let nameDict = plan["name"] as? [String: Any]
-        return Language.isRTL() ? (nameDict?["ar"] as? String ?? pid) : (nameDict?["en"] as? String ?? pid)
-    }
-    
-    private var commission: Double {
-        (plan["commissionRate"] as? Double) ?? 0
-    }
-    
-    private var price: Double {
-        (plan["price"] as? Double) ?? (plan["price"] as? NSNumber)?.doubleValue ?? 0
-    }
-    
-    private var currency: String {
-        (plan["currency"] as? String) ?? "QAR"
-    }
-    
     private var interval: String {
-        (plan["billingInterval"] as? String) ?? "monthly"
+        guard let value = plan["billingInterval"] as? String, !value.isEmpty else { return "—" }
+        return providerLocalizedBillingInterval(value)
     }
-    
-    private var commissionText: String {
-        let formatted = String(format: "%.1f", commission)
-        let commLabel = Language.get("Commission", alter: "عمولة")
-        return "\(formatted)% \(commLabel)"
-    }
-    
-    private var priceText: String {
-        let formatted = String(format: "%.2f", price)
-        return "\(formatted) \(currency)"
-    }
-    
+
     var body: some View {
         Button {
             UISelectionFeedbackGenerator().selectionChanged()
@@ -4512,27 +4135,18 @@ private struct ProviderPlanSelectionRow: View {
                     .foregroundStyle(isSelected ? AdminSurface.primary : AdminCommandInk.secondary)
                 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(planName)
-                        .font(AdminType.subheadlineBold)
+                    let terms = ProviderFileTerms(plan)
+                    Text(terms.title).font(AdminType.subheadlineBold)
                         .foregroundStyle(AdminSurface.primaryText)
-                    HStack(spacing: 8) {
-                        if commission > 0 {
-                            Text(commissionText)
-                                .font(AdminType.caption2)
-                                .foregroundStyle(ProviderTheme.approved)
-                        }
-                        if price > 0 {
-                            Text(priceText)
-                                .font(AdminType.caption2)
-                                .foregroundStyle(AdminSurface.primary)
-                        }
-                        Text("· \(interval)")
-                            .font(AdminType.caption2)
-                            .foregroundStyle(AdminCommandInk.secondary)
-                    }
+                    Text(terms.fee + " · " + interval).font(AdminType.footnote)
+                        .foregroundStyle(AdminCommandInk.secondary)
+                    Text(Language.get("Commission", alter: "العمولة") + " · " + terms.commission)
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminCommandInk.secondary)
                 }
-                Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .multilineTextAlignment(.leading)
             .padding(12)
             .background(isSelected ? AdminSurface.primary.opacity(0.08) : AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
@@ -4541,6 +4155,8 @@ private struct ProviderPlanSelectionRow: View {
             )
         }
         .buttonStyle(ProviderPressStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .disabled(pid.isEmpty)
     }
 }
 
@@ -4555,6 +4171,7 @@ private struct ProviderSubscriptionActionSheet: View {
     let workspace: [String: Any]?
     let onActionExecuted: (String) -> Void
     
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selectedPlanId: String = ""
     @State private var reason: String = ""
     @State private var isSubmitting: Bool = false
@@ -4609,10 +4226,14 @@ private struct ProviderSubscriptionActionSheet: View {
         return true
     }
     
+    private var isRTL: Bool {
+        Language.isRTL()
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 16) {
                     headerCard
                     
                     if let err = errorMessage {
@@ -4621,14 +4242,23 @@ private struct ProviderSubscriptionActionSheet: View {
                     
                     if requiresPlanSelection {
                         planPickerSection
+                        if let selected = availablePlans.first(where: { ($0["id"] as? String) == selectedPlanId }), !selectedPlanId.isEmpty {
+                            comparison(selected)
+                        }
                     }
                     
+                    Text(Language.get("PartnerSub_Impact_" + action, alter: actionTitle))
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminCommandInk.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     reasonSection
                     
                     confirmButton
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(AdminSurface.background.ignoresSafeArea())
             .navigationTitle(actionTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -4639,20 +4269,51 @@ private struct ProviderSubscriptionActionSheet: View {
                     }
                     .font(AdminType.caption1)
                     .foregroundStyle(AdminCommandInk.secondary)
-                }
-            }
-            .onAppear {
-                if selectedPlanId.isEmpty {
-                    if let first = availablePlans.first, let pid = first["id"] as? String {
-                        selectedPlanId = pid
-                    }
+                    .disabled(isSubmitting)
                 }
             }
         }
+        .interactiveDismissDisabled(isSubmitting)
+        .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
+        .environment(\.locale, Locale(identifier: isRTL ? "ar_QA" : "en_QA"))
     }
     
+    private func comparison(_ selected: [String: Any]) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+        return layout {
+            if action == "change_plan" {
+                termsColumn(ProviderFileTerms(subscription?["planSnapshot"] as? [String: Any] ?? [:]), proposed: false)
+            }
+            termsColumn(ProviderFileTerms(selected), proposed: true)
+        }
+        .padding(16)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityIdentifier("admin.providers.terms")
+    }
+
+    private func termsColumn(_ terms: ProviderFileTerms, proposed: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(proposed ? Language.get("PartnerSub_SelectedPlan", alter: "الباقة المختارة") : Language.get("PartnerSub_CurrentPlan", alter: "الباقة الحالية"))
+                .font(AdminType.captionBold)
+                .foregroundStyle(proposed ? AdminSurface.primary : AdminCommandInk.secondary)
+            Text(terms.title).font(AdminType.headline)
+            Text(verbatim: terms.fee).font(AdminType.calloutBold).monospacedDigit()
+            Text(terms.period).font(AdminType.footnote)
+            Text(Language.get("Commission", alter: "العمولة") + " · " + terms.commission)
+                .font(AdminType.footnote)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(AdminSurface.primaryText)
+        .accessibilityElement(children: .combine)
+    }
+
     private var headerCard: some View {
-        HStack(spacing: 12) {
+        let dirMark = isRTL ? "\u{200F}" : "\u{200E}"
+        let providerLabel = Language.get("Provider", alter: "المزود")
+        return HStack(spacing: 12) {
             ZStack {
                 Circle()
                     .fill(actionColor.opacity(0.12))
@@ -4666,11 +4327,13 @@ private struct ProviderSubscriptionActionSheet: View {
                 Text(actionTitle)
                     .font(AdminType.headline)
                     .foregroundStyle(AdminSurface.primaryText)
-                Text(Language.get("Provider", alter: "المزود") + ": \(partnerName)")
+                    .multilineTextAlignment(.leading)
+                Text(verbatim: "\(dirMark)\(providerLabel): \u{2068}\(partnerName)\u{2069}")
                     .font(AdminType.caption1)
                     .foregroundStyle(AdminCommandInk.secondary)
+                    .multilineTextAlignment(.leading)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -4684,7 +4347,8 @@ private struct ProviderSubscriptionActionSheet: View {
             Text(err)
                 .font(AdminType.caption1Bold)
                 .foregroundStyle(ProviderTheme.rejected)
-            Spacer()
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
         .background(ProviderTheme.rejected.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -4695,11 +4359,13 @@ private struct ProviderSubscriptionActionSheet: View {
             Text(Language.get("PartnerSub_ChoosePlan", alter: "اختر الباقة المطلوبة"))
                 .font(AdminType.caption2Bold)
                 .foregroundStyle(AdminCommandInk.secondary)
+                .multilineTextAlignment(.leading)
             
             if availablePlans.isEmpty {
                 Text(Language.get("PartnerSub_NoPlans", alter: "لا توجد باقات متاحة حالياً"))
                     .font(AdminType.caption1)
                     .foregroundStyle(AdminCommandInk.secondary)
+                    .multilineTextAlignment(.leading)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -4714,18 +4380,22 @@ private struct ProviderSubscriptionActionSheet: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
     
     private var reasonSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let trimmedCount = reason.trimmingCharacters(in: .whitespacesAndNewlines).count
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(Language.get("Reason", alter: "سبب ومبرر الإجراء (للتدقيق الإداري)"))
                     .font(AdminType.caption2Bold)
                     .foregroundStyle(AdminCommandInk.secondary)
+                    .multilineTextAlignment(.leading)
                 Spacer()
-                Text("\(reason.trimmingCharacters(in: .whitespacesAndNewlines).count)/500")
-                    .font(AdminType.caption2)
-                    .foregroundStyle(reason.count >= 3 ? AdminCommandInk.secondary : ProviderTheme.pending)
+                Text(verbatim: String(format: "%d/500", trimmedCount))
+                    .font(AdminType.caption2.monospacedDigit())
+                    .foregroundStyle(trimmedCount >= 3 ? AdminCommandInk.secondary : ProviderTheme.pending)
+                    .environment(\.layoutDirection, .leftToRight)
             }
             
             // Quick Reason Chips
@@ -4754,7 +4424,12 @@ private struct ProviderSubscriptionActionSheet: View {
             }
             
             TextEditor(text: $reason)
-                .frame(minHeight: 80)
+                .font(AdminType.callout)
+                .foregroundStyle(AdminSurface.primaryText)
+                .multilineTextAlignment(.leading)
+                .scrollContentBackground(.hidden)
+                .accessibilityLabel(Language.get("Reason", alter: nil))
+                .frame(minHeight: 88)
                 .padding(8)
                 .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
@@ -4762,6 +4437,7 @@ private struct ProviderSubscriptionActionSheet: View {
                         .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.6), lineWidth: 0.75)
                 )
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
     
     private var confirmButton: some View {
@@ -4775,7 +4451,7 @@ private struct ProviderSubscriptionActionSheet: View {
                 } else {
                     Image(systemName: "checkmark.seal.fill")
                         .font(.system(size: 15, weight: .bold))
-                    Text(Language.get("ConfirmAndExecute", alter: "تأكيد وتنفيذ الإجراء"))
+                    Text(Language.get("PartnerSub_Commit_" + action, alter: actionTitle))
                         .font(AdminType.calloutBold)
                 }
             }
@@ -5465,6 +5141,8 @@ private struct PPDocumentInspectionSheet: View {
             }
         }
         .navigationViewStyle(.stack)
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .environment(\.locale, Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA"))
         .alert(isPresented: Binding(get: { errorMessage != nil }, set: { _ in errorMessage = nil })) {
             Alert(
                 title: Text(Language.get("Notice", alter: "تنبيه")),

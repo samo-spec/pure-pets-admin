@@ -174,6 +174,7 @@ static NSString *PPAdminNotificationOrderIDFromUserInfo(NSDictionary *userInfo)
           [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(pp_handleModerationReportRoute:) name:PPAdminRouteToModerationReportNotification object:nil];
           [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(pp_handleServiceRequestRouteNotification:) name:PPAdminRouteToServiceRequestNotification object:nil];
           if (!context) return;
+          NSString *pendingSubscriptionProfile = [AppDelegate pp_subscriptionProfileFromNotificationPayload:coldStartPayload];
           NSString *pendingPartnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:coldStartPayload];
           NSString *pendingAccessRequestUID = [AppDelegate pp_deliveryAccessRequestUIDFromNotificationPayload:coldStartPayload];
           NSString *pendingSupportThreadID = [AppDelegate pp_supportThreadIDFromNotificationPayload:coldStartPayload];
@@ -183,6 +184,7 @@ static NSString *PPAdminNotificationOrderIDFromUserInfo(NSDictionary *userInfo)
           else if (context.isServiceRequest) [adminRoot routeToServiceRequest:context];
           else if (context.isOrderSupport) [adminRoot routeToOrderSupportRequest:context];
           else if (driverRoute.count) [adminRoot routeToDriverTaskID:driverRoute[@"taskId"] authority:driverRoute[@"authority"] context:context];
+          else if (pendingSubscriptionProfile.length) [adminRoot routeToSubscriptionProfile:pendingSubscriptionProfile context:context];
           else if (pendingPartnerApplicationID.length > 0) [adminRoot routeToProviderApplicationID:pendingPartnerApplicationID context:context];
           else if (pendingAccessRequestUID.length > 0) [adminRoot routeToDeliveryAccessRequestUID:pendingAccessRequestUID context:context];
           else if (pendingSupportThreadID.length > 0) [adminRoot routeToSupportThreadID:pendingSupportThreadID context:context];
@@ -564,6 +566,11 @@ static NSString *PPAdminNotificationOrderIDFromUserInfo(NSDictionary *userInfo)
 {
      if (![notification.object isKindOfClass:PPAdminNotificationContext.class]) return;
      PPAdminNotificationContext *context = notification.object;
+     NSString *subscription = PPAdminNotificationTrimmedString(notification.userInfo[@"subscriptionProfile"]);
+     if (subscription.length && [self.window.rootViewController isKindOfClass:AdminAppRootHostingController.class]) {
+          [(AdminAppRootHostingController *)self.window.rootViewController routeToSubscriptionProfile:subscription context:context];
+          return;
+     }
      NSString *applicationID = PPAdminNotificationTrimmedString(notification.userInfo[@"applicationId"]);
      if (applicationID.length == 0 || applicationID.length > 200 || [applicationID containsString:@"/"]) return;
      if ([self.window.rootViewController isKindOfClass:AdminAppRootHostingController.class]) {

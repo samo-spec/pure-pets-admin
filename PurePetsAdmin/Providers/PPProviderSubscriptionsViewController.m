@@ -4,6 +4,7 @@
 #import "PPProviderSubscriptionPresentation.h"
 #import "PPDesignTokens.h"
 #import "PPStaffAuth.h"
+#import "PurePetsAdmin-Swift.h"
 #import "PPAlertHelper.h"
 #import <math.h>
 #import <CommonCrypto/CommonDigest.h>
@@ -25,17 +26,18 @@ static NSString *PPSSubStatusSymbol(NSString *status) {
     if ([status isEqualToString:@"unmanaged"]) return @"questionmark.circle.fill";
     return @"tray.2.fill";
 }
-static UIColor *PPSSubStatusAccentColor(NSString *status) {
-    if ([status isEqualToString:@"active"]) return [UIColor ppSuccess];
-    if ([status isEqualToString:@"paused"]) return [UIColor ppWarning];
-    if ([status isEqualToString:@"expired"]) return [UIColor ppError];
-    if ([status isEqualToString:@"cancelled"]) return PPProviderSecondaryTextColor();
-    if ([status isEqualToString:@"unmanaged"]) return [UIColor systemPurpleColor];
-    return PPProviderBrandColor();
-}
 static NSString *PPSSubDate(id value) {
     if (![value isKindOfClass:NSNumber.class]) return kLang(@"PartnerSub_NoEnd");
     return PPProviderDateText([NSDate dateWithTimeIntervalSince1970:[value doubleValue] / 1000.0]);
+}
+static NSString *PPSSubIsolate(NSString *text) {
+    return text.length ? [NSString stringWithFormat:@"\u2068%@\u2069", text] : @"";
+}
+static NSString *PPSSubEndDate(NSDictionary *subscription) {
+    id end = subscription[@"expiresAt"];
+    if ([end isKindOfClass:NSNumber.class] && isfinite([end doubleValue])) return PPSSubDate(end);
+    BOOL oneTime = [PPSSubDict(subscription[@"planSnapshot"])[@"billingInterval"] isEqual:@"one_time"];
+    return kLang(oneTime && (!end || end == NSNull.null) ? @"PartnerSub_NoEnd" : @"PartnerSub_DateUnset");
 }
 static UILabel *PPSSubLabel(UIFontTextStyle style, BOOL bold) {
     UILabel *label = [UILabel new]; label.numberOfLines = 0;
@@ -120,6 +122,7 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 @property (nonatomic, strong) UILabel *nameLabel;
 @property (nonatomic, strong) UILabel *summaryLabel;
 @property (nonatomic, strong) UILabel *stateLabel;
+@property (nonatomic, strong) UILabel *requestLabel;
 @end
 @implementation PPSSubscriptionCell
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
@@ -127,12 +130,17 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
         self.backgroundColor = PPProviderSurfaceColor();
         self.nameLabel = PPSSubLabel(UIFontTextStyleHeadline, YES);
         self.summaryLabel = PPSSubLabel(UIFontTextStyleSubheadline, NO); self.summaryLabel.textColor = PPProviderSecondaryTextColor();
-        self.stateLabel = PPSSubLabel(UIFontTextStyleSubheadline, YES); self.stateLabel.textColor = PPProviderBrandColor();
-        UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[self.nameLabel, self.summaryLabel, self.stateLabel]];
-        stack.axis = UILayoutConstraintAxisVertical; stack.spacing = 7; stack.translatesAutoresizingMaskIntoConstraints = NO;
+        self.stateLabel = PPSubscriptionLabel(UIFontTextStyleFootnote, 14, NO);
+        self.stateLabel.textColor = PPProviderSecondaryTextColor();
+        self.requestLabel = PPSubscriptionLabel(UIFontTextStyleSubheadline, 15, YES);
+        self.requestLabel.textColor = PPProviderBrandColor();
+        self.isAccessibilityElement = YES;
+        self.accessibilityTraits = UIAccessibilityTraitButton;
+        UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[self.nameLabel, self.summaryLabel, self.stateLabel, self.requestLabel]];
+        stack.axis = UILayoutConstraintAxisVertical; stack.spacing = 4; stack.translatesAutoresizingMaskIntoConstraints = NO;
         [self.contentView addSubview:stack];
-        [NSLayoutConstraint activateConstraints:@[[stack.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:18],
-            [stack.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-18],
+        [NSLayoutConstraint activateConstraints:@[[stack.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:15],
+            [stack.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-15],
             [stack.leadingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.leadingAnchor],
             [stack.trailingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.trailingAnchor]]];
         self.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -148,6 +156,8 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 @property (nonatomic, copy) NSDictionary *subscriptionRequest;
 @property (nonatomic, copy) NSString *reviewingRequestID;
 @property (nonatomic, assign) BOOL canManage;
+@property (nonatomic, assign) BOOL canRecordPayments;
+@property (nonatomic, copy) NSArray<NSDictionary *> *invoices;
 @property (nonatomic, assign) BOOL loading;
 @property (nonatomic, assign) BOOL hasCurrentDossier;
 @property (nonatomic, assign) BOOL submitting;
@@ -228,6 +238,7 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 }
 
 - (void)touchDownAnimation {
+    if (UIAccessibilityIsReduceMotionEnabled()) { self.alpha = 0.88; return; }
     [UIView animateWithDuration:0.12 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
         self.transform = CGAffineTransformMakeScale(0.96, 0.96);
         self.alpha = 0.88;
@@ -235,6 +246,7 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 }
 
 - (void)touchUpAnimation {
+    if (UIAccessibilityIsReduceMotionEnabled()) { self.transform = CGAffineTransformIdentity; self.alpha = 1; return; }
     [UIView animateWithDuration:0.25 delay:0 usingSpringWithDamping:0.62 initialSpringVelocity:0.5 options:UIViewAnimationOptionCurveEaseOut animations:^{
         self.transform = CGAffineTransformIdentity;
         self.alpha = 1.0;
@@ -414,6 +426,7 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 @property (nonatomic, strong) UIScrollView *statusRailScrollView;
 @property (nonatomic, strong) UIStackView *statusRailStackView;
 @property (nonatomic, strong) NSMutableArray<UIButton *> *statusCapsuleButtons;
+@property (nonatomic, strong) NSLayoutConstraint *statusRailHeight;
 @property (nonatomic, strong) NSArray<NSDictionary *> *partners;
 @property (nonatomic, strong) NSArray<NSDictionary *> *visiblePartners;
 @property (nonatomic, strong) NSString *nextCursor;
@@ -425,15 +438,20 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 @property (nonatomic, copy) NSString *failedCursor;
 @property (nonatomic, assign) NSUInteger generation;
 @property (nonatomic, copy) NSString *selectedProfileID;
+@property (nonatomic, copy) NSString *typeFilter;
+@property (nonatomic, assign) NSUInteger searchEpoch;
 @end
 
 @implementation PPProviderSubscriptionsViewController
 - (void)viewDidLoad {
-    [super viewDidLoad]; self.partners = @[]; self.visiblePartners = @[]; self.filter = @"all";
+    [super viewDidLoad];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(workspaceActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(workspaceActive:) name:@"PPProviderSubscriptionChanged" object:nil];
+    self.partners = @[]; self.visiblePartners = @[]; self.filter = @"all";
     self.actorUID = [FIRAuth auth].currentUser.uid ?: @"";
     self.view.backgroundColor = PPProviderCanvasColor(); self.view.semanticContentAttribute = Language.semanticAttributeForCurrentLanguage;
     UILabel *title = PPSSubLabel(UIFontTextStyleTitle2, YES); title.text = kLang(@"PartnerSub_Title");
-    UILabel *subtitle = PPSSubLabel(UIFontTextStyleFootnote, NO); subtitle.text = kLang(@"PartnerSub_RegisterHint"); subtitle.textColor = PPProviderSecondaryTextColor();
+    title.accessibilityTraits |= UIAccessibilityTraitHeader;
     self.filterButton = [UIButton buttonWithType:UIButtonTypeCustom];
     self.filterButton.translatesAutoresizingMaskIntoConstraints = NO;
     self.filterButton.accessibilityLabel = kLang(@"PartnerSub_StatusFilter");
@@ -460,7 +478,8 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
     self.statusRailScrollView.showsVerticalScrollIndicator = NO;
     self.statusRailScrollView.clipsToBounds = NO;
     self.statusRailScrollView.semanticContentAttribute = Language.semanticAttributeForCurrentLanguage;
-    [self.statusRailScrollView.heightAnchor constraintEqualToConstant:44].active = YES;
+    self.statusRailHeight = [self.statusRailScrollView.heightAnchor constraintEqualToConstant:44];
+    self.statusRailHeight.active = YES;
 
     self.statusRailStackView = [UIStackView new];
     self.statusRailStackView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -478,7 +497,7 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
         [self.statusRailStackView.heightAnchor constraintEqualToAnchor:self.statusRailScrollView.frameLayoutGuide.heightAnchor]
     ]];
 
-    NSArray<NSString *> *statuses = @[@"all", @"requests", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
+    NSArray<NSString *> *statuses = @[@"all", @"requests", @"expiring", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
     for (NSString *status in statuses) {
         UIButton *capsule = [self createCapsuleButtonForStatus:status];
         [self.statusCapsuleButtons addObject:capsule];
@@ -509,23 +528,15 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
         [self.searchField.topAnchor constraintEqualToAnchor:self.searchSurface.topAnchor constant:6],
         [self.searchField.bottomAnchor constraintEqualToAnchor:self.searchSurface.bottomAnchor constant:-6],
         [self.searchSurface.heightAnchor constraintGreaterThanOrEqualToConstant:56]]];
-    UILabel *searchScope = PPSSubLabel(UIFontTextStyleFootnote, NO); searchScope.text = kLang(@"PartnerSub_SearchScope"); searchScope.textColor = PPProviderSecondaryTextColor();
     self.messageLabel = PPSSubLabel(UIFontTextStyleFootnote, NO); self.messageLabel.textColor = PPProviderSecondaryTextColor();
     self.loadingIndicator = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
     self.loadingIndicator.hidesWhenStopped = YES; self.loadingIndicator.accessibilityElementsHidden = YES;
     UIStackView *statusInfoStack = [[UIStackView alloc] initWithArrangedSubviews:@[self.loadingIndicator, self.messageLabel]];
     statusInfoStack.axis = UILayoutConstraintAxisHorizontal; statusInfoStack.spacing = 6; statusInfoStack.alignment = UIStackViewAlignmentCenter;
-    [statusInfoStack setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-
-    UIView *filterSpacer = [UIView new];
-    [filterSpacer setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    UIStackView *filterRow = [[UIStackView alloc] initWithArrangedSubviews:@[self.filterButton, filterSpacer, statusInfoStack]];
-    filterRow.axis = UILayoutConstraintAxisHorizontal; filterRow.spacing = 8; filterRow.alignment = UIStackViewAlignmentCenter;
-    [self.filterButton setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-
-    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[title, subtitle, self.searchSurface, searchScope, filterRow, self.statusRailScrollView]];
-    header.axis = UILayoutConstraintAxisVertical; header.spacing = 10; header.translatesAutoresizingMaskIntoConstraints = NO;
-    [header setCustomSpacing:20 afterView:subtitle]; [header setCustomSpacing:6 afterView:self.searchSurface]; [header setCustomSpacing:10 afterView:filterRow];
+    self.filterButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[title, self.searchSurface, self.filterButton, self.statusRailScrollView, statusInfoStack]];
+    header.axis = UILayoutConstraintAxisVertical; header.spacing = 8; header.translatesAutoresizingMaskIntoConstraints = NO;
+    [header setCustomSpacing:14 afterView:title]; [header setCustomSpacing:12 afterView:self.statusRailScrollView];
     self.registerHeader = [UIView new];
     [self.registerHeader addSubview:header];
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain]; self.tableView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -582,6 +593,9 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
     if (!self.loading && !self.hasLoaded && !self.loadError) [self reloadPage];
     [self updateFetchState];
 }
+- (void)workspaceActive:(NSNotification *)note {
+    if (self.viewIfLoaded.window && !self.presentedViewController && !self.loading && self.hasLoaded) [self reloadPage];
+}
 - (void)refreshSelectedProfile {
     if (![self canRead]) { [self reloadPage]; return; }
     if (self.loading || !self.selectedProfileID.length) return;
@@ -613,6 +627,11 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
     self.loading = YES; self.loadError = nil; [self updateFetchState]; NSUInteger generation = ++self.generation;
     NSMutableDictionary *query = [(cursor.length ? @{@"after":cursor, @"limit":@40} : @{@"limit":@40}) mutableCopy];
     if ([self.filter isEqualToString:@"requests"]) query[@"requestsOnly"] = @YES;
+    else if ([self.filter isEqualToString:@"expiring"]) query[@"expiringWithinDays"] = @7;
+    else if (![self.filter isEqualToString:@"all"]) query[@"status"] = self.filter;
+    NSString *search = [self.searchField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (search.length) query[@"search"] = search;
+    if (self.typeFilter.length) query[@"providerType"] = self.typeFilter;
     __weak typeof(self) weakSelf = self;
     [[PPProviderService shared] fetchSubscriptionWorkspace:query shouldContinue:^BOOL{
         return weakSelf && generation == weakSelf.generation;
@@ -627,13 +646,8 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
     }];
 }
 - (void)applyFilter {
-    NSString *term = [(self.searchField.text ?: @"") stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    self.visiblePartners = [self.partners filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *p, NSDictionary *bindings) {
-        BOOL status = [self.filter isEqualToString:@"all"] || [self.filter isEqualToString:p[@"status"]] ||
-            ([self.filter isEqualToString:@"requests"] && [PPSSubDict(p[@"subscriptionRequest"])[@"status"] isEqualToString:@"pending"]);
-        NSString *text = [NSString stringWithFormat:@"%@ %@ %@ %@", p[@"displayName"] ?: @"", p[@"userId"] ?: @"", PPProviderLocalizedType(p[@"providerType"]), PPProviderLocalizedText(PPSSubDict(p[@"planName"]), @"")];
-        return status && (!term.length || [text rangeOfString:term options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].location != NSNotFound);
-    }]];
+    // The callable also searches normalized phones and profile IDs.
+    self.visiblePartners = self.partners;
     [self updateFilterButtonAppearance];
     [self updateStatusRailSelection];
     [self.tableView reloadData];
@@ -643,32 +657,16 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 - (UIButton *)createCapsuleButtonForStatus:(NSString *)status {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
     button.translatesAutoresizingMaskIntoConstraints = NO;
-    NSArray *statuses = @[@"all", @"requests", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
+    NSArray *statuses = @[@"all", @"requests", @"expiring", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
     button.tag = [statuses indexOfObject:status];
-    button.layer.cornerRadius = 17;
-    button.layer.masksToBounds = YES;
-    button.layer.borderWidth = 1.0;
-    
-    if (@available(iOS 15.0, *)) {
-        UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-        config.contentInsets = NSDirectionalEdgeInsetsMake(6, 12, 6, 12);
-        config.imagePlacement = NSDirectionalRectEdgeLeading;
-        config.imagePadding = 6;
-        UIImageSymbolConfiguration *symConfig = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold];
-        config.image = [UIImage systemImageNamed:PPSSubStatusSymbol(status) withConfiguration:symConfig];
-        button.configuration = config;
-    } else {
-        button.contentEdgeInsets = UIEdgeInsetsMake(6, 12, 6, 12);
-        button.titleEdgeInsets = UIEdgeInsetsMake(0, 4, 0, 0);
-    }
-    
+    [button setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [button.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
     [button addTarget:self action:@selector(statusCapsuleTapped:) forControlEvents:UIControlEventTouchUpInside];
     return button;
 }
 
 - (NSUInteger)countForStatus:(NSString *)status {
-    if ([status isEqualToString:@"all"]) return self.partners.count;
+    if ([status isEqualToString:self.filter]) return self.partners.count;
     NSUInteger count = 0;
     for (NSDictionary *p in self.partners) {
         if ([PPSSubString(p[@"status"]) isEqualToString:status] ||
@@ -681,13 +679,13 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 
 - (UIMenu *)buildFilterMenu API_AVAILABLE(ios(14.0)) {
     NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
-    NSArray<NSString *> *statuses = @[@"all", @"requests", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
+    NSArray<NSString *> *statuses = @[@"all", @"requests", @"expiring", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
     __weak typeof(self) weakSelf = self;
     
     for (NSString *status in statuses) {
         NSUInteger count = [self countForStatus:status];
         NSString *title = PPSSubStatus(status);
-        NSString *actionTitle = [status isEqualToString:@"requests"] && ![self.filter isEqualToString:@"requests"]
+        NSString *actionTitle = ![status isEqualToString:self.filter]
             ? title : [NSString stringWithFormat:@"%@  (%lu)", title, (unsigned long)count];
         UIImage *image = [UIImage systemImageNamed:PPSSubStatusSymbol(status)];
         
@@ -701,6 +699,17 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
         [actions addObject:action];
     }
     
+    NSMutableArray<UIMenuElement *> *types = [NSMutableArray array];
+    for (NSString *value in @[@"", @"marketplace", @"pharmacy", @"vet", @"service", @"delivery_company", @"organization"]) {
+        NSString *label = value.length ? PPProviderLocalizedType(value) : kLang(@"Fin_AllTypes");
+        UIAction *item = [UIAction actionWithTitle:label image:nil identifier:nil handler:^(__kindof UIAction *action) {
+            weakSelf.typeFilter = value;
+            [weakSelf restartQuery];
+        }];
+        item.state = [(self.typeFilter ?: @"") isEqual:value] ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [types addObject:item];
+    }
+    [actions insertObject:[UIMenu menuWithTitle:kLang(@"Fin_Type") children:types] atIndex:0];
     return [UIMenu menuWithTitle:kLang(@"PartnerSub_Filter") children:actions];
 }
 
@@ -709,16 +718,10 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
     UISelectionFeedbackGenerator *generator = [[UISelectionFeedbackGenerator alloc] init];
     [generator prepare];
     [generator selectionChanged];
-    BOOL changesRequestQueue = [status isEqualToString:@"requests"] || [self.filter isEqualToString:@"requests"];
     self.filter = status;
-    if (changesRequestQueue) {
-        self.generation++; self.loading = NO; self.hasLoaded = NO;
-        self.partners = @[]; self.nextCursor = nil; self.failedCursor = nil; self.loadError = nil;
-        [self reloadPage];
-    }
-    [self applyFilter];
-    
-    NSArray<NSString *> *statuses = @[@"all", @"requests", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
+    [self restartQuery];
+
+    NSArray<NSString *> *statuses = @[@"all", @"requests", @"expiring", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
     NSUInteger index = [statuses indexOfObject:status];
     if (index != NSNotFound && index < self.statusCapsuleButtons.count) {
         UIButton *btn = self.statusCapsuleButtons[index];
@@ -727,7 +730,7 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 }
 
 - (void)statusCapsuleTapped:(UIButton *)sender {
-    NSArray<NSString *> *statuses = @[@"all", @"requests", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
+    NSArray<NSString *> *statuses = @[@"all", @"requests", @"expiring", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
     if (sender.tag < statuses.count) {
         NSString *status = statuses[sender.tag];
         [self selectFilter:status];
@@ -736,95 +739,43 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 }
 
 - (void)updateFilterButtonAppearance {
-    BOOL isAll = [self.filter isEqualToString:@"all"];
-    UIColor *accent = PPSSubStatusAccentColor(self.filter);
-    NSUInteger count = [self countForStatus:self.filter];
-    NSString *statusTitle = PPSSubStatus(self.filter);
-    NSString *displayTitle = [NSString stringWithFormat:@"%@  (%lu)", statusTitle, (unsigned long)count];
-    
-    if (@available(iOS 15.0, *)) {
-        UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-        UIImageSymbolConfiguration *symConfig = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightSemibold];
-        config.image = [UIImage systemImageNamed:PPSSubStatusSymbol(self.filter) withConfiguration:symConfig];
-        config.imagePlacement = NSDirectionalRectEdgeLeading;
-        config.imagePadding = 8;
-        config.baseForegroundColor = isAll ? PPProviderBrandColor() : accent;
-        
-        NSDictionary *attrs = @{
-            NSFontAttributeName: [Styling fontBold:14],
-            NSForegroundColorAttributeName: isAll ? PPProviderPrimaryTextColor() : accent
-        };
-        config.attributedTitle = [[NSAttributedString alloc] initWithString:displayTitle attributes:attrs];
-        config.contentInsets = NSDirectionalEdgeInsetsMake(8, 14, 8, 32);
-        config.background.backgroundColor = isAll ? PPProviderRaisedSurfaceColor() : [accent colorWithAlphaComponent:0.10];
-        config.background.cornerRadius = 14;
-        config.background.strokeColor = isAll ? [UIColor ppSurfaceBorder] : [accent colorWithAlphaComponent:0.35];
-        config.background.strokeWidth = isAll ? 1.0 : 1.5;
-        self.filterButton.configuration = config;
-    } else {
-        [self.filterButton setTitle:displayTitle forState:UIControlStateNormal];
-        [self.filterButton setTitleColor:isAll ? PPProviderPrimaryTextColor() : accent forState:UIControlStateNormal];
-        self.filterButton.layer.cornerRadius = 14;
-        self.filterButton.layer.borderWidth = isAll ? 1.0 : 1.5;
-        self.filterButton.layer.borderColor = (isAll ? [UIColor ppSurfaceBorder] : [accent colorWithAlphaComponent:0.35]).CGColor;
-        self.filterButton.backgroundColor = isAll ? PPProviderRaisedSurfaceColor() : [accent colorWithAlphaComponent:0.10];
-    }
-    
-    self.filterChevronView.tintColor = isAll ? PPProviderSecondaryTextColor() : accent;
-    self.filterButton.accessibilityLabel = [NSString stringWithFormat:@"%@: %@", kLang(@"PartnerSub_StatusFilter"), statusTitle];
-    self.filterButton.accessibilityValue = [NSString stringWithFormat:@"%lu", (unsigned long)count];
-    
-    if (@available(iOS 14.0, *)) {
-        self.filterButton.showsMenuAsPrimaryAction = YES;
-        self.filterButton.menu = [self buildFilterMenu];
-    }
+    NSString *type = self.typeFilter.length ? PPProviderLocalizedType(self.typeFilter) : kLang(@"Fin_AllTypes");
+    UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
+    UIFont *font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline] scaledFontForFont:[Styling fontBold:15]];
+    config.attributedTitle = [[NSAttributedString alloc] initWithString:type attributes:@{NSFontAttributeName:font}];
+    config.baseForegroundColor = self.typeFilter.length ? PPProviderBrandColor() : PPProviderPrimaryTextColor();
+    config.titleLineBreakMode = NSLineBreakByWordWrapping;
+    config.contentInsets = NSDirectionalEdgeInsetsMake(6, 0, 6, 36);
+    self.filterButton.configuration = config;
+    self.filterButton.titleLabel.numberOfLines = 0;
+    self.filterChevronView.tintColor = PPProviderSecondaryTextColor();
+    self.filterButton.accessibilityLabel = kLang(@"Fin_Type");
+    self.filterButton.accessibilityValue = type;
+    self.filterButton.showsMenuAsPrimaryAction = YES;
+    self.filterButton.menu = [self buildFilterMenu];
 }
 
 - (void)updateStatusRailSelection {
-    NSArray<NSString *> *statuses = @[@"all", @"requests", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
+    NSArray<NSString *> *statuses = @[@"all", @"requests", @"expiring", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
+    UIFontMetrics *metrics = [UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline];
+    UIFont *regular = [metrics scaledFontForFont:[Styling fontRegular:15]];
+    UIFont *bold = [metrics scaledFontForFont:[Styling fontBold:15]];
+    self.statusRailHeight.constant = MAX(44, ceil(MAX(regular.lineHeight, bold.lineHeight)) + 18);
     for (NSUInteger i = 0; i < self.statusCapsuleButtons.count && i < statuses.count; i++) {
-        NSString *status = statuses[i];
         UIButton *capsule = self.statusCapsuleButtons[i];
-        BOOL isSelected = [self.filter isEqualToString:status];
-        NSUInteger count = [self countForStatus:status];
-        UIColor *accent = PPSSubStatusAccentColor(status);
-        NSString *title = PPSSubStatus(status);
-        NSString *capsuleTitle = [status isEqualToString:@"requests"] && ![self.filter isEqualToString:@"requests"]
-            ? title : [NSString stringWithFormat:@"%@  %lu", title, (unsigned long)count];
-        
-        capsule.selected = isSelected;
-        capsule.layer.borderWidth = isSelected ? 1.5 : 1.0;
-        capsule.layer.borderColor = (isSelected ? accent : [UIColor ppSurfaceBorder]).CGColor;
-        capsule.backgroundColor = isSelected ? [accent colorWithAlphaComponent:0.14] : PPProviderSurfaceColor();
-        capsule.alpha = (count == 0 && !isSelected) ? 0.45 : 1.0;
-        
-        if (@available(iOS 15.0, *)) {
-            UIButtonConfiguration *config = capsule.configuration;
-            if (!config) config = [UIButtonConfiguration plainButtonConfiguration];
-            
-            UIImageSymbolConfiguration *symConfig = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:isSelected ? UIImageSymbolWeightBold : UIImageSymbolWeightMedium];
-            config.image = [UIImage systemImageNamed:PPSSubStatusSymbol(status) withConfiguration:symConfig];
-            config.imagePlacement = NSDirectionalRectEdgeLeading;
-            config.imagePadding = 6;
-            config.baseForegroundColor = isSelected ? accent : PPProviderSecondaryTextColor();
-            
-            NSDictionary *attrs = @{
-                NSFontAttributeName: isSelected ? [Styling fontBold:13] : [Styling fontRegular:13],
-                NSForegroundColorAttributeName: isSelected ? accent : PPProviderSecondaryTextColor()
-            };
-            config.attributedTitle = [[NSAttributedString alloc] initWithString:capsuleTitle attributes:attrs];
-            config.background.backgroundColor = isSelected ? [accent colorWithAlphaComponent:0.14] : PPProviderSurfaceColor();
-            config.background.strokeColor = isSelected ? accent : [UIColor ppSurfaceBorder];
-            config.background.strokeWidth = isSelected ? 1.5 : 1.0;
-            config.background.cornerRadius = 17;
-            capsule.configuration = config;
-        } else {
-            [capsule setTitle:capsuleTitle forState:UIControlStateNormal];
-            [capsule setTitleColor:isSelected ? accent : PPProviderSecondaryTextColor() forState:UIControlStateNormal];
-        }
-        
-        capsule.accessibilityLabel = [NSString stringWithFormat:@"%@: %lu", title, (unsigned long)count];
-        capsule.accessibilityTraits = UIAccessibilityTraitButton | (isSelected ? UIAccessibilityTraitSelected : 0);
+        BOOL selected = [self.filter isEqualToString:statuses[i]];
+        NSString *title = PPSSubStatus(statuses[i]);
+        capsule.selected = selected;
+        UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
+        config.contentInsets = NSDirectionalEdgeInsetsMake(6, 12, 6, 12);
+        config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName:selected ? bold : regular}];
+        config.baseForegroundColor = selected ? PPProviderBrandColor() : PPProviderSecondaryTextColor();
+        config.background.backgroundColor = selected ? [PPProviderBrandColor() colorWithAlphaComponent:0.10] : UIColor.clearColor;
+        config.background.cornerRadius = 12;
+        capsule.configuration = config;
+        capsule.accessibilityLabel = title;
+        capsule.accessibilityValue = selected ? [NSString stringWithFormat:@"%lu", (unsigned long)self.partners.count] : nil;
+        capsule.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
     }
 }
 
@@ -833,7 +784,7 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
     if (@available(iOS 14.0, *)) {
         self.filterButton.menu = [self buildFilterMenu];
     } else {
-        NSArray<NSString *> *statuses = @[@"all", @"requests", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
+        NSArray<NSString *> *statuses = @[@"all", @"requests", @"expiring", @"active", @"paused", @"expired", @"cancelled", @"unmanaged"];
         NSMutableArray<NSString *> *titles = [NSMutableArray array];
         for (NSString *status in statuses) [titles addObject:PPSSubStatus(status)];
         __weak typeof(self) weakSelf = self;
@@ -897,22 +848,60 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
     [self.view setNeedsLayout];
 }
 
-- (void)searchTextChanged:(UITextField *)field { [self applyFilter]; }
+- (void)restartQuery {
+    self.generation++;
+    self.searchEpoch++;
+    self.loading = NO;
+    self.hasLoaded = NO;
+    self.partners = @[];
+    self.nextCursor = nil;
+    self.failedCursor = nil;
+    self.loadError = nil;
+    [self applyFilter];
+    [self reloadPage];
+}
+- (void)searchTextChanged:(UITextField *)field {
+    NSUInteger epoch = ++self.searchEpoch;
+    self.generation++;
+    self.loading = NO;
+    self.nextCursor = nil;
+    self.partners = @[];
+    [self applyFilter];
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (epoch == weakSelf.searchEpoch && weakSelf.view.window) [weakSelf restartQuery];
+    });
+}
 - (BOOL)textFieldShouldReturn:(UITextField *)textField { [textField resignFirstResponder]; return YES; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return self.visiblePartners.count; }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     PPSSubscriptionCell *cell = [tableView dequeueReusableCellWithIdentifier:@"subscription" forIndexPath:indexPath]; NSDictionary *p = self.visiblePartners[indexPath.row];
-    cell.nameLabel.text = PPSSubString(p[@"displayName"]);
-    cell.summaryLabel.text = [NSString stringWithFormat:@"%@ · %@", PPProviderLocalizedType(p[@"providerType"]), PPProviderLocalizedText(PPSSubDict(p[@"planName"]), kLang(@"PartnerSub_NoPlan"))];
+    NSString *name = PPSSubString(p[@"displayName"]);
+    cell.nameLabel.text = name.length ? name : PPSSubString(p[@"profileId"]);
+    NSString *planName = PPProviderLocalizedText(PPSSubDict(p[@"planName"]), kLang(@"PartnerSub_NoPlan"));
+    cell.summaryLabel.text = [NSString stringWithFormat:@"%@ · %@", PPProviderLocalizedType(p[@"providerType"]), PPSSubIsolate(planName)];
     NSDictionary *sub = PPSSubDict(p[@"subscription"]);
-    cell.stateLabel.text = [NSString stringWithFormat:@"%@\n%@", PPSSubStatus(p[@"status"]), sub.count ? PPSSubDate(sub[@"expiresAt"]) : kLang(@"PartnerSub_UnmanagedHint")];
-    if ([PPSSubDict(p[@"subscriptionRequest"])[@"status"] isEqualToString:@"pending"]) {
-        cell.stateLabel.text = [cell.stateLabel.text stringByAppendingFormat:@"\n%@", kLang(@"PartnerReq_Pending")];
+    NSString *state = PPSSubStatus(PPSSubString(p[@"status"]));
+    cell.stateLabel.text = sub.count ? [NSString stringWithFormat:kLang(@"PartnerSub_StatusTerm"), state, PPSSubIsolate(PPSSubEndDate(sub))] : state;
+    NSDictionary *request = PPSSubDict(p[@"subscriptionRequest"]);
+    BOOL pending = [request[@"status"] isEqual:@"pending"];
+    NSString *requested = PPProviderLocalizedText(PPSSubDict(request[@"planName"]), @"");
+    cell.requestLabel.hidden = !pending;
+    cell.requestLabel.text = pending ? kLang(@"PartnerReq_Pending") : nil;
+    if (pending && requested.length && [@[@"create", @"change_plan"] containsObject:PPSSubString(request[@"commandAction"])]) {
+        cell.requestLabel.text = [NSString stringWithFormat:@"%@ · %@", cell.requestLabel.text, PPSSubIsolate(requested)];
     }
+    cell.accessibilityLabel = cell.nameLabel.text;
+    NSMutableArray *details = [NSMutableArray arrayWithObjects:cell.summaryLabel.text, cell.stateLabel.text, nil];
+    if (pending) [details addObject:cell.requestLabel.text];
+    cell.accessibilityValue = [details componentsJoinedByString:@", "];
+    cell.accessibilityHint = kLang(@"PartnerSub_RegisterHint");
     return cell;
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    [tableView deselectRowAtIndexPath:indexPath animated:NO]; if (![self canRead]) return;
+    [tableView deselectRowAtIndexPath:indexPath animated:NO];
+    if (![self canRead] || self.presentedViewController || indexPath.row >= self.visiblePartners.count) return;
+    [self.searchField resignFirstResponder];
     PPSSubscriptionDetailController *detail = [[PPSSubscriptionDetailController alloc] initWithStyle:UITableViewStylePlain];
     detail.profileID = self.visiblePartners[indexPath.row][@"profileId"]; detail.actorUID = self.actorUID;
     self.selectedProfileID = detail.profileID;
@@ -936,7 +925,12 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, strong) UILabel *reasonGuidance;
 @property (nonatomic, assign) BOOL confirming;
-@property (copy) void (^onConfirm)(NSString *reason);
+@property (nonatomic, strong) UITextField *partnerMessage;
+@property (nonatomic, assign) BOOL canRecordPayments;
+@property (nonatomic, strong) UITextField *paymentReference;
+@property (nonatomic, strong) UITextField *collectedAmount;
+@property (nonatomic, copy) NSString *paymentMethod;
+@property (copy) void (^onConfirm)(NSString *reason, NSDictionary *extra);
 @end
 
 static NSString *PPSSubRecordedDate(id value) {
@@ -955,6 +949,117 @@ static UIColor *PPSSubAgreementColor(NSString *state) {
     if ([state isEqualToString:@"paused"] || [state isEqualToString:@"expired"]) return [UIColor ppWarning];
     if ([state isEqualToString:@"unavailable"]) return [UIColor ppError];
     return PPProviderSecondaryTextColor();
+}
+static UILabel *PPSSubTermLabel(NSString *text, UIFontTextStyle style, CGFloat size, BOOL strong) {
+    UILabel *label = PPSubscriptionLabel(style, size, strong);
+    label.text = text;
+    label.textColor = strong ? PPProviderPrimaryTextColor() : PPProviderSecondaryTextColor();
+    label.hidden = !text.length;
+    return label;
+}
+
+// Compare only the saved agreement and the exact terms being reviewed.
+// Never substitute live catalogue terms for a historical snapshot.
+static UIStackView *PPSSubTermColumn(NSDictionary *plan, NSString *name, BOOL proposed) {
+    UILabel *heading = PPSSubTermLabel(kLang(proposed ? @"PartnerSub_SelectedPlan" : @"PartnerSub_CurrentPlan"), UIFontTextStyleFootnote, 13, NO);
+    heading.accessibilityTraits |= UIAccessibilityTraitHeader;
+    if (proposed) heading.textColor = PPProviderBrandColor();
+    UILabel *title = PPSSubTermLabel(name, UIFontTextStyleTitle3, 20, YES);
+    NSString *interval = PPSSubString(plan[@"billingInterval"]);
+    NSString *price = PPSSubPlanPrice(plan);
+    UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:@[
+        heading, title,
+        PPSSubTermLabel(PPSSubIsolate(price), UIFontTextStyleBody, 17, YES),
+        PPSSubTermLabel(interval.length ? PPProviderLocalizedBillingInterval(interval) : @"", UIFontTextStyleSubheadline, 15, NO)
+    ]];
+    column.axis = UILayoutConstraintAxisVertical;
+    column.spacing = 5;
+    column.shouldGroupAccessibilityChildren = YES;
+    id rate = plan[@"platformCommissionRate"];
+    if (![rate isKindOfClass:NSNumber.class]) rate = plan[@"commissionRate"];
+    if ([rate isKindOfClass:NSNumber.class] && isfinite([rate doubleValue]) && [rate doubleValue] >= 0 && [rate doubleValue] <= 100) {
+        NSString *amount = [NSString stringWithFormat:@"%.2f%%", [rate doubleValue]];
+        NSString *commission = [NSString stringWithFormat:@"%@ · %@", kLang(@"Providers_Plans_Commission_Tag"), PPSSubIsolate(amount)];
+        [column addArrangedSubview:PPSSubTermLabel(commission, UIFontTextStyleFootnote, 13, NO)];
+    }
+    return column;
+}
+
+@interface PPSSubscriptionTerms : UIStackView
+- (instancetype)initWithPartner:(NSDictionary *)partner proposal:(NSDictionary *)proposal;
+@end
+
+@implementation PPSSubscriptionTerms
+- (instancetype)initWithPartner:(NSDictionary *)partner proposal:(NSDictionary *)proposal {
+    if ((self = [super initWithFrame:CGRectZero])) {
+        NSDictionary *current = PPSSubDict(PPSSubDict(partner[@"subscription"])[@"planSnapshot"]);
+        NSString *name = PPProviderLocalizedText(PPSSubDict(current[@"name"]), PPProviderLocalizedText(PPSSubDict(partner[@"planName"]), kLang(@"PartnerSub_NoPlan")));
+        [self addArrangedSubview:PPSSubTermColumn(current, name, NO)];
+        if (proposal.count) {
+            NSString *next = PPProviderLocalizedText(PPSSubDict(proposal[@"name"]), PPSSubString(proposal[@"id"]));
+            [self addArrangedSubview:PPSSubTermColumn(proposal, next.length ? next : kLang(@"Providers_NotAvailable"), YES)];
+        }
+        self.semanticContentAttribute = Language.semanticAttributeForCurrentLanguage;
+        self.spacing = 18;
+        self.layoutMarginsRelativeArrangement = YES;
+        self.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(16, 16, 16, 16);
+        self.backgroundColor = PPProviderSurfaceColor();
+        self.layer.cornerRadius = 16;
+        [self updateArrangement];
+    }
+    return self;
+}
+- (void)updateArrangement {
+    BOOL stacked = self.arrangedSubviews.count < 2 ||
+        UIContentSizeCategoryCompareToCategory(self.traitCollection.preferredContentSizeCategory, UIContentSizeCategoryExtraLarge) == NSOrderedDescending;
+    self.axis = stacked ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
+    self.alignment = stacked ? UIStackViewAlignmentFill : UIStackViewAlignmentTop;
+    self.distribution = stacked ? UIStackViewDistributionFill : UIStackViewDistributionFillEqually;
+}
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    [self updateArrangement];
+}
+@end
+
+// The workspace already returns the latest commands in descending recorded order.
+static UITableViewCell *PPSSubHistoryCell(NSDictionary *event, BOOL continues) {
+    NSString *action = PPSSubAction(PPSSubString(event[@"action"]));
+    NSString *date = PPSSubRecordedDate(event[@"createdAt"]);
+    NSString *reason = [PPSSubString(event[@"reason"]) isEqualToString:@"term_expired"] ? kLang(@"PartnerSub_TermExpired") : PPSSubString(event[@"reason"]);
+    UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[
+        PPSSubTermLabel(date, UIFontTextStyleFootnote, 13, NO),
+        PPSSubTermLabel(action, UIFontTextStyleHeadline, 17, YES),
+        PPSSubTermLabel(reason, UIFontTextStyleSubheadline, 15, NO)
+    ]];
+    content.axis = UILayoutConstraintAxisVertical;
+    content.spacing = 4;
+    UIView *track = [UIView new];
+    [track.widthAnchor constraintEqualToConstant:12].active = YES;
+    UIView *dot = [UIView new];
+    dot.backgroundColor = PPProviderSecondaryTextColor();
+    dot.layer.cornerRadius = 4;
+    dot.translatesAutoresizingMaskIntoConstraints = NO;
+    [track addSubview:dot];
+    [NSLayoutConstraint activateConstraints:@[
+        [dot.widthAnchor constraintEqualToConstant:8], [dot.heightAnchor constraintEqualToConstant:8],
+        [dot.topAnchor constraintEqualToAnchor:track.topAnchor constant:5], [dot.centerXAnchor constraintEqualToAnchor:track.centerXAnchor]
+    ]];
+    if (continues) {
+        UIView *stem = [UIView new]; stem.translatesAutoresizingMaskIntoConstraints = NO;
+        stem.backgroundColor = [UIColor ppSurfaceBorder]; [track addSubview:stem];
+        [NSLayoutConstraint activateConstraints:@[
+            [stem.widthAnchor constraintEqualToConstant:1], [stem.centerXAnchor constraintEqualToAnchor:track.centerXAnchor],
+            [stem.topAnchor constraintEqualToAnchor:dot.bottomAnchor constant:4], [stem.bottomAnchor constraintEqualToAnchor:track.bottomAnchor]
+        ]];
+    }
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[track, content]];
+    row.spacing = 12; row.semanticContentAttribute = Language.semanticAttributeForCurrentLanguage;
+    UITableViewCell *cell = PPSubscriptionHostedCell(row);
+    cell.isAccessibilityElement = YES;
+    cell.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", date, action];
+    cell.accessibilityValue = reason;
+    return cell;
 }
 static NSString *PPSSubCommandSymbol(NSString *action) {
     NSDictionary *symbols = @{@"create":@"plus.circle", @"change_plan":@"arrow.triangle.swap", @"pause":@"pause.circle",
@@ -993,12 +1098,58 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
     self.view.semanticContentAttribute = Language.semanticAttributeForCurrentLanguage;
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:self action:@selector(close)];
     self.refreshControl = [UIRefreshControl new]; [self.refreshControl addTarget:self action:@selector(loadDossier) forControlEvents:UIControlEventValueChanged];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(loadDossier)];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(dossierActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(dossierActive:) name:@"PPProviderSubscriptionChanged" object:nil];
     self.pendingCommand = [[NSUserDefaults standardUserDefaults] dictionaryForKey:self.draftKey];
     [self loadDossier];
+}
+- (void)dossierActive:(NSNotification *)note {
+    if (self.viewIfLoaded.window && !self.presentedViewController && !self.loading && !self.submitting) [self loadDossier];
+}
+- (UIButton *)recordButton:(NSString *)title accounting:(BOOL)accounting {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButtonConfiguration *configuration = [UIButtonConfiguration plainButtonConfiguration];
+    configuration.title = title;
+    configuration.titleLineBreakMode = NSLineBreakByWordWrapping;
+    configuration.image = [UIImage systemImageNamed:@"chevron.forward"];
+    configuration.imagePlacement = NSDirectionalRectEdgeTrailing;
+    configuration.imagePadding = 8;
+    configuration.contentInsets = NSDirectionalEdgeInsetsMake(8, 0, 8, 0);
+    configuration.baseForegroundColor = PPProviderPrimaryTextColor();
+    configuration.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithTextStyle:UIFontTextStyleFootnote];
+    configuration.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *attributes) {
+        NSMutableDictionary *styled = attributes.mutableCopy;
+        styled[NSFontAttributeName] = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[Styling fontRegular:17]];
+        return styled;
+    };
+    button.configuration = configuration;
+    button.titleLabel.adjustsFontForContentSizeCategory = YES;
+    button.titleLabel.numberOfLines = 0;
+    button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+    button.tag = accounting ? 1 : 0;
+    button.enabled = !self.submitting && self.hasCurrentDossier;
+    [button.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    [button addTarget:self action:@selector(showFinance:) forControlEvents:UIControlEventTouchUpInside];
+    return button;
+}
+- (void)showFinance:(UIButton *)sender {
+    if (![self canRead] || self.submitting || !self.hasCurrentDossier || self.presentedViewController) return;
+    if (sender.tag == 1 && !PPProviderService.canViewAccounting) return;
+    NSString *owner = PPSSubString(self.partner[@"userId"]);
+    if (!owner.length || !self.profileID.length) return;
+    UIViewController *target = sender.tag == 1 ?
+        [PPFinanceNavigation accounting:owner profile:self.profileID] :
+        [PPFinanceNavigation dossier:self.profileID];
+    [self presentViewController:target animated:!UIAccessibilityIsReduceMotionEnabled() completion:nil];
 }
 - (void)close {
     if (self.submitting) return;
     self.generation++; self.loading = NO;
+    if (self.navigationController.viewControllers.firstObject != self && self.navigationController.topViewController == self) {
+        [self.navigationController popViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled()];
+        return;
+    }
     void (^callback)(void) = self.didClose;
     [self dismissViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled() completion:callback];
 }
@@ -1009,9 +1160,14 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
 - (void)clearUnauthorizedDossier {
     self.partner = nil; self.plans = @[]; self.history = @[];
     self.subscriptionRequest = nil; self.reviewingRequestID = nil;
-    self.canManage = NO; self.hasCurrentDossier = NO;
+    self.canManage = NO; self.hasCurrentDossier = NO; self.canRecordPayments = NO; self.invoices = @[];
 }
 - (void)loadDossier {
+    if (!self.profileID.length) {
+        [self clearUnauthorizedDossier];
+        self.statusMessage = kLang(@"PartnerSub_PartnerUnavailable");
+        [self.tableView reloadData]; return;
+    }
     if (self.loading || self.submitting) { [self.refreshControl endRefreshing]; return; }
     self.hasCurrentDossier = NO;
     if (![self canRead]) { [self clearUnauthorizedDossier]; self.statusMessage = kLang(@"PartnerSub_Permission"); [self.tableView reloadData]; return; }
@@ -1028,9 +1184,31 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
             self.statusMessage = PPSSubReadFailure(error, self.partner.count > 0);
         }
         else { self.partner = PPSSubDict(result[@"partner"]); self.plans = PPSSubArray(result[@"plans"]); self.subscriptionRequest = PPSSubDict(result[@"subscriptionRequest"]); self.history = PPSSubArray(result[@"history"]); self.hasCurrentDossier = YES;
+            PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
+            self.canRecordPayments = [result[@"canRecordPayments"] boolValue] && [staff hasPermission:kStaffPermPaymentsManage];
+            self.invoices = [result[@"canViewInvoices"] boolValue] && [staff hasAnyPermission:@[kStaffPermPaymentsManage, kStaffPermPaymentsView]] ? PPSSubArray(result[@"invoices"]) : @[];
             self.canManage = [result[@"canManage"] boolValue]; self.statusMessage = self.pendingCommand ? kLang(@"PartnerSub_Uncertain") : kLang(@"PartnerSub_ManualTerms"); }
         [self.tableView reloadData];
     }];
+}
+- (NSDictionary *)matchingPlanForRequest:(NSDictionary *)request {
+    NSString *planID = PPSSubString(request[@"planId"]);
+    NSString *hash = PPSSubString(request[@"planHash"]);
+    if (!planID.length || !hash.length) return nil;
+    for (id option in self.plans) {
+        NSDictionary *plan = PPSSubDict(option);
+        if ([PPSSubString(plan[@"id"]) isEqualToString:planID] &&
+            [PPSSubString(plan[@"planHash"]) isEqualToString:hash]) return plan;
+    }
+    return nil;
+}
+- (BOOL)requestTermsChanged {
+    NSDictionary *request = self.subscriptionRequest;
+    if (![request[@"status"] isEqual:@"pending"]) return NO;
+    if (![request[@"expectedVersion"] isEqual:self.partner[@"version"]]) return YES;
+    NSString *action = PPSSubString(request[@"commandAction"]);
+    BOOL needsPlan = [action isEqual:@"create"] || [action isEqual:@"change_plan"];
+    return needsPlan && ![self matchingPlanForRequest:request];
 }
 - (NSArray *)actions {
     if (self.loading || ![self mayWrite]) return @[];
@@ -1049,16 +1227,22 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
     return self.loading || self.submitting || self.pendingCommand || (self.statusMessage.length &&
         ![self.statusMessage isEqualToString:kLang(@"PartnerSub_ManualTerms")] && ![self.statusMessage isEqualToString:kLang(@"PartnerSub_Saved")]);
 }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 4; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return self.invoices.count ? 5 : 4; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == 0) return self.partner.count ? 1 + (self.showsFetchNotice ? 1 : 0) + (self.subscriptionRequest.count ? 2 : 0) : 1;
     if (section == 1) return self.partner.count ? 4 : 0;
     if (section == 2) return self.actions.count ?: (self.partner.count && !self.loading ? 1 : 0);
+    if (section == 4) return self.invoices.count;
     return self.history.count ?: (self.partner.count && !self.loading ? 1 : 0);
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     if (![self tableView:tableView numberOfRowsInSection:section]) return nil;
-    return section == 1 ? kLang(@"PartnerSub_Terms") : section == 2 ? kLang(@"PartnerSub_Actions") : section == 3 ? kLang(@"PartnerSub_History") : nil;
+    if (section == 4) return kLang(@"Fin_Invoices");
+    if (section == 1) {
+        BOOL comparing = [self.subscriptionRequest[@"status"] isEqual:@"pending"] && PPSSubDict(self.subscriptionRequest[@"planSnapshot"]).count;
+        return kLang(comparing ? @"PartnerSub_ReviewChange" : @"PartnerSub_Terms");
+    }
+    return section == 2 ? kLang(@"PartnerSub_Actions") : section == 3 ? kLang(@"PartnerSub_History") : nil;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (!self.partner.count) return nil;
@@ -1085,7 +1269,17 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
     if (indexPath.section == 0) {
         if (self.partner.count && indexPath.row == 0) {
             NSString *state = PPSSubString(self.partner[@"status"]);
-            return PPSubscriptionHostedCell(PPSubscriptionIdentity(PPSSubString(self.partner[@"displayName"]), PPProviderLocalizedType(self.partner[@"providerType"]), PPSSubStatus(state), PPSSubAgreementColor(state)));
+            NSString *name = PPSSubString(self.partner[@"displayName"]);
+            UIView *identity = PPSubscriptionIdentity(name.length ? name : self.profileID, PPProviderLocalizedType(self.partner[@"providerType"]), PPSSubStatus(state), PPSSubAgreementColor(state));
+            UIStackView *file = [[UIStackView alloc] initWithArrangedSubviews:@[identity]];
+            file.axis = UILayoutConstraintAxisVertical;
+            file.semanticContentAttribute = Language.semanticAttributeForCurrentLanguage;
+            if (PPSSubString(self.partner[@"userId"]).length && [self canRead]) {
+                [file addArrangedSubview:[self recordButton:kLang(@"Fin_Documents") accounting:NO]];
+                if (PPProviderService.canViewAccounting) [file addArrangedSubview:[self recordButton:kLang(@"Fin_Accounting") accounting:YES]];
+                [file setCustomSpacing:12 afterView:identity];
+            }
+            return PPSubscriptionHostedCell(file);
         }
         NSInteger requestStart = 1 + (self.showsFetchNotice ? 1 : 0);
         if (self.partner.count && self.subscriptionRequest.count && indexPath.row >= requestStart) {
@@ -1093,27 +1287,31 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
                 NSString *requestState = PPSSubString(self.subscriptionRequest[@"status"]);
                 NSString *requestTitle = PPSSubKey(@"PartnerReq_Status_", requestState);
                 NSString *requestedPlan = PPProviderLocalizedText(PPSSubDict(self.subscriptionRequest[@"planName"]), kLang(@"PartnerSub_NoPlan"));
-                return PPSubscriptionFactCell(requestTitle, [NSString stringWithFormat:@"%@ · %@", PPSSubAction(PPSSubString(self.subscriptionRequest[@"commandAction"])), requestedPlan], @"doc.text.magnifyingglass");
+                NSString *requestAction = PPSSubAction(PPSSubString(self.subscriptionRequest[@"commandAction"]));
+                NSString *detail = [NSString stringWithFormat:@"%@ · %@", requestAction, PPSSubIsolate(requestedPlan)];
+                if ([self.subscriptionRequest[@"submittedAt"] isKindOfClass:NSNumber.class]) {
+                    detail = [detail stringByAppendingFormat:@"\n%@", PPSSubRecordedDate(self.subscriptionRequest[@"submittedAt"])];
+                }
+                if ([self requestTermsChanged]) {
+                    detail = [detail stringByAppendingFormat:@"\n%@", kLang(@"PartnerReq_RefreshBeforeReview")];
+                }
+                return PPSubscriptionFactCell(requestTitle, detail, @"doc.text.magnifyingglass");
             }
             NSString *notes = PPSSubString(self.subscriptionRequest[@"notes"]);
             return PPSubscriptionFactCell(kLang(@"PartnerReq_Notes"), notes.length ? notes : kLang(@"PartnerReq_NoNotes"), @"text.bubble");
         }
         BOOL busy = self.loading || self.submitting;
         NSString *message = self.statusMessage ?: kLang(@"PartnerSub_Loading");
-        if (!self.submitting) message = [NSString stringWithFormat:@"%@\n%@", message, kLang(@"PartnerSub_PullToRefresh")];
+        if (!busy) message = [NSString stringWithFormat:@"%@\n%@", message, kLang(@"PartnerSub_PullToRefresh")];
         return PPSubscriptionHostedCell(PPSubscriptionNotice(message, busy ? @"arrow.clockwise" : @"exclamationmark.circle", !busy));
     }
     if (indexPath.section == 1) {
         if (indexPath.row == 0) {
-            NSDictionary *plan = PPSSubDict(sub[@"planSnapshot"]);
-            NSString *interval = PPSSubString(plan[@"billingInterval"]);
-            return PPSubscriptionHostedCell(PPSubscriptionPlanSummary(kLang(@"PartnerSub_CurrentPlan"), PPProviderLocalizedText(PPSSubDict(self.partner[@"planName"]), kLang(@"PartnerSub_NoPlan")), PPSSubPlanPrice(plan), interval.length ? PPProviderLocalizedBillingInterval(interval) : @""));
+            NSDictionary *proposal = [self.subscriptionRequest[@"status"] isEqual:@"pending"] ? PPSSubDict(self.subscriptionRequest[@"planSnapshot"]) : @{};
+            return PPSubscriptionHostedCell([[PPSSubscriptionTerms alloc] initWithPartner:self.partner proposal:proposal]);
         }
         if (indexPath.row == 1) return PPSubscriptionFactCell(kLang(@"PartnerSub_TermStarts"), PPSSubRecordedDate(sub[@"startedAt"]), @"calendar");
-        if (indexPath.row == 2) {
-            BOOL noScheduledEnd = [PPSSubString(PPSSubDict(sub[@"planSnapshot"])[@"billingInterval"]) isEqualToString:@"one_time"] && (!sub[@"expiresAt"] || sub[@"expiresAt"] == NSNull.null);
-            return PPSubscriptionFactCell(kLang(@"PartnerSub_TermEnds"), noScheduledEnd ? kLang(@"PartnerSub_NoEnd") : PPSSubRecordedDate(sub[@"expiresAt"]), @"calendar.badge.clock");
-        }
+        if (indexPath.row == 2) return PPSubscriptionFactCell(kLang(@"PartnerSub_TermEnds"), PPSSubEndDate(sub), @"calendar.badge.clock");
         return PPSubscriptionFactCell(kLang(@"PartnerSub_Operations"), PPSSubKey(@"PartnerSub_Op_", PPSSubString(self.partner[@"operationalStatus"])), @"shield");
     }
     if (indexPath.section == 2) {
@@ -1123,27 +1321,40 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
             UITableViewCell *cell = PPSubscriptionFactCell(kLang(@"PartnerSub_NoActions"), reason, @"lock");
             cell.userInteractionEnabled = NO; return cell;
         }
-        NSString *action = self.actions[indexPath.row];
-        BOOL emphasized = self.actions.count == 1 && [action isEqualToString:@"create"];
-        return PPSubscriptionActionCell(PPSSubAction(action), PPSSubKey(@"PartnerSub_Impact_", action), PPSSubCommandSymbol(action), [action isEqualToString:@"cancel"], emphasized, !self.submitting);
+        NSArray *actions = self.actions;
+        if (indexPath.row >= actions.count) return PPSubscriptionHostedCell(PPSubscriptionNotice(kLang(@"PartnerSub_ManagePermission"), @"lock", YES));
+        NSString *action = actions[indexPath.row];
+        BOOL approval = [action isEqual:@"approve_request"];
+        BOOL stale = approval && [self requestTermsChanged];
+        BOOL emphasized = (approval && !stale) || (actions.count == 1 && ([action isEqual:@"create"] || [action isEqual:@"retry"]));
+        BOOL destructive = [action isEqual:@"cancel"] || [action isEqual:@"reject_request"];
+        NSString *impact = stale ? kLang(@"PartnerReq_Changed") : PPSSubKey(@"PartnerSub_Impact_", action);
+        return PPSubscriptionActionCell(PPSSubAction(action), impact, PPSSubCommandSymbol(action), destructive, emphasized, !self.submitting && !stale);
+    }
+    if (indexPath.section == 4) {
+        NSDictionary *invoice = PPSSubDict(self.invoices[indexPath.row]);
+        NSString *amount = PPProviderMoneyText([invoice[@"collectedAmount"] doubleValue], PPSSubString(invoice[@"currency"]));
+        NSString *details = [NSString stringWithFormat:@"%@ · %@\n%@", PPSSubRecordedDate(invoice[@"createdAt"]),
+            PPSSubKey(@"Fin_", PPSSubString(invoice[@"paymentMethod"])), PPSSubString(invoice[@"paymentReference"])];
+        return PPSubscriptionFactCell(amount, details, @"doc.text");
     }
     if (!self.history.count) return PPSubscriptionFactCell(kLang(@"PartnerSub_EmptyHistory"), kLang(@"PartnerSub_EmptyHistoryHint"), @"clock.arrow.circlepath");
-    NSDictionary *event = self.history[indexPath.row];
-    NSString *reason = [PPSSubString(event[@"reason"]) isEqualToString:@"term_expired"] ? kLang(@"PartnerSub_TermExpired") : PPSSubString(event[@"reason"]);
-    return PPSubscriptionFactCell(PPSSubAction(event[@"action"]), [NSString stringWithFormat:@"%@\n%@", PPSSubRecordedDate(event[@"createdAt"]), reason], @"clock");
+    return PPSSubHistoryCell(PPSSubDict(self.history[indexPath.row]), indexPath.row + 1 < self.history.count);
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    [tableView deselectRowAtIndexPath:indexPath animated:NO]; if (indexPath.section != 2 || indexPath.row >= self.actions.count || self.submitting || ![self mayWrite]) return;
+    [tableView deselectRowAtIndexPath:indexPath animated:NO];
+    if (indexPath.section != 2 || indexPath.row >= self.actions.count || self.submitting || self.presentedViewController || ![self mayWrite]) return;
     NSString *action = self.actions[indexPath.row]; if ([action isEqualToString:@"retry"]) { [self sendPending]; return; }
     if ([action isEqualToString:@"approve_request"] || [action isEqualToString:@"reject_request"]) {
         NSDictionary *request = self.subscriptionRequest;
         NSString *requestedAction = PPSSubString(request[@"commandAction"]);
         NSDictionary *requestedPlan = nil;
-        if ([action isEqualToString:@"approve_request"] && PPSSubString(request[@"planId"]).length) {
-            for (NSDictionary *plan in self.plans) {
-                if ([PPSSubString(plan[@"id"]) isEqualToString:PPSSubString(request[@"planId"])] &&
-                    [PPSSubString(plan[@"planHash"]) isEqualToString:PPSSubString(request[@"planHash"])]) { requestedPlan = plan; break; }
-            }
+        if ([action isEqualToString:@"approve_request"] && [self requestTermsChanged]) {
+            [PPAlertHelper showWarningIn:self title:kLang(@"PartnerReq_Changed") subtitle:kLang(@"PartnerReq_RefreshBeforeReview")];
+            return;
+        }
+        if ([action isEqualToString:@"approve_request"] && ![requestedAction isEqual:@"cancel"] && PPSSubString(request[@"planId"]).length) {
+            requestedPlan = [self matchingPlanForRequest:request];
             if (!requestedPlan) { [PPAlertHelper showWarningIn:self title:kLang(@"PartnerReq_Changed") subtitle:kLang(@"PartnerReq_RefreshBeforeReview")]; return; }
         }
         if ([self.partner[@"providerType"] isEqual:@"organization"] &&
@@ -1166,6 +1377,8 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
                  ([action isEqual:@"create"] && [self.partner[@"version"] integerValue] == 0 && ![plan[@"id"] isEqual:self.partner[@"planId"]]))) continue;
             if ([action isEqualToString:@"change_plan"] && [PPSSubString(plan[@"id"]) isEqualToString:PPSSubString(self.partner[@"planId"])]) continue;
             NSString *title = [NSString stringWithFormat:@"%@ · %@", PPProviderLocalizedText(PPSSubDict(plan[@"name"]), PPSSubString(plan[@"id"])), PPProviderLocalizedBillingInterval(plan[@"billingInterval"])];
+            NSString *price = PPSSubPlanPrice(plan);
+            if (price.length) title = [title stringByAppendingFormat:@" · %@", PPSSubIsolate(price)];
             [choices addObject:[plan copy]]; [titles addObject:title];
         }
         if (!choices.count) { [PPAlertHelper showInfoIn:self title:kLang(@"PartnerSub_ChoosePlan") subtitle:kLang(@"PartnerSub_NoPlans")]; return; }
@@ -1197,14 +1410,16 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
     }
     NSString *reviewedRequestID = [self.reviewingRequestID copy]; self.reviewingRequestID = nil;
     PPSSubscriptionConfirmationController *form = [PPSSubscriptionConfirmationController new];
+    form.canRecordPayments = self.canRecordPayments;
     form.partner = reviewedPartner; form.action = action; form.plan = reviewedPlan;
     __weak typeof(self) weakSelf = self;
-    form.onConfirm = ^(NSString *reason) {
+    form.onConfirm = ^(NSString *reason, NSDictionary *extra) {
         __strong typeof(weakSelf) self = weakSelf; if (!self || ![self mayWrite] || self.pendingCommand || ![self.profileID isEqualToString:reviewedProfileID] || ![self.actions containsObject:action]) return;
         NSMutableDictionary *payload = [@{@"profileId":reviewedProfileID, @"action":action, @"expectedVersion":reviewedVersion,
             @"reason":reason, @"idempotencyKey":NSUUID.UUID.UUIDString.lowercaseString} mutableCopy];
         if (reviewedPlan) { payload[@"planId"] = PPSSubString(reviewedPlan[@"id"]); payload[@"expectedPlanHash"] = PPSSubString(reviewedPlan[@"planHash"]); }
         if (reviewedRequestID.length) payload[@"requestId"] = reviewedRequestID;
+        [payload addEntriesFromDictionary:extra];
         BOOL organization = [reviewedPartner[@"providerType"] isEqual:@"organization"];
         if (organization) {
             NSString *intent = PPSOrganizationTermIntent(self.actorUID, payload);
@@ -1212,7 +1427,8 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
             payload[@"idempotencyKey"] = intent;
         }
         self.pendingCommand = payload.copy;
-        if (!organization) [[NSUserDefaults standardUserDefaults] setObject:self.pendingCommand forKey:self.draftKey];
+        // Billing references and partner communications stay in memory for exact retries.
+        if (!organization && !extra.count) [[NSUserDefaults standardUserDefaults] setObject:self.pendingCommand forKey:self.draftKey];
         [self sendPending];
     };
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:form];
@@ -1222,11 +1438,13 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
 - (void)sendPending {
     if (![self mayWrite] || self.loading || self.submitting || !self.pendingCommand) return;
     self.submitting = YES; self.modalInPresentation = YES; self.navigationController.modalInPresentation = YES; self.navigationItem.leftBarButtonItem.enabled = NO;
+    self.navigationItem.rightBarButtonItem.enabled = NO;
     self.statusMessage = kLang(@"PartnerSub_Saving"); [self.tableView reloadData];
     __weak typeof(self) weakSelf = self;
     [[PPProviderService shared] executeSubscriptionCommand:self.pendingCommand completion:^(NSDictionary *result, NSError *error) {
         __strong typeof(weakSelf) self = weakSelf; if (!self) return;
         self.submitting = NO; self.modalInPresentation = NO; self.navigationController.modalInPresentation = NO; self.navigationItem.leftBarButtonItem.enabled = YES;
+        self.navigationItem.rightBarButtonItem.enabled = YES;
         if (![self canRead]) { [self clearUnauthorizedDossier]; self.statusMessage = kLang(@"PartnerSub_Permission"); [self.tableView reloadData]; return; }
         if (error) {
             BOOL finalError = PPSSubCommandWasRejected(error);
@@ -1252,6 +1470,85 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
 @end
 
 @implementation PPSSubscriptionConfirmationController
+- (UITextField *)appendFinanceField:(NSString *)title stack:(UIStackView *)stack {
+    UITextField *field = [UITextField new];
+    field.borderStyle = UITextBorderStyleRoundedRect;
+    field.placeholder = title; field.accessibilityLabel = title;
+    field.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[Styling fontRegular:17]];
+    field.textAlignment = Language.alignmentForCurrentLanguage;
+    [field addTarget:self action:@selector(revealFinanceField:) forControlEvents:UIControlEventEditingDidBegin];
+    field.adjustsFontForContentSizeCategory = YES;
+    field.autocorrectionType = UITextAutocorrectionTypeNo;
+    [field.heightAnchor constraintGreaterThanOrEqualToConstant:48].active = YES;
+    [field addTarget:self action:@selector(updateReasonState) forControlEvents:UIControlEventEditingChanged];
+    [stack addArrangedSubview:field];
+    return field;
+}
+- (void)addFinancialFields:(UIStackView *)stack {
+    __weak typeof(self) weakSelf = self;
+    BOOL reject = [self.action isEqual:@"reject_request"];
+    if (!reject && (!self.canRecordPayments || ![@[@"create", @"renew"] containsObject:self.action])) return;
+    UILabel *hint = PPSSubLabel(UIFontTextStyleSubheadline, YES);
+    hint.text = kLang(reject ? @"Fin_PartnerHint" : @"Fin_PaymentHint");
+    [stack addArrangedSubview:hint];
+    NSArray *choices = nil;
+    if (reject) {
+        self.partnerMessage = [self appendFinanceField:kLang(@"Fin_PartnerMessage") stack:stack];
+        choices = @[@"FixDocs", @"CheckPlan"];
+    } else {
+        self.paymentReference = [self appendFinanceField:kLang(@"Fin_Reference") stack:stack];
+        self.collectedAmount = [self appendFinanceField:kLang(@"Fin_Amount") stack:stack];
+        self.collectedAmount.keyboardType = UIKeyboardTypeDecimalPad;
+        choices = @[@"bank_transfer", @"instapay", @"wallet", @"cash_office", @"other", @"None"];
+    }
+    UIButton *choose = [UIButton buttonWithType:UIButtonTypeSystem];
+    __weak UIButton *weakButton = choose;
+    [choose setTitle:kLang(reject ? @"Fin_Templates" : @"Fin_Method") forState:UIControlStateNormal];
+    choose.titleLabel.adjustsFontForContentSizeCategory = YES;
+    choose.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+    [choose.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    NSMutableArray *actions = [NSMutableArray array];
+    for (NSString *key in choices) {
+        NSString *title = PPSSubKey(@"Fin_", key);
+        [actions addObject:[UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction *action) {
+            if (reject) weakSelf.partnerMessage.text = title;
+            else {
+                weakSelf.paymentMethod = [key isEqual:@"None"] ? nil : key;
+                [weakButton setTitle:title forState:UIControlStateNormal];
+            }
+            [weakSelf updateReasonState];
+        }]];
+    }
+    choose.showsMenuAsPrimaryAction = YES;
+    choose.menu = [UIMenu menuWithTitle:@"" children:actions];
+    [stack addArrangedSubview:choose];
+}
+- (NSDictionary *)financialFields {
+    NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+    NSString *note = [self.partnerMessage.text stringByTrimmingCharactersInSet:space];
+    if (note.length > 300) return nil;
+    if (note.length) return @{@"partnerMessage":note};
+    NSString *ref = [self.paymentReference.text stringByTrimmingCharactersInSet:space];
+    NSString *amount = [self.collectedAmount.text stringByTrimmingCharactersInSet:space];
+    if (!ref.length && !amount.length && !self.paymentMethod.length) return @{};
+    if (!ref.length || ref.length > 120 || !self.paymentMethod.length) return nil;
+    NSMutableString *normalized = [NSMutableString string];
+    for (NSUInteger i = 0; i < amount.length; ++i) {
+        unichar c = [amount characterAtIndex:i];
+        if (c >= 0x660 && c <= 0x669) c = c - 0x660 + '0';
+        if (c == 0x66B) c = '.';
+        [normalized appendFormat:@"%C",c];
+    }
+    NSDictionary *snapshot = PPSSubDict(PPSSubDict(self.partner[@"subscription"])[@"planSnapshot"]);
+    NSString *currency = PPSSubString(self.plan[@"currency"] ?: snapshot[@"currency"]).uppercaseString;
+    BOOL third = [@[@"BHD", @"KWD", @"OMR", @"JOD", @"IQD", @"LYD", @"TND"] containsObject:currency];
+    NSString *pattern = third ? @"[0-9]{1,10}([.][0-9]{1,3})?" : @"[0-9]{1,10}([.][0-9]{1,2})?";
+    if (![[NSPredicate predicateWithFormat:@"SELF MATCHES %@", pattern] evaluateWithObject:normalized]) return nil;
+    NSDecimalNumber *value = [NSDecimalNumber decimalNumberWithString:normalized locale:@{NSLocaleDecimalSeparator:@"."}];
+    if (value.doubleValue <= 0 || value.doubleValue > 1e9 || !isfinite(value.doubleValue)) return nil;
+    return @{@"paymentReference":ref, @"paymentMethod":self.paymentMethod, @"collectedAmount":value};
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad]; self.title = PPSSubAction(self.action); self.view.backgroundColor = PPProviderCanvasColor();
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
@@ -1273,10 +1570,9 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
     UIStackView *effectBlock = [[UIStackView alloc] initWithArrangedSubviews:@[effectCaption, effectTitle, effect]];
     effectBlock.axis = UILayoutConstraintAxisVertical; effectBlock.spacing = 8;
 
-    NSDictionary *plan = self.plan ?: PPSSubDict(PPSSubDict(self.partner[@"subscription"])[@"planSnapshot"]);
-    NSString *planName = PPProviderLocalizedText(PPSSubDict(plan[@"name"]), PPProviderLocalizedText(PPSSubDict(self.partner[@"planName"]), kLang(@"PartnerSub_NoPlan")));
-    NSString *interval = PPSSubString(plan[@"billingInterval"]);
-    UIView *planReview = PPSubscriptionPlanSummary(kLang(@"PartnerSub_SelectedPlan"), planName, PPSSubPlanPrice(plan), interval.length ? PPProviderLocalizedBillingInterval(interval) : @"");
+    UIView *planReview = [[PPSSubscriptionTerms alloc] initWithPartner:self.partner proposal:PPSSubDict(self.plan)];
+    BOOL rejecting = [self.action isEqualToString:@"reject_request"];
+    BOOL acceptsReceipt = self.canRecordPayments && [@[@"create", @"renew"] containsObject:self.action];
     UIView *manualNotice = PPSubscriptionNotice(kLang(@"PartnerSub_ManualTerms"), @"info.circle", NO);
     UILabel *reasonTitle = PPSubscriptionLabel(UIFontTextStyleHeadline, 17, YES); reasonTitle.text = kLang(@"PartnerSub_Reason");
     reasonTitle.accessibilityTraits |= UIAccessibilityTraitHeader;
@@ -1284,13 +1580,17 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
     self.reasonGuidance = PPSubscriptionLabel(UIFontTextStyleFootnote, 13, NO); self.reasonGuidance.textColor = PPProviderSecondaryTextColor();
     UIStackView *reasonBlock = [[UIStackView alloc] initWithArrangedSubviews:@[reasonTitle, self.reasonEditor, self.reasonGuidance]];
     reasonBlock.axis = UILayoutConstraintAxisVertical; reasonBlock.spacing = 10;
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[identity, effectBlock, planReview, manualNotice, reasonBlock]];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[identity, planReview, effectBlock]];
+    if (!rejecting && !acceptsReceipt) [stack addArrangedSubview:manualNotice];
+    [stack addArrangedSubview:reasonBlock];
+    [self addFinancialFields:stack];
     stack.axis = UILayoutConstraintAxisVertical; stack.spacing = 24; stack.translatesAutoresizingMaskIntoConstraints = NO;
     [content addSubview:stack];
 
     UIView *dock = [UIView new]; dock.translatesAutoresizingMaskIntoConstraints = NO; dock.backgroundColor = PPProviderCanvasColor();
     [self.view addSubview:dock];
-    self.confirmButton = PPSubscriptionCommitButton(PPSSubKey(@"PartnerSub_Commit_", self.action), [self.action isEqualToString:@"cancel"]);
+    NSString *commit = rejecting ? PPSSubAction(self.action) : PPSSubKey(@"PartnerSub_Commit_", self.action);
+    self.confirmButton = PPSubscriptionCommitButton(commit, rejecting || [self.action isEqualToString:@"cancel"]);
     self.confirmButton.translatesAutoresizingMaskIntoConstraints = NO; self.confirmButton.enabled = NO;
     [self.confirmButton addTarget:self action:@selector(confirm) forControlEvents:UIControlEventTouchUpInside]; [dock addSubview:self.confirmButton];
     NSLayoutConstraint *preferredContentWidth = [stack.widthAnchor constraintEqualToAnchor:content.widthAnchor constant:-40];
@@ -1318,6 +1618,9 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
         [stack.widthAnchor constraintLessThanOrEqualToConstant:640], preferredContentWidth]];
 
     UIToolbar *toolbar = [UIToolbar new]; [toolbar sizeToFit]; toolbar.items = @[[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil], [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(endEditing)]]; self.reasonView.inputAccessoryView = toolbar;
+    self.paymentReference.inputAccessoryView = toolbar;
+    self.collectedAmount.inputAccessoryView = toolbar;
+    self.partnerMessage.inputAccessoryView = toolbar;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyboardDidShow:) name:UIKeyboardDidShowNotification object:nil];
     [self updateReasonState];
 }
@@ -1327,19 +1630,23 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
 - (void)confirm {
     NSString *reason = [self.reasonView.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]; if (reason.length < 3 || reason.length > 500) return;
     if (self.confirming) return;
+    NSDictionary *extra = [self financialFields];
+    if (!extra) { [self updateReasonState]; return; }
     self.confirming = YES; self.confirmButton.enabled = NO; self.navigationItem.leftBarButtonItem.enabled = NO;
     self.modalInPresentation = YES; self.navigationController.modalInPresentation = YES;
-    [self endEditing]; void (^callback)(NSString *) = self.onConfirm;
-    [self dismissViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled() completion:^{ if (callback) callback(reason); }];
+    [self endEditing]; void (^callback)(NSString *, NSDictionary *) = self.onConfirm;
+    [self dismissViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled() completion:^{ if (callback) callback(reason, extra); }];
 }
 - (void)updateReasonState {
     NSUInteger length = [self.reasonView.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length;
-    BOOL valid = length >= 3 && length <= 500;
+    BOOL fieldsValid = [self financialFields] != nil;
+    BOOL valid = length >= 3 && length <= 500 && fieldsValid;
     self.confirmButton.enabled = valid && !self.confirming;
     [self.reasonEditor updateCount:length limit:500 placeholderVisible:self.reasonView.text.length == 0 exceedsLimit:length > 500];
     self.reasonGuidance.text = kLang(length > 500 ? @"PartnerSub_ReasonTooLong" : @"PartnerSub_ReasonHint");
     self.reasonGuidance.textColor = length > 500 ? [UIColor ppError] : PPProviderSecondaryTextColor();
-    self.confirmButton.accessibilityHint = valid ? nil : self.reasonGuidance.text;
+    NSString *financeHint = kLang(self.partnerMessage ? @"Fin_PartnerMessage" : @"Fin_PaymentHint");
+    self.confirmButton.accessibilityHint = valid ? nil : (fieldsValid ? self.reasonGuidance.text : financeHint);
 }
 - (void)textViewDidChange:(UITextView *)textView {
     [self updateReasonState]; [textView invalidateIntrinsicContentSize]; [self.view layoutIfNeeded]; [self revealReasonCaret];
@@ -1347,7 +1654,17 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
 - (void)textViewDidBeginEditing:(UITextView *)textView { [self.reasonEditor setEditing:YES]; [self revealReasonCaret]; }
 - (void)textViewDidEndEditing:(UITextView *)textView { [self.reasonEditor setEditing:NO]; }
 - (void)textViewDidChangeSelection:(UITextView *)textView { if (textView.isFirstResponder) [self revealReasonCaret]; }
-- (void)keyboardDidShow:(NSNotification *)notification { [self.view layoutIfNeeded]; [self revealReasonCaret]; }
+- (void)revealFinanceField:(UITextField *)field {
+    CGRect target = [field convertRect:CGRectInset(field.bounds, 0, -12) toView:self.scrollView];
+    [self.scrollView scrollRectToVisible:target animated:NO];
+}
+- (void)keyboardDidShow:(NSNotification *)notification {
+    [self.view layoutIfNeeded];
+    if (self.paymentReference.isFirstResponder) [self revealFinanceField:self.paymentReference];
+    else if (self.collectedAmount.isFirstResponder) [self revealFinanceField:self.collectedAmount];
+    else if (self.partnerMessage.isFirstResponder) [self revealFinanceField:self.partnerMessage];
+    else [self revealReasonCaret];
+}
 - (void)revealReasonCaret {
     if (!self.view.window || !self.reasonView.isFirstResponder || !self.reasonView.selectedTextRange) return;
     CGRect caret = [self.reasonView caretRectForPosition:self.reasonView.selectedTextRange.end];

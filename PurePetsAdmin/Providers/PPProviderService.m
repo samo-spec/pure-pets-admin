@@ -24,6 +24,10 @@ static NSDate *PPProviderServiceDate(id value) {
     }
     if ([value isKindOfClass:NSString.class]) {
         NSISO8601DateFormatter *formatter = [NSISO8601DateFormatter new];
+        formatter.formatOptions = NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithFractionalSeconds;
+        NSDate *date = [formatter dateFromString:value];
+        if (date) return date;
+        formatter.formatOptions = NSISO8601DateFormatWithInternetDateTime;
         return [formatter dateFromString:value];
     }
     return nil;
@@ -34,8 +38,7 @@ static BOOL PPProviderLedgerStaffCanRead(PPStaffDoc *staff) {
     NSString *authUID = [FIRAuth auth].currentUser.uid;
     return (staff != nil && current == staff && authUID.length > 0 &&
             [staff.uid isEqualToString:authUID] && staff.isActive &&
-            (staff.isAdmin || staff.hasGlobalScope) &&
-            [staff hasAnyPermission:@[kStaffPermPaymentsView, kStaffPermPaymentsManage]]);
+            staff.hasGlobalScope && [staff hasPermission:kStaffPermPaymentsView]);
 }
 
 static NSError *PPProviderLedgerAccessError(void) {
@@ -99,7 +102,9 @@ static NSError *PPProviderLedgerAccessError(void) {
         _currency = PPSafeString(dict[@"currency"]);
         if (_currency.length == 0) _currency = @"QAR";
         _billingInterval = PPSafeString(dict[@"billingInterval"]);
-        _commissionRate = PPSafeDouble(dict[@"platformCommissionRate"]);
+        // A canonical zero is an explicit rate. Legacy documents used commissionRate.
+        id rate = dict[@"platformCommissionRate"];
+        _commissionRate = PPSafeDouble([rate isKindOfClass:NSNumber.class] ? rate : dict[@"commissionRate"]);
         _status = PPSafeString(dict[@"status"]);
         _features = PPSafeArray(dict[@"features"]);
         _featureDocuments = @[];
@@ -128,7 +133,9 @@ static NSError *PPProviderLedgerAccessError(void) {
         _grossSaleAmount = PPSafeDouble(dict[@"grossSaleAmount"]);
         _platformCommissionAmount = PPSafeDouble(dict[@"platformCommissionAmount"]);
         _providerNetAmount = PPSafeDouble(dict[@"providerNetAmount"]);
-        _commissionRate = PPSafeDouble(dict[@"commissionRateSnapshot"]);
+        _commissionRate = [dict[@"commissionRatePercent"] isKindOfClass:NSNumber.class] ?
+            PPSafeDouble(dict[@"commissionRatePercent"]) / 100.0 :
+            PPSafeDouble(dict[@"commissionRateSnapshot"]) / ([dict[@"commissionRateUnit"] isEqual:@"fraction"] ? 1.0 : 100.0);
         _createdAt = PPProviderServiceDate(dict[@"createdAt"]);
     }
     return self;
@@ -146,6 +153,14 @@ static NSError *PPProviderLedgerAccessError(void) {
 static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, NSDictionary *query) {
     if (![response[@"contractVersion"] isKindOfClass:NSNumber.class] || [response[@"contractVersion"] integerValue] != 1 ||
         ![response[@"canManage"] isKindOfClass:NSNumber.class]) return NO;
+    if (query[@"planIds"]) {
+        if (![response[@"plans"] isKindOfClass:NSArray.class]) return NO;
+        for (id item in response[@"plans"]) {
+            if (![item isKindOfClass:NSDictionary.class] || ![query[@"planIds"] containsObject:item[@"id"]] ||
+                ![item[@"subscriberCount"] isKindOfClass:NSNumber.class]) return NO;
+        }
+        return YES;
+    }
     if (PPSafeString(query[@"profileId"]).length) {
         NSDictionary *partner = PPSafeDict(response[@"partner"]);
         return [partner[@"profileId"] isEqual:query[@"profileId"]] &&
@@ -156,6 +171,10 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
 }
 
 @implementation PPProviderService
+
++ (BOOL)canViewAccounting {
+    return PPProviderLedgerStaffCanRead([PPStaffAuth shared].cachedCurrentStaff);
+}
 
 - (void)fetchSubscriptionWorkspace:(NSDictionary *)query completion:(void(^)(NSDictionary *, NSError *))completion {
     [self fetchSubscriptionWorkspace:query shouldContinue:nil completion:completion];
@@ -406,6 +425,31 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
     FIRHTTPSCallable *callable = [functions HTTPSCallableWithName:@"deleteProviderPlan"];
     [callable callWithObject:@{@"planId": planID} completion:^(FIRHTTPSCallableResult *result, NSError *error) {
         if (completion) completion(error);
+    }];
+}
+
+- (void)accountingOperation:(NSString *)operation parameters:(NSDictionary<NSString *,id> *)query
+                  completion:(void (^)(NSDictionary<NSString *,id> *, NSError *))completion {
+    PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
+    BOOL writes = [operation isEqualToString:@"createProviderSettlementBatch"];
+    BOOL (^allowed)(void) = ^BOOL{
+        return PPProviderLedgerStaffCanRead(staff) &&
+            (!writes || [staff hasPermission:kStaffPermPaymentsManage]);
+    };
+    if (!allowed() || ![@[@"getAdminProviderBalancesDirectory", @"getProviderCommissionReport",
+                           @"createProviderSettlementBatch", @"getProviderSettlementReceipt"] containsObject:operation]) {
+        completion(nil, PPProviderLedgerAccessError()); return;
+    }
+    FIRHTTPSCallable *callable = [[FIRFunctions functionsForRegion:@"us-central1"] HTTPSCallableWithName:operation];
+    callable.timeoutInterval = 60;
+    [callable callWithObject:[query copy] completion:^(FIRHTTPSCallableResult *result, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!allowed()) { completion(nil, PPProviderLedgerAccessError()); return; }
+            if (error || ![result.data isKindOfClass:NSDictionary.class]) {
+                completion(nil, error ?: PPProviderLedgerAccessError()); return;
+            }
+            completion(result.data, nil);
+        });
     }];
 }
 

@@ -1135,6 +1135,12 @@ typedef NS_ENUM(NSInteger, PPAdminNotificationLens) {
 
     NSDictionary *meta = [m.meta isKindOfClass:NSDictionary.class] ? m.meta : @{};
     NSString *partnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:meta];
+    NSString *subscriptionProfile = [AppDelegate pp_subscriptionProfileFromNotificationPayload:meta];
+    if (subscriptionProfile.length) {
+        [NSNotificationCenter.defaultCenter postNotificationName:PPAdminRouteToProviderApplicationNotification
+                                                          object:context userInfo:@{@"subscriptionProfile": subscriptionProfile}];
+        return;
+    }
     if (partnerApplicationID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToProviderApplicationNotification
                                                             object:context

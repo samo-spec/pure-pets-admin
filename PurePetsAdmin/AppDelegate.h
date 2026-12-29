@@ -20,6 +20,7 @@
 + (PPAdminNotificationContext * _Nullable)pp_notificationContextForResponse:(UNNotificationResponse * _Nullable)response;
 + (PPAdminNotificationContext * _Nullable)pp_notificationContextForUID:(NSString * _Nonnull)uid;
 + (PPAdminNotificationContext * _Nullable)pp_notificationContextForInbox:(NotificationModel * _Nonnull)model uid:(NSString * _Nonnull)uid;
++ (NSString *)pp_subscriptionProfileFromNotificationPayload:(NSDictionary *)payload;
 + (NSString *)pp_partnerApplicationIDFromNotificationPayload:(NSDictionary *)payload;
 + (NSString *)pp_deliveryAccessRequestUIDFromNotificationPayload:(NSDictionary *)payload;
 + (NSString *)pp_supportThreadIDFromNotificationPayload:(NSDictionary *)payload;

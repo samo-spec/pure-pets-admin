@@ -428,7 +428,8 @@
     NSString *supportThreadID = [AppDelegate pp_supportThreadIDFromNotificationPayload:meta];
     NSString *orderID = meta[@"orderId"] ?: meta[@"orderID"];
     
-    if (!context.isServiceRequest && partnerApplicationID.length == 0 && accessRequestUID.length == 0 && supportThreadID.length == 0 && orderID.length == 0) return;
+    NSString *subscriptionProfile = [AppDelegate pp_subscriptionProfileFromNotificationPayload:meta];
+    if (!context.isServiceRequest && !subscriptionProfile.length && partnerApplicationID.length == 0 && accessRequestUID.length == 0 && supportThreadID.length == 0 && orderID.length == 0) return;
     
     UIView *card = [self makeSectionCard];
     
@@ -440,6 +441,8 @@
         btnTitle = kLang(@"svc_detail");
     } else if (context.isOrderSupport) {
         btnTitle = kLang(@"OrderSupport_Title");
+    } else if (subscriptionProfile.length) {
+        btnTitle = kLang(@"PartnerSub_DetailTitle");
     } else if (partnerApplicationID.length > 0) {
         btnTitle = [Language isRTL]
             ? @"مراجعة طلب الشريك"
@@ -491,6 +494,12 @@
     }
     NSDictionary *meta = [self.model.meta isKindOfClass:NSDictionary.class] ? self.model.meta : @{};
     NSString *partnerApplicationID = [AppDelegate pp_partnerApplicationIDFromNotificationPayload:meta];
+    NSString *subscriptionProfile = [AppDelegate pp_subscriptionProfileFromNotificationPayload:meta];
+    if (subscriptionProfile.length) {
+        [NSNotificationCenter.defaultCenter postNotificationName:PPAdminRouteToProviderApplicationNotification
+                                                          object:context userInfo:@{@"subscriptionProfile": subscriptionProfile}];
+        return;
+    }
     if (partnerApplicationID.length > 0) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToProviderApplicationNotification
                                                             object:context

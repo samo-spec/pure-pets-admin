@@ -419,6 +419,32 @@ static __weak AppDelegate *PPAdminNotificationDelegate;
     return context.isCurrent ? context : nil;
 }
 
++ (NSString *)pp_subscriptionProfileFromNotificationPayload:(NSDictionary *)payload
+{
+    if (![payload isKindOfClass:NSDictionary.class] || PPAdminPayloadTargetsOtherApp(payload)) return @"";
+    NSDictionary *meta = [payload[@"meta"] isKindOfClass:NSDictionary.class] ? payload[@"meta"] : @{};
+    NSString *(^field)(NSString *) = ^NSString *(NSString *key) {
+        return PPAdminRouteTrimmedString(payload[key] ?: meta[key]);
+    };
+    if (field(@"schemaVersion").length && !PPAdminPayloadHasSupportedSchema(payload)) return @"";
+    NSString *event = field(@"eventType");
+    if (!event.length) event = field(@"notificationType");
+    if (!event.length) event = field(@"type");
+    if (![event isEqual:@"staff.provider.lifecycle_alert"] ||
+        ![field(@"route") isEqual:@"providers/subscriptions"] ||
+        ![field(@"lifecycleEvent") isEqual:@"partner.subscription_submitted"] ||
+        ![field(@"contextType") isEqual:@"provider_subscription"] ||
+        ![field(@"subscriptionEvent") isEqual:@"submitted"]) return @"";
+    NSString *profile = field(@"profileId");
+    NSString *request = field(@"requestId");
+    if (!profile.length || profile.length > 240 || !request.length || request.length > 128) return @"";
+    for (NSString *identifier in @[profile, request]) {
+        if ([identifier isEqual:@"."] || [identifier isEqual:@".."] || [identifier containsString:@"/"] ||
+            [identifier rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound) return @"";
+    }
+    return profile;
+}
+
 + (NSString *)pp_partnerApplicationIDFromNotificationPayload:(NSDictionary *)payload
 {
     NSDictionary *safePayload = [payload isKindOfClass:NSDictionary.class] ? payload : @{};
@@ -1329,6 +1355,11 @@ fetchCompletionHandler:(void (^)(UIBackgroundFetchResult))completionHandler {
         completionHandler(UNNotificationPresentationOptionNone);
         return;
     }
+    if ([AppDelegate pp_subscriptionProfileFromNotificationPayload:payload].length) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [NSNotificationCenter.defaultCenter postNotificationName:@"PPProviderSubscriptionChanged" object:nil];
+        });
+    }
     BOOL isNewOrder = [PPNewOrderAlertRepeat isNewOrderPayload:payload];
     NSUserDefaults *settings = NSUserDefaults.standardUserDefaults;
     BOOL soundAllowed = ![settings objectForKey:@"PPNotifSound_Enabled"] || [settings boolForKey:@"PPNotifSound_Enabled"];
@@ -1390,6 +1421,13 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
     if (context.isOrderSupport) {
         [[NSNotificationCenter defaultCenter] postNotificationName:PPAdminRouteToOrderSupportRequestNotification
                                                             object:context];
+        if (completionHandler) completionHandler();
+        return;
+    }
+    NSString *profileID = [AppDelegate pp_subscriptionProfileFromNotificationPayload:payload];
+    if (profileID.length) {
+        [NSNotificationCenter.defaultCenter postNotificationName:PPAdminRouteToProviderApplicationNotification
+                                                          object:context userInfo:@{@"subscriptionProfile": profileID}];
         if (completionHandler) completionHandler();
         return;
     }

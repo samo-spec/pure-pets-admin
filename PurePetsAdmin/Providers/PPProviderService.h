@@ -76,6 +76,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface PPProviderService : NSObject
 + (instancetype)shared;
+@property (class, nonatomic, readonly) BOOL canViewAccounting;
+- (void)accountingOperation:(NSString *)operation parameters:(NSDictionary<NSString *,id> *)query
+                  completion:(void(^)(NSDictionary<NSString *,id> * _Nullable result, NSError * _Nullable error))completion
+                  NS_SWIFT_NAME(accounting(_:parameters:completion:));
 - (void)fetchSubscriptionWorkspace:(NSDictionary<NSString *, id> *)query completion:(void(^)(NSDictionary<NSString *, id> * _Nullable result, NSError * _Nullable error))completion;
 /// Read-only recovery. The continuation is checked on the main queue before
 /// each request/retry, allowing the screen's request generation to cancel work.

@@ -22,7 +22,6 @@
 #import "VeterinarianSection/PPVetModel.h"
 #import "VeterinarianSection/PPVetDetailViewController.h"
 #import "VeterinarianSection/PPAddEditVetViewController.h"
-#import "VeterinarianSection/PPVetSubscriptionViewController.h"
 #import "BasicClasses/PetAccessory.h"
 #import "BasicClasses/ArabicNormalizer.h"
 #import "BasicClasses/MainKindsModel.h"

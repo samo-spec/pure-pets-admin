@@ -10,6 +10,7 @@ struct AdminAppShell: View {
     @State private var measuredDockHeight: CGFloat = 0
     @State private var commandShowsNestedWorkflow = false
     @State private var showingPurySheet = false
+    @State private var showingOperationsCenter = false
     @State private var scrollProgress: CGFloat = 0.0
     @State private var tabScrollProgress: [AdminTab: CGFloat] = [:]
     @StateObject private var commandState: CommandCenterState
@@ -24,7 +25,9 @@ struct AdminAppShell: View {
         self.session = session
         self.sessionStore = sessionStore
         self.router = router
-        _commandState = StateObject(wrappedValue: CommandCenterState(session: session))
+        _commandState = StateObject(wrappedValue: CommandCenterState(
+            session: session, includesDeskOrders: UIDevice.current.userInterfaceIdiom == .pad
+        ))
         UITabBar.appearance().isHidden = true
 
         let authorized = AdminTab.allCases.filter { $0.isAuthorized(for: session) }
@@ -61,90 +64,27 @@ struct AdminAppShell: View {
         GeometryReader { shellGeometry in
             let screenWidth = shellGeometry.size.width
             let isPad = UIDevice.current.userInterfaceIdiom == .pad
-            let isLandscape = isPad && (shellGeometry.size.width > shellGeometry.size.height)
-            let isPadWide = isLandscape
-
-            ZStack(alignment: .bottom) {
-                Group {
-                    switch selectedTab {
-                    case .driver:
-                        AdminDriverWorkspaceView(session: session, router: router)
-                            .id(session.uid)
-                            .ignoresSafeArea()
-                    case .command:
-                        AdminCommandOrbitDashboard(
-                            session: session,
-                            languageCode: sessionStore.languageCode,
-                            onNavigationDepthChanged: { commandShowsNestedWorkflow = $0 }
-                        )
-                        .ignoresSafeArea()
-
-                    case .work:
-                        AdminWorkDeckView(
-                            session: session,
-                            router: router,
-                            commandState: commandState,
-                            isPadWide: isPadWide,
-                            onOpenCommand: { if AdminTab.command.isAuthorized(for: session) { selectedTab = .command } }
-                        )
-                        .ignoresSafeArea()
-
-                    case .operations:
-                        AdminOperationsDeckView(
-                            session: session,
-                            router: router,
-                            commandState: commandState,
-                            isPadWide: isPadWide,
-                            onOpenCommand: { if AdminTab.command.isAuthorized(for: session) { selectedTab = .command } }
-                        )
-                        .ignoresSafeArea()
-
-                    case .customers:
-                        AdminPeopleDeckView(
-                            session: session,
-                            router: router,
-                            commandState: commandState,
-                            isPadWide: isPadWide,
-                            onOpenCommand: { if AdminTab.command.isAuthorized(for: session) { selectedTab = .command } }
-                        )
-                        .ignoresSafeArea()
-
-                    case .more:
-                        AdminMoreView(
-                            session: session,
-                            routes: available([.account, .notifications, .notificationComposer, .notificationSettings, .accounting, .audit, .categories, .banners, .listings, .adoptionManager]),
-                            router: router,
-                            commandState: commandState,
-                            isSigningOut: sessionStore.isSigningOut,
-                            isPadWide: isPadWide,
-                            onLogout: { promptLogoutConfirmation() },
-                            onOpenCommand: { if AdminTab.command.isAuthorized(for: session) { selectedTab = .command } }
-                        )
-                        .ignoresSafeArea()
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .environment(\.adminDockClearance, max(104, measuredDockHeight + 8))
-
-                if isPuryFloatingAffordanceVisible {
-                    puryFloatingAffordance
-                        .padding(.bottom, puryFloatingBottomClearance)
-                        .padding(.trailing, 16)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-
-                if !(selectedTab == .command && commandShowsNestedWorkflow) && router.presentedRoute != .pury {
-                    V6GlobalTabBar(
-                        selectedTab: $selectedTab,
-                        tabs: availableTabs,
-                        session: session,
-                        languageCode: sessionStore.languageCode,
-                        availableWidth: screenWidth,
-                        bottomSafeAreaInset: puryBottomSafeAreaInset
+            Group {
+                if isPad {
+                    AdminBranchDesk(
+                        session: session, router: router, commandState: commandState,
+                        selectedTab: $selectedTab, tabs: availableTabs,
+                        isSigningOut: sessionStore.isSigningOut,
+                        openOperationsCenter: { showingOperationsCenter = true },
+                        logout: promptLogoutConfirmation
                     )
+                    .fullScreenCover(isPresented: $showingOperationsCenter, onDismiss: {
+                        commandShowsNestedWorkflow = false
+                        if AdminTab.command.isAuthorized(for: session) { commandState.refresh() }
+                    }) {
+                        operationsCenter
+                            .environment(\.layoutDirection, shellLayoutDirection)
+                            .environment(\.locale, shellLocale)
+                    }
+                } else {
+                    phoneShell(screenWidth: screenWidth)
                 }
             }
-            .ignoresSafeArea()
             .onPreferenceChange(SovereignDockHeightKey.self) { height in
                 if abs(measuredDockHeight - height) > 1 { measuredDockHeight = height }
             }
@@ -207,8 +147,14 @@ struct AdminAppShell: View {
                 scrollProgress = tabScrollProgress[tab] ?? 0.0
             }
         }
+        .onChange(of: router.presentedRoute) { _, route in
+            if route != nil, showingOperationsCenter { showingOperationsCenter = false }
+        }
         .onChange(of: session) { updatedSession in
             commandState.updateSession(updatedSession)
+            if !AdminTab.command.isAuthorized(for: updatedSession) {
+                showingOperationsCenter = false
+            }
             let updatedTabs = AdminTab.allCases.filter { $0.isAuthorized(for: updatedSession) }
             if updatedSession.roleIdentifier == "driver" || updatedSession.roleIdentifier == "delivery_driver" {
                 if updatedTabs.contains(.driver) {
@@ -227,8 +173,101 @@ struct AdminAppShell: View {
                 .publisher(for: NSNotification.Name.PPActiveBranchDidChange)
                 .receive(on: RunLoop.main)
         ) { _ in
-            if AdminTab.command.isAuthorized(for: session) { commandState.refresh() }
+            // Branch Desk observes the synchronized branch store directly.
+            if UIDevice.current.userInterfaceIdiom != .pad, AdminTab.command.isAuthorized(for: session) {
+                commandState.refresh()
+            }
         }
+    }
+
+    // The live center retains the existing UIKit stack, staff actions, and
+    // specialized POS, inventory and care tools behind the overview.
+    @ViewBuilder private var operationsCenter: some View {
+        if AdminTab.command.isAuthorized(for: session) {
+            VStack(spacing: 0) {
+                if !commandShowsNestedWorkflow {
+                    HStack {
+                        Button { showingOperationsCenter = false } label: {
+                            Label(Language.get(AdminTab.command.titleKey, alter: nil), systemImage: "chevron.backward")
+                                .font(AdminType.headline)
+                                .frame(minHeight: 44)
+                        }
+                        Spacer()
+                        Text(Language.get("CommandCenter_Title", alter: nil))
+                            .font(AdminType.headline)
+                    }
+                    .padding(.horizontal, 20)
+                    .background(AdminSurface.surface)
+                }
+                AdminCommandOrbitDashboard(
+                    session: session, languageCode: sessionStore.languageCode,
+                    onNavigationDepthChanged: { commandShowsNestedWorkflow = $0 }
+                )
+            }
+        }
+    }
+
+    private func phoneShell(screenWidth: CGFloat) -> some View {
+        return ZStack(alignment: .bottom) {
+            Group {
+                switch selectedTab {
+                case .driver:
+                    AdminDriverWorkspaceView(session: session, router: router)
+                        .id(session.uid)
+                        .ignoresSafeArea()
+                case .command:
+                    AdminCommandOrbitDashboard(
+                        session: session,
+                        languageCode: sessionStore.languageCode,
+                        onNavigationDepthChanged: { commandShowsNestedWorkflow = $0 }
+                    )
+                    .ignoresSafeArea()
+
+                case .work:
+                    AdminWorkDeckView(session: session, router: router, commandState: commandState)
+                        .ignoresSafeArea()
+
+                case .operations:
+                    AdminOperationsDeckView(session: session, router: router, commandState: commandState)
+                        .ignoresSafeArea()
+
+                case .customers:
+                    AdminPeopleDeckView(session: session, router: router)
+                        .ignoresSafeArea()
+
+                case .more:
+                    AdminMoreView(
+                        session: session,
+                        router: router,
+                        isSigningOut: sessionStore.isSigningOut,
+                        onLogout: { promptLogoutConfirmation() },
+                        onOpenCommand: { if AdminTab.command.isAuthorized(for: session) { selectedTab = .command } }
+                    )
+                    .ignoresSafeArea()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .environment(\.adminDockClearance, max(104, measuredDockHeight + 8))
+
+            if isPuryFloatingAffordanceVisible {
+                puryFloatingAffordance
+                    .padding(.bottom, puryFloatingBottomClearance)
+                    .padding(.trailing, 16)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+
+            if !(selectedTab == .command && commandShowsNestedWorkflow) && router.presentedRoute != .pury {
+                V6GlobalTabBar(
+                    selectedTab: $selectedTab,
+                    tabs: availableTabs,
+                    session: session,
+                    languageCode: sessionStore.languageCode,
+                    availableWidth: screenWidth,
+                    bottomSafeAreaInset: puryBottomSafeAreaInset
+                )
+            }
+        }
+        .ignoresSafeArea()
     }
 
     /// Module routes are full screens, so the shell pushes them instead of
@@ -1039,4268 +1078,862 @@ struct NextGenTactileCardButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - NextGen Living Branch Horizon Capsule
+// MARK: - Staff tab navigation
 
-struct AdminNextGenBranchHorizonBar: View {
-    @ObservedObject var branchStore = BranchContextStore.shared
-    let onTap: () -> Void
+@MainActor
+private func staffText(_ key: String) -> String {
+    Language.get(key, alter: nil)
+}
+
+private extension AdminRoute {
+    // Use short tab labels without changing titles in the destination controllers.
+    @MainActor var staffTitle: String {
+        let key: String
+        switch self {
+        case .pointOfSale: key = "AdminHero_POS_Title"
+        case .pointOfSaleHistory: key = "StaffTab_Receipts"
+        case .customerManagement: key = "BranchDesk_POSCustomers"
+        case .users: key = "BranchDesk_AppAccounts"
+        case .staff: key = "StaffTab_Team"
+        case .delivery: key = "StaffTab_Dispatch"
+        case .providerApplications: key = "StaffTab_Applications"
+        case .providerPlans: key = "StaffTab_Plans"
+        case .providerFeatures: key = "StaffTab_Features"
+        case .providerAccounting: key = "StaffTab_Payouts"
+        case .account: key = "StaffTab_Profile"
+        case .notifications: key = "StaffTab_Inbox"
+        case .notificationComposer: key = "StaffTab_Broadcasts"
+        case .notificationSettings: key = "StaffTab_Alerts"
+        case .accounting: key = "StaffTab_Ledger"
+        case .homeControl: key = "StaffTab_Storefront"
+        default: key = titleKey
+        }
+        return staffText(key)
+    }
+
+    @MainActor var staffDetail: String? {
+        let key: String
+        switch self {
+        case .pointOfSale: key = "AdminHero_POS_Detail"
+        case .pointOfSaleHistory: key = "POS_History_Subtitle_Short"
+        case .fulfillment: key = "StaffTab_FulfillmentDetail"
+        case .payments: key = "StaffTab_OrdersDetail"
+        case .paymentSettings: key = "StaffTab_PayDetail"
+        case .providerApplications: key = "StaffTab_ReviewDetail"
+        case .providerPlans: key = "StaffTab_PlansDetail"
+        case .providerFeatures: key = "StaffTab_FeaturesDetail"
+        case .providerAccounting: key = "StaffTab_PayoutsDetail"
+        case .customerManagement: key = "StaffTab_POSDetail"
+        case .users: key = "AdminHero_Customers_Detail"
+        case .chats: key = "People_Chats_Subtitle"
+        case .staff: key = "People_Staff_Subtitle"
+        case .delivery: key = "AdminHero_Fleet_Detail"
+        case .accounting: key = "More_Accounting_Desc"
+        case .audit: key = "More_Audit_Desc"
+        case .notificationComposer: key = "More_Broadcast_Send_Desc"
+        case .notifications: key = "More_Broadcast_Inbox_Desc"
+        case .notificationSettings: key = "More_Broadcast_Settings_Desc"
+        default: return nil
+        }
+        return staffText(key)
+    }
+
+    @MainActor func matchesStaffQuery(_ term: String) -> Bool {
+        term.isEmpty || staffTitle.localizedStandardContains(term)
+            || staffText(titleKey).localizedStandardContains(term)
+            || staffDetail?.localizedStandardContains(term) == true
+    }
+}
+
+private struct StaffToolGroup: Identifiable {
+    let id: String
+    let routes: [AdminRoute]
+    @MainActor var title: String { staffText(id) }
+
+    @MainActor init(_ id: String, _ routes: [AdminRoute], session: AdminSession) {
+        self.id = id
+        self.routes = routes.filter { $0.isAuthorized(for: session) }
+    }
+}
+
+@MainActor
+private struct StaffTabPage<Content: View>: View {
+    let tab: AdminTab
+    let session: AdminSession
+    let groups: [StaffToolGroup]
+    let open: (AdminRoute) -> Void
+    @ViewBuilder let content: () -> Content
+
+    @Environment(\.adminDockClearance) private var clearance
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ObservedObject private var branch = BranchContextStore.shared
+    @State private var switchingBranch = false
+    @State private var browsingTools = false
+    @State private var pendingTool: AdminRoute?
+
+    private var navigation: PPGlobalNavigationConfiguration {
+        PPGlobalNavigationConfiguration(
+            style: .contextDeck, title: staffText(tab.titleKey),
+            trailingActions: tab == .more || groups.isEmpty ? [] : [
+                PPGlobalNavigationAction(id: "tools", kind: .custom(symbol: "magnifyingglass"),
+                                         accessibilityLabel: staffText("StaffTab_FindTool"))
+            ], showsContextFilament: false
+        )
+    }
 
     var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 12) {
-                Image(systemName: "building.2")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(AdminSurface.primary)
-                    .frame(width: 44, height: 44)
-                    .background(AdminSurface.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(Language.get("SV11_BranchContext", alter: "سياق الفرع"))
-                        .font(AdminType.caption)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                    Text(branchStore.currentBranchDisplayName.isEmpty
-                         ? Language.get("BranchContext_SelectBranch_Prompt", alter: "تحديد الفرع")
-                         : branchStore.currentBranchDisplayName)
-                        .font(AdminType.headline)
+        PPGlobalNavigationScrollShell(configuration: navigation, onAction: { _ in browsingTools = true }) {
+            VStack(alignment: .leading, spacing: 18) {
+                branchPicker
+                if groups.isEmpty && tab != .more {
+                    AdminEmptyRoutesView()
+                } else {
+                    content()
+                }
+            }
+            .padding(.horizontal, AdminShellMetric.pageMargin)
+            // Keep the final action reachable above the floating assistant.
+            .padding(.bottom, clearance + (session.hasPermission("nova.view") ? 80 : 24))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .sheet(isPresented: $switchingBranch) {
+            PPBranchSelectionGateView()
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        }
+        .sheet(isPresented: $browsingTools, onDismiss: {
+            defer { pendingTool = nil }
+            guard let route = pendingTool, groups.contains(where: { $0.routes.contains(route) }) else { return }
+            open(route)
+        }) {
+            StaffToolIndex(groups: groups) { route in
+                pendingTool = route
+                browsingTools = false
+            }
+        }
+    }
+
+    private var branchPicker: some View {
+        let name = branch.currentBranchDisplayName.isEmpty
+            ? staffText("BranchContext_SelectBranch_Prompt") : branch.currentBranchDisplayName
+        let featured = tab == .customers
+        let canChoose = branch.canSwitchBranch || branch.needsBranchSelection
+        let isAvailable = canChoose && !branch.isSyncingBackend
+        return Button {
+            guard isAvailable else { return }
+            switchingBranch = true
+        } label: {
+            HStack(spacing: 10) {
+                if !featured {
+                    Image(systemName: "storefront").accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: featured ? 7 : 2) {
+                    if featured {
+                        Text(staffText("StaffTab_SelectedBranch"))
+                            .font(AdminType.callout).foregroundStyle(AdminSurface.secondaryText)
+                    }
+                    Text(name)
+                        .font(featured ? AdminType.title2 : AdminType.title3)
                         .foregroundStyle(AdminSurface.primaryText)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let code = branchStore.activeBranch?.code, !code.isEmpty {
+                    if let code = branch.activeBranch?.code, !code.isEmpty {
                         Text(verbatim: "#" + code.normalizedEnglishDigits)
-                            .font(AdminType.captionBold)
-                            .foregroundStyle(AdminSurface.secondaryText)
+                            .font(AdminType.subheadline).foregroundStyle(AdminSurface.secondaryText)
                             .environment(\.layoutDirection, .leftToRight)
                     }
-                }
-                Spacer(minLength: 6)
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(AdminSurface.primary)
-                    .frame(width: 44, height: 44)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(NextGenTactileCardButtonStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(Language.get("BranchContext_Switch_Action", alter: "تبديل"))
-    }
-}
-
-// MARK: - Work Deck (Category-Defining Operations Cockpit)
-
-@MainActor
-/// A quiet, reusable hierarchy marker shared by the three staff workspaces.
-/// Content remains owned by its original authorized route and live view model.
-private struct AdminDeckSectionHeader: View {
-    let title: String
-    let symbol: String
-    var prominent = false
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(AdminSurface.primary)
-                .frame(width: 30, height: 30)
-                .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                .accessibilityHidden(true)
-
-            Text(title)
-                .font(prominent ? AdminType.title3Bold : AdminType.subheadlineBold)
-                .foregroundStyle(AdminSurface.primaryText)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Rectangle()
-                .fill(AdminSurface.hairline)
-                .frame(width: prominent ? 28 : 48, height: 1)
-                .accessibilityHidden(true)
-        }
-        .padding(.top, prominent ? 4 : 8)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
-@MainActor
-private struct AdminTabHero: View {
-    enum Artwork {
-        case illustration(String)
-        case initials(String)
-    }
-
-    struct Action {
-        let title: String
-        let perform: () -> Void
-    }
-
-    struct Metric {
-        let count: Int?
-        let title: String
-        let loading: Bool
-    }
-
-    let title: String
-    let detail: String
-    let artwork: Artwork
-    let primary: Action?
-    var wholeCard = false
-    var secondary: Action? = nil
-    var metric: Metric? = nil
-    var email: String? = nil
-
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.horizontalSizeClass) private var widthClass
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    @Environment(\.colorScheme) private var scheme
-
-    private var accent: Color {
-        if contrast == .increased { return AdminSurface.primaryText }
-        return scheme == .dark ? Color(uiColor: .ppAccentText) : AdminSurface.primaryPressed
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if wholeCard, let primary {
-                Button(action: primary.perform) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        header
-                        actionLabel(primary.title)
+                    if featured && canChoose {
+                        Text(staffText(branch.needsBranchSelection ? "BranchContext_SelectBranch_Prompt" : "StaffTab_ChangeBranch"))
+                            .font(AdminType.headline)
                     }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(NextGenTactileCardButtonStyle())
-                .accessibilityElement(children: .combine)
-            } else {
-                header
-                if let primary {
-                    Button(action: primary.perform) {
-                        actionLabel(primary.title)
-                    }
-                    .buttonStyle(V6CardButtonStyle())
-                }
-            }
-
-            if let secondary {
-                Button(action: secondary.perform) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "location.north.line")
-                            .accessibilityHidden(true)
-                        Text(secondary.title)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.forward")
-                            .font(.footnote.weight(.semibold))
-                            .accessibilityHidden(true)
-                    }
-                    .font(AdminType.headlineBold)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 8)
-                    .frame(minHeight: 48)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(V6CardButtonStyle())
-            }
-        }
-        .padding(12)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .multilineTextAlignment(.leading)
-    }
-
-    private var header: some View {
-        Group {
-            switch artwork {
-            case .illustration(let name):
-                HStack(spacing: 12) {
-                    copy
-                    if !typeSize.isAccessibilitySize {
-                        Image(name)
-                            .renderingMode(.original)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: typeSize >= .xxLarge ? 68 : (widthClass == .regular ? 106 : 92))
-                            .accessibilityHidden(true)
-                    }
-                }
-            case .initials(let letters):
-                let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                    : AnyLayout(HStackLayout(spacing: 14))
-                layout {
-                    Text(verbatim: letters)
-                        .font(AdminType.title3Bold)
-                        .foregroundStyle(accent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: 62, height: 62)
-                        .background(AdminSurface.primarySoft, in: Circle())
-                        .accessibilityHidden(true)
-                    copy
-                }
-            }
-        }
-        .padding(.horizontal, 6)
-        .padding(.top, 5)
-        .padding(.bottom, primary == nil ? 6 : 12)
-    }
-
-    private var copy: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title)
-                .font(.custom("Beiruti-Bold", size: 28, relativeTo: .title))
-                .foregroundStyle(AdminSurface.primaryText)
-                .accessibilityAddTraits(.isHeader)
-            Text(detail)
-                .font(AdminType.calloutBold)
-                .foregroundStyle(AdminSurface.secondaryText)
-            if let email, !email.isEmpty {
-                Text(verbatim: email)
-                    .font(AdminType.subheadline)
-                    .foregroundStyle(AdminSurface.secondaryText)
-                    .textSelection(.enabled)
-                    .environment(\.layoutDirection, .leftToRight)
-            }
-            if let metric, metric.count != nil || metric.loading {
-                let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
-                layout {
-                    if let count = metric.count {
-                        Text(count, format: .number.locale(Locale(identifier: Language.currentLanguageCode())))
-                            .font(AdminType.headlineBold)
-                            .monospacedDigit()
-                            .foregroundStyle(accent)
-                    } else {
-                        ProgressView().controlSize(.small).accessibilityHidden(true)
-                    }
-                    Text(metric.title)
-                        .font(AdminType.subheadline)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                }
-                .padding(.top, 3)
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func actionLabel(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            Text(text)
-                .font(.custom("Beiruti-Bold", size: 18, relativeTo: .headline))
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Image(systemName: "arrow.forward")
-                .font(.body.weight(.semibold))
-                .accessibilityHidden(true)
-        }
-        .foregroundStyle(accent)
-        .padding(.horizontal, 15)
-        .padding(.vertical, 10)
-        .frame(minHeight: 48)
-        .background(AdminSurface.primarySoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .contentShape(Rectangle())
-    }
-}
-
-/// An actual route action, not an inert visual tile. Relies on the owning screen
-/// for permission filtering and routing; never introduces a second navigation path.
-private struct AdminAXOShortcutTile: View {
-    let title: String
-    let subtitle: String
-    let symbol: String
-    var value: String? = nil
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 13) {
-                HStack {
-                    Image(systemName: symbol)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(AdminSurface.primary)
-                        .frame(width: 44, height: 44)
-                        .background(AdminSurface.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
-                        .accessibilityHidden(true)
-                    Spacer(minLength: 0)
-                    if let value {
-                        Text(value)
-                            .font(AdminType.subheadlineBold)
-                            .monospacedDigit()
-                            .foregroundStyle(AdminSurface.primary)
-                            .lineLimit(1)
-                    } else {
-                        Image(systemName: "arrow.up.forward")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(AdminSurface.secondaryText)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(AdminType.headline)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(subtitle)
-                        .font(AdminType.caption)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
+                if featured && typeSize < .xxLarge {
+                    Image("AdminBranchDeskHero").renderingMode(.original)
+                        .resizable().scaledToFit().frame(maxWidth: 148)
+                        .accessibilityHidden(true)
+                } else if branch.isSyncingBackend {
+                    ProgressView().controlSize(.small)
+                } else if canChoose {
+                    Image(systemName: "chevron.down").font(.footnote.bold()).accessibilityHidden(true)
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
-            .padding(16)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
-            .overlay {
-                RoundedRectangle(cornerRadius: 20)
-                    .strokeBorder(AdminSurface.hairline.opacity(0.7), lineWidth: 0.75)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 20))
+            .padding(featured ? 17 : 0)
+            .frame(minHeight: 48)
+            .foregroundStyle(Color(uiColor: .ppAccentText))
+            .background(featured ? AdminSurface.surface : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(NextGenTactileCardButtonStyle())
+        .buttonStyle(V6CardButtonStyle())
+        .multilineTextAlignment(.leading)
         .accessibilityElement(children: .combine)
+        .disabled(!isAvailable)
+        .accessibilityHint(isAvailable ? staffText("StaffTab_ChangeBranch") : "")
+        .accessibilityIdentifier("staff.branchPicker")
     }
 }
 
+@MainActor
+private struct StaffToolIndex: View {
+    let groups: [StaffToolGroup]
+    let select: (AdminRoute) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
 
-/// Dense, readable staff action row for secondary destinations on the More tab.
-private struct AdminAXOListActionRow: View {
+    var body: some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        NavigationStack {
+            List {
+                ForEach(groups) { group in
+                    let matches = group.routes.filter { $0.matchesStaffQuery(term) || group.title.localizedStandardContains(term) }
+                    if !matches.isEmpty {
+                        Section {
+                            ForEach(matches) { route in
+                                Button { select(route) } label: {
+                                    Label(route.staffTitle, systemImage: route.symbol)
+                                        .font(AdminType.title3).foregroundStyle(AdminSurface.primaryText)
+                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                }
+                            }
+                        } header: {
+                            Text(group.title).font(AdminType.headline).textCase(nil)
+                        }
+                    }
+                }
+            }
+            .overlay {
+                if !term.isEmpty && !groups.contains(where: { group in
+                    group.title.localizedStandardContains(term) || group.routes.contains { $0.matchesStaffQuery(term) }
+                }) {
+                    ContentUnavailableView.search(text: term)
+                }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: Text(staffText("StaffTab_FindTool")))
+            .navigationTitle(staffText("StaffTab_AllTools"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(staffText("Close")) { dismiss() }
+                }
+            }
+        }
+        .presentationDragIndicator(.visible)
+    }
+}
+
+@MainActor
+private struct StaffToolRow: View {
     let title: String
-    let subtitle: String
-    let symbol: String
-    var tone: Color = AdminSurface.primary
+    var detail: String? = nil
+    var symbol: String? = nil
+    var accent: Bool = false
+    var connected: Bool = false
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 13) {
-                Image(systemName: symbol)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(tone)
-                    .frame(width: 42, height: 42)
-                    .background(tone.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(AdminType.headline)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(subtitle)
-                        .font(AdminType.caption)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                if let symbol, !typeSize.isAccessibilitySize {
+                    Image(systemName: symbol)
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(accent ? Color(uiColor: .ppAccentText) : AdminSurface.primaryText)
+                        .frame(width: 36, height: 36)
+                        .background(connected ? AdminSurface.control : Color.clear, in: Circle())
+                        .accessibilityHidden(true)
                 }
-
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(AdminType.title3)
+                        .foregroundStyle(AdminSurface.primaryText)
+                    if let detail, !detail.isEmpty {
+                        Text(detail).font(AdminType.callout)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.forward")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AdminSurface.secondaryText)
-                    .accessibilityHidden(true)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                    .foregroundStyle(AdminSurface.secondaryText).accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
+            .padding(.vertical, 10)
+            .frame(minHeight: 54).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .multilineTextAlignment(.leading)
+        .buttonStyle(V6CardButtonStyle())
         .accessibilityElement(children: .combine)
     }
 }
 
-private struct AdminWorkDeckView: View {
-    @Environment(\.adminDockClearance) private var adminDockClearance
-    let session: AdminSession
-    @ObservedObject var router: AdminRouter
-    @ObservedObject var commandState: CommandCenterState
-    var isPadWide: Bool = false
-    let onOpenCommand: () -> Void
-
-    @ObservedObject private var branchStore = BranchContextStore.shared
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var showingBranchSwitcher = false
-
-    private var navigationConfiguration: PPGlobalNavigationConfiguration {
-        PPGlobalNavigationConfiguration(
-            style: .contextDeck,
-            title: Language.get(AdminTab.work.titleKey, alter: "العمل"),
-            eyebrow: Language.get("CommandCenter_Eyebrow", alter: "عمليات PURE PETS"),
-            subtitle: Language.get("CommandCenter_Work_Detail", alter: "مسارات المدفوعات والتنفيذ ونقطة البيع المتاحة لدورك."),
-            showsContextFilament: false
-        )
-    }
-
-    private var canPOS: Bool { AdminRoute.pointOfSale.isAuthorized(for: session) }
-    private var canPOSHistory: Bool { AdminRoute.pointOfSaleHistory.isAuthorized(for: session) }
-    private var canFulfillment: Bool { AdminRoute.fulfillment.isAuthorized(for: session) }
-    private var canPayments: Bool { AdminRoute.payments.isAuthorized(for: session) }
-    private var canPaymentSettings: Bool { AdminRoute.paymentSettings.isAuthorized(for: session) }
-    private var canAccessories: Bool { AdminRoute.accessories.isAuthorized(for: session) }
-    private var canFood: Bool { AdminRoute.food.isAuthorized(for: session) }
-    private var canLivePets: Bool { AdminRoute.livePets.isAuthorized(for: session) }
-    private var canPharmacy: Bool { AdminRoute.pharmacy.isAuthorized(for: session) }
-    private var canWantedPets: Bool { AdminRoute.wantedPets.isAuthorized(for: session) }
-
-    private var hasAnyAuthorizedRoute: Bool {
-        canPOS || canPOSHistory || canFulfillment || canPayments || canPaymentSettings || canAccessories || canFood || canLivePets || canPharmacy || canWantedPets
-    }
-
+@MainActor
+private struct StaffMainAction: View {
+    let title: String
+    let action: () -> Void
     var body: some View {
-        PPGlobalNavigationScrollShell(
-            configuration: navigationConfiguration,
-            showsTopFade: true,
-            onAction: { _ in }
-        ) {
-            Group {
-                if !hasAnyAuthorizedRoute {
-                    AdminEmptyRoutesView()
-                        .padding(.horizontal, AdminShellMetric.pageMargin)
-                } else if isPadWide {
-                    iPadDeckLayout
-                } else {
-                    iPhoneDeckLayout
-                }
-            }
-            .padding(.bottom, adminDockClearance)
-        }
-        .sheet(isPresented: $showingBranchSwitcher) {
-            PPBranchSelectionGateView()
-                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        }
-    }
-
-    // MARK: - iPhone Work | Live Commerce Focus
-
-    @Environment(\.dynamicTypeSize) private var workTypeSize
-
-    private var iPhoneDeckLayout: some View {
-        LazyVStack(alignment: .leading, spacing: 20) {
-            AdminNextGenBranchHorizonBar(branchStore: branchStore, onTap: {
-                triggerHaptic(.light)
-                showingBranchSwitcher = true
-            })
-
-            if canPOS {
-                heroPOSTile
-            }
-
-            if canFulfillment || canPOSHistory {
-                AdminDeckSectionHeader(
-                    title: Language.get("AXO_Work_Quick", alter: "الوصول السريع"),
-                    symbol: "bolt.fill",
-                    prominent: true
-                )
-                LazyVGrid(columns: workTypeSize.isAccessibilitySize
-                    ? [GridItem(.flexible())]
-                    : [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
-                    spacing: 12) {
-                    if canFulfillment {
-                        AdminAXOShortcutTile(
-                            title: Language.get("Fulfillment_Title", alter: "طلبات التنفيذ"),
-                            subtitle: fulfillmentStatusText,
-                            symbol: "shippingbox.fill",
-                            value: commandState.snapshot?.operations.awaitingFulfillment.map { $0.formatted() }
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.fulfillment, session: session)
-                        }
-                    }
-                    if canPOSHistory {
-                        AdminAXOShortcutTile(
-                            title: Language.get("POS_History_Title", alter: "سجل المبيعات"),
-                            subtitle: Language.get("POS_History_Subtitle_Short", alter: "الإيصالات والاسترجاع"),
-                            symbol: "clock.arrow.circlepath"
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.pointOfSaleHistory, session: session)
-                        }
-                    }
-                }
-            }
-
-            if canPayments || canPaymentSettings {
-                AdminDeckSectionHeader(
-                    title: Language.get("PaymentMgmt_Dashboard_Title", alter: "إدارة الطلبات"),
-                    symbol: "creditcard"
-                )
-                financialSentinelCard
-            }
-
-            if canAccessories || canFood || canLivePets || canPharmacy || canWantedPets {
-                AdminDeckSectionHeader(
-                    title: Language.get("Inventory_Title", alter: "المخزون"),
-                    symbol: "square.stack.3d.up"
-                )
-                triVaultInventorySection
-            }
-        }
-        .padding(.horizontal, AdminShellMetric.pageMargin)
-    }
-
-    // MARK: - iPad Countertop Command Deck Layout
-
-    private var iPadDeckLayout: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            // 1. Unified Operations Command Horizon Bar (Spans full width)
-            iPadOperationsHorizonBar
-
-            // 2. Primary Operations Dual Wings
-            HStack(alignment: .top, spacing: 20) {
-                // Wing A: Flagship POS Terminal Console + Financial Governance Desk
-                VStack(spacing: 18) {
-                    if canPOS {
-                        heroPOSTile
-                    }
-
-                    if canPayments || canPaymentSettings {
-                        financialSentinelCard
-                    }
-                }
-                .frame(maxWidth: .infinity)
-
-                // Wing B: Live Operational Radar (Fulfillment Dispatch + Sales History + System Health)
-                VStack(spacing: 18) {
-                    if canFulfillment {
-                        iPadFulfillmentCard
-                    }
-
-                    if canPOSHistory {
-                        iPadPOSHistoryCard
-                    }
-
-                    if AdminTab.command.isAuthorized(for: session) {
-                        iPadSystemHealthCard
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-
-            // 3. Tri-Vault Inventory Command Bay (Full width, 3 generous columns, ZERO truncation)
-            if canAccessories || canFood || canLivePets || canPharmacy || canWantedPets {
-                iPadInventoryVaultBay
-            }
-        }
-        .padding(.horizontal, 24)
-    }
-
-    // MARK: - Shared / iPhone Components
-
-    private var branchHorizonPill: some View {
-        AdminNextGenBranchHorizonBar(branchStore: branchStore, onTap: {
-            triggerHaptic(.light)
-            showingBranchSwitcher = true
-        })
-    }
-
-    private var heroPOSTile: some View {
-        AdminTabHero(
-            title: Language.get("AdminHero_POS_Title", alter: "Point of sale"),
-            detail: Language.get("AdminHero_POS_Detail", alter: "Scan items, take payment and issue a receipt."),
-            artwork: .illustration("AdminHeroReceipt"),
-            primary: .init(title: Language.get("AdminHero_POS_Action", alter: "Start a sale")) {
-                triggerHaptic(.medium)
-                router.present(.pointOfSale, session: session)
-            },
-            wholeCard: !isPadWide
-        )
-    }
-
-    private var twinOperationalRadar: some View {
-        VStack(spacing: 0) {
-            if canFulfillment {
-                Button {
-                    triggerHaptic(.light)
-                    router.present(.fulfillment, session: session)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "shippingbox.fill").font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(AdminSurface.primary).frame(width: 44, height: 44)
-                            .background(AdminSurface.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(Language.get("Fulfillment_Title", alter: "طلبات التنفيذ")).font(AdminType.headline)
-                            Text(fulfillmentStatusText).font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
-                        }
-                        Spacer(minLength: 4)
-                        if let count = commandState.snapshot?.operations.awaitingFulfillment {
-                            Text("\(count)").font(AdminType.title2).monospacedDigit()
-                        }
-                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(AdminSurface.secondaryText)
-                    }.foregroundStyle(AdminSurface.primaryText).padding(14).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-            }
-            if canFulfillment && canPOSHistory { Divider().padding(.leading, 70) }
-            if canPOSHistory {
-                Button {
-                    triggerHaptic(.light)
-                    router.present(.pointOfSaleHistory, session: session)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(AdminSurface.secondaryText).frame(width: 44, height: 44)
-                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 13))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(Language.get("POS_History_Title", alter: "سجل المبيعات")).font(AdminType.headline)
-                            Text(Language.get("POS_History_Subtitle_Short", alter: "الإيصالات، الاسترجاع، والإلغاء"))
-                                .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(AdminSurface.secondaryText)
-                    }.foregroundStyle(AdminSurface.primaryText).padding(14).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-            }
-        }.background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18))
-    }
-
-    private var fulfillmentStatusText: String {
-        if let count = commandState.snapshot?.operations.awaitingFulfillment, count > 0 {
-            return String(format: Language.get("Fulfillment_Pending_Count_Format", alter: "%d بانتظار التجهيز"), count)
-        }
-        guard commandState.snapshot != nil else { return Language.get("SV11_DataUnavailable", alter: "البيانات غير متاحة") }
-        return Language.get("Fulfillment_All_Clear", alter: "جميع الطلبات مكتملة")
-    }
-
-    private var financialSentinelCard: some View {
-        VStack(spacing: 0) {
-            if canPayments {
-                Button {
-                    triggerHaptic(.light)
-                    router.present(.payments, session: session)
-                } label: {
-                    HStack(spacing: 12) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color(uiColor: .ppSuccess).opacity(0.12))
-                            Image(systemName: "creditcard.fill")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundColor(Color(uiColor: .ppSuccess))
-                        }
-                        .frame(width: 40, height: 40)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Language.get("PaymentMgmt_Dashboard_Title", alter: "إدارة الطلبات"))
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            Text(Language.get("PaymentMgmt_Subtitle_Short", alter: "عمليات QIB، التحصيل، وتدقيق العمليات"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-
-                        Spacer()
-
-                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                    .padding(14)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-
-            if canPayments && canPaymentSettings {
-                Divider()
-                    .padding(.leading, 64)
-                    .background(AdminSurface.hairline)
-            }
-
-            if canPaymentSettings {
-                Button {
-                    triggerHaptic(.light)
-                    router.present(.paymentSettings, session: session)
-                } label: {
-                    HStack(spacing: 12) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(AdminSurface.secondaryText.opacity(0.10))
-                            Image(systemName: "slider.horizontal.3")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-                        .frame(width: 34, height: 34)
-
-                        Text(Language.get("PaymentMgmt_Dashboard_Settings_Title", alter: "أساسيات وتكوين الدفع"))
-                            .font(AdminType.callout)
-                            .foregroundColor(AdminSurface.primaryText)
-
-                        Spacer()
-
-                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(AdminSurface.secondaryText.opacity(0.7))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-        )
-    }
-
-    private var triVaultInventorySection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(Language.get("Inventory_Vault_Section_Title", alter: "خزائن المخزون والمنتجات"))
-                    .font(AdminType.captionBold)
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .textCase(.uppercase)
-
-                Spacer()
-
-                Text(Language.get("Inventory_Vault_Badge", alter: "مزامنة فورية بالفرع"))
-                    .font(AdminType.caption2)
-                    .foregroundColor(AdminSurface.primary)
-            }
-
-            VStack(spacing: 10) {
-                if canAccessories {
-                    inventoryVaultRow(
-                        title: Language.get("Manage Accessories", alter: "إدارة الإكسسوارات"),
-                        subtitle: Language.get("Accessories_Vault_Desc", alter: "أطواق، ألعاب، ومستلزمات العناية والرعاية"),
-                        icon: "cube.box.fill",
-                        tintColor: Color(uiColor: .systemTeal),
-                        route: .accessories
-                    )
-                }
-
-                if canFood {
-                    inventoryVaultRow(
-                        title: Language.get("manageFood", alter: "إدارة الطعام والتغذية"),
-                        subtitle: Language.get("Food_Vault_Desc", alter: "أغذية جافة ورطبة، مكملات ومكافآت غذائية"),
-                        icon: "bag.fill",
-                        tintColor: Color(uiColor: .systemOrange),
-                        route: .food
-                    )
-                }
-
-                if canLivePets {
-                    inventoryVaultRow(
-                        title: Language.get("Manage Live Pets", alter: "إدارة الحيوانات الحية"),
-                        subtitle: Language.get("LivePets_Vault_Desc", alter: "الطيور، القطط، الكلاب، السجلات والشرائح"),
-                        icon: "pawprint.fill",
-                        tintColor: Color(uiColor: .ppPrimary),
-                        route: .livePets
-                    )
-                }
-
-                if canPharmacy {
-                    inventoryVaultRow(
-                        title: Language.get("PharmacyAdmin_Title", alter: nil),
-                        subtitle: Language.get("PharmacyAdmin_RouteHint", alter: nil),
-                        icon: "pills.fill",
-                        tintColor: Color(uiColor: .ppCareAccent),
-                        route: .pharmacy
-                    )
-                }
-
-                if canWantedPets {
-                    inventoryVaultRow(
-                        title: Language.get("WantedPets_Title", alter: "قائمة الطلبات"),
-                        subtitle: Language.get("WantedPets_Subtitle", alter: "طلبات العملاء للحيوانات المرتقبة"),
-                        icon: "list.clipboard",
-                        tintColor: Color(uiColor: .systemPurple),
-                        route: .wantedPets
-                    )
-                }
-            }
-        }
-    }
-
-    private func inventoryVaultRow(
-        title: String,
-        subtitle: String,
-        icon: String,
-        tintColor: Color,
-        route: AdminRoute
-    ) -> some View {
-        Button {
-            triggerHaptic(.light)
-            router.present(route, session: session)
-        } label: {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(tintColor.opacity(0.14))
-                    Image(systemName: icon)
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundColor(tintColor)
-                }
-                .frame(width: 44, height: 44)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(AdminType.headline)
-                        .foregroundColor(AdminSurface.primaryText)
-
-                    Text(subtitle)
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .lineLimit(1)
-                }
-
-                Spacer()
-
-                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(AdminSurface.secondaryText)
-            }
-            .padding(14)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .buttonStyle(V6CardButtonStyle())
-    }
-
-    // MARK: - iPad Subviews
-
-    // MARK: - iPad Operations Horizon Bar
-
-    private var iPadOperationsHorizonBar: some View {
-        HStack(spacing: 16) {
-            // Leading: Branch Context & Switch Trigger
-            Button {
-                triggerHaptic(.light)
-                showingBranchSwitcher = true
-            } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(AdminSurface.primary.opacity(0.12))
-                        Image(systemName: "building.2.fill")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
-                    }
-                    .frame(width: 40, height: 40)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(branchStore.currentBranchDisplayName.isEmpty
-                                 ? Language.get("BranchContext_SelectBranch_Prompt", alter: "تحديد الفرع")
-                                 : branchStore.currentBranchDisplayName)
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            if let code = branchStore.activeBranch?.code, !code.isEmpty {
-                                Text(verbatim: "#" + code.normalizedEnglishDigits)
-                                    .font(PPBrandFont.bold(size: 11))
-                                    .foregroundColor(AdminSurface.primary)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(AdminSurface.primary.opacity(0.12), in: Capsule())
-                            }
-                        }
-
-                        Text(Language.get("BranchContext_TapToSwitch", alter: "المس لتبديل الفرع الميداني النشط"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-
-                    Image(systemName: "arrow.left.arrow.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(AdminSurface.primary)
-                        .padding(8)
-                        .background(AdminSurface.primary.opacity(0.10), in: Circle())
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                )
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
-
-            // Trailing: Cashier Profile & Live Shift Status
-            HStack(spacing: 14) {
-                HStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(AdminSurface.primary.opacity(0.12))
-                            .frame(width: 36, height: 36)
-                        Text(session.displayName.prefix(1))
-                            .font(AdminType.subheadlineBold)
-                            .foregroundColor(AdminSurface.primary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(session.displayName)
-                            .font(AdminType.subheadlineBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text(session.localizedRoleName)
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                }
-
-                Divider()
-                    .frame(height: 24)
-                    .background(AdminSurface.hairline)
-
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(Color(uiColor: .ppSuccess))
-                        .frame(width: 8, height: 8)
-                        .shadow(color: Color(uiColor: .ppSuccess).opacity(0.5), radius: 4)
-
-                    Text(Language.get("Shift_Active_Label", alter: "الوردية نشطة"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(Color(uiColor: .ppSuccess))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .padding(12)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
-        )
-    }
-
-    // MARK: - Flagship Obsidian POS Terminal Console
-
-    private var iPadPOSTerminalConsole: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color(red: 0.08, green: 0.09, blue: 0.12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(
-                            RadialGradient(
-                                colors: [AdminSurface.primary.opacity(0.32), Color.clear],
-                                center: Language.isRTL() ? .topLeading : .topTrailing,
-                                startRadius: 0,
-                                endRadius: 260
-                            )
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(
-                            RadialGradient(
-                                colors: [Color.blue.opacity(0.12), Color.clear],
-                                center: Language.isRTL() ? .bottomTrailing : .bottomLeading,
-                                startRadius: 0,
-                                endRadius: 200
-                            )
-                        )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.24), Color.white.opacity(0.05)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-                .shadow(color: Color.black.opacity(0.24), radius: 18, x: 0, y: 8)
-
-            VStack(alignment: .leading, spacing: 18) {
-                // Console Header: Hardware Badge + Live Status Beacon
-                HStack(alignment: .center) {
-                    HStack(spacing: 10) {
-                        ZStack {
-                            Circle()
-                                .fill(AdminSurface.primary.opacity(0.22))
-                                .frame(width: 44, height: 44)
-                            Image(systemName: "cart.fill.badge.plus")
-                                .font(.system(size: 20, weight: .bold))
-                                .foregroundColor(AdminSurface.primary)
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(Language.get("POS_Hardware_Console_Title", alter: "وحدة البيع المباشر (POS)"))
-                                    .font(AdminType.title3)
-                                    .foregroundColor(.white)
-
-                                if let code = branchStore.activeBranch?.code, !code.isEmpty {
-                                    Text(verbatim: "#" + code.normalizedEnglishDigits)
-                                        .font(PPBrandFont.bold(size: 11))
-                                        .foregroundColor(Color.white.opacity(0.65))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color.white.opacity(0.10), in: Capsule())
-                                }
-                            }
-
-                            Text(Language.get("POS_Hardware_Sub_Eyebrow", alter: "محطة الفوترة السريعة بالفرع"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(Color.white.opacity(0.60))
-                        }
-                    }
-
-                    Spacer()
-
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(Color(uiColor: .ppSuccess))
-                            .frame(width: 8, height: 8)
-                            .shadow(color: Color(uiColor: .ppSuccess).opacity(0.6), radius: 4)
-
-                        Text(Language.get("POS_Ready_Short", alter: "جاهز للتحصيل الفوري"))
-                            .font(AdminType.captionBold)
-                            .foregroundColor(Color(uiColor: .ppSuccess))
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color(uiColor: .ppSuccess).opacity(0.14), in: Capsule())
-                }
-
-                // Central Headline & Workflow Explanation
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(Language.get("POS_Main_Invoice_Action", alter: "إصدار فواتير ومسح الباركود"))
-                        .font(AdminType.title2)
-                        .foregroundColor(.white)
-
-                    Text(Language.get("POS_Hero_Subtitle_Extended", alter: "قراءة الباركود، حساب فوري للخصومات، تحصيل كاش أو عبر البطاقة البنكية، وطباعة إيصالات QIB المعتمدة."))
-                        .font(AdminType.callout)
-                        .foregroundColor(Color.white.opacity(0.80))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                // Dominant Primary Action Button
-                Button {
-                    triggerHaptic(.medium)
-                    router.present(.pointOfSale, session: session)
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "barcode.viewfinder")
-                            .font(.system(size: 18, weight: .bold))
-
-                        Text(Language.get("POS_Launch_Terminal_Primary", alter: "فتح نقطة البيع وبدء الفاتورة"))
-                            .font(AdminType.headline)
-
-                        Spacer()
-
-                        Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                            .font(.system(size: 14, weight: .bold))
-                    }
-                    .foregroundColor(AdminSurface.primary)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 14)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .shadow(color: Color.black.opacity(0.18), radius: 8, x: 0, y: 4)
-                }
-                .buttonStyle(V6CardButtonStyle())
-
-                // Tactical Speed-Dial Dock
-                HStack(spacing: 10) {
-                    // Shortcut 1: Fast Barcode Scan
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.pointOfSale, session: session)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "viewfinder")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text(Language.get("POS_Quick_Scan_Action", alter: "مسح باركود"))
-                                .font(AdminType.captionBold)
-                        }
-                        .foregroundColor(.white.opacity(0.90))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-
-                    // Shortcut 2: Today's Ledger
-                    if canPOSHistory {
-                        Button {
-                            triggerHaptic(.light)
-                            router.present(.pointOfSaleHistory, session: session)
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "clock.arrow.circlepath")
-                                    .font(.system(size: 13, weight: .semibold))
-                                Text(Language.get("POS_Today_Receipts", alter: "فواتير اليوم"))
-                                    .font(AdminType.captionBold)
-                            }
-                            .foregroundColor(.white.opacity(0.90))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 9)
-                            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .padding(22)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .onTapGesture {
-            triggerHaptic(.medium)
-            router.present(.pointOfSale, session: session)
-        }
-    }
-
-    // MARK: - Financial Governance Module
-
-    private var iPadFinancialControlCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(uiColor: .ppSuccess).opacity(0.14))
-                    Image(systemName: "creditcard.fill")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(Color(uiColor: .ppSuccess))
-                }
-                .frame(width: 38, height: 38)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("PaymentMgmt_Dashboard_Title", alter: "إدارة الطلبات"))
-                        .font(AdminType.headline)
-                        .foregroundColor(AdminSurface.primaryText)
-
-                    Text(Language.get("PaymentMgmt_Section_Subtitle", alter: "عمليات التحصيل الإلكتروني، نقاط البيع، وإعدادات QIB"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-
-                Spacer()
-            }
-
-            VStack(spacing: 8) {
-                if canPayments {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.payments, session: session)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "dollarsign.circle.fill")
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundColor(Color(uiColor: .ppSuccess))
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(Language.get("PaymentMgmt_Records_Title", alter: "إدارة وسجلات المدفوعات"))
-                                    .font(AdminType.calloutBold)
-                                    .foregroundColor(AdminSurface.primaryText)
-                                Text(Language.get("PaymentMgmt_Records_Sub", alter: "مراجعة العمليات، تدقيق التحصيلات، والتسويات اليومية"))
-                                    .font(AdminType.caption2)
-                                    .foregroundColor(AdminSurface.secondaryText)
-                            }
-
-                            Spacer()
-
-                            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-                        .allowsHitTesting(false)
-                        .padding(12)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                        )
-                    }
-                    .buttonStyle(V6CardButtonStyle())
-                }
-
-                if canPaymentSettings {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.paymentSettings, session: session)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "slider.horizontal.3")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundColor(AdminSurface.primary)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(Language.get("PaymentMgmt_Dashboard_Settings_Title", alter: "إعدادات أجهزة وبوابات الدفع"))
-                                    .font(AdminType.calloutBold)
-                                    .foregroundColor(AdminSurface.primaryText)
-                                Text(Language.get("PaymentMgmt_Settings_Sub", alter: "تكوين ماكينات QIB، نقاط الدفع، وعمولات العمليات"))
-                                    .font(AdminType.caption2)
-                                    .foregroundColor(AdminSurface.secondaryText)
-                            }
-
-                            Spacer()
-
-                            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-                        .allowsHitTesting(false)
-                        .padding(12)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                        )
-                    }
-                    .buttonStyle(V6CardButtonStyle())
-                }
-            }
-        }
-        .padding(18)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
-        )
-    }
-
-    // MARK: - Operational Radar Modules
-
-    private var iPadFulfillmentCard: some View {
-        Button {
-            triggerHaptic(.light)
-            router.present(.fulfillment, session: session)
-        } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(uiColor: .ppWarning).opacity(0.14))
-                        Image(systemName: "shippingbox.fill")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundColor(Color(uiColor: .ppWarning))
-                    }
-                    .frame(width: 46, height: 46)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("Fulfillment_Title", alter: "طلبات التنفيذ والتوصيل"))
-                            .font(AdminType.title3)
-                            .foregroundColor(AdminSurface.primaryText)
-
-                        Text(Language.get("Fulfillment_Live_Queue", alter: "طلبات المتجر الإلكتروني بانتظار التحضير"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-
-                    Spacer()
-
-                    if let count = commandState.snapshot?.operations.awaitingFulfillment, count > 0 {
-                        HStack(spacing: 4) {
-                            Text(verbatim: "\(count)")
-                                .font(.system(size: 15, weight: .black, design: .rounded))
-                            Text(Language.get("Fulfillment_Pending_Unit", alter: "طلب"))
-                                .font(AdminType.caption2Bold)
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(Color(uiColor: .ppWarning), in: Capsule())
-                    } else {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 11, weight: .bold))
-                            Text(Language.get("Fulfillment_All_Clear", alter: "مكتمل"))
-                                .font(AdminType.caption2Bold)
-                        }
-                        .foregroundColor(Color(uiColor: .ppSuccess))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
-                    }
-                }
-
-                Text(Language.get("Fulfillment_Hub_Desc", alter: "متابعة تجهيز وتعبئة طلبيات العملاء، مراجعة الفواتير المحجوزة، وتوجيه الشحنات لمناديب التوصيل أو الاستلام من الفرع."))
-                    .font(AdminType.footnote)
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .lineLimit(2)
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Text(title).font(AdminType.title3)
                     .fixedSize(horizontal: false, vertical: true)
-
-                HStack {
-                    HStack(spacing: 6) {
-                        Text(Language.get("Fulfillment_Open_Action", alter: "فتح منصة تجهيز الطلبات"))
-                            .font(AdminType.calloutBold)
-                        Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                            .font(.system(size: 12, weight: .bold))
-                    }
-                    .foregroundColor(Color(uiColor: .ppWarning))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Color(uiColor: .ppWarning).opacity(0.12), in: Capsule())
-
-                    Spacer()
-                }
+                Image(systemName: "arrow.forward").font(.body.weight(.semibold))
+                    .accessibilityHidden(true)
             }
-            .allowsHitTesting(false)
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .foregroundStyle(Color.white)
+            .background(AdminSurface.primaryPressed, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(V6CardButtonStyle())
-    }
-
-    private var iPadPOSHistoryCard: some View {
-        Button {
-            triggerHaptic(.light)
-            router.present(.pointOfSaleHistory, session: session)
-        } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(AdminSurface.primary.opacity(0.12))
-                        Image(systemName: "clock.arrow.circlepath")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
-                    }
-                    .frame(width: 46, height: 46)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("POS_History_Title", alter: "سجل العمليات والمبيعات"))
-                            .font(AdminType.title3)
-                            .foregroundColor(AdminSurface.primaryText)
-
-                        Text(Language.get("POS_History_Archive_Eyebrow", alter: "أرشيف فواتير الكاشير والتحصيل"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-
-                    Spacer()
-
-                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-
-                Text(Language.get("POS_History_Subtitle_Long", alter: "استعراض كافة الفواتير المصدرة اليوم، إعادة طباعة الإيصالات للعملاء، وتوثيق المرتجعات أو إلغاء العمليات."))
-                    .font(AdminType.footnote)
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack {
-                    HStack(spacing: 6) {
-                        Text(Language.get("POS_History_Review_Action", alter: "استعراض سجل الفواتير"))
-                            .font(AdminType.calloutBold)
-                        Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                            .font(.system(size: 12, weight: .bold))
-                    }
-                    .foregroundColor(AdminSurface.primary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(AdminSurface.primary.opacity(0.10), in: Capsule())
-
-                    Spacer()
-                }
-            }
-            .allowsHitTesting(false)
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .buttonStyle(V6CardButtonStyle())
-    }
-
-    private var iPadSystemHealthCard: some View {
-        Button(action: onOpenCommand) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(pulseColor.opacity(0.12))
-                    Image(systemName: pulseSymbol)
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(pulseColor)
-                }
-                .frame(width: 40, height: 40)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("CommandCenter_Title", alter: "مركز العمليات المركزي"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.secondaryText)
-
-                    Text(pulseTitle)
-                        .font(AdminType.calloutBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                }
-
-                Spacer()
-
-                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(AdminSurface.secondaryText)
-            }
-            .allowsHitTesting(false)
-            .padding(14)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .buttonStyle(V6CardButtonStyle())
-    }
-
-    private var pulseTitle: String {
-        guard let snapshot = commandState.currentSnapshot else {
-            return Language.get("CommandCenter_Loading", alter: "جارٍ تحديث النبض...")
-        }
-        switch snapshot.health {
-        case .stable:
-            return Language.get("CommandCenter_Health_Stable", alter: "كافة المؤشرات التشغيلية منتظمة")
-        case let .attention(count):
-            return String(format: Language.get("CommandCenter_Health_Attention_Format", alter: "%d إجراءات تتطلب المتابعة"), count)
-        case let .partial(count):
-            return String(format: Language.get("CommandCenter_Health_Partial_Format", alter: "%d عمليات تحت الملاحظة"), count)
-        }
-    }
-
-    private var pulseSymbol: String {
-        guard let snapshot = commandState.currentSnapshot else { return "arrow.triangle.2.circlepath" }
-        switch snapshot.health {
-        case .stable: return "checkmark.shield.fill"
-        case .attention: return "exclamationmark.triangle.fill"
-        case .partial: return "arrow.triangle.2.circlepath"
-        }
-    }
-
-    private var pulseColor: Color {
-        guard let snapshot = commandState.currentSnapshot else { return AdminSurface.primary }
-        switch snapshot.health {
-        case .stable: return Color(uiColor: .ppSuccess)
-        case .attention: return Color(uiColor: .ppWarning)
-        case .partial: return AdminSurface.primary
-        }
-    }
-
-    // MARK: - Tri-Vault Inventory Command Bay (Full Width, Zero Truncation)
-
-    private var iPadInventoryVaultBay: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(Language.get("Inventory_Vault_Section_Title", alter: "خزائن المخزون والمنتجات بالفرع"))
-                        .font(AdminType.title3)
-                        .foregroundColor(AdminSurface.primaryText)
-
-                    Text(Language.get("Inventory_Live_Sync_Full", alter: "مزامنة لحظية حية مع المستودع المركزي وقواعد بيانات الكتالوج"))
-                        .font(AdminType.caption)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-
-                Spacer()
-            }
-
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), alignment: .top)], alignment: .leading, spacing: 16) {
-                if canAccessories {
-                    iPadVaultColumnCard(
-                        title: Language.get("Manage Accessories", alter: "إدارة المستلزمات والأطواق"),
-                        subtitle: Language.get("Accessories_Vault_Desc_Full", alter: "أطواق، ألعاب، مستلزمات العناية والرعاية، وإكسسوارات الحيوانات"),
-                        badge: Language.get("Accessories_Badge", alter: "مستلزمات"),
-                        icon: "cube.box.fill",
-                        tint: Color(uiColor: .systemTeal),
-                        route: .accessories
-                    )
-                }
-
-                if canFood {
-                    iPadVaultColumnCard(
-                        title: Language.get("manageFood", alter: "إدارة الطعام والتغذية"),
-                        subtitle: Language.get("Food_Vault_Desc_Full", alter: "دراي فود، معلبات، مكملات صحية ومكافآت غذائية لكافة الفصائل"),
-                        badge: Language.get("Food_Badge", alter: "أغذية ومكملات"),
-                        icon: "bag.fill",
-                        tint: Color(uiColor: .systemOrange),
-                        route: .food
-                    )
-                }
-
-                if canLivePets {
-                    iPadVaultColumnCard(
-                        title: Language.get("Manage Live Pets", alter: "إدارة الحيوانات الأليفة"),
-                        subtitle: Language.get("LivePets_Vault_Desc_Full", alter: "الطيور، القطط، الكلاب، السجلات البيطرية، التطعيمات والشرائح"),
-                        badge: Language.get("LivePets_Badge", alter: "سجلات حية"),
-                        icon: "pawprint.fill",
-                        tint: Color(uiColor: .ppPrimary),
-                        route: .livePets
-                    )
-                }
-
-                if canPharmacy {
-                    iPadVaultColumnCard(
-                        title: Language.get("PharmacyAdmin_Title", alter: nil),
-                        subtitle: Language.get("PharmacyAdmin_RouteHint", alter: nil),
-                        badge: Language.get("PharmacyAdmin_Medicines", alter: nil),
-                        icon: "pills.fill",
-                        tint: Color(uiColor: .ppCareAccent),
-                        route: .pharmacy
-                    )
-                }
-
-                if canWantedPets {
-                    iPadVaultColumnCard(
-                        title: Language.get("WantedPets_Title", alter: "قائمة الطلبات"),
-                        subtitle: Language.get("WantedPets_Subtitle", alter: "طلبات العملاء للحيوانات المرتقبة والتواصل الفوري عند التوفر"),
-                        badge: Language.get("WantedPets_Badge", alter: "طلبات"),
-                        icon: "list.clipboard",
-                        tint: Color(uiColor: .systemPurple),
-                        route: .wantedPets
-                    )
-                }
-            }
-        }
-        .padding(22)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
-        )
-    }
-
-    private func iPadVaultColumnCard(
-        title: String,
-        subtitle: String,
-        badge: String,
-        icon: String,
-        tint: Color,
-        route: AdminRoute
-    ) -> some View {
-        Button {
-            triggerHaptic(.light)
-            router.present(route, session: session)
-        } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(tint.opacity(0.14))
-                        Image(systemName: icon)
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(tint)
-                    }
-                    .frame(width: 44, height: 44)
-
-                    Spacer()
-
-                    Text(badge)
-                        .font(AdminType.caption2Bold)
-                        .foregroundColor(tint)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(tint.opacity(0.12), in: Capsule())
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(AdminType.headline)
-                        .foregroundColor(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text(subtitle)
-                        .font(AdminType.caption)
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 8)
-
-                HStack {
-                    Text(Language.get("Inventory_Manage_Action", alter: "فتح الخزينة وإدارة المخزون"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(tint)
-                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(tint)
-                }
-            }
-            .allowsHitTesting(false)
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 180, alignment: .leading)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .buttonStyle(V6CardButtonStyle())
-    }
-
-    // MARK: - Tactile Haptic Trigger
-
-    private func triggerHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
-        let generator = UIImpactFeedbackGenerator(style: style)
-        generator.prepare()
-        generator.impactOccurred()
+        .buttonStyle(NextGenTactileCardButtonStyle())
     }
 }
 
-// MARK: - People & Human Capital Command Horizon (NextGen V6 Studio Architecture)
+// The selection stores a group ID only. Re-evaluate available routes on every session change.
+@MainActor
+private struct StaffPathPicker: View {
+    let groups: [StaffToolGroup]
+    @Binding var selection: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if groups.count > 1 {
+            let stacked = typeSize >= .xxLarge || (groups.count > 2 && typeSize >= .xLarge)
+            let layout = stacked ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 3))
+            layout {
+                ForEach(groups) { group in
+                    let selected = group.id == selection
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { selection = group.id }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if selected && stacked {
+                                Image(systemName: "checkmark").accessibilityHidden(true)
+                            }
+                            Text(group.title).font(AdminType.headline)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.horizontal, 5).padding(.vertical, 7)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(selected ? AdminSurface.surface : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .foregroundStyle(selected ? Color(uiColor: .ppAccentText) : AdminSurface.secondaryText)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(4)
+            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+}
+
+// MARK: - Work
 
 @MainActor
-private struct AdminPeopleDeckView: View {
-    @Environment(\.adminDockClearance) private var adminDockClearance
+private struct AdminWorkDeckView: View {
     let session: AdminSession
     @ObservedObject var router: AdminRouter
     @ObservedObject var commandState: CommandCenterState
-    var isPadWide: Bool = false
-    let onOpenCommand: () -> Void
+    @SceneStorage("admin.work.openSection") private var expanded = "StaffTab_Checkout"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    @ObservedObject private var branchStore = BranchContextStore.shared
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var showingBranchSwitcher = false
-
-    private var navigationConfiguration: PPGlobalNavigationConfiguration {
-        PPGlobalNavigationConfiguration(
-            style: .contextDeck,
-            title: Language.get(AdminTab.customers.titleKey, alter: "الأشخاص"),
-            eyebrow: Language.get("CommandCenter_Eyebrow", alter: "عمليات PURE PETS"),
-            subtitle: Language.get("CommandCenter_People_Detail", alter: "سجلات العملاء ووصول الفريق والمحادثات المتاحة لصلاحياتك."),
-            showsContextFilament: false
-        )
+    private var groups: [StaffToolGroup] {
+        [
+            StaffToolGroup("StaffTab_Checkout", [.pointOfSale, .pointOfSaleHistory], session: session),
+            StaffToolGroup("StaffTab_Orders", [.fulfillment, .payments, .paymentSettings], session: session),
+            StaffToolGroup("StaffTab_Catalog", [.accessories, .food, .livePets, .pharmacy, .wantedPets], session: session)
+        ].filter { !$0.routes.isEmpty }
     }
 
+    private func open(_ route: AdminRoute) {
+        switch route {
+        case .pointOfSale: router.present(.pointOfSale, session: session)
+        case .pointOfSaleHistory: router.present(.pointOfSaleHistory, session: session)
+        case .fulfillment: router.present(.fulfillment, session: session)
+        case .payments: router.present(.payments, session: session)
+        case .paymentSettings: router.present(.paymentSettings, session: session)
+        default: router.present(route, session: session)
+        }
+    }
+
+    var body: some View {
+        let sections = groups
+        let active = expanded.isEmpty || sections.contains(where: { $0.id == expanded })
+            ? expanded : sections.first?.id
+        let shortcuts = [AdminRoute.fulfillment, .payments, .pointOfSale, .pointOfSaleHistory]
+            .filter { route in sections.contains { $0.id != active && $0.routes.contains(route) } }
+        StaffTabPage(tab: .work, session: session, groups: sections, open: open) {
+            VStack(spacing: 12) {
+                ForEach(sections) { group in
+                    workSection(group, isOpen: active == group.id)
+                }
+            }
+            if !shortcuts.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(staffText("AXO_Work_Quick")).font(AdminType.title2)
+                        .foregroundStyle(AdminSurface.primaryText).accessibilityAddTraits(.isHeader)
+                    ForEach(Array(shortcuts.prefix(2))) { route in
+                        workRow(route)
+                    }
+                }
+            }
+        }
+    }
+
+    private func workSection(_ group: StaffToolGroup, isOpen: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    expanded = isOpen ? "" : group.id
+                }
+            } label: {
+                HStack(spacing: 13) {
+                    if !isOpen, let lead = group.routes.first, !typeSize.isAccessibilitySize {
+                        Image(systemName: lead.symbol).font(.title3)
+                            .frame(width: 26).accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(group.title).font(AdminType.title3)
+                        if !isOpen {
+                            Text(group.routes.prefix(2).map { $0.staffTitle }.joined(separator: " · "))
+                                .font(AdminType.callout).foregroundStyle(AdminSurface.secondaryText)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                        .font(.callout.weight(.semibold)).accessibilityHidden(true)
+                }
+                .padding(.vertical, 12)
+                .frame(minHeight: 54)
+                .foregroundStyle(isOpen ? Color(uiColor: .ppAccentText) : AdminSurface.primaryText)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(V6CardButtonStyle())
+            .accessibilityValue(staffText(isOpen ? "StaffTab_Expanded" : "StaffTab_Collapsed"))
+            .accessibilityIdentifier("work." + group.id)
+            if isOpen {
+                Divider()
+                if group.routes.first == .pointOfSale {
+                    register(includesHistory: group.routes.contains(.pointOfSaleHistory))
+                } else {
+                    ForEach(group.routes) { route in
+                        workRow(route)
+                        if route != group.routes.last { Divider() }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .multilineTextAlignment(.leading)
+    }
+
+    private func register(includesHistory: Bool) -> some View {
+        let layout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(staffText("AdminHero_POS_Title")).font(AdminType.title2)
+                        .foregroundStyle(AdminSurface.primaryText)
+                    Text(staffText("AdminHero_POS_Detail")).font(AdminType.body)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if typeSize < .xxLarge {
+                    Image("AdminHeroReceipt").renderingMode(.original)
+                        .resizable().scaledToFit().frame(width: 76).accessibilityHidden(true)
+                }
+            }
+            layout {
+                StaffMainAction(title: staffText("AdminHero_POS_Action")) { open(.pointOfSale) }
+                    .accessibilityIdentifier("work.startSale")
+                if includesHistory {
+                    Button { open(.pointOfSaleHistory) } label: {
+                        Text(staffText("StaffTab_Receipts")).font(AdminType.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .foregroundStyle(Color(uiColor: .ppAccentText))
+                            .padding(.horizontal, 10).frame(minHeight: 48)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(V6CardButtonStyle())
+                }
+            }
+        }
+        .padding(.vertical, 16)
+    }
+
+    private func workRow(_ route: AdminRoute) -> some View {
+        let subtitle: String?
+        if route == .fulfillment, AdminTab.command.isAuthorized(for: session),
+           let count = commandState.snapshot?.operations.awaitingFulfillment {
+            subtitle = String.localizedStringWithFormat(staffText("StaffTab_Awaiting"), count)
+        } else {
+            subtitle = route.staffDetail
+        }
+        return StaffToolRow(title: route.staffTitle, detail: subtitle, symbol: route.symbol) { open(route) }
+    }
+}
+
+// MARK: - People
+
+@MainActor
+private struct AdminPeopleDeckView: View {
+    let session: AdminSession
+    @ObservedObject var router: AdminRouter
+    @SceneStorage("admin.people.scope") private var scope = "BranchDesk_POSCustomers"
     private var canManageCustomers: Bool { AdminRoute.customerManagement.isAuthorized(for: session) }
     private var canUsers: Bool { AdminRoute.users.isAuthorized(for: session) }
     private var canStaff: Bool { AdminRoute.staff.isAuthorized(for: session) }
     private var canChats: Bool { AdminRoute.chats.isAuthorized(for: session) }
 
-    private var hasAnyAuthorizedRoute: Bool {
-        canManageCustomers || canUsers || canStaff || canChats
+    private func open(_ route: AdminRoute) {
+        switch route {
+        case .customerManagement: router.present(.customerManagement, session: session)
+        case .users: router.present(.users, session: session)
+        case .staff: router.present(.staff, session: session)
+        case .chats: router.present(.chats, session: session)
+        default: break
+        }
     }
 
     var body: some View {
-        PPGlobalNavigationScrollShell(
-            configuration: navigationConfiguration,
-            showsTopFade: true,
-            onAction: { _ in }
-        ) {
-            Group {
-                if !hasAnyAuthorizedRoute {
-                    AdminEmptyRoutesView()
-                        .padding(.horizontal, AdminShellMetric.pageMargin)
-                } else if isPadWide {
-                    iPadPeopleDeckLayout
-                } else {
-                    iPhonePeopleDeckLayout
-                }
-            }
-            .padding(.bottom, adminDockClearance)
-        }
-        .sheet(isPresented: $showingBranchSwitcher) {
-            PPBranchSelectionGateView()
-                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        }
-    }
-
-    // MARK: - iPhone People | Relationships First
-
-    @Environment(\.dynamicTypeSize) private var peopleTypeSize
-
-    private var iPhonePeopleDeckLayout: some View {
-        LazyVStack(alignment: .leading, spacing: 20) {
-            AdminNextGenBranchHorizonBar(branchStore: branchStore, onTap: {
-                triggerHaptic(.light)
-                showingBranchSwitcher = true
-            })
-
-            if canUsers {
-                customerDirectoryHero
-            }
-
-            if canManageCustomers {
-                AdminDeckSectionHeader(
-                    title: Language.get("AXO_People_Management", alter: "إدارة العملاء"),
-                    symbol: "person.crop.square",
-                    prominent: !canUsers
-                )
-                customerManagementEntry
-            }
-
-            if canStaff || canChats {
-                AdminDeckSectionHeader(
-                    title: Language.get("AXO_People_Quick", alter: "الفريق والدعم"),
-                    symbol: "person.2.wave.2",
-                    prominent: !canUsers && !canManageCustomers
-                )
-                LazyVGrid(columns: peopleTypeSize.isAccessibilitySize
-                    ? [GridItem(.flexible())]
-                    : [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
-                    spacing: 12) {
-                    if canStaff {
-                        AdminAXOShortcutTile(
-                            title: Language.get("Staff_Management", alter: "إدارة الفريق"),
-                            subtitle: Language.get("People_Staff_Subtitle", alter: "الرتب والصلاحيات"),
-                            symbol: "person.badge.shield.checkmark"
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.staff, session: session)
+        let branch = StaffToolGroup("BranchDesk_POSCustomers", [.customerManagement], session: session)
+        let accounts = StaffToolGroup("BranchDesk_AppAccounts", [.users], session: session)
+        let support = StaffToolGroup("StaffTab_Support", [.chats, .staff], session: session)
+        let choices = [branch, accounts].filter { !$0.routes.isEmpty }
+        let current = choices.first(where: { $0.id == scope }) ?? choices.first
+        let groups = choices + (support.routes.isEmpty ? [] : [support])
+        StaffTabPage(tab: .customers, session: session, groups: groups, open: open) {
+            if let current {
+                StaffPathPicker(groups: choices, selection: Binding(
+                    get: { current.id }, set: { scope = $0 }
+                ))
+                VStack(alignment: .leading, spacing: 6) {
+                    if current.id == branch.id {
+                        if canManageCustomers {
+                            sovereignPeopleRoute(.customerManagement, accent: true)
+                                .accessibilityIdentifier("people.customersManagement")
+                            Divider()
+                            scopeNote("BranchDesk_CreditScope")
                         }
-                    }
-                    if canChats {
-                        AdminAXOShortcutTile(
-                            title: Language.get("Chats", alter: "المحادثات"),
-                            subtitle: Language.get("People_Chats_Subtitle", alter: "خدمة العملاء"),
-                            symbol: "bubble.left.and.bubble.right.fill"
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.chats, session: session)
-                        }
+                    } else if canUsers {
+                        sovereignPeopleRoute(.users, accent: true)
+                        Divider()
+                        scopeNote("BranchDesk_AppScope")
                     }
                 }
+                .padding(.horizontal, 14).padding(.vertical, 6)
+                .background(sovereignPeopleDirectorySurface)
             }
-
-            if canStaff || canUsers {
-                AdminDeckSectionHeader(
-                    title: Language.get("People_Security_Policy_Eyebrow", alter: "الأمان والصلاحيات"),
-                    symbol: "checkmark.shield"
-                )
-                securityGovernanceSentinelCard
+            if canChats || canStaff {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(support.title).font(AdminType.title2).accessibilityAddTraits(.isHeader)
+                    if canChats { sovereignPeopleRoute(.chats) }
+                    if canStaff && canChats { Divider() }
+                    if canStaff { sovereignPeopleRoute(.staff) }
+                }
+                .foregroundStyle(AdminSurface.primaryText)
             }
         }
-        .padding(.horizontal, AdminShellMetric.pageMargin)
-    }
-
-    // MARK: - iPad Countertop Command Deck Layout
-
-    private var iPadPeopleDeckLayout: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            // 1. Panoramic People Command Horizon Bar (Spans full width)
-            iPadPeopleHorizonBar
-
-            if canManageCustomers {
-                customerManagementEntry
-            }
-
-            // 2. Dual Tactical Command Wings
-            HStack(alignment: .top, spacing: 20) {
-                // Wing A: Customer Intelligence Console + Live Support Dispatch
-                VStack(spacing: 18) {
-                    if canUsers {
-                        customerDirectoryHero
-                    }
-
-                    if canChats {
-                        iPadSupportDispatchCard
-                    }
-                }
-                .frame(maxWidth: .infinity)
-
-                // Wing B: Staff Governance Console + Identity Security Sentinel
-                VStack(spacing: 18) {
-                    if canStaff {
-                        iPadStaffAccessConsole
-                    }
-
-                    if canStaff || canUsers {
-                        iPadSecuritySentinelCard
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-        .padding(.horizontal, 24)
-    }
-
-    // MARK: - Shared / iPhone Components
-
-    private var customerManagementEntry: some View {
-        AdminRouteGroup(routes: [.customerManagement]) { route in
-            router.present(route, session: session)
-        }
-        .accessibilityIdentifier("people.customersManagement")
-    }
-
-    private var branchHorizonPill: some View {
-        AdminNextGenBranchHorizonBar(branchStore: branchStore, onTap: {
-            triggerHaptic(.light)
-            showingBranchSwitcher = true
-        })
-    }
-
-    // MARK: - iPhone Flagship Customer Intelligence Hero Tile
-
-    private var heroCustomerIntelligenceTile: some View {
-        Button {
-            triggerHaptic(.medium)
-            router.present(.users, session: session)
-        } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "person.2.fill")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(AdminSurface.primary)
-                        .frame(width: 52, height: 52)
-                        .background(AdminSurface.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Language.get("People_Hero_Title", alter: "منظومة وسجلات العملاء"))
-                            .font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
-                        Text(Language.get("People_Hero_Action_Header", alter: "فحص الحسابات والملفات الشخصية"))
-                            .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                    if commandState.isRefreshing { ProgressView() }
-                }
-                if let count = commandState.snapshot?.business.users {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(count.formatted()).font(AdminType.title2Bold).monospacedDigit()
-                            .foregroundStyle(AdminSurface.primaryText)
-                        Text(Language.get("People_Registered_Accounts", alter: "حساب مسجل"))
-                            .font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
-                }
-                Text(Language.get("People_Hero_Subtitle", alter: "سجلات العملاء، ملفات الحيوانات، توثيق الحسابات، وضبط قيود الوصول الفورية."))
-                    .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Label(Language.get("People_Browse_Customers", alter: "استعراض دليل العملاء"), systemImage: "magnifyingglass")
-                        .font(AdminType.calloutBold)
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.forward")
-                }
-                .foregroundStyle(AdminSurface.primary)
-                .padding(12).frame(minHeight: 44)
-                .background(AdminSurface.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background { sovereignPeopleDirectorySurface }
-        }
-        .buttonStyle(NextGenTactileCardButtonStyle())
     }
 
     private var sovereignPeopleDirectorySurface: some View {
         RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .fill(AdminSurface.surface)
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
-            .accessibilityHidden(true)
+            .fill(AdminSurface.surface).accessibilityHidden(true)
     }
 
-    // MARK: - iPhone Twin Human Capital Radar (Staff Access + Live Chats)
-
-    private var twinHumanCapitalRadar: some View {
-        VStack(spacing: 8) {
-            if canStaff {
-                sovereignPeopleRoute(title: Language.get("Staff_Management", alter: "إدارة وصول الفريق"),
-                    subtitle: Language.get("People_Staff_Subtitle", alter: "الرتب والمستويات والصلاحيات"),
-                    symbol: "person.badge.shield.checkmark", color: .indigo) {
-                    router.present(.staff, session: session)
-                }
-            }
-            if canChats {
-                sovereignPeopleRoute(title: Language.get("Chats", alter: "المحادثات"),
-                    subtitle: Language.get("People_Chats_Subtitle", alter: "خدمة العملاء والدعم"),
-                    symbol: "bubble.left.and.bubble.right", color: .teal) {
-                    router.present(.chats, session: session)
-                }
-            }
-        }
+    private func sovereignPeopleRoute(_ route: AdminRoute, accent: Bool = false) -> some View {
+        StaffToolRow(title: route.staffTitle, detail: route.staffDetail, symbol: route.symbol,
+                     accent: accent) { open(route) }
     }
 
-    private func sovereignPeopleRoute(title: String, subtitle: String, symbol: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button {
-            triggerHaptic(.light)
-            action()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: symbol).font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(color).frame(width: 44, height: 44)
-                    .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText)
-                    Text(subtitle).font(AdminType.caption).foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AdminSurface.secondaryText).accessibilityHidden(true)
-            }
-            .padding(12).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(AdminSurface.hairline, lineWidth: 0.8))
-        }
-        .buttonStyle(NextGenTactileCardButtonStyle())
-    }
-
-    // MARK: - iPhone Security Governance Sentinel Card
-
-    private var securityGovernanceSentinelCard: some View {
-        Button {
-            triggerHaptic(.light)
-            if canStaff {
-                router.present(.staff, session: session)
-            } else if canUsers {
-                router.present(.users, session: session)
-            }
-        } label: {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color(red: 0.95, green: 0.62, blue: 0.18).opacity(0.12))
-                    Image(systemName: "shield.checkered")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(Color(red: 0.95, green: 0.62, blue: 0.18))
-                }
-                .frame(width: 44, height: 44)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(Language.get("People_Security_Policy_Eyebrow", alter: "سياسات الأمان والحوكمة"))
-                            .font(AdminType.captionBold)
-                            .foregroundColor(Color(red: 0.95, green: 0.62, blue: 0.18))
-
-                        Circle()
-                            .fill(Color(uiColor: .ppSuccess))
-                            .frame(width: 5, height: 5)
-                    }
-
-                    Text(Language.get("People_Security_Policy_Title", alter: "هيكلية الرتب والامتيازات ومستويات الوصول"))
-                        .font(AdminType.headline)
-                        .foregroundColor(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text(Language.get("People_Security_Policy_Detail", alter: "عزل الصلاحيات الحساسة، حماية بيانات العملاء، وسجلات التدقيق المعتمدة."))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer()
-
-                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(AdminSurface.secondaryText)
-            }
-            .allowsHitTesting(false)
-            .padding(14)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .buttonStyle(NextGenTactileCardButtonStyle())
-    }
-
-    // MARK: - iPad Panoramic People Horizon Bar
-
-    private var iPadPeopleHorizonBar: some View {
-        HStack(spacing: 16) {
-            // Leading: Interactive Field Branch Context Button
-            Button {
-                triggerHaptic(.light)
-                showingBranchSwitcher = true
-            } label: {
-                HStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(AdminSurface.primary.opacity(0.12))
-                            .frame(width: 40, height: 40)
-                        Image(systemName: "building.2.crop.circle.fill")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
-                            Text(branchStore.currentBranchDisplayName.isEmpty
-                                 ? Language.get("BranchContext_SelectBranch_Prompt", alter: "تحديد الفرع الميداني")
-                                 : branchStore.currentBranchDisplayName)
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            if let code = branchStore.activeBranch?.code, !code.isEmpty {
-                                Text(verbatim: "#" + code.normalizedEnglishDigits)
-                                    .font(PPBrandFont.bold(size: 11))
-                                    .foregroundColor(AdminSurface.primary)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(AdminSurface.primary.opacity(0.12), in: Capsule())
-                            }
-                        }
-
-                        Text(Language.get("BranchContext_TapToSwitch", alter: "المس لتبديل الفرع الميداني النشط"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-
-                    Image(systemName: "arrow.left.arrow.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(AdminSurface.primary)
-                        .padding(8)
-                        .background(AdminSurface.primary.opacity(0.10), in: Circle())
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                )
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
-
-            // Center: Live Registered Users Metric Counter
-            if let count = commandState.snapshot?.business.users, count > 0 {
-                HStack(spacing: 8) {
-                    Image(systemName: "person.2.circle.fill")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(AdminSurface.primary)
-
-                    Text(verbatim: "\(count.formatted())")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundColor(AdminSurface.primaryText)
-
-                    Text(Language.get("People_Registered_Accounts", alter: "حساب مسجل"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                )
-            }
-
-            // Trailing: Officer Profile & Live Shift Indicator
-            HStack(spacing: 14) {
-                HStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(AdminSurface.primary.opacity(0.12))
-                            .frame(width: 36, height: 36)
-                        Text(session.displayName.prefix(1))
-                            .font(AdminType.subheadlineBold)
-                            .foregroundColor(AdminSurface.primary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(session.displayName)
-                            .font(AdminType.subheadlineBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text(session.localizedRoleName)
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                }
-
-                Divider()
-                    .frame(height: 24)
-                    .background(AdminSurface.hairline)
-
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(Color(uiColor: .ppSuccess))
-                        .frame(width: 8, height: 8)
-                        .shadow(color: Color(uiColor: .ppSuccess).opacity(0.5), radius: 4)
-
-                    Text(Language.get("People_Directory_Active", alter: "الدليل متصل"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(Color(uiColor: .ppSuccess))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .padding(12)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
-        )
-    }
-
-    private var customerDirectoryHero: some View {
-        AdminTabHero(
-            title: Language.get("AdminHero_Customers_Title", alter: "Customers"),
-            detail: Language.get("AdminHero_Customers_Detail", alter: "View accounts and linked pet profiles."),
-            artwork: .illustration("AdminHeroDirectory"),
-            primary: .init(title: Language.get("AdminHero_Customers_Action", alter: "Browse directory")) {
-                triggerHaptic(.medium)
-                router.present(.users, session: session)
-            },
-            wholeCard: true,
-            metric: .init(
-                count: commandState.snapshot?.business.users,
-                title: commandState.snapshot == nil
-                    ? Language.get("AdminHero_Customers_Loading", alter: "Loading…")
-                    : Language.get("People_Registered_Accounts", alter: "registered accounts"),
-                loading: commandState.isRefreshing && commandState.snapshot == nil
-            )
-        )
-    }
-
-    // MARK: - iPad Support Dispatch Card (Wing A Secondary)
-
-    private var iPadSupportDispatchCard: some View {
-        Button {
-            triggerHaptic(.light)
-            router.present(.chats, session: session)
-        } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(red: 0.15, green: 0.68, blue: 0.75).opacity(0.14))
-                        Image(systemName: "bubble.left.and.bubble.right.fill")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(Color(red: 0.15, green: 0.68, blue: 0.75))
-                    }
-                    .frame(width: 44, height: 44)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("Chats", alter: "المحادثات"))
-                            .font(AdminType.title3)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text(Language.get("People_Chats_Subtitle", alter: "خدمة العملاء والدعم الفوري"))
-                            .font(AdminType.caption)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-
-                    Spacer()
-
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(Color(uiColor: .ppSuccess))
-                            .frame(width: 7, height: 7)
-                        Text(Language.get("People_Support_Desk_Ready", alter: "جاهز للمحادثات المباشرة"))
-                            .font(AdminType.captionBold)
-                            .foregroundColor(Color(uiColor: .ppSuccess))
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
-                }
-
-                Text(Language.get("People_Hero_Subtitle", alter: "قنوات التواصل الفوري، دعم الطلبات والاستفسارات، وإدارة شكاوى ورعاية العملاء."))
-                    .font(AdminType.callout)
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .lineLimit(2)
-
-                HStack {
-                    Text(Language.get("People_iPad_Open_Chats", alter: "دخول مركز محادثات الدعم"))
-                        .font(AdminType.headline)
-                        .foregroundColor(Color(red: 0.15, green: 0.68, blue: 0.75))
-
-                    Spacer()
-
-                    Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(Color(red: 0.15, green: 0.68, blue: 0.75))
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(Color(red: 0.15, green: 0.68, blue: 0.75).opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .allowsHitTesting(false)
-            .padding(18)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .buttonStyle(V6CardButtonStyle())
-    }
-
-    // MARK: - iPad Staff Access Console (Wing B Primary)
-
-    private var iPadStaffAccessConsole: some View {
-        Button {
-            triggerHaptic(.light)
-            router.present(.staff, session: session)
-        } label: {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(red: 0.38, green: 0.38, blue: 0.95).opacity(0.14))
-                        Image(systemName: "person.badge.shield.checkmark.fill")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundColor(Color(red: 0.38, green: 0.38, blue: 0.95))
-                    }
-                    .frame(width: 44, height: 44)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("Staff_Management", alter: "إدارة وصول الفريق"))
-                            .font(AdminType.title3)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text(Language.get("People_Staff_Subtitle", alter: "الرتب والمستويات والصلاحيات"))
-                            .font(AdminType.caption)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-
-                    Spacer()
-
-                    Text(verbatim: "RBAC Matrix")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundColor(Color(red: 0.38, green: 0.38, blue: 0.95))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color(red: 0.38, green: 0.38, blue: 0.95).opacity(0.12), in: Capsule())
-                }
-
-                // 3 Tier Hierarchy Summary Cards
-                VStack(spacing: 8) {
-                    HStack {
-                        Text(verbatim: "Tier 1")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundColor(AdminSurface.primary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(AdminSurface.primary.opacity(0.12), in: Capsule())
-
-                        Text(Language.get("People_Role_Tier_1", alter: "السيادة وإدارة النظام (مالك، مدير نظام)"))
-                            .font(AdminType.captionBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Spacer()
-                    }
-                    .padding(8)
-                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                    HStack {
-                        Text(verbatim: "Tier 2")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundColor(Color(red: 0.38, green: 0.38, blue: 0.95))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(red: 0.38, green: 0.38, blue: 0.95).opacity(0.12), in: Capsule())
-
-                        Text(Language.get("People_Role_Tier_2", alter: "مدراء العمليات والتحصيل والمخزون"))
-                            .font(AdminType.captionBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Spacer()
-                    }
-                    .padding(8)
-                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                    HStack {
-                        Text(verbatim: "Tier 3")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundColor(Color(uiColor: .ppSuccess))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
-
-                        Text(Language.get("People_Role_Tier_3", alter: "الدعم الفني والخدمة الميدانية"))
-                            .font(AdminType.captionBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Spacer()
-                    }
-                    .padding(8)
-                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-
-                HStack {
-                    Text(Language.get("People_iPad_Manage_Team", alter: "إدارة طاقم العمل والصلاحيات"))
-                        .font(AdminType.headline)
-                        .foregroundColor(Color(red: 0.38, green: 0.38, blue: 0.95))
-
-                    Spacer()
-
-                    Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(Color(red: 0.38, green: 0.38, blue: 0.95))
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(Color(red: 0.38, green: 0.38, blue: 0.95).opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .allowsHitTesting(false)
-            .padding(18)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .buttonStyle(V6CardButtonStyle())
-    }
-
-    // MARK: - iPad Security Sentinel Card (Wing B Secondary)
-
-    private var iPadSecuritySentinelCard: some View {
-        Button {
-            triggerHaptic(.light)
-            onOpenCommand()
-        } label: {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(pulseColor.opacity(0.14))
-                    Image(systemName: pulseSymbol)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(pulseColor)
-                }
-                .frame(width: 44, height: 44)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(Language.get("People_Security_Policy_Eyebrow", alter: "سياسات الأمان والحوكمة"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(pulseColor)
-
-                    Text(pulseTitle)
-                        .font(AdminType.headline)
-                        .foregroundColor(AdminSurface.primaryText)
-                        .lineLimit(1)
-
-                    Text(Language.get("People_Security_Health_Check", alter: "فحص سلامة الصلاحيات والتسويات الأمنية"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .lineLimit(1)
-                }
-
-                Spacer()
-
-                HStack(spacing: 4) {
-                    Text(Language.get("CommandCenter_Open_Detail", alter: "عرض"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.primary)
-                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(AdminSurface.primary)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(AdminSurface.primary.opacity(0.10), in: Capsule())
-            }
-            .allowsHitTesting(false)
-            .padding(16)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .buttonStyle(V6CardButtonStyle())
-    }
-
-    // MARK: - Pulse State Helpers
-
-    private var pulseTitle: String {
-        guard let snapshot = commandState.currentSnapshot else {
-            return Language.get("CommandCenter_Loading", alter: "جارٍ تحديث النبض...")
-        }
-        switch snapshot.health {
-        case .stable:
-            return Language.get("People_Security_Pulse_Stable", alter: "مستويات الأمان والحوكمة منضبطة")
-        case let .attention(count):
-            return String(format: Language.get("CommandCenter_Health_Attention_Format", alter: "%d إجراءات تتطلب المتابعة"), count)
-        case let .partial(count):
-            return String(format: Language.get("CommandCenter_Health_Partial_Format", alter: "%d عمليات تحت الملاحظة"), count)
-        }
-    }
-
-    private var pulseSymbol: String {
-        guard let snapshot = commandState.currentSnapshot else { return "arrow.triangle.2.circlepath" }
-        switch snapshot.health {
-        case .stable: return "checkmark.shield.fill"
-        case .attention: return "exclamationmark.triangle.fill"
-        case .partial: return "arrow.triangle.2.circlepath"
-        }
-    }
-
-    private var pulseColor: Color {
-        guard let snapshot = commandState.currentSnapshot else { return AdminSurface.primary }
-        switch snapshot.health {
-        case .stable: return Color(uiColor: .ppSuccess)
-        case .attention: return Color(uiColor: .ppWarning)
-        case .partial: return AdminSurface.primary
-        }
-    }
-
-    // MARK: - Tactile Haptic Trigger
-
-    private func triggerHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
-        let generator = UIImpactFeedbackGenerator(style: style)
-        generator.prepare()
-        generator.impactOccurred()
+    private func scopeNote(_ key: String) -> some View {
+        Text(staffText(key)).font(AdminType.callout).foregroundStyle(AdminSurface.secondaryText)
+            .fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
     }
 }
+
+// MARK: - Operations
 
 @MainActor
 private struct AdminOperationsDeckView: View {
-    @Environment(\.adminDockClearance) private var adminDockClearance
     let session: AdminSession
     @ObservedObject var router: AdminRouter
     @ObservedObject var commandState: CommandCenterState
-    var isPadWide: Bool = false
-    let onOpenCommand: () -> Void
+    @SceneStorage("admin.operations.path") private var path = "StaffTab_Partners"
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    @ObservedObject private var branchStore = BranchContextStore.shared
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.locale) private var locale
-    @State private var showingBranchSwitcher = false
-
-    private var navigationConfiguration: PPGlobalNavigationConfiguration {
-        PPGlobalNavigationConfiguration(
-            style: .contextDeck,
-            title: Language.get(AdminTab.operations.titleKey, alter: "العمليات"),
-            eyebrow: Language.get("CommandCenter_Eyebrow", alter: "عمليات PURE PETS"),
-            subtitle: Language.get("Operations_Horizon_Subtitle", alter: "منظومة اللوجستيات، شبكة المزودين، الرعاية البيطرية، وحوكمة المنصة"),
-            showsContextFilament: false
-        )
+    private var paths: [StaffToolGroup] {
+        [
+            StaffToolGroup("StaffTab_Partners", [.providerApplications, .providerPlans, .providerFeatures, .providerAccounting], session: session),
+            StaffToolGroup("StaffTab_Delivery", [.delivery, .driverWorkspace, .branches, .agents], session: session),
+            StaffToolGroup("StaffTab_Care", [.veterinarians, .hotel, .services], session: session)
+        ].filter { !$0.routes.isEmpty }
     }
 
-    // Authorizations
-    private var canDelivery: Bool { AdminRoute.delivery.isAuthorized(for: session) }
-    private var canProviderApplications: Bool { AdminRoute.providerApplications.isAuthorized(for: session) }
-    private var canProviderPlans: Bool { AdminRoute.providerPlans.isAuthorized(for: session) }
-    private var canProviderFeatures: Bool { AdminRoute.providerFeatures.isAuthorized(for: session) }
-    private var canProviderAccounting: Bool { AdminRoute.providerAccounting.isAuthorized(for: session) }
-    private var canBranches: Bool { AdminRoute.branches.isAuthorized(for: session) }
-    private var canAgents: Bool { AdminRoute.agents.isAuthorized(for: session) }
-    private var canHomeControl: Bool { AdminRoute.homeControl.isAuthorized(for: session) }
-    private var canServices: Bool { AdminRoute.services.isAuthorized(for: session) }
-    private var canVeterinarians: Bool { AdminRoute.veterinarians.isAuthorized(for: session) }
-    private var canModeration: Bool { AdminRoute.moderation.isAuthorized(for: session) }
-    private var canCommunity: Bool { AdminRoute.community.isAuthorized(for: session) }
-    private var canAdoptionManager: Bool { AdminRoute.adoptionManager.isAuthorized(for: session) }
-    private var canHotel: Bool { AdminRoute.hotel.isAuthorized(for: session) }
-
-    private var hasAnyAuthorizedRoute: Bool {
-        canDelivery || canProviderApplications || canProviderPlans || canProviderFeatures || canProviderAccounting || canBranches || canAgents || canHomeControl || canServices || canVeterinarians || canModeration || canCommunity || canAdoptionManager || canHotel
-    }
-
-    private var hasProvidersSection: Bool {
-        canProviderApplications || canProviderPlans || canProviderFeatures || canProviderAccounting
-    }
-
-    private var hasCareSection: Bool {
-        canVeterinarians || canHotel || canServices
-    }
-
-    private var hasTerritorialSection: Bool {
-        canBranches || canAgents
-    }
-
-    private var hasPlatformSection: Bool {
-        canHomeControl || canModeration || canCommunity || canAdoptionManager
+    private func open(_ route: AdminRoute) {
+        switch route {
+        case .delivery: router.present(.delivery, session: session)
+        case .driverWorkspace: router.present(.driverWorkspace, session: session)
+        case .providerApplications: router.present(.providerApplications, session: session)
+        case .providerPlans: router.present(.providerPlans, session: session)
+        case .providerFeatures: router.present(.providerFeatures, session: session)
+        case .providerAccounting: router.present(.providerAccounting, session: session)
+        default: router.present(route, session: session)
+        }
     }
 
     var body: some View {
-        PPGlobalNavigationScrollShell(
-            configuration: navigationConfiguration,
-            showsTopFade: true,
-            onAction: { _ in }
-        ) {
-            Group {
-                if !hasAnyAuthorizedRoute {
-                    AdminEmptyRoutesView()
-                        .padding(.horizontal, AdminShellMetric.pageMargin)
-                } else if isPadWide {
-                    iPadOperationsDeckLayout
-                } else {
-                    iPhoneOperationsDeckLayout
+        let options = paths
+        let platform = StaffToolGroup("StaffTab_Platform", [.homeControl, .moderation, .community, .adoptionManager], session: session)
+        let groups = options + (platform.routes.isEmpty ? [] : [platform])
+        let current = options.first(where: { $0.id == path }) ?? options.first
+        StaffTabPage(tab: .operations, session: session, groups: groups, open: open) {
+            if let current, let lead = current.routes.first {
+                StaffPathPicker(groups: options, selection: Binding(
+                    get: { current.id }, set: { path = $0 }
+                ))
+                primaryTask(lead)
+                if current.routes.count > 1 {
+                    relatedTools(Array(current.routes.dropFirst()))
                 }
             }
-            .padding(.bottom, adminDockClearance)
-        }
-        .sheet(isPresented: $showingBranchSwitcher) {
-            PPBranchSelectionGateView()
-                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        }
-    }
-
-    // MARK: - iPhone Tactile Layout
-
-    private var iPhoneOperationsDeckLayout: some View {
-        LazyVStack(alignment: .leading, spacing: 16) {
-            // 1. NextGen Living Branch Horizon Capsule
-            AdminNextGenBranchHorizonBar(branchStore: branchStore, onTap: {
-                triggerHaptic(.light)
-                showingBranchSwitcher = true
-            })
-
-            // Delivery and optional personal workspace
-            if canDelivery {
-                deliveryFleetHero
-            }
-
-            // 4. Merchant & Provider Ecosystem Station
-            if hasProvidersSection {
-                providerEcosystemDeck(isPad: false)
-            }
-
-            // 5. Specialized Care, Veterinary & Hospitality Desk
-            if hasCareSection {
-                careAndHospitalityDesk(isPad: false)
-            }
-
-            // 6. Territorial Infrastructure & Field Force Desk
-            if hasTerritorialSection {
-                territorialInfrastructureDesk(isPad: false)
-            }
-
-            // 7. Platform Experience & Discovery Control Bay
-            if hasPlatformSection {
-                platformExperienceDeck(isPad: false)
+            if !platform.routes.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(platform.title).font(AdminType.title2).foregroundStyle(AdminSurface.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(platform.routes) { route in
+                        StaffToolRow(title: route.staffTitle, symbol: route.symbol) { open(route) }
+                        if route != platform.routes.last { Divider() }
+                    }
+                }
             }
         }
-        .padding(.horizontal, AdminShellMetric.pageMargin)
     }
 
-    // MARK: - iPad Widescreen Operations Deck Layout
-
-    private var iPadOperationsDeckLayout: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            // 1. Panoramic Horizon Operations Ribbon
-            iPadOperationsHorizonRibbon
-
-            // 2. Dual Tactical Command Wings
-            HStack(alignment: .top, spacing: 20) {
-                // Wing A: Fleet Logistics Command + Provider Ecosystem Hub
-                VStack(spacing: 18) {
-                    if canDelivery {
-                        deliveryFleetHero
+    private func primaryTask(_ route: AdminRoute) -> some View {
+        let title: String
+        let art: String?
+        switch route {
+        case .providerApplications:
+            title = staffText("StaffTab_ReviewPartner")
+            art = "AdminHeroDirectory"
+        case .delivery:
+            title = staffText("StaffTab_OrganizeDelivery")
+            art = "AdminHeroFleet"
+        case .veterinarians, .hotel, .services:
+            title = staffText("StaffTab_FindCare")
+            art = nil
+        default:
+            title = route.staffTitle
+            art = nil
+        }
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).font(AdminType.title)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    if let detail = route.staffDetail {
+                        Text(detail).font(AdminType.body).foregroundStyle(AdminSurface.secondaryText)
                     }
-
-                    if hasProvidersSection {
-                        providerEcosystemDeck(isPad: true)
-                    }
-
-                    if hasPlatformSection {
-                        platformExperienceDeck(isPad: true)
-                    }
+                    taskMetric(route)
                 }
-                .frame(maxWidth: .infinity)
-
-                // Wing B: Specialized Care Network & Territorial Infrastructure
-                VStack(spacing: 18) {
-                    if hasCareSection {
-                        careAndHospitalityDesk(isPad: true)
-                    }
-
-                    if hasTerritorialSection {
-                        territorialInfrastructureDesk(isPad: true)
-                    }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if let art, typeSize < .xxLarge {
+                    Image(art).renderingMode(.original).resizable()
+                        .scaledToFit().frame(width: 78).accessibilityHidden(true)
                 }
-                .frame(maxWidth: .infinity)
+            }
+            StaffMainAction(title: route.staffTitle == title ? staffText("StaffTab_OpenTool") : route.staffTitle) {
+                open(route)
+            }
+            .accessibilityIdentifier("operations.primary." + route.id)
+        }
+        .padding(.vertical, 6)
+    }
+
+    @ViewBuilder private func taskMetric(_ route: AdminRoute) -> some View {
+        if AdminTab.command.isAuthorized(for: session), let stats = commandState.snapshot?.operations {
+            if route == .providerApplications, let count = stats.pendingProviderApplications {
+                metricLine("StaffTab_Pending", count)
+            } else if route == .delivery, let count = stats.activeDeliveries {
+                metricLine("StaffTab_Active", count)
             }
         }
-        .padding(.horizontal, 24)
     }
 
-    // MARK: - iPad Panoramic Horizon Bar
-
-    private var iPadOperationsHorizonRibbon: some View {
-        HStack(spacing: 16) {
-            // Leading: Store Branch Switcher
-            Button {
-                triggerHaptic(.light)
-                showingBranchSwitcher = true
-            } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(AdminSurface.primary.opacity(0.12))
-                        Image(systemName: "building.2.crop.circle.fill")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
-                    }
-                    .frame(width: 38, height: 38)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(branchStore.currentBranchDisplayName.isEmpty
-                                 ? Language.get("BranchContext_SelectBranch_Prompt", alter: "تحديد الفرع")
-                                 : branchStore.currentBranchDisplayName)
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            if let code = branchStore.activeBranch?.code, !code.isEmpty {
-                                Text(verbatim: "#" + code.normalizedEnglishDigits)
-                                    .font(PPBrandFont.bold(size: 11))
-                                    .foregroundColor(AdminSurface.primary)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(AdminSurface.primary.opacity(0.12), in: Capsule())
-                            }
-                        }
-
-                        Text(Language.get("BranchContext_TapToSwitch", alter: "المس لتبديل الفرع الميداني النشط"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-
-                    Image(systemName: "arrow.left.arrow.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(AdminSurface.primary)
-                        .padding(8)
-                        .background(AdminSurface.primary.opacity(0.10), in: Circle())
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                )
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
-
-            // Center: Command Center Telemetry Health Beacon
-            if AdminTab.command.isAuthorized(for: session) {
-                Button {
-                    triggerHaptic(.light)
-                    onOpenCommand()
-                } label: {
-                    HStack(spacing: 10) {
-                        ZStack {
-                            Circle()
-                                .fill(pulseHealthColor.opacity(0.15))
-                                .frame(width: 34, height: 34)
-                            Image(systemName: pulseHealthSymbol)
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(pulseHealthColor)
-                        }
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(Language.get("CommandCenter_Title", alter: "مركز العمليات"))
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(AdminSurface.secondaryText)
-                            Text(pulseHealthTitle)
-                                .font(AdminType.subheadlineBold)
-                                .foregroundColor(AdminSurface.primaryText)
-                        }
-
-                        Circle()
-                            .fill(pulseHealthColor)
-                            .frame(width: 8, height: 8)
-                            .shadow(color: pulseHealthColor.opacity(0.6), radius: 4)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                    )
-                }
-                .buttonStyle(V6CardButtonStyle())
-            }
-
-            Spacer()
-
-            // Trailing: Operations Duty Desk Presence
-            HStack(spacing: 12) {
-                HStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(AdminSurface.primary.opacity(0.12))
-                            .frame(width: 36, height: 36)
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(Language.get("Operations_Horizon_Title", alter: "العمليات المركزية"))
-                            .font(AdminType.subheadlineBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text(session.localizedRoleName)
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                }
-
-                Divider()
-                    .frame(height: 24)
-                    .background(AdminSurface.hairline)
-
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(Color(uiColor: .ppSuccess))
-                        .frame(width: 8, height: 8)
-                        .shadow(color: Color(uiColor: .ppSuccess).opacity(0.5), radius: 4)
-
-                    Text(Language.get("Shift_Active_Label", alter: "الوردية نشطة"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(Color(uiColor: .ppSuccess))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .padding(12)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
-        )
+    private func metricLine(_ key: String, _ count: Int) -> some View {
+        Text(String.localizedStringWithFormat(staffText(key), count))
+            .font(AdminType.calloutBold).monospacedDigit()
+            .foregroundStyle(AdminSurface.secondaryText)
     }
 
-    // MARK: - iPhone Branch Horizon Capsule
-
-    private var branchHorizonPill: some View {
-        AdminNextGenBranchHorizonBar(branchStore: branchStore, onTap: {
-            triggerHaptic(.light)
-            showingBranchSwitcher = true
-        })
-    }
-
-    private var deliveryFleetHero: some View {
-        let driverAction: AdminTabHero.Action? = AdminRoute.driverWorkspace.isAuthorized(for: session)
-            ? .init(title: Language.get("Driver_Title", alter: "My deliveries")) {
-                triggerHaptic(.medium)
-                router.present(.driverWorkspace, session: session)
-            }
-            : nil
-
-        return AdminTabHero(
-            title: Language.get("AdminHero_Fleet_Title", alter: "Delivery fleet"),
-            detail: Language.get("AdminHero_Fleet_Detail", alter: "Manage couriers and track orders."),
-            artwork: .illustration("AdminHeroFleet"),
-            primary: .init(title: Language.get("AdminHero_Fleet_Action", alter: "Open dispatch")) {
-                triggerHaptic(.medium)
-                router.present(.delivery, session: session)
-            },
-            secondary: driverAction
-        )
-    }
-
-    // MARK: - Merchant & Provider Ecosystem Desk
-
-    private func providerEcosystemDeck(isPad: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Header
-            HStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.purple.opacity(0.12))
-                    Image(systemName: "person.badge.plus")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.purple)
-                }
-                .frame(width: 28, height: 28)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Language.get("Operations_Providers_Station_Title", alter: "منظومة الشركاء والمزودين"))
-                        .font(AdminType.subheadlineBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("Operations_Providers_Station_Subtitle", alter: "طلبات الانضمام، باقات الاشتراكات، مصفوفة الميزات، والعمولات"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                Spacer()
-            }
-
+    private func relatedTools(_ routes: [AdminRoute]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(staffText("BranchDesk_Related")).font(AdminType.title2)
+                .foregroundStyle(AdminSurface.primaryText).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
-                if canProviderApplications {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.providerApplications, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Providers_Applications_Title", alter: "طلبات انضمام المزودين"),
-                            subtitle: Language.get("Operations_Provider_Apps_Desc", alter: "مراجعة واعتماد طلبات المتاجر والعيادات الجديدة"),
-                            symbol: "person.badge.plus.fill",
-                            symbolColor: .purple,
-                            showsDivider: canProviderPlans || canProviderFeatures || canProviderAccounting
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canProviderPlans {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.providerPlans, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Providers_Plans_Title", alter: "باقات واشتراكات الشركاء"),
-                            subtitle: Language.get("Operations_Provider_Plans_Desc", alter: "هيكلة باقات الاشتراكات السنوية والشهرية"),
-                            symbol: "list.clipboard.fill",
-                            symbolColor: .blue,
-                            showsDivider: canProviderFeatures || canProviderAccounting
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canProviderFeatures {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.providerFeatures, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Providers_Features_Title", alter: "مصفوفة الصلاحيات والميزات"),
-                            subtitle: Language.get("Operations_Provider_Features_Desc", alter: "تخصيص مصفوفة الصلاحيات والميزات لكل شريك"),
-                            symbol: "gearshape.2.fill",
-                            symbolColor: .indigo,
-                            showsDivider: canProviderAccounting
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canProviderAccounting {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.providerAccounting, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Providers_Accounting_Title", alter: "محاسبة وعمولات المزودين"),
-                            subtitle: Language.get("Operations_Provider_Accounting_Desc", alter: "التسويات المالية، حساب العمولات، ومستحقات المزودين"),
-                            symbol: "chart.pie.fill",
-                            symbolColor: Color(uiColor: .ppSuccess),
-                            showsDivider: false
-                        )
-                    }
-                    .buttonStyle(.plain)
+                ForEach(routes) { route in
+                    StaffToolRow(title: route.staffTitle, detail: route.staffDetail, symbol: route.symbol,
+                                 connected: true) { open(route) }
+                        .accessibilityIdentifier("operations.related." + route.id)
                 }
             }
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-            )
-        }
-        .padding(16)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-        )
-    }
-
-    // MARK: - Care, Veterinary & Pet Hospitality Desk
-
-    private func careAndHospitalityDesk(isPad: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Header
-            HStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.pink.opacity(0.12))
-                    Image(systemName: "stethoscope")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.pink)
-                }
-                .frame(width: 28, height: 28)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Language.get("Operations_Care_Station_Title", alter: "الخدمات البيطرية والفندقة والعناية"))
-                        .font(AdminType.subheadlineBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("Operations_Care_Station_Subtitle", alter: "العيادات الطبية، فندقة الحيوانات، وباقات العناية المتخصصة"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                Spacer()
-            }
-
-            VStack(spacing: 0) {
-                if canVeterinarians {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.veterinarians, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Vet_Section_Title", alter: "شبكة الأطباء والعيادات البيطرية"),
-                            subtitle: Language.get("Operations_Vets_Desc", alter: "إدارة شبكة الأطباء والعيادات وسجلات الكشوفات"),
-                            symbol: "stethoscope",
-                            symbolColor: .pink,
-                            showsDivider: canHotel || canServices
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canHotel {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.hotel, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Hotel_Title", alter: "فندق ورعاية الحيوانات الأليفة"),
-                            subtitle: Language.get("Operations_Hotel_Desc", alter: "حجوزات الإقامة، متابعة النزلاء، وإشغال الغرف"),
-                            symbol: "bed.double.fill",
-                            symbolColor: .orange,
-                            showsDivider: canServices
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canServices {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.services, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Service_Manage_Title", alter: "باقات الخدمات والعناية الميدانية"),
-                            subtitle: Language.get("Operations_Services_Desc", alter: "خدمات الغرومينغ، التدريب، وباقات العناية الميدانية"),
-                            symbol: "cross.case.fill",
-                            symbolColor: .teal,
-                            showsDivider: false
-                        )
-                    }
-                    .buttonStyle(.plain)
+            .background(alignment: .leading) {
+                if routes.count > 1 && !typeSize.isAccessibilitySize {
+                    Rectangle().fill(AdminSurface.hairline).frame(width: 1)
+                        .padding(.leading, 17.5).padding(.vertical, 34)
+                        .accessibilityHidden(true)
                 }
             }
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-            )
         }
-        .padding(16)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-        )
-    }
-
-    // MARK: - Territorial Infrastructure & Field Force Desk
-
-    private func territorialInfrastructureDesk(isPad: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Header
-            HStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(AdminSurface.primary.opacity(0.12))
-                    Image(systemName: "building.2.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(AdminSurface.primary)
-                }
-                .frame(width: 28, height: 28)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Language.get("Operations_Field_Station_Title", alter: "الفروع والتمثيل الميداني"))
-                        .font(AdminType.subheadlineBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("Operations_Field_Station_Subtitle", alter: "مراكز التوزيع، الفروع الجغرافية، وشبكة الوكلاء المعتمدين"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                Spacer()
-            }
-
-            VStack(spacing: 0) {
-                if canBranches {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.branches, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Branches_Title", alter: "الفروع ومراكز التوزيع الميدانية"),
-                            subtitle: Language.get("Operations_Branches_Desc", alter: "إدارة مراكز الفروع، النطاقات الجغرافية، وساعات العمل"),
-                            symbol: "building.2.fill",
-                            symbolColor: AdminSurface.primary,
-                            showsDivider: canAgents
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canAgents {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.agents, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Agents_Title", alter: "شبكة الوكلاء والممثلين الميدانيين"),
-                            subtitle: Language.get("Operations_Agents_Desc", alter: "شبكة الوكلاء المعتمدين والممثلين الإقليميين"),
-                            symbol: "person.text.rectangle.fill",
-                            symbolColor: .cyan,
-                            showsDivider: false
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-            )
-        }
-        .padding(16)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-        )
-    }
-
-    // MARK: - Platform Discovery & Trust Bay
-
-    private func platformExperienceDeck(isPad: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Header
-            HStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.indigo.opacity(0.12))
-                    Image(systemName: "switch.2")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.indigo)
-                }
-                .frame(width: 28, height: 28)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Language.get("Operations_Platform_Station_Title", alter: "تجربة المنصة وحوكمة المحتوى"))
-                        .font(AdminType.subheadlineBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("Operations_Platform_Station_Subtitle", alter: "التحكم في الواجهة الرئيسية ومكافحة الانتهاكات والرقابة"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                Spacer()
-            }
-
-            VStack(spacing: 0) {
-                if canHomeControl {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.homeControl, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("HomeControl_Title", alter: "التحكم في الصفحة الرئيسية"),
-                            subtitle: Language.get("Operations_HomeControl_Desc", alter: "تخصيص أرفف الشاشة الرئيسية وسلايدر الاستكشاف"),
-                            symbol: "switch.2",
-                            symbolColor: .indigo,
-                            showsDivider: canModeration || canCommunity || canAdoptionManager
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canModeration {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.moderation, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Moderation_Title", alter: "مركز الرقابة ومكافحة الانتهاكات"),
-                            subtitle: Language.get("Operations_Moderation_Desc", alter: "مراجعة المحتوى المبلغ عنه ومكافحة الانتهاكات"),
-                            symbol: "shield.lefthalf.filled",
-                            symbolColor: .purple,
-                            showsDivider: canCommunity || canAdoptionManager
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canCommunity {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.community, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Community_Admin_Title", alter: "مركز عمليات المجتمع"),
-                            subtitle: Language.get("Operations_Community_Desc", alter: "التبني والمفقودات والمطابقة والمنظمات والثقة والسلامة"),
-                            symbol: "pawprint.fill",
-                            symbolColor: AdminSurface.primary,
-                            showsDivider: canAdoptionManager
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canAdoptionManager {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.adoptionManager, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Operations_AdoptionManager_Title", alter: "إدارة التبني"),
-                            subtitle: Language.get("Operations_AdoptionManager_Desc", alter: "مراجعة إعلانات وطلبات التبني من مساحة عمليات المجتمع"),
-                            symbol: "heart.fill",
-                            symbolColor: Color(uiColor: .ppAdoptionAccent),
-                            showsDivider: false
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-            )
-        }
-        .padding(16)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-        )
-    }
-
-    // MARK: - Reusable High-Fidelity Desk Row
-
-    private func deskActionRow(
-        title: String,
-        subtitle: String,
-        symbol: String,
-        symbolColor: Color,
-        showsDivider: Bool
-    ) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(symbolColor.opacity(0.12))
-                    Image(systemName: symbol)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(symbolColor)
-                }
-                .frame(width: 44, height: 44)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(AdminType.calloutBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text(subtitle)
-                        .font(AdminType.footnote)
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(AdminSurface.secondaryText.opacity(0.6))
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .frame(minHeight: 60)
-            .contentShape(Rectangle())
-
-            if showsDivider {
-                Divider()
-                    .padding(.leading, 64)
-                    .background(AdminSurface.hairline)
-            }
-        }
-    }
-
-    // MARK: - Telemetry & Status Helpers
-
-    private var pulseHealthTitle: String {
-        guard let snapshot = commandState.currentSnapshot else {
-            return Language.get("CommandCenter_Loading", alter: "جاري الفحص...")
-        }
-        switch snapshot.health {
-        case .stable:
-            return Language.get("CommandCenter_Health_Stable", alter: "العمليات واضحة")
-        case let .attention(count):
-            return String(format: Language.get("CommandCenter_Health_Attention_Format", alter: "%@ إجراء بحاجة انتباه"), formattedCount(count))
-        case let .partial(count):
-            return String(format: Language.get("CommandCenter_Health_Partial_Format", alter: "%@ تدقيق مطلوب"), formattedCount(count))
-        }
-    }
-
-    private var pulseHealthColor: Color {
-        guard let snapshot = commandState.currentSnapshot else { return AdminSurface.primary }
-        switch snapshot.health {
-        case .stable: return Color(uiColor: .ppSuccess)
-        case .attention: return Color(uiColor: .ppWarning)
-        case .partial: return AdminSurface.primary
-        }
-    }
-
-    private var pulseHealthSymbol: String {
-        guard let snapshot = commandState.currentSnapshot else { return "shield" }
-        switch snapshot.health {
-        case .stable: return "checkmark.shield.fill"
-        case .attention: return "exclamationmark.triangle.fill"
-        case .partial: return "arrow.triangle.2.circlepath"
-        }
-    }
-
-    private func formattedCount(_ value: Int) -> String {
-        value.formatted(.number.locale(locale))
-    }
-
-    private func triggerHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
-        let generator = UIImpactFeedbackGenerator(style: style)
-        generator.prepare()
-        generator.impactOccurred()
     }
 }
 
+// MARK: - More
+
 @MainActor
 private struct AdminMoreView: View {
-    @Environment(\.adminDockClearance) private var adminDockClearance
     let session: AdminSession
-    let routes: [AdminRoute]
     @ObservedObject var router: AdminRouter
-    @ObservedObject var commandState: CommandCenterState
     let isSigningOut: Bool
-    var isPadWide: Bool = false
     let onLogout: () -> Void
     let onOpenCommand: () -> Void
+    @State private var query = ""
+    @FocusState private var searching: Bool
 
-    @ObservedObject private var branchStore = BranchContextStore.shared
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.locale) private var locale
-    @State private var showingBranchSwitcher = false
-
-    private var navigationConfiguration: PPGlobalNavigationConfiguration {
-        PPGlobalNavigationConfiguration(
-            style: .contextDeck,
-            title: Language.get(AdminTab.more.titleKey, alter: "المزيد"),
-            eyebrow: Language.get("CommandCenter_Eyebrow", alter: "عمليات PURE PETS"),
-            subtitle: Language.get("More_Horizon_Subtitle", alter: "لوحة التحكم السيادية، الاتصالات، والحوكمة المركزية"),
-            showsContextFilament: false
-        )
+    private var groups: [StaffToolGroup] {
+        [
+            StaffToolGroup("StaffTab_MyAccount", [.account, .settings], session: session),
+            StaffToolGroup("StaffTab_Communication", [.notifications, .notificationComposer, .notificationSettings], session: session),
+            StaffToolGroup("StaffTab_Finance", [.accounting, .audit], session: session),
+            StaffToolGroup("StaffTab_Content", [.categories, .banners, .listings, .adoptionManager], session: session)
+        ].filter { !$0.routes.isEmpty }
     }
 
-    private var canAccount: Bool { AdminRoute.account.isAuthorized(for: session) }
-    private var canSettings: Bool { AdminRoute.settings.isAuthorized(for: session) }
-    private var canNotifications: Bool { AdminRoute.notifications.isAuthorized(for: session) }
-    private var canNotificationComposer: Bool { AdminRoute.notificationComposer.isAuthorized(for: session) }
-    private var canNotificationSettings: Bool { AdminRoute.notificationSettings.isAuthorized(for: session) }
-    private var canAccounting: Bool { AdminRoute.accounting.isAuthorized(for: session) }
-    private var canAudit: Bool { AdminRoute.audit.isAuthorized(for: session) }
-    private var canCategories: Bool { AdminRoute.categories.isAuthorized(for: session) }
-    private var canBanners: Bool { AdminRoute.banners.isAuthorized(for: session) }
-    private var canListings: Bool { AdminRoute.listings.isAuthorized(for: session) }
-    private var canAdoptionManager: Bool { AdminRoute.adoptionManager.isAuthorized(for: session) }
-
-    private var hasAnyAuthorizedRoute: Bool {
-        canAccount || canSettings || canNotifications || canNotificationComposer || canNotificationSettings || canAccounting || canAudit || canCategories || canBanners || canListings || canAdoptionManager
-    }
-
-    private var hasBroadcastSection: Bool {
-        canNotificationComposer || canNotifications || canNotificationSettings
-    }
-
-    private var hasGovernanceSection: Bool {
-        canAccounting || canAudit
-    }
-
-    private var hasCommercialSection: Bool {
-        canCategories || canBanners || canListings || canAdoptionManager
+    private func open(_ route: AdminRoute) {
+        searching = false
+        switch route {
+        case .account: router.present(.account, session: session)
+        case .settings: router.present(.settings, session: session)
+        default: router.present(route, session: session)
+        }
     }
 
     var body: some View {
-        PPGlobalNavigationScrollShell(
-            configuration: navigationConfiguration,
-            showsTopFade: true,
-            onAction: { _ in }
-        ) {
-            Group {
-                if !hasAnyAuthorizedRoute {
-                    AdminEmptyRoutesView()
-                        .padding(.horizontal, AdminShellMetric.pageMargin)
-                } else if isPadWide {
-                    iPadMoreDeckLayout
-                } else {
-                    iPhoneMoreDeckLayout
-                }
-            }
-            .padding(.bottom, adminDockClearance)
+        let directory = groups
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let overview = AdminTab.command.isAuthorized(for: session)
+            && (term.isEmpty || staffText("CommandCenter_Title").localizedStandardContains(term)
+                || staffText(AdminTab.command.titleKey).localizedStandardContains(term))
+        let sessionMatches = term.isEmpty || staffText("StaffTab_Session").localizedStandardContains(term)
+        let language = sessionMatches || staffText("StaffTab_Language").localizedStandardContains(term)
+            || "English العربية".localizedStandardContains(term)
+        let logout = sessionMatches || staffText("Logout").localizedStandardContains(term)
+        let matches = directory.filter { group in
+            group.title.localizedStandardContains(term) || group.routes.contains { $0.matchesStaffQuery(term) }
         }
-        .sheet(isPresented: $showingBranchSwitcher) {
-            PPBranchSelectionGateView()
-                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        }
-    }
-
-    // MARK: - iPhone More | Action Directory
-
-    private var iPhoneMoreDeckLayout: some View {
-        LazyVStack(alignment: .leading, spacing: 20) {
-            AdminNextGenBranchHorizonBar(branchStore: branchStore, onTap: {
-                triggerHaptic(.light)
-                showingBranchSwitcher = true
-            })
-
-            sovereignConsoleCard(isPad: false)
-
-            if hasBroadcastSection {
-                AdminDeckSectionHeader(
-                    title: Language.get("More_Broadcast_Studio_Title", alter: "التواصل"),
-                    symbol: "paperplane",
-                    prominent: true
-                )
-                VStack(spacing: 0) {
-                    if canNotificationComposer {
-                        AdminAXOListActionRow(
-                            title: Language.get("More_Broadcast_Send_Instant", alter: "إرسال إشعار"),
-                            subtitle: Language.get("More_Broadcast_Send_Desc", alter: "إشعار فوري للعملاء"),
-                            symbol: "paperplane.fill"
-                        ) {
-                            triggerHaptic(.medium)
-                            router.present(.notificationComposer, session: session)
-                        }
-                    }
-                    if canNotificationComposer && (canNotifications || canNotificationSettings) {
-                        Divider().padding(.leading, 69)
-                    }
-                    if canNotifications {
-                        AdminAXOListActionRow(
-                            title: Language.get("More_Broadcast_Inbox", alter: "صندوق الإشعارات"),
-                            subtitle: Language.get("More_Broadcast_Inbox_Desc", alter: "سجل التنبيهات"),
-                            symbol: "bell.badge"
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.notifications, session: session)
-                        }
-                    }
-                    if canNotifications && canNotificationSettings {
-                        Divider().padding(.leading, 69)
-                    }
-                    if canNotificationSettings {
-                        AdminAXOListActionRow(
-                            title: Language.get("More_Broadcast_Settings", alter: "إعدادات الإشعارات"),
-                            subtitle: Language.get("More_Broadcast_Settings_Desc", alter: "القنوات والتنبيهات"),
-                            symbol: "slider.horizontal.3"
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.notificationSettings, session: session)
-                        }
-                    }
-                }
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
+        StaffTabPage(tab: .more, session: session, groups: directory, open: open) {
+            searchField
+            if matches.isEmpty && !overview && !language && !logout {
+                ContentUnavailableView.search(text: term)
             }
-
-            if hasGovernanceSection {
-                AdminDeckSectionHeader(
-                    title: Language.get("More_Governance_Title", alter: "المالية والحوكمة"),
-                    symbol: "checkmark.shield"
-                )
-                VStack(spacing: 0) {
-                    if canAccounting {
-                        AdminAXOListActionRow(
-                            title: Language.get("Accounting_Title", alter: "المحاسبة"),
-                            subtitle: Language.get("More_Accounting_Desc", alter: "المالية والتسويات"),
-                            symbol: "chart.bar.xaxis",
-                            tone: AdminSurface.emerald
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.accounting, session: session)
-                        }
-                    }
-                    if canAccounting && canAudit { Divider().padding(.leading, 69) }
-                    if canAudit {
-                        AdminAXOListActionRow(
-                            title: Language.get("Audit_Title", alter: "سجل التدقيق"),
-                            subtitle: Language.get("More_Audit_Desc", alter: "سجلات الإدارة والأمان"),
-                            symbol: "doc.text.magnifyingglass",
-                            tone: AdminSurface.amber
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.audit, session: session)
-                        }
-                    }
-                }
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
-            }
-
-            if hasCommercialSection {
-                AdminDeckSectionHeader(
-                    title: Language.get("More_Commerce_Title", alter: "المحتوى التجاري"),
-                    symbol: "square.grid.2x2"
-                )
-                VStack(spacing: 0) {
-                    if canCategories {
-                        AdminAXOListActionRow(
-                            title: Language.get("Categories_Title", alter: "التصنيفات"),
-                            subtitle: Language.get("More_Categories_Desc", alter: "إدارة الأصناف"),
-                            symbol: "square.grid.2x2.fill"
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.categories, session: session)
-                        }
-                    }
-                    if canCategories && (canBanners || canListings || canAdoptionManager) {
-                        Divider().padding(.leading, 69)
-                    }
-                    if canBanners {
-                        AdminAXOListActionRow(
-                            title: Language.get("Staff_Module_Banners", alter: "البانرات"),
-                            subtitle: Language.get("More_Banners_Desc", alter: "إعلانات الشاشة الرئيسية"),
-                            symbol: "photo.on.rectangle.angled"
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.banners, session: session)
-                        }
-                    }
-                    if canBanners && (canListings || canAdoptionManager) {
-                        Divider().padding(.leading, 69)
-                    }
-                    if canListings {
-                        AdminAXOListActionRow(
-                            title: Language.get("Staff_Module_Listings", alter: "إعلانات الحيوانات"),
-                            subtitle: Language.get("More_Listings_Desc", alter: "مراجعة الإعلانات"),
-                            symbol: "list.bullet.rectangle"
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.listings, session: session)
-                        }
-                    }
-                    if canListings && canAdoptionManager { Divider().padding(.leading, 69) }
-                    if canAdoptionManager {
-                        AdminAXOListActionRow(
-                            title: Language.get("Operations_AdoptionManager_Title", alter: "التبني"),
-                            subtitle: Language.get("Operations_AdoptionManager_Desc", alter: "طلبات التبني"),
-                            symbol: "heart.fill"
-                        ) {
-                            triggerHaptic(.light)
-                            router.present(.adoptionManager, session: session)
-                        }
-                    }
-                }
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
-            }
-
-            AdminDeckSectionHeader(
-                title: Language.get("Settings_CommandCenter_Title", alter: "إعدادات النظام"),
-                symbol: "globe"
-            )
-            environmentAndSessionDock
-        }
-        .padding(.horizontal, AdminShellMetric.pageMargin)
-    }
-
-    // MARK: - iPad Widescreen Command Deck Layout
-
-    private var iPadMoreDeckLayout: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            // 1. Panoramic Horizon Operations Ribbon
-            iPadMoreHorizonBar
-
-            // 2. Dual Tactical Command Wings
-            HStack(alignment: .top, spacing: 20) {
-                // Wing A: Sovereign Console & Governance Desk
-                VStack(spacing: 18) {
-                    sovereignConsoleCard(isPad: true)
-
-                    if hasGovernanceSection {
-                        financialAndSecurityDesk(isPad: true)
-                    }
-
-                    environmentAndSessionDock
-                }
-                .frame(maxWidth: .infinity)
-
-                // Wing B: Broadcast Studio & Commercial Governance Desk
-                VStack(spacing: 18) {
-                    if hasBroadcastSection {
-                        broadcastStudioDesk(isPad: true)
-                    }
-
-                    if hasCommercialSection {
-                        commercialCatalogDesk(isPad: true)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-        .padding(.horizontal, 24)
-    }
-
-    // MARK: - iPad Panoramic Horizon Bar
-
-    private var iPadMoreHorizonBar: some View {
-        HStack(spacing: 16) {
-            // Leading: Store Branch Switcher
-            Button {
-                triggerHaptic(.light)
-                showingBranchSwitcher = true
-            } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(AdminSurface.primary.opacity(0.12))
-                        Image(systemName: "building.2.crop.circle.fill")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
-                    }
-                    .frame(width: 38, height: 38)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(branchStore.currentBranchDisplayName.isEmpty
-                                 ? Language.get("BranchContext_SelectBranch_Prompt", alter: "تحديد الفرع")
-                                 : branchStore.currentBranchDisplayName)
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            if let code = branchStore.activeBranch?.code, !code.isEmpty {
-                                Text(verbatim: "#" + code.normalizedEnglishDigits)
-                                    .font(PPBrandFont.bold(size: 11))
-                                    .foregroundColor(AdminSurface.primary)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(AdminSurface.primary.opacity(0.12), in: Capsule())
-                            }
-                        }
-
-                        Text(Language.get("BranchContext_TapToSwitch", alter: "المس لتبديل الفرع الميداني النشط"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-
-                    Image(systemName: "arrow.left.arrow.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(AdminSurface.primary)
-                        .padding(8)
-                        .background(AdminSurface.primary.opacity(0.10), in: Circle())
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                )
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
-
-            // Center: Command Center Telemetry Health Beacon
-            if AdminTab.command.isAuthorized(for: session) {
-                Button {
-                    triggerHaptic(.light)
-                    onOpenCommand()
-                } label: {
-                    HStack(spacing: 10) {
-                        ZStack {
-                            Circle()
-                                .fill(pulseHealthColor.opacity(0.15))
-                                .frame(width: 34, height: 34)
-                            Image(systemName: pulseHealthSymbol)
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(pulseHealthColor)
-                        }
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(Language.get("CommandCenter_Title", alter: "مركز العمليات"))
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(AdminSurface.secondaryText)
-                            Text(pulseHealthTitle)
-                                .font(AdminType.subheadlineBold)
-                                .foregroundColor(AdminSurface.primaryText)
-                        }
-
-                        Circle()
-                            .fill(pulseHealthColor)
-                            .frame(width: 8, height: 8)
-                            .shadow(color: pulseHealthColor.opacity(0.6), radius: 4)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(AdminSurface.hairline, lineWidth: 0.8)
-                    )
-                }
-                .buttonStyle(V6CardButtonStyle())
-            }
-
-            Spacer()
-
-            // Trailing: Cashier / Session Operator Status
-            HStack(spacing: 12) {
-                HStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(AdminSurface.primary.opacity(0.12))
-                            .frame(width: 36, height: 36)
-                        Text(monogram)
-                            .font(AdminType.subheadlineBold)
-                            .foregroundColor(AdminSurface.primary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(session.displayName)
-                            .font(AdminType.subheadlineBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text(session.localizedRoleName)
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                }
-
-                Divider()
-                    .frame(height: 24)
-                    .background(AdminSurface.hairline)
-
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(Color(uiColor: .ppSuccess))
-                        .frame(width: 8, height: 8)
-                        .shadow(color: Color(uiColor: .ppSuccess).opacity(0.5), radius: 4)
-
-                    Text(Language.get("Shift_Active_Label", alter: "الوردية نشطة"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(Color(uiColor: .ppSuccess))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 0.8)
-            )
-        }
-        .padding(12)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline, lineWidth: 0.8)
-        )
-    }
-
-    // MARK: - iPhone Branch Horizon Capsule
-
-    private var branchHorizonPill: some View {
-        AdminNextGenBranchHorizonBar(branchStore: branchStore, onTap: {
-            triggerHaptic(.light)
-            showingBranchSwitcher = true
-        })
-    }
-
-    // MARK: - More | Operator Identity & Direct Actions
-
-    @Environment(\.dynamicTypeSize) private var moreTypeSize
-
-    private func sovereignConsoleCard(isPad: Bool) -> some View {
-        let profileAction: AdminTabHero.Action? = canAccount
-            ? .init(title: Language.get("AdminHero_Profile_Action", alter: "View profile")) {
-                triggerHaptic(.light)
-                router.present(.account, session: session)
-            }
-            : nil
-
-        return VStack(alignment: .leading, spacing: 14) {
-            AdminTabHero(
-                title: session.displayName,
-                detail: session.localizedRoleName,
-                artwork: .initials(monogram),
-                primary: profileAction,
-                email: isPad ? session.email : nil
-            )
-
-            if canSettings || (!isPad && AdminTab.command.isAuthorized(for: session)) {
-                LazyVGrid(columns: moreTypeSize.isAccessibilitySize
-                    ? [GridItem(.flexible())]
-                    : [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
-                    spacing: 12) {
-                    if canSettings {
-                        AdminAXOShortcutTile(
-                            title: Language.get("Settings_CommandCenter_Title", alter: "إعدادات النظام"),
-                            subtitle: Language.get("AXO_More_Settings_Description", alter: "التفضيلات والإدارة"),
-                            symbol: "gearshape.2.fill"
-                        ) {
-                            triggerHaptic(.medium)
-                            router.present(.settings, session: session)
-                        }
-                    }
-
-                    if !isPad && AdminTab.command.isAuthorized(for: session) {
-                        AdminAXOShortcutTile(
-                            title: Language.get("CommandCenter_Title", alter: "مركز العمليات"),
-                            subtitle: pulseHealthTitle,
-                            symbol: "waveform.path.ecg"
-                        ) {
-                            triggerHaptic(.light)
-                            onOpenCommand()
-                        }
+            ForEach(matches) { group in
+                let visible = group.routes.filter { $0.matchesStaffQuery(term) || group.title.localizedStandardContains(term) }
+                VStack(alignment: .leading, spacing: 0) {
+                    sectionTitle(group.title)
+                    ForEach(visible) { route in
+                        StaffToolRow(title: route.staffTitle,
+                                     detail: route == .account ? session.displayName : nil) { open(route) }
+                            .accessibilityIdentifier("more." + route.id)
+                        if route != visible.last { Divider() }
                     }
                 }
             }
-
-            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                Label(version, systemImage: "info.circle")
-                    .font(AdminType.caption)
+            if overview || language || logout {
+                sessionSection(overview: overview, language: language, logout: logout)
+            }
+            if term.isEmpty, let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                Text(verbatim: "Pure Pets Admin · " + version).font(AdminType.subheadline)
                     .foregroundStyle(AdminSurface.secondaryText)
             }
         }
     }
 
-    // MARK: - Communications & Broadcast Studio
-
-    private func broadcastStudioDesk(isPad: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Header
-            HStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.blue.opacity(0.12))
-                    Image(systemName: "antenna.radiowaves.left.and.right")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.blue)
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(AdminSurface.secondaryText)
+                .accessibilityHidden(true)
+            TextField(staffText("BranchDesk_MoreSearch"), text: $query)
+                .focused($searching).font(AdminType.body).foregroundStyle(AdminSurface.primaryText)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .submitLabel(.search).onSubmit { searching = false }
+                .accessibilityIdentifier("more.search")
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                        .foregroundStyle(AdminSurface.secondaryText)
                 }
-                .frame(width: 28, height: 28)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Language.get("More_Broadcast_Studio_Title", alter: "مركز البث والتواصل الإداري"))
-                        .font(AdminType.subheadlineBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("More_Broadcast_Studio_Subtitle", alter: "بث فوري وتنبيهات push لكافة العملاء وأعضاء الفريق"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                Spacer()
+                .accessibilityLabel(staffText("StaffTab_Clear"))
             }
+        }
+        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 3)
+        .frame(minHeight: 50)
+        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+    }
 
-            // Featured Instant Broadcast Trigger
-            if canNotificationComposer {
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title).font(AdminType.headline).foregroundStyle(AdminSurface.secondaryText)
+            .accessibilityAddTraits(.isHeader).padding(.bottom, 3)
+    }
+
+    private func sessionSection(overview: Bool, language: Bool, logout: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle(staffText("StaffTab_Session"))
+            if overview {
+                StaffToolRow(title: staffText("CommandCenter_Title"), action: onOpenCommand)
+            }
+            if language {
+                if overview { Divider() }
                 Button {
-                    triggerHaptic(.medium)
-                    router.present(.notificationComposer, session: session)
+                    searching = false
+                    Language.userSelectedLanguage(Language.currentLanguageCode() == "ar" ? "en" : "ar")
                 } label: {
-                    HStack(spacing: 12) {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color.blue, Color.cyan],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: 42, height: 42)
-                                .shadow(color: Color.blue.opacity(0.35), radius: 6, x: 0, y: 3)
-
-                            Image(systemName: "paperplane.fill")
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundColor(.white)
-                        }
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                Text(Language.get("More_Broadcast_Send_Instant", alter: "إرسال إشعار فوري للجماهير"))
-                                    .font(AdminType.calloutBold)
-                                    .foregroundColor(AdminSurface.primaryText)
-
-                                Text(Language.get("LiveDesk_Online", alter: "مباشر"))
-                                    .font(.system(size: 9.5, weight: .black))
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Color.blue, in: Capsule())
-                            }
-
-                            Text(Language.get("More_Broadcast_Send_Desc", alter: "صياغة وبث إشعار Push فوري عبر السحابة"))
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
-                            .padding(8)
-                            .background(AdminSurface.primary.opacity(0.08), in: Circle())
+                    HStack(spacing: 10) {
+                        Text(staffText("StaffTab_Language")).font(AdminType.title3)
+                        Spacer(minLength: 4)
+                        Text(verbatim: Language.currentLanguageCode() == "ar" ? "English" : "العربية")
+                            .font(AdminType.bodyBold).foregroundStyle(Color(uiColor: .ppAccentText))
                     }
-                    .allowsHitTesting(false)
-                    .padding(14)
-                    .background(
-                        LinearGradient(
-                            colors: [Color.blue.opacity(0.08), Color.cyan.opacity(0.04)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(Color.blue.opacity(0.20), lineWidth: 1)
-                    )
+                    .frame(minHeight: 54).contentShape(Rectangle())
                 }
+                .foregroundStyle(AdminSurface.primaryText).buttonStyle(V6CardButtonStyle())
+            }
+            if logout {
+                if overview || language { Divider() }
+                Button(role: .destructive, action: onLogout) {
+                    HStack(spacing: 10) {
+                        if isSigningOut { ProgressView() }
+                        Text(staffText(isSigningOut ? "CommandCenter_Signing_Out" : "Logout"))
+                            .font(AdminType.title3)
+                    }
+                    .foregroundStyle(AdminSurface.danger)
+                    .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).contentShape(Rectangle())
+                }
+                .disabled(isSigningOut)
                 .buttonStyle(V6CardButtonStyle())
-            }
-
-            // Subordinate Channels: Inbox & Settings
-            if canNotifications || canNotificationSettings {
-                VStack(spacing: 0) {
-                    if canNotifications {
-                        Button {
-                            triggerHaptic(.light)
-                            router.present(.notifications, session: session)
-                        } label: {
-                            deskActionRow(
-                                title: Language.get("More_Broadcast_Inbox", alter: "صندوق الإشعارات"),
-                                subtitle: Language.get("More_Broadcast_Inbox_Desc", alter: "سجل التنبيهات المرسلة والمستلمة"),
-                                symbol: "bell.fill",
-                                symbolColor: .indigo,
-                                showsDivider: canNotificationSettings
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if canNotificationSettings {
-                        Button {
-                            triggerHaptic(.light)
-                            router.present(.notificationSettings, session: session)
-                        } label: {
-                            deskActionRow(
-                                title: Language.get("More_Broadcast_Settings", alter: "إعدادات وقنوات التنبيه"),
-                                subtitle: Language.get("More_Broadcast_Settings_Desc", alter: "تخصيص القنوات الصوتية والإشعارات الحرجة"),
-                                symbol: "bell.badge.fill",
-                                symbolColor: .purple,
-                                showsDivider: false
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-                )
+                .accessibilityIdentifier("more.signOut")
             }
         }
-        .padding(16)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-        )
-    }
-
-    // MARK: - Financial & Security Governance Desk
-
-    private func financialAndSecurityDesk(isPad: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color(uiColor: .ppSuccess).opacity(0.12))
-                    Image(systemName: "shield.lefthalf.filled")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(Color(uiColor: .ppSuccess))
-                }
-                .frame(width: 28, height: 28)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Language.get("More_Governance_Title", alter: "المالية والرقابة السيادية"))
-                        .font(AdminType.subheadlineBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("More_Governance_Subtitle", alter: "التسويات، الدفتر المالي، وسجل تدقيق الأمان"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                Spacer()
-            }
-
-            VStack(spacing: 0) {
-                if canAccounting {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.accounting, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Accounting_Title", alter: "المحاسبة والتقارير المالية"),
-                            subtitle: Language.get("More_Accounting_Desc", alter: "الدفتر المالي، بوابات الدفع، والتسويات"),
-                            symbol: "dollarsign.circle.fill",
-                            symbolColor: Color(uiColor: .ppSuccess),
-                            showsDivider: canAudit
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canAudit {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.audit, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Audit_Title", alter: "سجل التدقيق والأمان"),
-                            subtitle: Language.get("More_Audit_Desc", alter: "فحص العمليات الإدارية وسجلات الحوكمة الموثقة"),
-                            symbol: "doc.text.magnifyingglass",
-                            symbolColor: .orange,
-                            showsDivider: false
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-            )
-        }
-        .padding(16)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-        )
-    }
-
-    // MARK: - Commercial Catalog & Content Bay
-
-    private func commercialCatalogDesk(isPad: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(AdminSurface.primary.opacity(0.12))
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(AdminSurface.primary)
-                }
-                .frame(width: 28, height: 28)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Language.get("More_Commerce_Title", alter: "إدارة الكتالوج والمحتوى التجاري"))
-                        .font(AdminType.subheadlineBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("More_Commerce_Subtitle", alter: "التصنيفات، البانرات التسويقية، ومراجعة الإعلانات"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                Spacer()
-            }
-
-            VStack(spacing: 0) {
-                if canCategories {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.categories, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Categories_Title", alter: "التصنيفات والأنواع"),
-                            subtitle: Language.get("More_Categories_Desc", alter: "هيكلة الأقسام، فصائل الحيوانات، والأنواع"),
-                            symbol: "square.grid.2x2.fill",
-                            symbolColor: .teal,
-                            showsDivider: canBanners || canListings || canAdoptionManager
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canBanners {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.banners, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Staff_Module_Banners", alter: "البانرات والعروض الترويجية"),
-                            subtitle: Language.get("More_Banners_Desc", alter: "إدارة سلايدر الشاشة الرئيسية وحملات التسويق"),
-                            symbol: "square.3.layers.3d.middle.filled",
-                            symbolColor: .pink,
-                            showsDivider: canListings || canAdoptionManager
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canListings {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.listings, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Staff_Module_Listings", alter: "إعلانات الحيوانات والوساطة"),
-                            subtitle: Language.get("More_Listings_Desc", alter: "مراجعة إعلانات المستخدمين والاعتماد الفوري"),
-                            symbol: "list.bullet.clipboard.fill",
-                            symbolColor: .mint,
-                            showsDivider: canAdoptionManager
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if canAdoptionManager {
-                    Button {
-                        triggerHaptic(.light)
-                        router.present(.adoptionManager, session: session)
-                    } label: {
-                        deskActionRow(
-                            title: Language.get("Operations_AdoptionManager_Title", alter: "إدارة التبني"),
-                            subtitle: Language.get("Operations_AdoptionManager_Desc", alter: "مراجعة إعلانات وطلبات التبني من مساحة عمليات المجتمع"),
-                            symbol: "heart.fill",
-                            symbolColor: Color(uiColor: .ppAdoptionAccent),
-                            showsDivider: false
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-            )
-        }
-        .padding(16)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-        )
-    }
-
-    // MARK: - Environment & Session Dock
-
-    private var environmentAndSessionDock: some View {
-        VStack(spacing: 0) {
-            Button {
-                triggerHaptic(.light)
-                let next = Language.currentLanguageCode() == "ar" ? "en" : "ar"
-                Language.userSelectedLanguage(next)
-            } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(AdminSurface.primary.opacity(0.12))
-                        Image(systemName: "globe")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundColor(AdminSurface.primary)
-                    }
-                    .frame(width: 40, height: 40)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("Confirm_LanguageChange_Title", alter: "لغة لوحة التحكم"))
-                            .font(AdminType.calloutBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text(Language.currentLanguageCode() == "ar" ? "العربية (RTL)" : "English (LTR)")
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-
-                    Spacer()
-
-                    HStack(spacing: 4) {
-                        Text(Language.currentLanguageCode() == "ar" ? "English" : "العربية")
-                            .font(AdminType.captionBold)
-                            .foregroundColor(AdminSurface.primary)
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(AdminSurface.primary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(AdminSurface.primary.opacity(0.10), in: Capsule())
-                }
-                .allowsHitTesting(false)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 58)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Divider()
-                .padding(.leading, 68)
-                .background(AdminSurface.hairline)
-
-            Button(role: .destructive) {
-                triggerHaptic(.medium)
-                onLogout()
-            } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color(uiColor: .ppError).opacity(0.10))
-                        if isSigningOut {
-                            ProgressView()
-                                .tint(Color(uiColor: .ppError))
-                        } else {
-                            Image(systemName: "rectangle.portrait.and.arrow.right")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundColor(Color(uiColor: .ppError))
-                        }
-                    }
-                    .frame(width: 40, height: 40)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get(isSigningOut ? "CommandCenter_Signing_Out" : "Logout", alter: "تسجيل الخروج"))
-                            .font(AdminType.calloutBold)
-                            .foregroundColor(Color(uiColor: .ppError))
-                        Text(Language.get("Settings_Session_Logout_Confirm_Msg", alter: "إنهاء الجلسة الإدارية الحالية بأمان"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    Spacer()
-
-                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Color(uiColor: .ppError).opacity(0.6))
-                }
-                .allowsHitTesting(false)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 58)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(isSigningOut)
-        }
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AdminSurface.hairline.opacity(0.18), lineWidth: 0.5)
-        )
-    }
-
-    // MARK: - Reusable High-Fidelity Desk Row
-
-    private func deskActionRow(
-        title: String,
-        subtitle: String,
-        symbol: String,
-        symbolColor: Color,
-        showsDivider: Bool
-    ) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(symbolColor.opacity(0.12))
-                    Image(systemName: symbol)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(symbolColor)
-                }
-                .frame(width: 44, height: 44)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(AdminType.calloutBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text(subtitle)
-                        .font(AdminType.footnote)
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(AdminSurface.secondaryText.opacity(0.6))
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .frame(minHeight: 60)
-            .contentShape(Rectangle())
-
-            if showsDivider {
-                Divider()
-                    .padding(.leading, 64)
-                    .background(AdminSurface.hairline)
-            }
-        }
-    }
-
-    // MARK: - Telemetry & Status Helpers
-
-    private var monogram: String {
-        let parts = session.displayName.split(separator: " ").prefix(2)
-        let letters = parts.compactMap(\.first).map(String.init).joined()
-        return letters.isEmpty ? "PP" : letters.uppercased()
-    }
-
-    private var pulseHealthTitle: String {
-        guard let snapshot = commandState.currentSnapshot else {
-            return Language.get("CommandCenter_Loading", alter: "جاري الفحص...")
-        }
-        switch snapshot.health {
-        case .stable:
-            return Language.get("CommandCenter_Health_Stable", alter: "العمليات واضحة")
-        case let .attention(count):
-            return String(format: Language.get("CommandCenter_Health_Attention_Format", alter: "%@ إجراء بحاجة انتباه"), formattedCount(count))
-        case let .partial(count):
-            return String(format: Language.get("CommandCenter_Health_Partial_Format", alter: "%@ تدقيق مطلوب"), formattedCount(count))
-        }
-    }
-
-    private var pulseHealthColor: Color {
-        guard let snapshot = commandState.currentSnapshot else { return AdminSurface.primary }
-        switch snapshot.health {
-        case .stable: return Color(uiColor: .ppSuccess)
-        case .attention: return Color(uiColor: .ppWarning)
-        case .partial: return AdminSurface.primary
-        }
-    }
-
-    private var pulseHealthSymbol: String {
-        guard let snapshot = commandState.currentSnapshot else { return "shield" }
-        switch snapshot.health {
-        case .stable: return "checkmark.shield.fill"
-        case .attention: return "exclamationmark.triangle.fill"
-        case .partial: return "arrow.triangle.2.circlepath"
-        }
-    }
-
-    private func formattedCount(_ value: Int) -> String {
-        value.formatted(.number.locale(locale))
-    }
-
-    private func triggerHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
-        let generator = UIImpactFeedbackGenerator(style: style)
-        generator.prepare()
-        generator.impactOccurred()
     }
 }
 

@@ -16,4 +16,14 @@ class Contract(unittest.TestCase):
  def test_branch_authority(self):
   self.assertIn('contextStore.selectBranch(branch)',b)
   self.assertIn('contextStore.availableBranches.contains',b)
+ def test_subscription_action_sheet_layout_direction_and_bidi(self):
+  sheet = s.split('private struct ProviderSubscriptionActionSheet: View {', 1)[1].split('// MARK: - Structured Findings', 1)[0]
+  self.assertIn(r'.environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)', sheet)
+  self.assertIn(r'.environment(\.locale, Locale(identifier: isRTL ? "ar_QA" : "en_QA"))', sheet)
+  self.assertIn('.multilineTextAlignment(.leading)', sheet)
+  self.assertIn(r'\u{2068}\(partnerName)\u{2069}', sheet)
+  self.assertIn('String(format: "%d/500", trimmedCount)', sheet)
+  plan_row = s.split('private struct ProviderPlanSelectionRow: View {', 1)[1].split('private struct ProviderSubscriptionActionSheet:', 1)[0]
+  self.assertIn('providerLocalizedBillingInterval(', plan_row)
+  self.assertNotIn('Text("· \\(interval)")', plan_row)
 if __name__=="__main__": unittest.main()

@@ -246,7 +246,13 @@ static NSString *DAction(NSString *action) {
 @property(nonatomic, strong) UITableView *table;
 @property(nonatomic, strong) UIStackView *header;
 @property(nonatomic, strong) UIStackView *lanesContainer;
-@property(nonatomic, strong) UIImageView *queueArtwork;
+@property(nonatomic, strong) UIStackView *featuredDelivery;
+@property(nonatomic, strong) UILabel *featuredOrder;
+@property(nonatomic, strong) UILabel *featuredStatus;
+@property(nonatomic, strong) UILabel *featuredStop;
+@property(nonatomic, strong) UILabel *featuredCash;
+@property(nonatomic, strong) UIButton *reviewDelivery;
+@property(nonatomic, strong) UIStackView *queueHeading;
 @property(nonatomic, strong) NSMutableArray<UIButton *> *laneButtons;
 @property(nonatomic, strong) UIStackView *detailActions;
 @property(nonatomic, strong) UIStackView *feedback;
@@ -653,64 +659,62 @@ static NSString *DAction(NSString *action) {
 // Only the list has a queue. The existing table header measures this group
 // again when the selected lane, verification message or content size changes.
 - (UIStackView *)deliveryQueueHeader {
-    self.queueTitle = DLabel(DL(@"Driver_Assigned_Queue_Title"), 28, YES, UIColor.ppTextPrimary);
+    self.queueTitle = DLabel(DL(@"Driver_Assigned_Queue_Title"), 20, YES, UIColor.ppTextPrimary);
     self.queueTitle.accessibilityTraits |= UIAccessibilityTraitHeader;
-    UILabel *fleet = DLabel(DL(@"AdminHero_Driver_Fleet"), 16, NO, UIColor.ppTextSecondary);
-
-    UIButton *refresh = DActionButton(DL(@"AdminHero_Driver_Refresh"), @"arrow.clockwise", NO);
-    UIButtonConfiguration *action = refresh.configuration;
-    action.baseForegroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-        if (traits.accessibilityContrast == UIAccessibilityContrastHigh) return UIColor.ppTextPrimary;
-        return traits.userInterfaceStyle == UIUserInterfaceStyleDark ? UIColor.ppAccentText : UIColor.ppPressedAction;
-    }];
-    action.imagePlacement = NSDirectionalRectEdgeTrailing;
-    action.imagePadding = 10;
-    action.contentInsets = NSDirectionalEdgeInsetsMake(10, 15, 10, 15);
-    action.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *incoming) {
-        NSMutableDictionary *attributes = incoming.mutableCopy;
-        attributes[NSFontAttributeName] = DFont(18, YES, UIFontTextStyleHeadline);
-        return attributes;
-    };
-    refresh.configuration = action;
-    refresh.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
-    refresh.backgroundColor = UIColor.ppPrimaryShiner;
-    refresh.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    refresh.accessibilityLabel = DL(@"Driver_Refresh_Run");
-    refresh.accessibilityIdentifier = @"driver.queue.refresh";
-    [refresh addTarget:self action:@selector(retryTapped) forControlEvents:UIControlEventTouchUpInside];
-    self.queueRefresh = refresh;
-
     self.queueSummary = DLabel(DL(@"Driver_Loading"), 16, NO, UIColor.ppTextSecondary);
     self.queueSummary.accessibilityIdentifier = @"driver.queue.summary";
-    UIStackView *copy = DStack(@[self.queueTitle, self.queueSummary, fleet], 4);
-    UIImageView *art = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AdminHeroRoute"]];
-    art.contentMode = UIViewContentModeScaleAspectFit;
-    art.isAccessibilityElement = NO;
-    self.queueArtwork = art;
+    UIStackView *copy = DStack(@[self.queueTitle, self.queueSummary], 2);
 
-    UIStackView *heading = [[UIStackView alloc] initWithArrangedSubviews:@[copy, art]];
-    heading.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
-    heading.axis = UILayoutConstraintAxisHorizontal;
-    heading.alignment = UIStackViewAlignmentCenter;
-    heading.spacing = 12;
-    heading.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(5, 6, 0, 6);
-    heading.layoutMarginsRelativeArrangement = YES;
+    UIButton *refresh = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButtonConfiguration *refreshConfig = [UIButtonConfiguration plainButtonConfiguration];
+    refreshConfig.image = [UIImage systemImageNamed:@"arrow.clockwise"];
+    refresh.configuration = refreshConfig;
+    refresh.tintColor = UIColor.ppAccentText;
+    refresh.accessibilityLabel = DL(@"Driver_Refresh_Run");
+    refresh.accessibilityIdentifier = @"driver.queue.refresh";
+    [refresh.widthAnchor constraintEqualToConstant:44].active = YES;
+    [refresh.heightAnchor constraintEqualToConstant:44].active = YES;
+    [refresh addTarget:self action:@selector(retryTapped) forControlEvents:UIControlEventTouchUpInside];
+    self.queueRefresh = refresh;
+    self.queueHeading = [[UIStackView alloc] initWithArrangedSubviews:@[copy, refresh]];
+    self.queueHeading.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    self.queueHeading.alignment = UIStackViewAlignmentCenter;
+    self.queueHeading.spacing = 12;
 
-    UIStackView *card = DStack(@[heading, refresh], 12);
-    card.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(12, 12, 12, 12);
-    card.layoutMarginsRelativeArrangement = YES;
-    card.backgroundColor = UIColor.ppSurface;
-    card.layer.cornerRadius = 24;
-    card.layer.cornerCurve = kCACornerCurveContinuous;
-
-    NSLayoutConstraint *artWidth = [art.widthAnchor constraintEqualToConstant:94];
-    artWidth.priority = UILayoutPriorityDefaultHigh;
-    [art setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    [NSLayoutConstraint activateConstraints:@[
-        artWidth,
-        [art.widthAnchor constraintLessThanOrEqualToAnchor:card.widthAnchor multiplier:0.26],
-        [art.heightAnchor constraintEqualToAnchor:art.widthAnchor multiplier:90.0 / 94.0]
-    ]];
+    // A single persistent set of labels keeps VoiceOver focus through passive refreshes.
+    self.featuredOrder = DLabel(@"", 42, YES, UIColor.ppTextPrimary);
+    self.featuredOrder.accessibilityTraits |= UIAccessibilityTraitHeader;
+    self.featuredOrder.accessibilityIdentifier = @"driver.featured.order";
+    self.featuredStatus = DLabel(@"", 24, YES, UIColor.ppTextPrimary);
+    self.featuredStop = DLabel(@"", 17, NO, UIColor.ppTextSecondary);
+    self.featuredCash = DLabel(@"", 17, YES, UIColor.ppTextPrimary);
+    self.reviewDelivery = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.reviewDelivery.accessibilityIdentifier = @"driver.featured.review";
+    self.reviewDelivery.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    UIButtonConfiguration *review = UIButtonConfiguration.filledButtonConfiguration;
+    review.baseBackgroundColor = UIColor.ppPrimary;
+    review.baseForegroundColor = UIColor.whiteColor;
+    review.cornerStyle = UIButtonConfigurationCornerStyleLarge;
+    review.titleLineBreakMode = NSLineBreakByWordWrapping;
+    review.image = [UIImage systemImageNamed:Language.isRTL ? @"arrow.left" : @"arrow.right"];
+    review.imagePadding = 8;
+    review.imagePlacement = NSDirectionalRectEdgeTrailing;
+    review.titleAlignment = UIButtonConfigurationTitleAlignmentCenter;
+    review.contentInsets = NSDirectionalEdgeInsetsMake(14, 18, 14, 18);
+    review.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *incoming) {
+        NSMutableDictionary *attributes = incoming.mutableCopy;
+        attributes[NSFontAttributeName] = DFont(19, YES, UIFontTextStyleHeadline);
+        return attributes;
+    };
+    self.reviewDelivery.configuration = review;
+    self.reviewDelivery.titleLabel.numberOfLines = 0;
+    self.reviewDelivery.titleLabel.adjustsFontForContentSizeCategory = YES;
+    [self.reviewDelivery addTarget:self action:@selector(reviewFeaturedDelivery) forControlEvents:UIControlEventTouchUpInside];
+    self.featuredDelivery = DStack(@[self.featuredOrder, self.featuredStatus, self.featuredStop,
+                                    self.featuredCash, self.reviewDelivery], 6);
+    self.featuredDelivery.semanticContentAttribute = [Language semanticAttributeForCurrentLanguage];
+    self.featuredDelivery.hidden = YES;
+    for (UIView *item in self.featuredDelivery.arrangedSubviews) item.hidden = YES;
 
     UIStackView *lanes = [UIStackView new];
     lanes.spacing = 3;
@@ -750,7 +754,7 @@ static NSString *DAction(NSString *action) {
     }
     [self updateLaneButtonAppearancesAnimated:NO];
 
-    UIStackView *group = DStack(@[card, lanes], 12);
+    UIStackView *group = DStack(@[self.queueHeading, self.featuredDelivery, lanes], 16);
     group.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 4, 0, 4);
     group.layoutMarginsRelativeArrangement = YES;
     return group;
@@ -792,7 +796,7 @@ static NSString *DAction(NSString *action) {
 
 - (void)adaptType {
     BOOL large = UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
-    self.queueArtwork.hidden = large;
+    self.queueHeading.alignment = large ? UIStackViewAlignmentTop : UIStackViewAlignmentCenter;
     self.lanesContainer.axis = large ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
     [self updateLaneButtonAppearancesAnimated:NO];
     [self.table reloadData];
@@ -1023,6 +1027,58 @@ static NSString *DAction(NSString *action) {
     }
 }
 
+// Feature the first live assignment in dispatch order. Keep the backing array
+// intact for cursors, duplicate detection and the independent detail controller.
+- (NSDictionary *)featuredTask {
+    if (self.taskID.length || ![self.lane isEqualToString:@"active"]) return nil;
+    NSDictionary *task = self.tasks.firstObject;
+    if (!DFlag(task[@"mine"])) return nil;
+    NSString *status = DText(task[@"status"]);
+    if ([@[@"completed", @"cancelled", @"rejected", @"failed", @"returned"] containsObject:status]) return nil;
+    return task;
+}
+
+- (void)renderFeaturedDelivery {
+    NSDictionary *task = [self featuredTask];
+    self.featuredDelivery.hidden = !task;
+    self.featuredOrder.hidden = self.featuredStatus.hidden = self.featuredStop.hidden = !task;
+    self.reviewDelivery.hidden = !task;
+    self.reviewDelivery.enabled = task && self.queueVerified && !self.loading && !self.submitting && !self.pendingCommand;
+    if (!task) {
+        self.featuredOrder.text = self.featuredStatus.text = self.featuredStop.text = self.featuredCash.text = nil;
+        self.featuredCash.hidden = YES;
+        self.reviewDelivery.accessibilityValue = nil;
+        return;
+    }
+    id value = task[@"orderNumber"];
+    NSString *number = [value isKindOfClass:NSNumber.class] ? [value stringValue] : DText(value);
+    NSString *order = number.length ? [NSString stringWithFormat:@"\u2066%@%@\u2069",
+                                       [number hasPrefix:@"#"] ? @"" : @"#", number] : DL(@"Driver_Delivery");
+    NSString *status = DText(task[@"status"]);
+    BOOL pickup = [@[@"delivery_assigned", @"awaiting_handover", @"assigned_to_driver"] containsObject:status];
+    NSDictionary *stop = DDict(task[pickup ? @"pickup" : @"dropoff"]);
+    self.featuredOrder.text = order;
+    self.featuredStatus.text = !self.queueVerified && !self.loading ? DL(@"Driver_Assigned_Queue_Unverified") : DStatus(status);
+    self.featuredStop.hidden = !self.queueVerified && !self.loading;
+    self.featuredStop.text = [NSString stringWithFormat:@"%@ · %@", DL(pickup ? @"Driver_Pickup" : @"Driver_Dropoff"), DAddress(stop)];
+    NSDictionary *cash = DDict(task[@"cash"]);
+    BOOL due = DFlag(cash[@"required"]) && !DFlag(cash[@"collected"]);
+    self.featuredCash.hidden = !due || (!self.queueVerified && !self.loading);
+    self.featuredCash.text = due ? [self cashText:task] : nil;
+    [self.featuredDelivery setCustomSpacing:due ? 6 : 18 afterView:self.featuredStop];
+    [self.featuredDelivery setCustomSpacing:18 afterView:self.featuredCash];
+    UIButtonConfiguration *button = self.reviewDelivery.configuration;
+    button.title = DL(pickup ? @"Driver_Review_Pickup" : @"Driver_Open");
+    self.reviewDelivery.configuration = button;
+    self.reviewDelivery.accessibilityValue = order;
+}
+
+- (void)reviewFeaturedDelivery {
+    if (![self sessionMatches] || !self.queueVerified || self.loading || self.submitting || self.pendingCommand) return;
+    NSDictionary *task = [self featuredTask];
+    if (task && self.onOpenTask) self.onOpenTask(DText(task[@"taskId"]), DText(task[@"authority"]));
+}
+
 - (void)renderQueueSummary {
     if (!self.queueTitle) return;
     NSString *titleKey = [self.lane isEqualToString:@"available"] ? @"Driver_Lane_New" :
@@ -1035,6 +1091,8 @@ static NSString *DAction(NSString *action) {
         self.queueSummary.text = [NSString stringWithFormat:DL(@"Driver_Assigned_Queue_Count"), @(self.tasks.count)];
     }
     self.queueRefresh.enabled = !self.loading && !self.submitting;
+    self.queueSummary.hidden = !self.queueVerified && !self.loading && [self featuredTask] != nil;
+    [self renderFeaturedDelivery];
     [self.view setNeedsLayout];
 }
 
@@ -1084,6 +1142,7 @@ static NSString *DAction(NSString *action) {
                 self.cursor = nil;
                 self.hasMore = NO;
                 self.availability = @{};
+                [self renderQueueSummary];
                 [self renderDock];
                 [self renderAvailability];
                 [self.table reloadData];
@@ -1258,23 +1317,29 @@ static NSString *DAction(NSString *action) {
 #pragma mark - Table View Data Source & Delegate
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return self.tasks.count;
+    return (NSInteger)self.tasks.count - ([self featuredTask] ? 1 : 0);
+}
+
+- (NSDictionary *)taskAtVisibleRow:(NSInteger)row {
+    NSInteger index = row + ([self featuredTask] ? 1 : 0);
+    return index >= 0 && index < (NSInteger)self.tasks.count ? self.tasks[index] : nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     PPDriverTaskCell *cell = [tableView dequeueReusableCellWithIdentifier:@"task" forIndexPath:indexPath];
-    NSDictionary *task = self.tasks[indexPath.row];
+    NSDictionary *task = [self taskAtVisibleRow:indexPath.row];
     BOOL finished = [@[@"completed", @"cancelled", @"rejected", @"failed", @"returned"] containsObject:DText(task[@"status"])];
-    BOOL focused = indexPath.row == 0 && [self.lane isEqualToString:@"active"] && DFlag(task[@"mine"]) && !finished;
+    BOOL focused = self.taskID.length && DFlag(task[@"mine"]) && !finished;
     [cell render:task focused:focused detail:self.taskID.length > 0];
     return cell;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (self.taskID.length) return;
-    NSDictionary *task = self.tasks[indexPath.row];
-    if (self.onOpenTask) self.onOpenTask(DText(task[@"taskId"]), DText(task[@"authority"]));
+    if (self.taskID.length || ![self sessionMatches] || !self.queueVerified ||
+        self.loading || self.submitting || self.pendingCommand) return;
+    NSDictionary *task = [self taskAtVisibleRow:indexPath.row];
+    if (task && self.onOpenTask) self.onOpenTask(DText(task[@"taskId"]), DText(task[@"authority"]));
 }
 
 - (NSString *)cashText:(NSDictionary *)task {
@@ -1436,6 +1501,8 @@ static NSString *DAction(NSString *action) {
                 self.pendingCommand = nil;
                 if (error.code == FIRFunctionsErrorCodePermissionDenied || error.code == FIRFunctionsErrorCodeUnauthenticated || error.code == FIRFunctionsErrorCodeNotFound) {
                     self.tasks = @[];
+                    self.queueVerified = NO;
+                    [self renderQueueSummary];
                     self.availability = @{};
                     self.availabilityVerified = NO;
                     [self.table reloadData];

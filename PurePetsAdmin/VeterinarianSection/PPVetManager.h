@@ -44,13 +44,6 @@ typedef void(^PPVetCountBlock)(NSInteger count);
            forVetID:(NSString *)vetID
          completion:(PPVetVoidBlock _Nullable)completion NS_SWIFT_NAME(setDisabled(_:forVetID:completion:));
 
-- (void)updateSubscriptionForVetID:(NSString *)vetID
-                              tier:(NSInteger)tier
-                            active:(BOOL)active
-                         startDate:(NSDate * _Nullable)startDate
-                           endDate:(NSDate * _Nullable)endDate
-                        completion:(PPVetVoidBlock _Nullable)completion NS_SWIFT_NAME(updateSubscription(forVetID:tier:active:startDate:endDate:completion:));
-
 // ── Image ──
 - (void)uploadImage:(UIImage *)image
               vetID:(NSString *)vetID

@@ -1057,7 +1057,7 @@ public class PPVetDetailDossierHostingController: UIViewController {
                 self?.navigationController?.pushViewController(editVC, animated: true)
             },
             onSubscription: { [weak self] currentVet in
-                let subVC = PPVetSubscriptionHostingController(vet: currentVet)
+                guard let subVC = PPVetSubscriptionDestination(currentVet) else { return }
                 self?.navigationController?.pushViewController(subVC, animated: true)
             }
         )

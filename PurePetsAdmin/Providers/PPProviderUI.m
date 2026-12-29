@@ -114,9 +114,10 @@ NSString *PPProviderMoneyText(double amount, NSString *currency) {
     NSNumberFormatter *formatter = [NSNumberFormatter new];
     formatter.locale = [NSLocale localeWithLocaleIdentifier:[Language currentLanguageCode] ?: @"en"];
     formatter.numberStyle = NSNumberFormatterDecimalStyle;
-    formatter.minimumFractionDigits = 2;
-    formatter.maximumFractionDigits = 2;
-    NSString *number = [formatter stringFromNumber:@(amount)] ?: [NSString stringWithFormat:@"%.2f", amount];
+    NSUInteger precision = [@[@"BHD", @"KWD", @"OMR", @"JOD", @"IQD", @"LYD", @"TND"] containsObject:currency.uppercaseString ?: @""] ? 3 : 2;
+    formatter.minimumFractionDigits = precision;
+    formatter.maximumFractionDigits = precision;
+    NSString *number = [formatter stringFromNumber:@(amount)] ?: [NSString stringWithFormat:@"%.*f", (int)precision, amount];
     NSString *code = PPProviderSafeString(currency);
     if (code.length == 0) code = @"QAR";
     return [NSString stringWithFormat:@"%@ %@", number, code];
