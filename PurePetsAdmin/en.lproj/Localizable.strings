@@ -11240,6 +11240,20 @@
 "Variant_Save_PermissionGuidance" = "You do not have permission to save this product’s options. Ask an administrator for permission to create or manage inventory within your allowed branches, then reopen the product.";
 
 /* Home point of sale */
+"AdminShift_Next" = "Up next";
+"AdminShift_Attention" = "Needs attention";
+"AdminShift_All" = "All priorities";
+"AdminShift_Less" = "Show less";
+"AdminShift_Fulfillment" = "New orders";
+"AdminShift_ActiveFulfillment" = "Orders in progress";
+"AdminShift_Deliveries" = "New deliveries";
+"AdminShift_ActiveDeliveries" = "Deliveries in progress";
+"AdminShift_Review" = "Payments to review";
+"AdminShift_Accessories" = "Low stock · Accessories";
+"AdminShift_Medicines" = "Low stock · Medicines";
+"AdminPOS_Home_HistoryScope" = "Based on the latest 250 receipts at this branch.";
+"AdminPOS_Home_GrossToday" = "Gross sales today";
+"AdminPOS_Home_Average" = "Average";
 "AdminPOS_Home_Title" = "Point of sale";
 "AdminPOS_Home_StartSale" = "Start a sale";
 "AdminPOS_Home_SaleDetail" = "Scan items, review the cart, and take payment.";
@@ -15216,7 +15230,14 @@
 "Fin_Limit" = "Record up to 200 eligible sales at a time.";
 "Fin_Locked" = "Newly accepted plans use these terms. Renewals keep the existing commission rate and benefits.";
 "Fin_Method" = "Payment method";
-"Fin_More" = "Load more partners";
+"Fin_DirectoryAccounts" = "Partner accounts";
+"Fin_DirectoryChanged" = "The account list changed. Reload it to see the latest balances.";
+"Fin_DirectoryEmpty" = "No partner accounts have ledger entries yet.";
+"Fin_DirectoryFailure" = "Couldn’t load partner accounts. Try again.";
+"Fin_DirectorySearch" = "Search with up to 160 characters on one line.";
+"Fin_DirectoryUnavailable" = "The partner account directory is currently unavailable. Try again later.";
+"Fin_ProfileReportUnavailable" = "Couldn’t verify this account’s balance. The combined partner balance is hidden.";
+"Fin_More" = "Load more accounts";
 "Fin_NameAR" = "Arabic name";
 "Fin_NameEN" = "English name";
 "Fin_Net" = "Partner net";

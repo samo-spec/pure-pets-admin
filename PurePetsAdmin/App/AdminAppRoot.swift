@@ -449,6 +449,7 @@ struct AdminAppRoot: View {
         // current iPad window's safe area, including during Stage Manager resizing.
         if UIDevice.current.userInterfaceIdiom == .pad, router.presentedRoute == nil,
            case .authenticated = sessionStore.state { return [] }
+        if router.presentedRoute?.preservesProviderSafeArea == true { return [] }
         if case .paymentOrder(_)? = router.presentedRoute { return [] }
         if case .serviceRequest(_)? = router.presentedRoute { return [] }
         if case .moderationReport(_)? = router.presentedRoute { return [] }

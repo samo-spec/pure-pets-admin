@@ -11308,6 +11308,20 @@
 "Variant_Save_PermissionGuidance" = "لا تملك صلاحية حفظ خيارات هذا المنتج. اطلب من مسؤول النظام صلاحية إضافة أو إدارة الأصناف ضمن نطاق الفروع المسموح لك، ثم أعد فتح المنتج.";
 
 /* Home point of sale */
+"AdminShift_Next" = "المهمة التالية";
+"AdminShift_Attention" = "يتطلب انتباهك";
+"AdminShift_All" = "كل الأولويات";
+"AdminShift_Less" = "عرض أقل";
+"AdminShift_Fulfillment" = "طلبات جديدة";
+"AdminShift_ActiveFulfillment" = "طلبات قيد التنفيذ";
+"AdminShift_Deliveries" = "طلبات توصيل جديدة";
+"AdminShift_ActiveDeliveries" = "توصيلات قيد التنفيذ";
+"AdminShift_Review" = "مدفوعات للمراجعة";
+"AdminShift_Accessories" = "مخزون منخفض · الإكسسوارات";
+"AdminShift_Medicines" = "مخزون منخفض · الأدوية";
+"AdminPOS_Home_HistoryScope" = "استنادًا إلى آخر ٢٥٠ فاتورة في هذا الفرع.";
+"AdminPOS_Home_GrossToday" = "إجمالي مبيعات اليوم";
+"AdminPOS_Home_Average" = "المتوسط";
 "AdminPOS_Home_Title" = "نقطة البيع";
 "AdminPOS_Home_StartSale" = "ابدأ عملية بيع";
 "AdminPOS_Home_SaleDetail" = "امسح المنتجات، راجع السلة، وأكمل الدفع.";
@@ -15245,7 +15259,14 @@
 "Fin_Limit" = "يمكن تسجيل تسوية حتى ٢٠٠ عملية بيع مؤهلة في المرة الواحدة.";
 "Fin_Locked" = "تسري الشروط على الباقات المقبولة حديثًا. عند التجديد تظل نسبة العمولة والمزايا السابقة سارية.";
 "Fin_Method" = "طريقة الدفع";
-"Fin_More" = "عرض المزيد من الشركاء";
+"Fin_DirectoryAccounts" = "حسابات الشركاء";
+"Fin_DirectoryChanged" = "تغيّرت قائمة الحسابات. أعد تحميلها لعرض أحدث الأرصدة.";
+"Fin_DirectoryEmpty" = "لا توجد قيود محاسبية لأي شريك حتى الآن.";
+"Fin_DirectoryFailure" = "تعذّر تحميل حسابات الشركاء. حاول مرة أخرى.";
+"Fin_DirectorySearch" = "اكتب عبارة البحث في سطر واحد، بحد أقصى ١٦٠ حرفًا.";
+"Fin_DirectoryUnavailable" = "دليل حسابات الشركاء غير متاح حاليًا. حاول مرة أخرى لاحقًا.";
+"Fin_ProfileReportUnavailable" = "تعذّر التحقق من رصيد هذا الحساب. لم نعرض إجمالي أرصدة الشريك.";
+"Fin_More" = "عرض المزيد من الحسابات";
 "Fin_NameAR" = "الاسم بالعربية";
 "Fin_NameEN" = "الاسم بالإنجليزية";
 "Fin_Net" = "صافي الشريك";

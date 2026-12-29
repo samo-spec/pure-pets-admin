@@ -66,6 +66,18 @@ enum AdminRoute: Hashable, Identifiable {
     case hotel
     case pury
 
+    // Provider workspaces and their deep links own native window/keyboard insets.
+    // Keep this list shared by the app root and the pushed destination.
+    var preservesProviderSafeArea: Bool {
+        switch self {
+        case .providerApplications, .providerApplication, .providerSubscription,
+             .deliveryAccessRequest, .providerPlans, .providerFeatures, .providerAccounting:
+            return true
+        default:
+            return false
+        }
+    }
+
     var id: String { payload.map { "\(identifier):\($0)" } ?? identifier }
 
     var identifier: String {

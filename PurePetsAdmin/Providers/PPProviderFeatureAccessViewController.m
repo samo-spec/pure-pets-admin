@@ -522,7 +522,7 @@ static UILabel *PPFeatureLabel(NSString *text, UIFontTextStyle style, CGFloat si
         [self.tableView.topAnchor constraintEqualToAnchor:topTarget],
         [self.tableView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [self.tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [self.tableView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [self.tableView.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],
     ]];
 }
 

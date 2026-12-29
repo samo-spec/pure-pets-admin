@@ -295,6 +295,7 @@ struct AdminAppShell: View {
     private var routeDestination: some View {
         if let route = router.presentedRoute, router.canDisplayNotification(for: session) {
             let usesDetailSafeArea: Bool = {
+                if route.preservesProviderSafeArea { return true }
                 if case .users = route { return true }
                 if case .paymentOrder = route { return true }
                 if case .serviceRequest = route { return true }

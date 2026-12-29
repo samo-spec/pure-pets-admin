@@ -107,7 +107,7 @@ static UIButton *PPPlanPrimary(NSString *title) {
     width.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
         [scroll.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
-        [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],
         [scroll.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor],
         [scroll.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor],
         [content.widthAnchor constraintEqualToAnchor:frame.widthAnchor],
@@ -634,7 +634,8 @@ static double PPPlanAmount(NSString *text) {
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 145.0;
     self.tableView.showsVerticalScrollIndicator = NO;
-    self.tableView.contentInset = UIEdgeInsetsMake(6.0, 0.0, 110.0, 0.0);
+    // The parent tab inset or native safe area already reserves the dock.
+    self.tableView.contentInset = UIEdgeInsetsMake(6.0, 0.0, 16.0, 0.0);
     self.tableView.dataSource = self;
     self.tableView.delegate = self;
     [self.tableView registerClass:[PPProviderPlanCardCell class] forCellReuseIdentifier:PPPlanCellIdentifier];
@@ -656,7 +657,7 @@ static double PPPlanAmount(NSString *text) {
         [self.tableView.topAnchor constraintEqualToAnchor:topTarget],
         [self.tableView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [self.tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [self.tableView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [self.tableView.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],
     ]];
 }
 

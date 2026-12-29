@@ -215,21 +215,26 @@ public struct AdminProvidersView: View {
                 AdminSurface.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    Color.clear.frame(height: PPStatusBarHelper.statusBarHeight)
                     workspaceHeader(isRegular: isRegular)
                     Divider()
-                    // Tab Content
                     providerTabContent(isRegular: isRegular)
                         .frame(maxWidth: containerMaxWidth)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
                     if !isRegular {
-                        Divider()
-                        providerTabPicker
+                        VStack(spacing: 0) {
+                            Divider()
+                            providerTabPicker
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        // Extend the bar's surface into the home-indicator area;
+                        // its controls and the content viewport keep native insets.
+                        .background(AdminSurface.surface, ignoresSafeAreaEdges: .bottom)
                     }
                 }
             }
         }
-        .ignoresSafeArea(.container, edges: .top)
     }
 
     private func workspaceHeader(isRegular: Bool) -> some View {
@@ -276,7 +281,7 @@ public struct AdminProvidersView: View {
         .buttonStyle(ProviderPressStyle())
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(AdminSurface.surface)
+        .background(AdminSurface.surface, ignoresSafeAreaEdges: .top)
     }
 
     private func handleDismiss() {
@@ -306,7 +311,6 @@ public struct AdminProvidersView: View {
             }
         }
         .padding(.horizontal, 4)
-        .background(AdminSurface.surface)
     }
 
     private var scrollingProviderRail: some View {

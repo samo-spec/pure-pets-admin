@@ -15,6 +15,63 @@ class ProviderAccountingApexUX(unittest.TestCase):
         self.assertIn('provider.providerType',SRC)
         self.assertIn('filteredProviderDirectory',SRC)
 
+    def test_partner_directory_distinguishes_unavailable_access_and_empty(self):
+        picker = SRC.split("private var providerPickerSheet:", 1)[1].split("private func providerDirectoryRow", 1)[0]
+        fetch = SRC.split("public func fetchApprovedProviders", 1)[1].split("public func correlateCurrentIdentity", 1)[0]
+        for token in ['FunctionsErrorCode.notFound', 'FunctionsErrorCode.permissionDenied',
+                      'fin("DirectoryUnavailable")', 'fin("DirectoryFailure")', 'resetForAccessLoss()',
+                      'result?["contractVersion"] as? Int == 1', 'balance.doubleValue.isFinite',
+                      'page.count == rows.count', 'term == providerSearchTerm']:
+            self.assertIn(token, fetch + picker)
+        self.assertIn('fin("DirectoryEmpty")', picker)
+        self.assertIn('fin("DirectoryAccounts")', picker)
+        self.assertNotIn('wifi.exclamationmark', picker)
+        self.assertNotIn('filteredProviderDirectory.count', picker)
+        self.assertNotIn('Providers_Verified_QuickSelect', picker)
+        self.assertNotIn('doubleValue ?? 0', fetch)
+
+    def test_picker_preserves_loaded_accounts_and_retries_the_right_page(self):
+        picker = SRC.split("private var providerPickerSheet:", 1)[1].split("private func providerDirectoryRow", 1)[0]
+        self.assertIn('.task(id: providerSearchTerm)', picker)
+        self.assertIn('guard viewModel.directoryQuery == providerSearchTerm else { return [] }', SRC)
+        self.assertIn('generation == self.directoryGeneration', SRC)
+        self.assertIn('more: viewModel.directoryCursor != nil', picker)
+        self.assertLess(picker.index('ForEach(filteredProviderDirectory'), picker.index('directoryFooter'))
+        changed = SRC.split('case FunctionsErrorCode.aborted.rawValue:', 1)[1].split('default:', 1)[0]
+        self.assertIn('directoryCursor = nil', changed)
+        self.assertIn('verifiedProviders = []', changed)
+
+    def test_profile_report_rejects_unscoped_response(self):
+        report = SRC.split('accounting("getProviderCommissionReport"', 1)[1].split('self.sourceRows = rows.map', 1)[0]
+        self.assertIn('if let profile = self.accountProfile', report)
+        self.assertIn('result?["profileId"] as? String == profile', report)
+        self.assertIn('rows.allSatisfy(matches)', report)
+        self.assertIn('payouts?.allSatisfy(matches) == true', report)
+        self.assertIn('accountProfile = account.profile', SRC)
+        self.assertNotIn('selectedProfile.isEmpty || $0.profile', SRC)
+        self.assertIn('fin("ProfileReportUnavailable")', report)
+
+    def test_access_loss_clears_sensitive_state_and_retry_has_a_target(self):
+        reset = SRC.split('private func resetForAccessLoss()', 1)[1].split('public func correlateCurrentIdentity', 1)[0]
+        for token in ['inputProviderID = ""', 'accountProfile = nil', 'currencyOptions = []',
+                      'verifiedProviders = []', 'directoryCursor = nil', 'isRefreshing = false']:
+            self.assertIn(token, reset)
+        card = SRC.split('private func errorStateCard(message:', 1)[1].split('private var shimmerLoadingSkeleton', 1)[0]
+        self.assertIn('if viewModel.currentProviderID.isEmpty', card)
+        self.assertIn('Button(action: showProviderPicker)', card)
+
+    def test_directory_copy_and_search_are_localized(self):
+        root = Path(__file__).resolve().parents[1] / "PurePetsAdmin"
+        for locale in ["ar", "en"]:
+            copy = (root / (locale + ".lproj") / "Localizable.strings").read_text()
+            for key in ["DirectoryAccounts", "DirectoryUnavailable", "DirectoryChanged", "DirectorySearch",
+                        "DirectoryFailure", "DirectoryEmpty", "ProfileReportUnavailable"]:
+                self.assertEqual(copy.count('"Fin_' + key + '" = '), 1)
+        search = SRC.split('TextField("", text: $providerSearchText)', 1)[1].split('.submitLabel(.search)', 1)[0]
+        self.assertIn('.background(alignment: .leading)', search)
+        self.assertIn('.multilineTextAlignment(.leading)', search)
+        self.assertIn('.accessibilityHidden(true)', search)
+
     def test_selected_provider_has_verified_identity_and_image_fallback(self):
         self.assertIn('let photoURL: String?',SRC)
         self.assertIn('private func providerAvatar(',SRC)

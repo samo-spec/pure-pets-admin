@@ -199,12 +199,12 @@ public final class ProviderAccountingViewModel: ObservableObject {
     private var ledgerRequestGeneration = 0
 
     public init(initialProviderID: String? = nil, initialProfile: String = "") {
-        selectedProfile = initialProfile
-        fetchApprovedProviders()
+        accountProfile = initialProfile.isEmpty ? nil : initialProfile
 
         let target = initialProviderID?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let target, !target.isEmpty {
             inputProviderID = target
+            fetchApprovedProviders()
             loadReport(for: target)
         } else {
             isChangingProvider = true
@@ -223,10 +223,13 @@ public final class ProviderAccountingViewModel: ObservableObject {
         return settlements.filter { $0.currency == currency }
     }
     private var directoryGeneration = 0
-    private var directoryQuery = ""
+    private(set) var directoryQuery: String?
     private var sourceRows: [PPProviderCommissionRecord] = []
     private var sourceTotals: [[AnyHashable: Any]] = []
-    private(set) var selectedProfile = ""
+    // nil means a provider-wide lookup. An empty ID from the directory is
+    // a specific group of legacy ledger entries without a bound profile.
+    private(set) var accountProfile: String?
+    var selectedProfile: String { accountProfile ?? "" }
     private let actor = Auth.auth().currentUser?.uid ?? ""
 
     var authorized: Bool {
@@ -237,9 +240,15 @@ public final class ProviderAccountingViewModel: ObservableObject {
         authorized && PPStaffAuth.shared().cachedCurrentStaff?.hasPermission("payments.manage") == true
     }
 
+    var isDirectorySearchValid: Bool {
+        let term = directoryQuery ?? ""
+        return term.utf16.count <= 160 && !term.unicodeScalars.contains(where: { $0.value < 32 })
+    }
+
     public func fetchApprovedProviders(search: String = "", more: Bool = false) {
         let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard authorized else { resetForAccessLoss(); return }
+        guard authorized else { directoryQuery = term; resetForAccessLoss(); return }
+        guard !isLoadingProviderDirectory || directoryQuery != term else { return }
         directoryGeneration += 1
         let generation = directoryGeneration
         var query: [String: Any] = ["sortBy": "pending_desc", "pageSize": 40]
@@ -250,6 +259,11 @@ public final class ProviderAccountingViewModel: ObservableObject {
             verifiedProviders = []
         }
         directoryQuery = term
+        guard isDirectorySearchValid else {
+            isLoadingProviderDirectory = false
+            providerDirectoryError = fin("DirectorySearch")
+            return
+        }
         if !term.isEmpty { query["search"] = term }
         isLoadingProviderDirectory = true
         providerDirectoryError = nil
@@ -257,24 +271,61 @@ public final class ProviderAccountingViewModel: ObservableObject {
             guard let self, generation == self.directoryGeneration else { return }
             self.isLoadingProviderDirectory = false
             guard self.authorized else { self.resetForAccessLoss(); return }
-            guard error == nil, let rows = result?["rows"] as? [[String: Any]] else {
-                self.providerDirectoryError = fin("Failure")
+            if let failure = error as NSError? {
+                self.handleDirectoryFailure(failure)
+                return
+            }
+            guard result?["ok"] as? Bool == true, result?["contractVersion"] as? Int == 1,
+                  let rows = result?["rows"] as? [[String: Any]] else {
+                self.providerDirectoryError = fin("DirectoryFailure")
                 return
             }
             let page = rows.compactMap { row -> ProviderIdentityItem? in
                 guard let id = row["providerID"] as? String, !id.isEmpty,
-                      let code = row["currency"] as? String, !code.isEmpty else { return nil }
+                      let profile = row["profileId"] as? String,
+                      let code = row["currency"] as? String, !code.isEmpty,
+                      let balance = row["pendingBalance"] as? NSNumber, balance.doubleValue.isFinite else { return nil }
                 let name = row["name"] as? String ?? ""
-                return ProviderIdentityItem(id: id, name: name.isEmpty ? fin("Partner") : name,
+                let reference = profile.isEmpty ? id : profile
+                return ProviderIdentityItem(id: id, name: name.isEmpty ? reference : name,
                     providerType: row["providerType"] as? String ?? "", status: row["status"] as? String ?? "unknown",
                     phone: row["phone"] as? String, photoURL: row["photoURL"] as? String,
-                    profile: row["profileId"] as? String ?? "", currency: code,
-                    balance: (row["pendingBalance"] as? NSNumber)?.doubleValue ?? 0)
+                    profile: profile, currency: code,
+                    balance: balance.doubleValue)
+            }
+            guard page.count == rows.count else {
+                self.providerDirectoryError = fin("DirectoryFailure")
+                return
             }
             var seen = Set(self.verifiedProviders.map(\.accountKey))
             self.verifiedProviders += page.filter { seen.insert($0.accountKey).inserted }
             self.directoryCursor = (result?["nextCursor"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            if self.currentProviderID.isEmpty { self.errorMessage = nil }
             self.correlateCurrentIdentity()
+        }
+    }
+
+    private func handleDirectoryFailure(_ failure: NSError) {
+        if failure.domain == "PPProviderService", failure.code == 403 {
+            resetForAccessLoss()
+            return
+        }
+        guard failure.domain == FunctionsErrorDomain || failure.domain == "com.firebase.functions" else {
+            providerDirectoryError = fin("DirectoryFailure")
+            return
+        }
+        switch failure.code {
+        case FunctionsErrorCode.unauthenticated.rawValue, FunctionsErrorCode.permissionDenied.rawValue:
+            resetForAccessLoss()
+        case FunctionsErrorCode.notFound.rawValue, FunctionsErrorCode.unimplemented.rawValue:
+            providerDirectoryError = fin("DirectoryUnavailable")
+        case FunctionsErrorCode.aborted.rawValue:
+            // A changed ledger can invalidate the cursor. Retry from the first page.
+            directoryCursor = nil
+            verifiedProviders = []
+            providerDirectoryError = fin("DirectoryChanged")
+        default:
+            providerDirectoryError = fin("DirectoryFailure")
         }
     }
 
@@ -282,7 +333,9 @@ public final class ProviderAccountingViewModel: ObservableObject {
         directoryGeneration += 1
         ledgerRequestGeneration += 1
         sourceRows = []; sourceTotals = []; records = []; settlements = []
-        currentIdentity = nil; summary = nil; currentProviderID = ""; selectedProfile = ""
+        currentIdentity = nil; summary = nil; currentProviderID = ""; accountProfile = nil
+        inputProviderID = ""; currencyOptions = []; currency = ""; inLedgerSearchText = ""
+        expandedRecordIDs = []; isRefreshing = false; directoryCursor = nil
         verifiedProviders = []; isLoadingProviderDirectory = false; isLoading = false
         errorMessage = fin("Access"); providerDirectoryError = errorMessage
     }
@@ -290,7 +343,7 @@ public final class ProviderAccountingViewModel: ObservableObject {
     public func correlateCurrentIdentity() {
         guard !currentProviderID.isEmpty else { currentIdentity = nil; return }
         if let match = verifiedProviders.first(where: {
-            $0.id == currentProviderID && (selectedProfile.isEmpty || $0.profile == selectedProfile)
+            $0.id == currentProviderID && $0.profile == accountProfile
                 && (currency.isEmpty || $0.currency == currency)
         }) {
             currentIdentity = match
@@ -300,7 +353,7 @@ public final class ProviderAccountingViewModel: ObservableObject {
     }
 
     func selectAccount(_ account: ProviderIdentityItem) {
-        selectedProfile = account.profile
+        accountProfile = account.profile
         currency = account.currency
         currentIdentity = account
         selectedFilter = .all
@@ -322,7 +375,7 @@ public final class ProviderAccountingViewModel: ObservableObject {
         let cleanID = providerID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard authorized else { resetForAccessLoss(); return }
         guard !cleanID.isEmpty else { return }
-        if resetProfile { selectedProfile = ""; currency = ""; currentIdentity = nil }
+        if resetProfile { accountProfile = nil; currency = ""; currentIdentity = nil }
         ledgerRequestGeneration += 1
         let requestGeneration = ledgerRequestGeneration
         isLoading = true
@@ -331,6 +384,7 @@ public final class ProviderAccountingViewModel: ObservableObject {
         inputProviderID = cleanID
         isChangingProvider = false
         records = []; sourceRows = []; sourceTotals = []; summary = nil; settlements = []
+        currencyOptions = []; expandedRecordIDs = []
         correlateCurrentIdentity()
         var query: [String: Any] = ["providerID": cleanID]
         if !selectedProfile.isEmpty { query["profileId"] = selectedProfile }
@@ -362,13 +416,27 @@ public final class ProviderAccountingViewModel: ObservableObject {
                 self.errorMessage = fin("Failure")
                 return
             }
+            // Older report endpoints do not apply profile filters. Never display
+            // a provider-wide total as the balance of the selected profile.
+            let payouts = result?["settlements"] as? [[String: Any]]
+            if let profile = self.accountProfile {
+                let matches: ([String: Any]) -> Bool = { row in
+                    row["providerID"] as? String == cleanID && row["profileId"] as? String == profile
+                }
+                guard result?["providerID"] as? String == cleanID,
+                      result?["profileId"] as? String == profile,
+                      rows.allSatisfy(matches), payouts?.allSatisfy(matches) == true else {
+                    self.errorMessage = fin("ProfileReportUnavailable")
+                    return
+                }
+            }
             guard rows.allSatisfy({ row in
                 let owner = (row["providerID"] ?? row["providerId"]) as? String
                 return (owner == nil || owner == cleanID) && !(row["currency"] as? String ?? "").isEmpty
             }) else { self.errorMessage = fin("Failure"); return }
             self.sourceRows = rows.map { PPProviderCommissionRecord(dictionary: $0) }
             self.sourceTotals = totals
-            self.settlements = (result?["settlements"] as? [[String: Any]] ?? []).compactMap {
+            self.settlements = (payouts ?? []).compactMap {
                 ProviderPayoutRecord($0, provider: cleanID, profile: self.selectedProfile)
             }
             self.currencyOptions = Array(Set(totals.compactMap { $0["currency"] as? String }).filter { !$0.isEmpty }).sorted()
@@ -593,7 +661,6 @@ public struct AdminProviderAccountingView: View {
                 }
             }
         }
-        .ignoresSafeArea()
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .privacySensitive()
         .sheet(isPresented: $showingSettlement) {
@@ -858,6 +925,7 @@ public struct AdminProviderAccountingView: View {
             title: Language.get("Providers_Accounting_Title", alter: "دفتر العمولات المحاسبي"),
             subtitle: fin("Deck"),
             statusDotColor: Color(red: 0.08, green: 0.74, blue: 0.48),
+            customTopSpacing: 0,
             onBack: {
                 if let onDismiss = onDismiss {
                     onDismiss()
@@ -1014,8 +1082,13 @@ public struct AdminProviderAccountingView: View {
         viewModel.selectAccount(provider)
     }
 
+    private var providerSearchTerm: String {
+        providerSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var filteredProviderDirectory: [ProviderIdentityItem] {
-        viewModel.verifiedProviders
+        guard viewModel.directoryQuery == providerSearchTerm else { return [] }
+        return viewModel.verifiedProviders
     }
 
     private func providerTypeTitle(_ type: String) -> String {
@@ -1137,12 +1210,21 @@ public struct AdminProviderAccountingView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
                         .foregroundColor(AdminSurface.primary)
-                    TextField(
-                        Language.get("Providers_Accounting_SearchProviders", alter: "ابحث بالاسم أو المعرّف أو الهاتف"),
-                        text: $providerSearchText
-                    )
+                    TextField("", text: $providerSearchText)
                     .focused($providerSearchFocused)
+                    .multilineTextAlignment(.leading)
                     .font(AdminType.body)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .background(alignment: .leading) {
+                        if providerSearchText.isEmpty {
+                            Text(Language.get("Providers_Accounting_SearchProviders", alter: nil))
+                                .font(AdminType.body)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
                     .submitLabel(.search)
@@ -1153,7 +1235,7 @@ public struct AdminProviderAccountingView: View {
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundColor(AdminSurface.secondaryText)
-                                .frame(width: 36, height: 44)
+                                .frame(width: 44, height: 44)
                         }
                         .accessibilityLabel(Language.get("Clear", alter: "مسح البحث"))
                     }
@@ -1164,63 +1246,17 @@ public struct AdminProviderAccountingView: View {
                 .background(AdminSurface.control,
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                HStack(spacing: 7) {
-                    Image(systemName: "checkmark.shield")
-                        .foregroundColor(Color(red: 0.08, green: 0.63, blue: 0.43))
-                    Text(Language.get("Providers_Verified_QuickSelect", alter: "المزودون المعتمدون"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Spacer()
-                    Text("\(filteredProviderDirectory.count)")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
+                Text(fin("DirectoryAccounts"))
+                    .font(AdminType.captionBold)
+                    .foregroundColor(AdminSurface.primaryText)
+                    .accessibilityAddTraits(.isHeader)
 
                 ScrollView {
                     LazyVStack(spacing: 9) {
-                        if viewModel.isLoadingProviderDirectory {
-                            ProgressView(Language.get("Loading", alter: "جار تحميل المزودين"))
-                                .frame(maxWidth: .infinity, minHeight: 140)
-                        } else if let error = viewModel.providerDirectoryError {
-                            VStack(spacing: 10) {
-                                Image(systemName: "wifi.exclamationmark")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(AdminSurface.secondaryText)
-                                Text(error)
-                                    .font(AdminType.caption1)
-                                    .foregroundColor(AdminSurface.secondaryText)
-                                    .multilineTextAlignment(.center)
-                                Button(Language.get("Retry", alter: "إعادة المحاولة")) {
-                                    viewModel.fetchApprovedProviders(search: providerSearchText)
-                                }
-                                .font(AdminType.captionBold)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 140)
-                        } else if filteredProviderDirectory.isEmpty {
-                            VStack(spacing: 10) {
-                                Image(systemName: "person.crop.circle.badge.questionmark")
-                                    .font(.system(size: 28))
-                                    .foregroundColor(AdminSurface.secondaryText)
-                                Text(Language.get("Providers_Accounting_NoProviderMatch",
-                                     alter: "لا يوجد مزود معتمد مطابق للبحث"))
-                                    .font(AdminType.body)
-                                    .foregroundColor(AdminSurface.primaryText)
-                                Text(Language.get("Providers_Accounting_SearchAgain",
-                                     alter: "جرّب اسماً آخر أو ابحث بمعرّف مختلف"))
-                                    .font(AdminType.caption2)
-                                    .foregroundColor(AdminSurface.secondaryText)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 140)
-                        } else {
-                            ForEach(filteredProviderDirectory, id: \.accountKey) { provider in
-                                providerDirectoryRow(provider)
-                            }
-                            if viewModel.directoryCursor != nil {
-                                Button(fin("More")) {
-                                    viewModel.fetchApprovedProviders(search: providerSearchText, more: true)
-                                }.frame(minHeight: 44)
-                            }
+                        ForEach(filteredProviderDirectory, id: \.accountKey) { provider in
+                            providerDirectoryRow(provider)
                         }
+                        directoryFooter
                     }
                     .padding(.bottom, 10)
                 }
@@ -1274,15 +1310,67 @@ public struct AdminProviderAccountingView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
-        .task(id: providerSearchText) {
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            guard !Task.isCancelled else { return }
-            viewModel.fetchApprovedProviders(search: providerSearchText)
+        .task(id: providerSearchTerm) {
+            let term = providerSearchTerm
+            if !term.isEmpty { try? await Task.sleep(nanoseconds: 300_000_000) }
+            guard !Task.isCancelled, term == providerSearchTerm else { return }
+            viewModel.fetchApprovedProviders(search: term)
+        }
+    }
+
+    @ViewBuilder
+    private var directoryFooter: some View {
+        if viewModel.isLoadingProviderDirectory || viewModel.directoryQuery != providerSearchTerm {
+            ProgressView(Language.get("Loading", alter: "جارٍ التحميل"))
+                .frame(maxWidth: .infinity, minHeight: filteredProviderDirectory.isEmpty ? 140 : 44)
+        } else if let error = viewModel.providerDirectoryError {
+            VStack(spacing: 8) {
+                Text(error)
+                    .font(.body)
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    if viewModel.isDirectorySearchValid {
+                        viewModel.fetchApprovedProviders(search: providerSearchTerm, more: viewModel.directoryCursor != nil)
+                    } else {
+                        providerSearchText = ""
+                        providerSearchFocused = true
+                    }
+                } label: {
+                    Text(Language.get(viewModel.isDirectorySearchValid ? "Retry" : "Clear", alter: nil))
+                        .font(.body.weight(.semibold))
+                        .frame(minWidth: 120, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .tint(AdminSurface.primary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 140)
+        } else if filteredProviderDirectory.isEmpty {
+            VStack(spacing: 6) {
+                if providerSearchTerm.isEmpty {
+                    Text(fin("DirectoryEmpty"))
+                } else {
+                    Text(Language.get("Providers_Accounting_NoProviderMatch", alter: nil))
+                    Text(Language.get("Providers_Accounting_SearchAgain", alter: nil))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.body)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 140)
+        } else if viewModel.directoryCursor != nil {
+            Button(fin("More")) {
+                viewModel.fetchApprovedProviders(search: providerSearchTerm, more: true)
+            }
+            .frame(minHeight: 44)
+            .tint(AdminSurface.primary)
         }
     }
 
     private func providerDirectoryRow(_ provider: ProviderIdentityItem) -> some View {
-        let selected = viewModel.currentProviderID == provider.id && viewModel.selectedProfile == provider.profile && viewModel.currency == provider.currency
+        let selected = viewModel.currentProviderID == provider.id && viewModel.accountProfile == provider.profile && viewModel.currency == provider.currency
         return Button {
             UISelectionFeedbackGenerator().selectionChanged()
             selectProvider(provider)
@@ -1791,19 +1879,30 @@ public struct AdminProviderAccountingView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 20)
 
-            Button {
-                viewModel.refreshCurrent()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .bold))
-                    Text(Language.get("Retry", alter: "إعادة المحاولة"))
-                        .font(.headline)
+            if viewModel.currentProviderID.isEmpty {
+                if viewModel.authorized {
+                    Button(action: showProviderPicker) {
+                        Text(Language.get("Providers_Accounting_PickProvider", alter: nil))
+                            .font(.headline)
+                            .frame(minHeight: 44)
+                    }
+                    .tint(AdminSurface.primary)
                 }
-                .foregroundColor(.white)
-                .padding(.horizontal, 20)
-                .frame(minHeight: 44)
-                .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            } else {
+                Button {
+                    viewModel.refreshCurrent()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 12, weight: .bold))
+                        Text(Language.get("Retry", alter: "إعادة المحاولة"))
+                            .font(.headline)
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 20)
+                    .frame(minHeight: 44)
+                    .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
             }
         }
         .padding(.vertical, 32)
@@ -1884,7 +1983,7 @@ public final class AdminProviderAccountingHostingController: UIViewController {
             }
         )
 
-        let host = UIHostingController(rootView: accountingView.ignoresSafeArea())
+        let host = UIHostingController(rootView: accountingView)
         host.view.backgroundColor = .clear
         host.extendedLayoutIncludesOpaqueBars = true
         host.edgesForExtendedLayout = .all

@@ -1,4 +1,4 @@
-"""Source-contract checks for AXIOM OMEGA CommandPOSDeck S6 emerging register slip; not native build/runtime proof."""
+"""Source contracts for the shared Home sales card, action order and branch scope."""
 from pathlib import Path
 import unittest
 
@@ -6,23 +6,40 @@ SRC = (Path(__file__).resolve().parents[1] / "PurePetsAdmin/Features/CommandCent
 POS = SRC.split("private struct CommandPOSDeck: View", 1)[1].split("private struct CommandPOSHomeFigures: View", 1)[0]
 
 
-class POSRegisterSlipAXOContractTests(unittest.TestCase):
-    def test_flat_bottom_inset_slip_connected_to_cta(self):
-        self.assertIn("registerSlipShape", POS)
-        self.assertIn("UnevenRoundedRectangle(", POS)
-        self.assertIn("bottomLeadingRadius: 0", POS)
-        self.assertIn("bottomTrailingRadius: 0", POS)
-        self.assertIn("slipHorizontalInset", POS)
-        self.assertIn("VStack(alignment: .leading, spacing: 0)", POS)
-        self.assertIn(".padding(.horizontal, slipHorizontalInset)", POS)
-        self.assertIn(".padding(.bottom, -4)", POS)
-        self.assertIn(".zIndex(0)", POS)
-        self.assertIn(".zIndex(1)", POS)
-        self.assertIn("return isRegular ? 11 : 9", POS)
+class HomeRegisterContractTests(unittest.TestCase):
+    def test_sales_card_precedes_payments_then_supporting_actions(self):
+        body = POS.split("var body: some View {", 1)[1].split("private func hasFigures", 1)[0]
+        self.assertEqual(body.count("registerLedger(displayed)"), 1)
+        self.assertLess(body.index("registerLedger(displayed)"), body.index("payments"))
+        self.assertLess(body.index("payments"), body.index("supportingActions(displayed)"))
+        self.assertIn("displayed.canReadHistory", body)
+        self.assertIn("if displayed.canRegister", POS)
+        self.assertNotIn("registerSlipShape", POS)
+        self.assertNotIn(".padding(.bottom, -4)", POS)
 
     def test_shared_assembly_in_both_iphone_and_ipad_layouts(self):
-        self.assertGreaterEqual(POS.count("registerConsole"), 3)
-        self.assertIn("if dynamicTypeSize.isAccessibilitySize { return 5 }", POS)
+        for name, boundary in (("phoneReadyContent", "tabletReadyContent"), ("tabletReadyContent", "register")):
+            home = SRC.split("private func " + name + "(", 1)[1].split("private func " + boundary + "(", 1)[0]
+            self.assertEqual(home.count("priorityBoard("), 1)
+            self.assertEqual(home.count("register(width:"), 1)
+            self.assertLess(home.index("priorityBoard("), home.index("register(width:"))
+            self.assertLess(home.index("register(width:"), home.index("inventory(width:"))
+        self.assertIn("dynamicTypeSize.isAccessibilitySize", POS)
+        self.assertIn("ViewThatFits(in: .horizontal)", POS)
+
+    def test_figures_and_actions_belong_to_the_current_shift(self):
+        scope = POS.split("private func isCurrent(", 1)[1].split("private func synchronizeSales(", 1)[0]
+        self.assertIn("displayed == scope", scope)
+        self.assertIn("displayed == boundScope", scope)
+        current = POS.split("private func hasFigures(", 1)[1].split("private func registerLedger(", 1)[0]
+        self.assertIn("isCurrent(displayed)", current)
+        self.assertIn("telemetryStore.activeBranchID == displayed.branchID", current)
+        self.assertIn("isDateInToday", current)
+        for action in ("openRegister", "openReceipts", "openProforma", "presentQuickExpense"):
+            impl = POS.split("private func " + action + "(", 1)[1].split("private func ", 1)[0]
+            self.assertIn("isCurrent(displayed)", impl)
+        for route in ("payments", "delivery", "fulfillment"):
+            self.assertIn('case "' + route + '": return store.canOpen' + route.title(), SRC)
 
     def test_preserved_pos_routes_shortcuts_and_identifiers(self):
         for token in [
@@ -45,7 +62,7 @@ class POSRegisterSlipAXOContractTests(unittest.TestCase):
         self.assertIn("@Environment(\\.colorScheme)", POS)
         self.assertIn("@Environment(\\.colorSchemeContrast)", POS)
         self.assertIn("@Environment(\\.accessibilityReduceMotion)", POS)
-        self.assertIn("reduceMotion ? nil : .spring(", POS)
+        self.assertIn("withAnimation(reduceMotion ? nil :", POS)
         self.assertNotIn("repeatForever", POS)
 
 

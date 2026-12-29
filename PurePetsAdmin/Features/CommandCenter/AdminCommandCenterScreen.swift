@@ -436,8 +436,43 @@ private enum AdminCommandMetric {
     static let tabBarBottomInset: CGFloat = 124
 }
 
-private enum AdminCommandTypography {
-    static let decisionTitle = Font.custom("Beiruti-Bold", size: 26, relativeTo: .title)
+private struct CommandHomeHeading: View {
+    let title: String
+
+    var body: some View {
+        Text(verbatim: title)
+            .font(PPBrandFont.bold(size: 22, relativeTo: .title3))
+            .foregroundStyle(AdminSurface.primaryText)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private extension AdminCommandOrbitSignal {
+    var homeSymbol: String {
+        switch id {
+        case "fulfillment": return "shippingbox"
+        case "delivery": return "truck.box"
+        case "payments": return "creditcard"
+        case "accessories": return "archivebox"
+        case "pharmacy": return "pills"
+        default: return symbolName
+        }
+    }
+
+    var homeLabel: String {
+        let key: String
+        switch id {
+        case "fulfillment": key = urgency >= 90 ? "AdminShift_Fulfillment" : "AdminShift_ActiveFulfillment"
+        case "delivery": key = urgency >= 90 ? "AdminShift_Deliveries" : "AdminShift_ActiveDeliveries"
+        case "payments": key = "AdminShift_Review"
+        case "accessories": key = "AdminShift_Accessories"
+        case "pharmacy": key = "AdminShift_Medicines"
+        default: return destination
+        }
+        return Language.get(key, alter: nil)
+    }
 }
 
 enum AdminCommandInk {
@@ -593,8 +628,6 @@ private struct CommandTabletLayout {
 
     var pairsDecision: Bool { width >= 880 && typeSize < .xxLarge }
     var pairsModules: Bool { width >= 960 && typeSize < .xxLarge }
-    var decisionWidth: CGFloat { pairsDecision ? floor((width - gutter) * 0.52) : width }
-    var registerWidth: CGFloat { pairsDecision ? width - decisionWidth - gutter : width }
     var moduleWidth: CGFloat { pairsModules ? floor((width - gutter) / 2) : width }
     var gap: CGFloat { width >= 960 ? 24 : 18 }
 
@@ -789,6 +822,7 @@ struct AdminCommandCenterScreenView: View {
             roleName: snapshot.roleName,
             accountDetail: localizedList([snapshot.roleName, snapshot.isInitialized ? capabilityText : ""].filter { !$0.isEmpty }),
             sourceStatus: headerSourceStatus,
+            checkedAt: homeCheckedAt,
             isRegular: isRegular,
             tabletHome: isTabletHome,
             onSelectBranch: {
@@ -859,9 +893,30 @@ struct AdminCommandCenterScreenView: View {
         }
     }
 
+    // Apply the same route gates to the hero, the queue, and the shortcut counts.
+    // A failed or checking source can still have its previous snapshot in the bridge.
+    private func canShowHomeSignal(_ signal: AdminCommandOrbitSignal) -> Bool {
+        let area = signal.id == "pharmacy" ? "accessories" : signal.id
+        guard !store.readiness.failedAreas.contains(area),
+              !store.readiness.loadingAreas.contains(area) else { return false }
+        switch signal.id {
+        case "payments": return store.canOpenPayments
+        case "delivery": return store.canOpenDelivery
+        case "fulfillment": return store.canOpenFulfillment
+        case "services": return store.canOpenServices
+        default: return true
+        }
+    }
+
+    private var homeSignals: [AdminCommandOrbitSignal] {
+        store.snapshot.signals.filter(canShowHomeSignal)
+    }
+
     private var priorityQueue: CommandPriorityQueue {
-        CommandPriorityQueue(
-            snapshot: store.snapshot,
+        var visible = store.snapshot
+        visible.signals = homeSignals
+        return CommandPriorityQueue(
+            snapshot: visible,
             readiness: store.readiness,
             status: headerSourceStatus,
             lastChecked: store.readiness.updatedAt == nil ? nil : feedTimeText(formatKey: "AdminCommandCenter_SourceIssue_LastChecked_Format")
@@ -873,7 +928,7 @@ struct AdminCommandCenterScreenView: View {
         return { signal in
             // Do not route a tap that began on a previous branch or an old request.
             guard displayedBranch == branchContext.activeBranch?.branchID,
-                  phase == .ready, store.snapshot.signals.contains(signal) else { return }
+                  phase == .ready, store.snapshot.signals.contains(signal), canShowHomeSignal(signal) else { return }
             route(signal.id)
         }
     }
@@ -887,30 +942,23 @@ struct AdminCommandCenterScreenView: View {
     }
 
     private func phoneReadyContent(containerWidth: CGFloat, isLandscape: Bool, isRegular: Bool) -> some View {
-        VStack(alignment: .leading, spacing: isRegular ? 28 : 22) {
-            CommandPaymentsDeliveryLaunchpad(
-                canOpenPayments: store.canOpenPayments,
-                canOpenDelivery: store.canOpenDelivery,
-                canOpenFulfillment: store.canOpenFulfillment,
-                signals: store.snapshot.signals,
-                containerWidth: containerWidth,
-                isTablet: false,
-                onRoute: route
-            )
+        VStack(alignment: .leading, spacing: isRegular ? 24 : 18) {
+            priorityBoard(paired: false)
             register(width: containerWidth, regular: isRegular, landscape: isLandscape)
             inventory(width: containerWidth, regular: isRegular, landscape: isLandscape)
             accounting(regular: isRegular)
             if store.canAccessHotel { boarding(regular: isRegular) }
             veterinary(regular: isRegular)
             CommandQuickActionsDeck(
-                signals: store.snapshot.signals,
+                signals: homeSignals,
                 canOpenServices: store.canOpenServices,
+                canOpenDelivery: store.canOpenDelivery,
+                canOpenFulfillment: store.canOpenFulfillment,
                 isRegular: isRegular,
                 isLandscape: isLandscape,
                 containerWidth: containerWidth,
                 onRoute: route
             )
-            priorityBoard(paired: false)
         }
         .accessibilityIdentifier("admin.command.home.iphone")
     }
@@ -924,16 +972,7 @@ struct AdminCommandCenterScreenView: View {
         let careLayout = layout.layout(paired: pairCare)
 
         return VStack(alignment: .leading, spacing: layout.gap) {
-            CommandPaymentsDeliveryLaunchpad(
-                canOpenPayments: store.canOpenPayments,
-                canOpenDelivery: store.canOpenDelivery,
-                canOpenFulfillment: store.canOpenFulfillment,
-                signals: store.snapshot.signals,
-                containerWidth: containerWidth,
-                isTablet: true,
-                onRoute: route
-            )
-
+            priorityBoard(paired: layout.pairsDecision)
             register(width: containerWidth, regular: wideCards, landscape: isLandscape)
 
             stockLayout {
@@ -953,13 +992,14 @@ struct AdminCommandCenterScreenView: View {
             }
 
             CommandTabletQuickActionGrid(
-                signals: store.snapshot.signals,
+                signals: homeSignals,
                 canOpenServices: store.canOpenServices,
+                canOpenDelivery: store.canOpenDelivery,
+                canOpenFulfillment: store.canOpenFulfillment,
                 containerWidth: containerWidth,
                 onRoute: route
             )
 
-            priorityBoard(paired: false)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("admin.command.home.ipad")
@@ -968,28 +1008,29 @@ struct AdminCommandCenterScreenView: View {
     private func register(width: CGFloat, regular: Bool, landscape: Bool) -> some View {
         CommandPOSDeck(
             isRegular: regular, isLandscape: landscape, containerWidth: width,
-            canOpenWantedPets: store.canOpenWantedPets, onRoute: route
+            canOpenWantedPets: store.canOpenWantedPets, onRoute: route,
+            payments: CommandPaymentsDeliveryLaunchpad(
+                canOpenPayments: store.canOpenPayments,
+                canOpenDelivery: store.canOpenDelivery,
+                canOpenFulfillment: store.canOpenFulfillment,
+                signals: homeSignals,
+                containerWidth: width,
+                isTablet: isTabletHome,
+                onRoute: route
+            )
         )
     }
 
     private func inventory(width: CGFloat, regular: Bool, landscape: Bool) -> some View {
         CommandStockDeck(
-            signals: store.snapshot.signals, isRegular: regular,
+            signals: homeSignals, isRegular: regular,
             isLandscape: landscape, containerWidth: width, onRoute: route
         )
     }
 
     private func accounting(regular: Bool) -> some View {
         VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: regular)) {
-            AdminSectionHeader(
-                title: L10n("AdminAccounting_SectionTitle"),
-                subtitle: L10n("AdminAccounting_SectionDetail"),
-                eyebrow: L10n("AdminAccounting_SectionEyebrow"),
-                symbol: "chart.line.uptrend.xyaxis",
-                themeColor: AdminSurface.primaryText,
-                state: .normal,
-                isRegular: regular
-            )
+            CommandHomeHeading(title: L10n("AdminAccounting_SectionTitle"))
             CommandAccountingSovereignCard(onRoute: { route("accounting") })
         }
     }
@@ -1035,6 +1076,15 @@ struct AdminCommandCenterScreenView: View {
 
     private var capabilityText: String {
         String(format: L10n("AdminCommand_ModuleCount_Format"), store.snapshot.capabilityCount)
+    }
+
+    private var homeCheckedAt: String? {
+        guard headerSourceStatus == .noReportedIssues, let date = store.readiness.updatedAt else { return nil }
+        var calendar = Calendar.current
+        calendar.locale = locale
+        let style = Date.FormatStyle(date: calendar.isDateInToday(date) ? .omitted : .abbreviated,
+                                     time: .shortened, locale: locale)
+        return String(format: L10n("AdminCommandCenter_SourceIssue_LastChecked_Format"), "\u{2068}\(date.formatted(style))\u{2069}")
     }
 
     private var headerSourceStatus: CommandHeaderSourceStatus {
@@ -1708,6 +1758,7 @@ private struct CommandCenterChrome: View {
     let roleName: String
     let accountDetail: String
     let sourceStatus: CommandHeaderSourceStatus
+    let checkedAt: String?
     let isRegular: Bool
     var tabletHome = false
     let onSelectBranch: () -> Void
@@ -1718,13 +1769,8 @@ private struct CommandCenterChrome: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .footnote) private var avatarDiameter: CGFloat = 32
-
-    private var ruleWidth: CGFloat {
-        (contrast == .increased ? 2 : 1) / max(displayScale, 1)
-    }
+    @ScaledMetric(relativeTo: .footnote) private var avatarDiameter: CGFloat = 40
 
     private var secondaryInk: Color {
         contrast == .increased ? AdminSurface.primaryText : AdminSurface.secondaryText
@@ -1741,106 +1787,49 @@ private struct CommandCenterChrome: View {
     }
 
     var body: some View {
-        Group {
-            if tabletHome && typeSize < .xxLarge {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 16) {
-                        branchControl.fixedSize(horizontal: true, vertical: false)
-                        Spacer(minLength: 12)
-                        sourceControl
-                            .fixedSize(horizontal: true, vertical: false)
-                            .accessibilitySortPriority(3)
-                        Divider().frame(height: 30).accessibilityHidden(true)
-                        accountControl.fixedSize(horizontal: true, vertical: false)
-                        moreButton
-                    }
-                    compactHeader
-                }
-            } else {
-                compactHeader
-            }
-        }
-        .padding(.top, 3)
-        .padding(.bottom, 4)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(AdminSurface.hairline)
-                .frame(height: ruleWidth)
-                .accessibilityHidden(true)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("admin.command.header")
+        compactHeader
     }
 
     private var compactHeader: some View {
         VStack(alignment: .leading, spacing: 4) {
-            branchControl
-            if typeSize >= .xxLarge {
-                stackedDetails
-            } else {
-                // Keep the status intact when longer names or translations need their own row.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        accountControl.fixedSize()
-                        detailDivider(height: 24)
-                        sourceControl.accessibilitySortPriority(1.5)
-                        detailDivider(height: 20)
-                        moreButton
-                    }
-                    stackedDetails
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func detailDivider(height: CGFloat) -> some View {
-        Rectangle().fill(AdminSurface.hairline)
-            .frame(width: ruleWidth, height: height)
-            .accessibilityHidden(true)
-    }
-
-    private var stackedDetails: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sourceControl.accessibilitySortPriority(3)
-            HStack(spacing: 12) {
-                accountControl
-                Spacer(minLength: 0)
+            HStack(spacing: 10) {
                 moreButton
+                branchControl
+                if tabletHome && isRegular && typeSize < .xxLarge {
+                    Spacer(minLength: 4)
+                    Text(verbatim: accountTitle)
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(secondaryInk)
+                        .lineLimit(1)
+                        .accessibilityHidden(true)
+                }
+                accountControl
+            }
+            if sourceStatus != .noReportedIssues {
+                sourceControl
             }
         }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("admin.command.header")
     }
 
-    // Only present the switch action for staff who have a choice of branches.
     private var branchControl: some View {
-        let surface = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return Group {
+        Group {
             if canSwitchBranch {
                 Button {
                     UIImpactFeedbackGenerator(style: .soft).impactOccurred()
                     onSelectBranch()
-                } label: {
-                    branchHeading
-                        .padding(.leading, 10)
-                        .padding(.trailing, 13)
-                        .padding(.vertical, 8)
-                        .background(AdminSurface.control, in: surface)
-                        .overlay {
-                            surface.strokeBorder(contrast == .increased ? secondaryInk : AdminSurface.hairline,
-                                                 lineWidth: ruleWidth)
-                                .accessibilityHidden(true)
-                        }
-                        .contentShape(surface)
-                }
-                .buttonStyle(CommandHeaderPressStyle())
+                } label: { branchHeading }
+                    .buttonStyle(CommandHeaderPressStyle())
             } else {
-                branchHeading.accessibilityElement(children: .ignore)
+                branchHeading.accessibilityElement(children: .combine)
             }
         }
-        .accessibilityAddTraits(.isHeader)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityLabel(Language.get(canSwitchBranch ? "BranchContext_Switcher_Title" : "AdminCommandCenter_Header_WorkingBranch", alter: nil))
-        .accessibilityValue(branchVoiceValue)
+        .accessibilityValue([branchVoiceValue, sourceStatus == .noReportedIssues ? checkedAt : nil].compactMap { $0 }.joined(separator: ". "))
         .accessibilityIdentifier(isRegular ? "admin.command.header.branch.ipad" : "admin.command.header.branch")
-        .accessibilitySortPriority(4)
     }
 
     private var visibleBranchCode: String? {
@@ -1855,68 +1844,31 @@ private struct CommandCenterChrome: View {
     }
 
     private var branchHeading: some View {
-        let layout = typeSize >= .xxLarge
-            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 4))
-            : AnyLayout(HStackLayout(spacing: 11))
-        return layout {
-            HStack(spacing: 11) {
-                if !typeSize.isAccessibilitySize {
-                    Image(systemName: "storefront")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(actionInk)
-                        .frame(width: 40, height: 40)
-                        .background(Color(uiColor: .ppSoftRose), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        let code = visibleBranchCode.map { "\u{2066}\($0)\u{2069}" }
+        let detail = [code, sourceStatus == .noReportedIssues ? checkedAt : nil].compactMap { $0 }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+                Text(verbatim: branchName)
+                    .font(PPBrandFont.bold(size: 23, relativeTo: .title2))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                if canSwitchBranch {
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(secondaryInk)
                         .accessibilityHidden(true)
                 }
-                branchIdentity
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if canSwitchBranch {
-                HStack(spacing: 5) {
-                    Text(Language.get("AdminCommandCenter_Header_Switch", alter: nil))
-                        .font(PPBrandFont.bold(size: 16, relativeTo: .subheadline))
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(.subheadline).weight(.bold))
-                }
-                .foregroundStyle(actionInk)
-                .fixedSize()
-                .accessibilityHidden(true)
+            if !detail.isEmpty {
+                Text(verbatim: detail)
+                    .font(AdminType.footnote)
+                    .foregroundStyle(secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-    }
-
-    private var branchIdentity: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: branchName)
-                .font(PPBrandFont.bold(size: isRegular ? 30 : 23, relativeTo: .title2))
-                .foregroundStyle(AdminSurface.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(.opacity)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: branchName)
-
-            let captionLayout = typeSize >= .xxxLarge
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-            captionLayout {
-                Text(Language.get("AdminCommandCenter_Header_WorkingBranch", alter: nil))
-                    .font(AdminType.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(secondaryInk)
-                    .layoutPriority(1)
-
-                if let code = visibleBranchCode {
-                    Text(verbatim: code)
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(secondaryInk)
-                        .environment(\.layoutDirection, .leftToRight)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                        .truncationMode(.middle)
-                }
-            }
-        }
+        .contentShape(Rectangle())
     }
 
     private var sourceControl: some View {
@@ -1965,24 +1917,9 @@ private struct CommandCenterChrome: View {
 
     private var accountControl: some View {
         Button(action: onAccount) {
-            HStack(spacing: 8) {
-                accountAvatar.accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: accountTitle)
-                        .font(PPBrandFont.bold(size: 17, relativeTo: .subheadline))
-                        .foregroundStyle(AdminSurface.primaryText)
-                    if !roleName.isEmpty && roleName != accountTitle {
-                        Text(verbatim: roleName)
-                            .font(PPBrandFont.regular(size: 13, relativeTo: .caption))
-                            .foregroundStyle(secondaryInk)
-                    }
-                }
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .multilineTextAlignment(.leading)
-            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
+            accountAvatar
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(CommandHeaderPressStyle())
         .accessibilityLabel(accountTitle)
@@ -2059,10 +1996,11 @@ private struct CommandCenterChrome: View {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             onOpenSidePanel()
         } label: {
-            Image(systemName: "ellipsis")
+            Image(systemName: "line.3.horizontal")
                 .font(.system(.body, design: .rounded).weight(.bold))
                 .foregroundStyle(AdminSurface.primaryText)
                 .frame(width: 44, height: 44)
+                .background(AdminSurface.surface, in: Circle())
                 .contentShape(Rectangle())
         }
         .buttonStyle(CommandHeaderPressStyle())
@@ -2101,12 +2039,13 @@ private struct StaffTagShape: Shape {
 /// Delivers high-precision spatial depth, micro-depression (scale ~0.982),
 /// subtle atmospheric opacity adjustment (0.94), and high-frequency spring physics.
 private struct CommandCardPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var scale: CGFloat = 0.982
     var pressedOpacity: CGFloat = 0.94
     var cornerRadius: CGFloat = CommandCorner.container
 
     func makeBody(configuration: Configuration) -> some View {
-        let animatesScale = UIDevice.current.userInterfaceIdiom != .pad
+        let animatesScale = !reduceMotion && UIDevice.current.userInterfaceIdiom != .pad
         return configuration.label
             .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .scaleEffect(configuration.isPressed && animatesScale ? scale : 1.0)
@@ -2328,6 +2267,91 @@ private enum CommandPulseFilter: String, CaseIterable, Identifiable {
     }
 }
 
+private struct AdminHomeParcel: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        Canvas { context, size in
+            var drawing = context
+            let scale = min(size.width / 142, size.height / 132)
+            drawing.translateBy(x: (size.width - 142 * scale) / 2, y: (size.height - 132 * scale) / 2)
+            drawing.scaleBy(x: scale, y: scale)
+
+            func ink(_ light: UInt32, _ night: UInt32) -> Color {
+                let rgb = dark ? night : light
+                return Color(.sRGB, red: Double(rgb >> 16) / 255,
+                             green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
+            }
+            let outline = ink(0x8B665B, 0xDBB6A9)
+            func line(_ points: [(CGFloat, CGFloat)], fill: Color? = nil, width: CGFloat = 1.4,
+                      opacity: Double = 1, dash: [CGFloat] = []) {
+                var path = Path()
+                path.addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
+                if let fill = fill {
+                    path.closeSubpath()
+                    drawing.fill(path, with: .color(fill))
+                }
+                let style = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round, dash: dash)
+                drawing.stroke(path, with: .color(outline.opacity(opacity)), style: style)
+            }
+
+            // Lid, front face, folded side and sealing tape.
+            line([(16,44), (74,20), (127,42), (71,68)], fill: ink(0xFFF9F4, 0x83675B))
+            line([(16,44), (71,67), (71,123), (16,99)], fill: ink(0xF8EBE5, 0x6E544B))
+            line([(71,67), (127,42), (127,98), (71,123)], fill: ink(0xE1BEB0, 0x523A34))
+            line([(43,33), (99,55)], dash: [2, 3])
+            line([(16,44), (71,67), (127,42)], opacity: 0.48)
+            line([(16,49), (71,72), (127,47)], opacity: 0.48)
+            line([(38,35), (51,30), (105,52), (105,72), (101,71), (98,75), (95,74), (92,78), (92,58)],
+                 fill: ink(0xEED6CC, 0xA67C73))
+            line([(20,95), (32,100)], opacity: 0.6)
+            line([(20,90), (28,93)], opacity: 0.6)
+            line([(110,91), (120,86)], width: 1.8)
+            line([(110,87), (120,82)], width: 1.8)
+            line([(111,83), (119,79)], width: 1.8)
+            line([(38,35), (74,20), (80,23)])
+            line([(38,35), (92,58)])
+
+            // Paw stamp rotated to follow the front face.
+            var stamp = drawing
+            stamp.translateBy(x: 42, y: 82)
+            stamp.rotate(by: .degrees(23))
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+            var pad = Path()
+            pad.move(to: p(-8, 6))
+            pad.addCurve(to: p(-3.8, -1.9), control1: p(-8, 2.7), control2: p(-5.7, 1.3))
+            pad.addCurve(to: p(0, -4.65), control1: p(-3.26, -3.54), control2: p(-1.73, -4.65))
+            pad.addCurve(to: p(3.8, -1.9), control1: p(1.73, -4.65), control2: p(3.26, -3.54))
+            pad.addCurve(to: p(8, 6), control1: p(5.7, 1.3), control2: p(8, 2.7))
+            pad.addCurve(to: p(0, 9.2), control1: p(8, 11.7), control2: p(3, 9.2))
+            pad.addCurve(to: p(-8, 6), control1: p(-3, 9.2), control2: p(-8, 11.7))
+            stamp.fill(pad, with: .color(outline))
+            func toe(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat, _ tilt: Double = 0) {
+                var mark = stamp
+                mark.translateBy(x: x, y: y)
+                mark.rotate(by: .degrees(tilt))
+                let ellipse = Path(ellipseIn: CGRect(x: -rx, y: -ry, width: 2 * rx, height: 2 * ry))
+                mark.fill(ellipse, with: .color(outline))
+            }
+            toe(-4.2, -8.5, 2.6, 3.6)
+            toe(3.5, -8.5, 2.6, 3.6)
+            toe(-10, -3.3, 2.3, 3.1, -22)
+            toe(9.5, -3.3, 2.3, 3.1, 24)
+
+            // Packing slip and slot.
+            line([(57,47), (42,16), (69,6), (85,36)], fill: ink(0xFFFFFF, 0x1B191C))
+            line([(50,20), (64,15)], width: 1.7)
+            line([(53,25), (70,19)], width: 1.7)
+            line([(56,30), (65,27)], width: 1.7)
+            line([(47,49), (94,31)], width: 2)
+        }
+        .aspectRatio(CGFloat(142) / 132, contentMode: .fit)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct CommandPriorityBoard: View {
     let queue: CommandPriorityQueue
     let tablet: Bool
@@ -2345,101 +2369,122 @@ private struct CommandPriorityBoard: View {
     private var filteredWork: [AdminCommandOrbitSignal] {
         queue.work.filter { selectedFilter.matches($0) }
     }
-    private var selectedPrimary: AdminCommandOrbitSignal? { filteredWork.first }
 
     private func count(for filter: CommandPulseFilter) -> Int {
         filter == .all ? queue.work.count : queue.work.filter { filter.matches($0) }.count
     }
 
+    @State private var expanded = false
+
+    private var rows: [AdminCommandOrbitSignal] {
+        expanded ? Array(filteredWork.dropFirst()) : Array(queue.work.dropFirst().prefix(3))
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: tablet ? 18 : 14) {
-            pulseHeader
-            filterRail
+        Group {
+            if let first = expanded ? filteredWork.first : queue.work.first {
+                let layout = paired && queue.work.count > 1
+                    ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                    : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                layout {
+                    decision(first)
+                        .id(first.id)
+                    if queue.work.count > 1 || expanded {
+                        followUp
+                    }
+                }
+            } else if expanded && !queue.work.isEmpty {
+                followUp
+            } else {
+                standby
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous))
+            }
+        }
+        .onChange(of: queue.work.isEmpty) { _, isEmpty in
+            if isEmpty { selectedFilter = .all; expanded = false }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(tablet ? "admin.command.home.ipad.situation" : "admin.command.home.iphone.situation")
+    }
 
-            if let first = selectedPrimary {
-                decision(first)
-                    .id(first.id)
-                    .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
-
-                if filteredWork.count > 1 {
-                    sectionLabel(Language.get("AdminCommandCenter_Pulse_Next", alter: nil))
-                    ForEach(filteredWork.dropFirst()) { signal in
-                        Divider().overlay(AdminSurface.hairline)
-                        CommandPriorityRow(signal: signal, context: queue.context(for: signal)) {
-                            onOpen(signal)
+    private var followUp: some View {
+        let header = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        return VStack(alignment: .leading, spacing: 4) {
+            header {
+                CommandHomeHeading(title: Language.get("AdminShift_Attention", alter: nil))
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                        expanded.toggle()
+                        selectedFilter = .all
+                    }
+                } label: {
+                    Text(Language.get(expanded ? "AdminShift_Less" : "AdminShift_All", alter: nil))
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(Color(uiColor: .ppAccentText))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(CommandHeaderPressStyle())
+                .accessibilityIdentifier("\(prefix).allPriorities")
+            }
+            if expanded { filterRail.padding(.bottom, 4) }
+            if filteredWork.isEmpty {
+                emptyFilterState
+            } else if !rows.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(rows) { signal in
+                        if signal.id != rows.first?.id { Divider() }
+                        Button { onOpen(signal) } label: {
+                            HStack(spacing: 12) {
+                                if !typeSize.isAccessibilitySize {
+                                    Image(systemName: signal.homeSymbol.isEmpty ? signal.tier.tone.symbol : signal.homeSymbol)
+                                        .font(.system(.body, weight: .medium))
+                                        .frame(width: 24)
+                                        .accessibilityHidden(true)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(verbatim: signal.homeLabel)
+                                        .font(AdminType.headline)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    if expanded {
+                                        Text(verbatim: queue.context(for: signal))
+                                            .font(AdminType.footnote)
+                                            .foregroundStyle(AdminSurface.secondaryText)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                if signal.count > 0 {
+                                    Text(signal.count, format: .number)
+                                        .font(AdminType.headlineBold)
+                                        .monospacedDigit()
+                                        .fixedSize()
+                                }
+                                Image(systemName: "chevron.forward")
+                                    .font(.footnote)
+                                    .foregroundStyle(AdminSurface.secondaryText)
+                                    .accessibilityHidden(true)
+                            }
+                            .multilineTextAlignment(.leading)
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .padding(.vertical, 8)
+                            .frame(minHeight: 53)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(CommandHeaderPressStyle())
+                        .accessibilityLabel(signal.homeLabel)
+                        .accessibilityValue([signal.title, queue.context(for: signal)].joined(separator: ". "))
                         .accessibilityIdentifier("\(prefix).priority.\(signal.id)")
                     }
                 }
-            } else if queue.work.isEmpty {
-                standby
-                if paired && queue.status == .noReportedIssues && !queue.shortcuts.isEmpty {
-                    sectionLabel(Language.get("AdminCommand_Ready", alter: nil))
-                    ForEach(queue.shortcuts.prefix(3)) { signal in
-                        Divider().overlay(AdminSurface.hairline)
-                        CommandPriorityRow(signal: signal, context: "") {
-                            onOpen(signal)
-                        }
-                        .accessibilityIdentifier("\(prefix).shortcut.\(signal.id)")
-                    }
-                }
-            } else {
-                emptyFilterState
-                    .transition(reduceMotion ? .identity : .opacity)
-            }
-
-            if let checked = queue.lastChecked, queue.status != .checking {
-                HStack(spacing: 6) {
-                    Image(systemName: "clock")
-                        .accessibilityHidden(true)
-                    Text(verbatim: checked)
-                }
-                .font(AdminType.footnote)
-                .foregroundStyle(AdminCommandInk.tertiary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 4)
+                .padding(.horizontal, 17)
+                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous))
             }
         }
-        .padding(.horizontal, tablet ? 20 : 16)
-        .padding(.top, tablet ? 20 : 16)
-        .padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .commandSoftSurface(radius: CommandCorner.hero)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(tablet ? "admin.command.home.ipad.situation" : "admin.command.home.iphone.situation")
-        .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: selectedFilter)
-    }
-
-    private var pulseHeader: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(Language.get("AdminCommandCenter_Pulse_Eyebrow", alter: nil))
-                    .font(AdminType.footnote.weight(.bold))
-                    .tracking(isArabic ? 0 : 1.1)
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .accessibilityAddTraits(.isHeader)
-                Text(verbatim: queue.work.isEmpty ? queue.summary : Language.get("AdminCommandCenter_Pulse_Subtitle", alter: nil))
-                    .font(tablet ? AdminType.title : AdminType.headline)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(queue.status.tone.accent)
-                    .frame(width: 7, height: 7)
-                Text(verbatim: queue.status.title)
-                    .font(AdminType.footnote.weight(.semibold))
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(queue.status.tone.softFill.opacity(0.72), in: Capsule())
-            .accessibilityElement(children: .combine)
-        }
     }
 
     private var filterRail: some View {
@@ -2457,6 +2502,11 @@ private struct CommandPriorityBoard: View {
                 HStack(spacing: 7) {
                     filterButton(.elevated)
                     filterButton(.watch)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(CommandPulseFilter.allCases) { filter in
+                    filterButton(filter)
                 }
             }
         }
@@ -2481,14 +2531,14 @@ private struct CommandPriorityBoard: View {
                 }
                 Text(filter.title)
                     .font(AdminType.footnote.weight(isSelected ? .bold : .medium))
-                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 Text(value.formatted(.number.locale(Locale(identifier: isArabic ? "ar" : "en"))))
                     .font(AdminType.footnote.weight(.bold).monospacedDigit())
                     .contentTransition(reduceMotion ? .identity : .numericText())
             }
             .foregroundStyle(isSelected ? AdminSurface.primaryText : AdminCommandInk.secondary)
             .padding(.horizontal, 12)
-            .frame(minHeight: 40)
+            .frame(minWidth: 44, minHeight: 44)
             .background {
                 if isSelected {
                     Capsule()
@@ -2509,93 +2559,63 @@ private struct CommandPriorityBoard: View {
         .accessibilityIdentifier("\(prefix).pulse.filter.\(filter.rawValue)")
     }
 
-    private func sectionLabel(_ title: String) -> some View {
-        Text(title)
-            .font(AdminType.footnote.weight(.bold))
-            .foregroundStyle(AdminCommandInk.secondary)
-            .accessibilityAddTraits(.isHeader)
-            .padding(.top, 2)
-            .padding(.bottom, 1)
-    }
-
     private func decision(_ signal: AdminCommandOrbitSignal) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 8) {
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(signal.tier.tone.accent)
-                    .frame(width: 4, height: 34)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: queue.context(for: signal))
-                        .font(AdminType.footnote.weight(.semibold))
-                        .foregroundStyle(signal.tier.tone.color)
-                    Text(verbatim: signal.destination)
-                        .font(AdminType.subheadline.weight(.semibold))
-                        .foregroundStyle(AdminCommandInk.secondary)
+        let showsParcel = typeSize < .xxLarge && signal.id == "fulfillment"
+        let itemTitle = signal.title.isEmpty ? signal.destination : signal.title
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(Language.get("AdminShift_Next", alter: nil))
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                    Text(verbatim: itemTitle)
+                        .font(PPBrandFont.bold(size: 27, relativeTo: .title))
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("\(prefix).decision")
+                        .accessibilityAddTraits(.isHeader)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-
-                if signal.count > 0 {
-                    Text(signal.count.formatted(.number.locale(Locale(identifier: isArabic ? "ar" : "en"))))
-                        .font(AdminType.title.monospacedDigit())
-                        .foregroundStyle(signal.tier.tone.color)
-                        .contentTransition(reduceMotion ? .identity : .numericText())
-                        .accessibilityLabel(Language.get("AdminCommandCenter_Pulse_Count", alter: nil))
-                        .accessibilityValue("\(signal.count)")
-                } else {
-                    Image(systemName: signal.tier.tone.symbol)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(signal.tier.tone.color)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue([signal.destination, queue.context(for: signal)].joined(separator: ". "))
+                if showsParcel {
+                    AdminHomeParcel()
+                        .frame(width: tablet ? 110 : 96)
+                } else if !typeSize.isAccessibilitySize {
+                    Image(systemName: signal.homeSymbol.isEmpty ? signal.tier.tone.symbol : signal.homeSymbol)
+                        .font(.system(.largeTitle, weight: .medium))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .frame(minWidth: 46)
                         .accessibilityHidden(true)
                 }
             }
-
-            Text(verbatim: signal.title.isEmpty ? signal.destination : signal.title)
-                .font(tablet ? AdminType.title : AdminCommandTypography.decisionTitle)
-                .foregroundStyle(AdminSurface.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(reduceMotion ? .identity : .opacity)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("\(prefix).decision")
-
-            if !signal.detail.isEmpty {
-                Text(verbatim: signal.detail)
-                    .font(AdminType.callout)
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
+            .frame(minHeight: 83)
             Button { onOpen(signal) } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 9) {
                     Text(verbatim: signal.actionLabel)
-                        .font(AdminType.headline)
-                        .multilineTextAlignment(.leading)
+                        .font(AdminType.headlineBold)
                         .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
                     if !typeSize.isAccessibilitySize {
                         Image(systemName: "arrow.forward")
-                            .font(.system(.body).weight(.semibold))
-                            .flipsForRightToLeftLayoutDirection(true)
+                            .font(.body.weight(.semibold))
                             .accessibilityHidden(true)
                     }
                 }
                 .foregroundStyle(Color.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, minHeight: AdminCommandMetric.minimumActionHeight)
-                .background(signal.tier.tone.actionFill, in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(AdminSurface.primaryPressed, in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(CommandHeaderPressStyle())
+            .accessibilityHint(signal.detail)
             .accessibilityIdentifier(tablet ? "admin.command.home.ipad.primaryAction" : "admin.command.home.iphone.primaryAction")
         }
-        .padding(14)
-        .background(AdminSurface.control.opacity(0.48), in: RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
-                .strokeBorder(signal.tier.tone.accent.opacity(0.24), lineWidth: 1)
-        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous))
     }
 
     private var emptyFilterState: some View {
@@ -3110,19 +3130,13 @@ private struct CommandPOSHomePressStyle: ButtonStyle {
     }
 }
 
-private struct CommandPOSSectionWidthKey: PreferenceKey {
-    static var defaultValue: CGFloat { 0 }
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
 private struct CommandPOSDeck: View {
     var isRegular: Bool = false
     var isLandscape: Bool = false
     var containerWidth: CGFloat = 0
     let canOpenWantedPets: Bool
     let onRoute: (String) -> Void
+    let payments: CommandPaymentsDeliveryLaunchpad
 
     @ObservedObject private var branchStore = BranchContextStore.shared
     @StateObject private var telemetryStore = CommandPOSShiftTelemetryStore()
@@ -3130,10 +3144,39 @@ private struct CommandPOSDeck: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
-    @State private var measuredWidth: CGFloat = 0
-    @State private var isTelemetryExpanded: Bool? = nil
-    @State private var isSupportingActionsExpanded = false
+    @Environment(\.locale) private var locale
+    @State private var isTelemetryExpanded = false
+    @State private var isSupportingActionsExpanded = true
     @State private var showsQuickExpenseSheet = false
+
+    private struct Scope: Equatable {
+        let staffID: String
+        let branchID: String
+        let canSell: Bool
+        let canView: Bool
+        let canReadHistory: Bool
+        let canExpense: Bool
+
+        var hasBranch: Bool { !branchID.isEmpty }
+        var canRegister: Bool { hasBranch && (canSell || canView) }
+        var canRead: Bool { hasBranch && canReadHistory }
+    }
+
+    @State private var boundScope: Scope?
+    private var scope: Scope? {
+        guard let staff = branchStore.currentStaff, staff.isActive(),
+              let userID = Auth.auth().currentUser?.uid, userID == staff.uid else { return nil }
+        let branch = branchStore.activeBranch?.branchID.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let id = branch == "all_branches" ? "" : branch
+        func allowed(_ permission: String) -> Bool {
+            staff.hasPermission(permission, inBranch: id.isEmpty ? nil : id)
+        }
+        let sell = allowed("pos.sell")
+        let view = allowed("pos.view")
+        return Scope(staffID: userID, branchID: id, canSell: sell, canView: view,
+                     canReadHistory: view || sell || allowed("pos.history"),
+                     canExpense: !id.isEmpty && allowed("accounting.document.create"))
+    }
 
     private var currentBranchName: String {
         let name = branchStore.currentBranchDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -3141,291 +3184,350 @@ private struct CommandPOSDeck: View {
     }
 
     private var usesColumns: Bool {
-        isRegular && !dynamicTypeSize.isAccessibilitySize &&
-            (measuredWidth > 0 ? measuredWidth : containerWidth) >= 740
+        isRegular && !dynamicTypeSize.isAccessibilitySize && containerWidth >= 740
     }
 
-    private var showsDetails: Bool { isTelemetryExpanded ?? isRegular }
-    private var hasBranch: Bool { !telemetryStore.activeBranchID.isEmpty }
-    private var hasFigures: Bool { hasBranch && telemetryStore.lastFetchDate != nil }
-
-    private var posHeaderTitleBlock: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(CommandPOSHomeCopy.text("Title"))
-                .font(PPBrandFont.bold(24, relativeTo: .title2))
-                .foregroundStyle(AdminSurface.primaryText)
-                .accessibilityAddTraits(.isHeader)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Label(hasBranch ? currentBranchName : CommandPOSHomeCopy.text("BranchMissing"), systemImage: "building.2")
-                .font(AdminType.footnote)
-                .foregroundStyle(AdminSurface.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("home.pos.branchContext")
-        }
+    private func isCurrent(_ displayed: Scope) -> Bool {
+        displayed == scope && displayed == boundScope &&
+            displayed.branchID == (PPBranchContextManager.shared().activeBranch?.branchID ?? "")
     }
 
-    private var posRefreshButton: some View {
-        Button {
-            telemetryStore.manualRefresh()
-        } label: {
-            HStack(spacing: 6) {
-                if telemetryStore.isRefreshing {
-                    ProgressView().tint(CommandPOSHomeShortcutTheme.accent)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 15, weight: .semibold))
-                }
-                if isRegular && !dynamicTypeSize.isAccessibilitySize {
-                    Text(CommandPOSHomeCopy.text("Refresh"))
-                        .font(AdminType.footnoteBold)
-                }
+    // Changing staff or losing access must invalidate pending callbacks even if
+    // the branch ID itself has stayed the same.
+    private func synchronizeSales() {
+        let next = scope
+        if next != boundScope {
+            showsQuickExpenseSheet = false
+            isTelemetryExpanded = false
+            isSupportingActionsExpanded = true
+            telemetryStore.updateBranch(branchID: "")
+            telemetryStore.needsReloadOnNextAppearance = false
+            boundScope = next
+            if let next, next.canRead {
+                telemetryStore.updateBranch(branchID: next.branchID)
             }
-            .foregroundStyle(CommandPOSHomeShortcutTheme.accent)
-            .padding(.horizontal, 12)
-            .frame(minWidth: 44, minHeight: 44)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
-        }
-        .buttonStyle(CommandPOSHomePressStyle())
-        .disabled(telemetryStore.isRefreshing)
-        .accessibilityLabel(CommandPOSHomeCopy.text("Refresh"))
-        .accessibilityHint(CommandPOSHomeCopy.text("RefreshHint"))
-        .accessibilityIdentifier("home.pos.refreshButton")
-        .keyboardShortcut("r", modifiers: [.command, .shift])
-    }
-
-    @ViewBuilder
-    private var posHeaderView: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 8) {
-                posHeaderTitleBlock
-                HStack(alignment: .center, spacing: 8) {
-                    if let updatedAt = telemetryStore.lastFetchDate {
-                        updatedMetadata(updatedAt, alignment: .leading)
-                    }
-                    Spacer(minLength: 8)
-                    posRefreshButton
-                }
+        } else if let next, next.canRead, isCurrent(next) {
+            if let date = telemetryStore.lastFetchDate, !Calendar.current.isDateInToday(date) {
+                telemetryStore.markNeedsReloadOnAppearance()
             }
-        } else {
-            HStack(alignment: .center, spacing: 8) {
-                posHeaderTitleBlock
-                    .layoutPriority(1)
-
-                Spacer(minLength: 4)
-
-                HStack(alignment: .center, spacing: 8) {
-                    if let updatedAt = telemetryStore.lastFetchDate {
-                        updatedMetadata(updatedAt, alignment: .trailing)
-                    }
-                    posRefreshButton
-                }
-            }
-        }
-    }
-
-    private var slipHorizontalInset: CGFloat {
-        if dynamicTypeSize.isAccessibilitySize { return 5 }
-        return isRegular ? 11 : 9
-    }
-
-    private var registerSlipShape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            topLeadingRadius: 16,
-            bottomLeadingRadius: 0,
-            bottomTrailingRadius: 0,
-            topTrailingRadius: 16,
-            style: .continuous
-        )
-    }
-
-    private var registerConsole: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            registerLedger
-                .padding(.horizontal, slipHorizontalInset)
-                .padding(.bottom, -4)
-                .zIndex(0)
-            registerActions
-                .zIndex(1)
+            telemetryStore.handleHomeAppearance()
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            posHeaderView
-            if usesColumns {
-                HStack(alignment: .top, spacing: 12) {
-                    registerConsole
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    supportingActions.frame(maxWidth: .infinity, alignment: .leading)
-                }
-            } else {
-                registerConsole
-                supportingActions
+        VStack(alignment: .leading, spacing: isRegular ? 24 : 19) {
+            if let displayed = scope, displayed.canReadHistory {
+                registerLedger(displayed)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("home.pos.section")
             }
-        }
-        .padding(isRegular ? 18 : 12)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(AdminSurface.hairline.opacity(contrast == .increased ? 1 : 0.42), lineWidth: contrast == .increased ? 1.5 : 0.7)
-                .allowsHitTesting(false)
+            payments
+            if let displayed = scope, displayed.canRegister || displayed.canExpense || canOpenWantedPets {
+                supportingActions(displayed)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .multilineTextAlignment(.leading)
-        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        .environment(\.locale, Locale(identifier: Language.isRTL() ? "ar" : "en"))
-        .background {
-            GeometryReader { geometry in
-                Color.clear.preference(key: CommandPOSSectionWidthKey.self, value: geometry.size.width)
-            }
+        .onAppear { synchronizeSales() }
+        .onChange(of: scope) { _, _ in synchronizeSales() }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("AdminCommandCenterHomeDidAppearNotification")).receive(on: RunLoop.main)) { _ in
+            synchronizeSales()
         }
-        .onPreferenceChange(CommandPOSSectionWidthKey.self) { width in
-            if abs(measuredWidth - width) > 0.5 {
-                DispatchQueue.main.async {
-                    measuredWidth = width
-                }
-            }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification).receive(on: RunLoop.main)) { _ in
+            synchronizeSales()
         }
-        .onAppear {
-            DispatchQueue.main.async {
-                telemetryStore.updateBranch(branchID: branchStore.activeBranch?.branchID ?? "")
-                telemetryStore.handleHomeAppearance()
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("AdminCommandCenterHomeDidAppearNotification")).receive(on: RunLoop.main)) { _ in
-            DispatchQueue.main.async {
-                telemetryStore.handleHomeAppearance()
-            }
-        }
-        .onReceive(branchStore.$activeBranch) { branch in
-            DispatchQueue.main.async {
-                telemetryStore.updateBranch(branchID: branch?.branchID ?? "")
-            }
-        }
-        .onChange(of: showsQuickExpenseSheet) { isShowing in
-            if !isShowing {
-                DispatchQueue.main.async {
-                    telemetryStore.handleHomeAppearance()
-                }
-            }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            synchronizeSales()
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("PPAccountingDataDidChangeNotification")).receive(on: RunLoop.main)) { _ in
-            DispatchQueue.main.async {
-                telemetryStore.reload(forced: true)
+            guard let displayed = boundScope, displayed.canRead, isCurrent(displayed) else { return }
+            telemetryStore.needsReloadOnNextAppearance = false
+            telemetryStore.reload(forced: true)
+        }
+        .fullScreenCover(isPresented: $showsQuickExpenseSheet, onDismiss: synchronizeSales) {
+            if let displayed = boundScope, displayed.canExpense, isCurrent(displayed) {
+                CommandPOSQuickExpenseSheet(currentBranchName: currentBranchName, onRoute: onRoute)
             }
         }
-        .fullScreenCover(isPresented: $showsQuickExpenseSheet) {
-            CommandPOSQuickExpenseSheet(currentBranchName: currentBranchName, onRoute: onRoute)
+    }
+
+    private func hasFigures(_ displayed: Scope) -> Bool {
+        guard displayed.canRead, isCurrent(displayed),
+              telemetryStore.activeBranchID == displayed.branchID,
+              let date = telemetryStore.lastFetchDate else { return false }
+        return Calendar.current.isDateInToday(date)
+    }
+
+    private func registerLedger(_ displayed: Scope) -> some View {
+        let available = hasFigures(displayed)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 10) {
+                if available {
+                    Button {
+                        guard isCurrent(displayed) else { return }
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            isTelemetryExpanded.toggle()
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 5) {
+                                grossTitle
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(AdminSurface.secondaryText)
+                                    .rotationEffect(.degrees(isTelemetryExpanded ? 180 : 0))
+                                    .accessibilityHidden(true)
+                            }
+                            amount(telemetryStore.todaySalesTotal, large: true)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(CommandPOSHomePressStyle())
+                    .accessibilityLabel(CommandPOSHomeCopy.text("GrossToday"))
+                    .accessibilityValue(telemetryStore.formattedTodaySales + ", " + CommandPOSHomeCopy.text(isTelemetryExpanded ? "ExpandValue" : "CollapseValue"))
+                    .accessibilityHint(CommandPOSHomeCopy.text(isTelemetryExpanded ? "HideDetails" : "Details"))
+                    .accessibilityIdentifier("home.pos.salesDisclosure")
+                    .accessibilityAction(named: Text(CommandPOSHomeCopy.text("Refresh"))) { refreshSales(displayed) }
+                } else {
+                    grossTitle.frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if displayed.canRead {
+                    Button { openReceipts(displayed) } label: {
+                        Image(systemName: "receipt")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .frame(width: 44, height: 44)
+                            .background(AdminSurface.control, in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(CommandPOSHomePressStyle())
+                    .keyboardShortcut("h", modifiers: .command)
+                    .accessibilityLabel(CommandPOSHomeCopy.text("Receipts"))
+                    .accessibilityHint(CommandPOSHomeCopy.text("ReceiptsDetail"))
+                    .accessibilityIdentifier("home.pos.receipts")
+                }
+            }
+
+            sourceStatus(displayed, available: available)
+            if available {
+                if isTelemetryExpanded {
+                    salesDetails(displayed)
+                        .transition(.opacity)
+                } else {
+                    shiftSummary
+                }
+            }
+            if displayed.canRegister {
+                registerActions(displayed)
+            }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("home.pos.section")
+        .padding(.horizontal, 18)
+        .padding(.top, 17)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous))
+        .overlay {
+            if contrast == .increased {
+                RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous)
+                    .strokeBorder(AdminSurface.hairline, lineWidth: 1.25)
+                    .allowsHitTesting(false)
+            }
+        }
+        .background {
+            if displayed.canRead && !(available && isTelemetryExpanded) {
+                Button(CommandPOSHomeCopy.text("Refresh")) { refreshSales(displayed) }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
+            }
+        }
     }
 
-    // AXIOM OMEGA S5: minimal-control flat-bottom sales slip connected directly to the Start-a-Sale CTA.
-    private var registerLedger: some View {
-        let shape = registerSlipShape
-        return shiftSummary
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
-            .padding(.bottom, 16)
-            .background {
-                ZStack {
-                    shape.fill(AdminSurface.control)
-                    shape.fill(
-                        LinearGradient(
-                            colors: [
-                                CommandPOSHomeShortcutTheme.accent.opacity(colorScheme == .dark ? 0.14 : 0.09),
-                                .clear
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                }
-            }
-            .overlay {
-                if contrast == .increased {
-                    shape
-                        .strokeBorder(AdminSurface.primaryText.opacity(0.42), lineWidth: 1.15)
-                        .padding(.bottom, -1.5)
-                        .clipShape(shape)
-                        .allowsHitTesting(false)
-                }
-            }
-            .contentShape(shape)
-    }
-
-    private var posAccessBadge: some View {
-        Label(accessTitle, systemImage: telemetryStore.canSell ? "checkmark.circle" : (telemetryStore.canView ? "eye" : "lock"))
-            .font(PPBrandFont.medium(12, relativeTo: .caption))
-            .foregroundStyle(CommandPOSHomeShortcutTheme.registerInk.opacity(0.9))
+    private var grossTitle: some View {
+        Text(CommandPOSHomeCopy.text("GrossToday"))
+            .font(PPBrandFont.medium(14, relativeTo: .subheadline))
+            .foregroundStyle(AdminSurface.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 
-    private func startSaleButtonLabel(ctaShape: RoundedRectangle) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            if !dynamicTypeSize.isAccessibilitySize {
-                Image(systemName: "barcode.viewfinder")
-                    .font(.system(size: 30, weight: .medium))
-                    .symbolRenderingMode(.monochrome)
-                    .frame(width: 48, height: 48)
-                    .background(CommandPOSHomeShortcutTheme.registerInk.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    .accessibilityHidden(true)
+    private func amount(_ value: Double, large: Bool) -> some View {
+        let number = value.formatted(.number.locale(locale).precision(.fractionLength(value.rounded() == value ? 0 : 2)))
+        let digits = Text(verbatim: number)
+            .font(PPBrandFont.bold(large ? 33 : 18, relativeTo: large ? .largeTitle : .headline))
+            .foregroundStyle(AdminSurface.primaryText)
+            .monospacedDigit()
+        let currency = Text(verbatim: telemetryStore.currencySymbol)
+            .font(PPBrandFont.medium(large ? 16 : 12, relativeTo: large ? .body : .caption))
+            .foregroundStyle(AdminSurface.secondaryText)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: large ? 5 : 3) {
+                digits
+                currency
             }
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(CommandPOSHomeCopy.text(telemetryStore.canSell ? "StartSale" : "Browse"))
-                    .font(CommandPOSHomeShortcutTheme.registerFont)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(CommandPOSHomeCopy.text(telemetryStore.canSell ? "SaleCue" : "BrowseDetail"))
-                    .font(PPBrandFont.regular(14, relativeTo: .subheadline))
-                    .fixedSize(horizontal: false, vertical: true)
-                posAccessBadge
+            .fixedSize()
+            VStack(alignment: .leading, spacing: 2) {
+                digits
+                currency
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
 
-            if !dynamicTypeSize.isAccessibilitySize {
-                CommandPOSHomeShortcutArrow()
+    private var shiftSummary: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 10) {
+                tallyValue("AdminPOS_Metric_Receipts", count: telemetryStore.todayReceiptsCount)
+                Divider()
+                tallyValue("AdminPOS_Home_Average", count: nil)
+                Divider()
+                tallyValue("AdminPOS_Metric_Refunds", count: telemetryStore.refundsCount)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 10) {
+                tallyValue("AdminPOS_Metric_Receipts", count: telemetryStore.todayReceiptsCount)
+                tallyValue("AdminPOS_Home_Average", count: nil)
+                tallyValue("AdminPOS_Metric_Refunds", count: telemetryStore.refundsCount)
             }
         }
-        .foregroundStyle(CommandPOSHomeShortcutTheme.registerInk)
-        .padding(13)
-        .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-        .background(
-            LinearGradient(colors: [CommandPOSHomeShortcutTheme.registerSurface, CommandPOSHomeShortcutTheme.registerSurface.opacity(0.92)], startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: ctaShape
-        )
-        .contentShape(RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
     }
 
-    private var registerActions: some View {
-        let ctaShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return VStack(alignment: .leading, spacing: 6) {
-            Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                telemetryStore.markNeedsReloadOnAppearance()
-                onRoute("pos")
-            } label: {
-                startSaleButtonLabel(ctaShape: ctaShape)
+    // The source counts receipts with refunds. It does not return a refunded amount.
+    private func tallyValue(_ key: String, count: Int?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(Language.get(key, alter: nil))
+                .font(AdminType.footnote)
+                .foregroundStyle(AdminSurface.secondaryText)
+            if let count {
+                Text(verbatim: count.formatted(.number.locale(locale)))
+                    .font(PPBrandFont.bold(18, relativeTo: .headline))
+                    .foregroundStyle(AdminSurface.primaryText)
+                    .monospacedDigit()
+            } else if telemetryStore.todayReceiptsCount > 0 {
+                amount(telemetryStore.averageOrderValue, large: false)
+            } else {
+                Text(verbatim: "—").foregroundStyle(AdminSurface.secondaryText)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func refreshSales(_ displayed: Scope) {
+        guard displayed.canRead, isCurrent(displayed), !telemetryStore.isRefreshing else { return }
+        if case .error = telemetryStore.state {
+            telemetryStore.retry()
+        } else {
+            telemetryStore.manualRefresh()
+        }
+    }
+
+    private func salesDetails(_ displayed: Scope) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            CommandPOSHomeFigures(telemetryStore: telemetryStore, usesColumns: usesColumns)
+            Text(CommandPOSHomeCopy.text("HistoryScope"))
+                .font(AdminType.footnote)
+                .foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(currentBranchName)
+                        .font(AdminType.footnoteBold)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .accessibilityIdentifier("home.pos.branchContext")
+                    if let updated = telemetryStore.lastFetchDate {
+                        updatedMetadata(updated, alignment: .leading)
+                    }
+                }
+                Spacer(minLength: 4)
+                Button { refreshSales(displayed) } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(CommandPOSHomeShortcutTheme.accent)
+                        .frame(width: 44, height: 44)
+                        .background(AdminSurface.control, in: Circle())
+                }
+                .buttonStyle(CommandPOSHomePressStyle())
+                .disabled(telemetryStore.isRefreshing)
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .accessibilityLabel(CommandPOSHomeCopy.text("Refresh"))
+                .accessibilityHint(CommandPOSHomeCopy.text("RefreshHint"))
+                .accessibilityIdentifier("home.pos.refreshButton")
+            }
+        }
+    }
+
+    @ViewBuilder private func sourceStatus(_ displayed: Scope, available: Bool) -> some View {
+        if !displayed.hasBranch {
+            statusText(CommandPOSHomeCopy.text("BranchMissing"), symbol: "building.2", isError: false)
+                .accessibilityIdentifier("home.pos.branchContext")
+        } else if !isCurrent(displayed) || telemetryStore.isRefreshing || telemetryStore.state == .loading {
+            HStack(spacing: 8) {
+                ProgressView().accessibilityHidden(true)
+                Text(CommandPOSHomeCopy.text("Loading"))
+                    .font(AdminType.footnote)
+                    .foregroundStyle(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else if case .error = telemetryStore.state {
+            VStack(alignment: .leading, spacing: 5) {
+                statusText(CommandPOSHomeCopy.text("Error"), symbol: "exclamationmark.circle", isError: true)
+                if available {
+                    Text(CommandPOSHomeCopy.text("Retained"))
+                        .font(AdminType.footnote)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button { refreshSales(displayed) } label: {
+                    Label(CommandPOSHomeCopy.text("Refresh"), systemImage: "arrow.clockwise")
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(CommandPOSHomeShortcutTheme.accent)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(CommandPOSHomePressStyle())
+                .accessibilityIdentifier("home.pos.retry")
+            }
+        } else if telemetryStore.state == .zero {
+            statusText(CommandPOSHomeCopy.text("Empty"), symbol: "tray", isError: false)
+        }
+    }
+
+    private func openRegister(_ displayed: Scope) {
+        guard displayed.canRegister, isCurrent(displayed),
+              telemetryStore.canSell || telemetryStore.canView else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        telemetryStore.markNeedsReloadOnAppearance()
+        onRoute("pos")
+    }
+
+    private func registerActions(_ displayed: Scope) -> some View {
+        let title = CommandPOSHomeCopy.text(displayed.canSell ? "StartSale" : "Browse")
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        let layout = usesColumns ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 6))
+        return layout {
+            Button { openRegister(displayed) } label: {
+                Label(title, systemImage: displayed.canSell ? "barcode.viewfinder" : "cart")
+                    .font(AdminType.headline)
+                    .foregroundStyle(CommandPOSHomeShortcutTheme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(CommandPOSHomeShortcutTheme.accent.opacity(colorScheme == .dark ? 0.15 : 0.075), in: shape)
+                    .contentShape(shape)
             }
             .buttonStyle(CommandPOSHomePressStyle())
-            .background {
-                ctaShape.fill(AdminSurface.surface)
-            }
             .keyboardShortcut("n", modifiers: .command)
-            .accessibilityLabel(CommandPOSHomeCopy.text(telemetryStore.canSell ? "StartSale" : "Browse"))
-            .accessibilityValue(accessTitle)
-            .accessibilityHint(CommandPOSHomeCopy.text("StartHint"))
+            .accessibilityLabel(title)
+            .accessibilityValue(CommandPOSHomeCopy.text(displayed.canSell ? "Ready" : "ViewOnly"))
+            .accessibilityHint(CommandPOSHomeCopy.text(displayed.canSell ? "StartHint" : "BrowseDetail"))
             .accessibilityIdentifier(isRegular ? "admin.command.pos.card" : "home.pos.startSale")
 
-            if isRegular {
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    telemetryStore.markNeedsReloadOnAppearance()
-                    onRoute("pos")
-                } label: {
+            if UIDevice.current.userInterfaceIdiom == .pad || isRegular {
+                Button { openRegister(displayed) } label: {
                     Label(CommandPOSHomeCopy.text("QuickScan"), systemImage: "viewfinder")
                         .font(AdminType.subheadlineBold)
                         .foregroundStyle(CommandPOSHomeShortcutTheme.accent)
@@ -3442,93 +3544,48 @@ private struct CommandPOSDeck: View {
         }
     }
 
-    private var accessTitle: String {
-        if telemetryStore.canSell { return CommandPOSHomeCopy.text("Ready") }
-        if telemetryStore.canView { return CommandPOSHomeCopy.text("ViewOnly") }
-        return CommandPOSHomeCopy.text("Restricted")
-    }
-
-    private var fadedHorizontalSeparator: some View {
-        Rectangle()
-            .fill(
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: CommandPOSHomeShortcutTheme.border.opacity(contrast == .increased ? 0.8 : 0.5), location: 0.12),
-                        .init(color: CommandPOSHomeShortcutTheme.border.opacity(contrast == .increased ? 0.8 : 0.5), location: 0.88),
-                        .init(color: .clear, location: 1.0)
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
-            .frame(height: 1)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    private var fadedVerticalSeparator: some View {
-        Rectangle()
-            .fill(
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: CommandPOSHomeShortcutTheme.border.opacity(contrast == .increased ? 0.8 : 0.5), location: 0.14),
-                        .init(color: CommandPOSHomeShortcutTheme.border.opacity(contrast == .increased ? 0.8 : 0.5), location: 0.86),
-                        .init(color: .clear, location: 1.0)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-            .frame(width: 1)
-            .frame(maxHeight: .infinity)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    private func openReceipts() {
+    private func openReceipts(_ displayed: Scope) {
+        guard displayed.canRead, isCurrent(displayed) else { return }
         telemetryStore.markNeedsReloadOnAppearance()
         onRoute("posHistory")
     }
 
-    private func openProforma() {
+    private func openProforma(_ displayed: Scope) {
+        guard displayed.canRegister, isCurrent(displayed) else { return }
         telemetryStore.markNeedsReloadOnAppearance()
         onRoute("proformaInvoices")
     }
 
-    private func presentQuickExpense() {
+    private func presentQuickExpense(_ displayed: Scope) {
+        guard displayed.canExpense, isCurrent(displayed) else { return }
         telemetryStore.markNeedsReloadOnAppearance()
         showsQuickExpenseSheet = true
     }
 
-    private var activeSupportingActions: [AnyView] {
+    private func activeSupportingActions(_ displayed: Scope) -> [AnyView] {
         var actions: [AnyView] = []
-        actions.append(AnyView(
-            CommandPOSHomeAction(title: CommandPOSHomeCopy.text("Receipts"),
-                                 detail: CommandPOSHomeCopy.text("ReceiptsDetail"),
-                                 symbol: "doc.text.magnifyingglass", identifier: "home.pos.receipts",
-                                 action: openReceipts)
-        ))
-        if telemetryStore.canView || telemetryStore.canSell {
+        if displayed.canRegister {
             actions.append(AnyView(
                 CommandPOSHomeAction(title: Language.get("Proforma_Title", alter: nil),
                                      detail: Language.get("Proforma_Subtitle", alter: nil),
                                      symbol: "doc.text", identifier: "home.pos.proforma",
-                                     action: openProforma)
+                                     action: { openProforma(displayed) })
             ))
         }
-        actions.append(AnyView(
-            CommandPOSHomeAction(title: CommandPOSHomeCopy.text("Expense"),
-                                 detail: CommandPOSHomeCopy.text("ExpenseDetail"),
-                                 symbol: "plus.circle", identifier: "home.pos.expense",
-                                 action: presentQuickExpense)
-        ))
+        if displayed.canExpense {
+            actions.append(AnyView(
+                CommandPOSHomeAction(title: CommandPOSHomeCopy.text("Expense"),
+                                     detail: CommandPOSHomeCopy.text("ExpenseDetail"),
+                                     symbol: "plus.circle", identifier: "home.pos.expense",
+                                     action: { presentQuickExpense(displayed) })
+            ))
+        }
         if canOpenWantedPets {
             actions.append(AnyView(
                 CommandPOSHomeAction(title: CommandPOSHomeCopy.text("Wanted"),
                                      detail: CommandPOSHomeCopy.text("WantedDetail"),
                                      symbol: "pawprint", identifier: "pos.wantedPets.entry") {
+                    guard canOpenWantedPets, isCurrent(displayed) else { return }
                     telemetryStore.markNeedsReloadOnAppearance()
                     onRoute("wantedPets")
                 }
@@ -3538,63 +3595,42 @@ private struct CommandPOSDeck: View {
         return actions
     }
 
-    // Keep the original hardware-keyboard shortcuts registered even while the
-    // visual action grid is collapsed and removed from the accessibility tree.
-    private var supportingActionKeyboardShortcuts: some View {
-        HStack(spacing: 0) {
-            Button(action: openReceipts) { Text(CommandPOSHomeCopy.text("Receipts")) }
-                .keyboardShortcut("h", modifiers: .command)
-            if telemetryStore.canView || telemetryStore.canSell {
-                Button(action: openProforma) { Text(Language.get("Proforma_Title", alter: nil)) }
-                    .keyboardShortcut("p", modifiers: [.command, .shift])
-            }
-            Button(action: presentQuickExpense) { Text(CommandPOSHomeCopy.text("Expense")) }
-                .keyboardShortcut("e", modifiers: .command)
-        }
-        .frame(width: 0, height: 0)
-        .opacity(0)
-        .accessibilityHidden(true)
-    }
-
-    private var supportingActions: some View {
-        let actions = activeSupportingActions
+    private func supportingActions(_ displayed: Scope) -> some View {
+        let actions = activeSupportingActions(displayed)
+        let layout = dynamicTypeSize.isAccessibilitySize ?
+            AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) :
+            AnyLayout(HStackLayout(spacing: 8))
         return VStack(alignment: .leading, spacing: 8) {
             Button {
-                let toggle = { isSupportingActionsExpanded.toggle() }
-                if reduceMotion {
-                    toggle()
-                } else {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88), toggle)
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    isSupportingActionsExpanded.toggle()
                 }
             } label: {
                 HStack(spacing: 10) {
-                    Text(CommandPOSHomeCopy.text("MoreActions"))
-                        .font(AdminType.calloutBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 4)
-                    Text(String(format: CommandPOSHomeCopy.text("ActionsAvailableFormat"), actions.count))
-                        .font(AdminType.footnote)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize()
-                    Image(systemName: isSupportingActionsExpanded ? "chevron.up" : "chevron.down")
+                    layout {
+                        Text(CommandPOSHomeCopy.text("MoreActions"))
+                            .font(AdminType.calloutBold)
+                            .foregroundStyle(AdminSurface.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 4) }
+                        Text(String(format: CommandPOSHomeCopy.text("ActionsAvailableFormat"), actions.count))
+                            .font(AdminType.footnote)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                            .monospacedDigit()
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.down")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(CommandPOSHomeShortcutTheme.accent)
-                        .frame(width: 24, height: 24)
+                        .rotationEffect(.degrees(isSupportingActionsExpanded ? 180 : 0))
+                        .foregroundStyle(AdminSurface.secondaryText)
                         .accessibilityHidden(true)
                 }
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(AdminSurface.hairline.opacity(contrast == .increased ? 1 : 0.55), lineWidth: contrast == .increased ? 1.25 : 0.7)
-                        .allowsHitTesting(false)
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
+                .contentShape(Rectangle())
             }
             .buttonStyle(CommandPOSHomePressStyle())
             .accessibilityLabel(CommandPOSHomeCopy.text("MoreActions"))
@@ -3603,135 +3639,28 @@ private struct CommandPOSDeck: View {
             .accessibilityIdentifier("home.pos.supportingActionsDisclosure")
 
             if isSupportingActionsExpanded {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
-                    ForEach(0..<actions.count, id: \.self) { index in
+                let count = dynamicTypeSize.isAccessibilitySize ? 1 : min(actions.count, usesColumns ? 3 : 2)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: max(1, count)), spacing: 8) {
+                    ForEach(actions.indices, id: \.self) { index in
                         actions[index]
                     }
                 }
                 .accessibilityElement(children: .contain)
-                .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
-            }
-
-            supportingActionKeyboardShortcuts
-        }
-    }
-
-    private var showsSourceStatus: Bool {
-        if !hasBranch || telemetryStore.isRefreshing || telemetryStore.state == .zero {
-            return true
-        }
-        if case .error = telemetryStore.state {
-            return true
-        }
-        return false
-    }
-
-    private var shiftSummary: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86)) {
-                    isTelemetryExpanded = !showsDetails
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .top, spacing: 8) {
-                        shiftHeading
-                        Spacer(minLength: 0)
-                        disclosureIcon
-                    }
-                    shiftTotal
-                }
-                .padding(.vertical, 2)
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(CommandPOSHomePressStyle())
-            .accessibilityLabel(CommandPOSHomeCopy.text(showsDetails ? "HideDetails" : "Details"))
-            .accessibilityValue(CommandPOSHomeCopy.text(showsDetails ? "ExpandValue" : "CollapseValue") +
-                                (hasFigures ? ", " + telemetryStore.formattedTodaySales : ""))
-            .accessibilityIdentifier("home.pos.salesDisclosure")
-
-            if showsSourceStatus {
-                sourceStatus
-            }
-            if showsDetails && hasFigures {
-                VStack(spacing: 16) {
-                    rule
-                    CommandPOSHomeFigures(telemetryStore: telemetryStore, usesColumns: usesColumns)
-                }
-                .padding(.top, 8)
                 .transition(.opacity)
             }
         }
-    }
-
-    private var shiftHeading: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(Language.get("AdminPOS_TodaySales_Title", alter: ""))
-                .font(AdminType.footnoteBold)
-                .foregroundStyle(AdminSurface.primaryText)
-            if hasFigures {
-                HStack(spacing: 5) {
-                    Text(String(telemetryStore.todayReceiptsCount))
-                        .monospacedDigit()
-                        .environment(\.layoutDirection, .leftToRight)
-                    Text(Language.get("AdminPOS_Metric_Receipts", alter: ""))
+        .background {
+            HStack(spacing: 0) {
+                if displayed.canRegister {
+                    Button(Language.get("Proforma_Title", alter: nil)) { openProforma(displayed) }
+                        .keyboardShortcut("p", modifiers: [.command, .shift])
                 }
-                .font(AdminType.caption)
-                .foregroundStyle(AdminSurface.secondaryText)
+                if displayed.canExpense {
+                    Button(CommandPOSHomeCopy.text("Expense")) { presentQuickExpense(displayed) }
+                        .keyboardShortcut("e", modifiers: .command)
+                }
             }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    @ViewBuilder private var shiftTotal: some View {
-        if hasFigures {
-            Text(telemetryStore.formattedTodaySales)
-                .font(PPBrandFont.bold(32, relativeTo: .largeTitle))
-                .foregroundStyle(AdminSurface.primaryText)
-                .monospacedDigit()
-                .environment(\.layoutDirection, .leftToRight)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var disclosureIcon: some View {
-        Image(systemName: "chevron.down")
-            .font(.system(size: 12, weight: .semibold))
-            .rotationEffect(.degrees(showsDetails ? 180 : 0))
-            .foregroundStyle(CommandPOSHomeShortcutTheme.accent)
-            .frame(width: 32, height: 32)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var sourceStatus: some View {
-        if !hasBranch {
-            statusText(CommandPOSHomeCopy.text("BranchMissing"), symbol: "building.2", isError: false)
-        } else if telemetryStore.isRefreshing {
-            statusText(CommandPOSHomeCopy.text("Loading"), symbol: "arrow.clockwise", isError: false)
-        } else if case .error = telemetryStore.state {
-            statusText(CommandPOSHomeCopy.text("Error"), symbol: "exclamationmark.circle", isError: true)
-            if hasFigures {
-                Text(CommandPOSHomeCopy.text("Retained"))
-                    .font(AdminType.footnote)
-                    .foregroundStyle(AdminSurface.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Button { telemetryStore.retry() } label: {
-                Label(CommandPOSHomeCopy.text("Refresh"), systemImage: "arrow.clockwise")
-                    .font(AdminType.subheadlineBold)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .frame(minHeight: 44)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(CommandPOSHomePressStyle())
-            .accessibilityIdentifier("home.pos.retry")
-        } else if telemetryStore.state == .zero {
-            statusText(CommandPOSHomeCopy.text("Empty"), symbol: "tray", isError: false)
+            .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
         }
     }
 
@@ -3768,9 +3697,6 @@ private struct CommandPOSDeck: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var rule: some View {
-        Rectangle().fill(AdminSurface.hairline).frame(height: 1).accessibilityHidden(true)
-    }
 }
 
 private struct CommandPOSHomeAction: View {
@@ -5605,424 +5531,162 @@ private struct CommandStockDeck: View {
     let onRoute: (String) -> Void
 
     @ObservedObject private var branchStore = BranchContextStore.shared
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.locale) private var locale
 
-    // The live signal projection exposes category-specific low-stock counts for
-    // accessories and pharmacy. Never reuse one category's count as another's.
-    private var accessoriesSignal: AdminCommandOrbitSignal? {
-        signals.first { $0.id.contains("accessor") }
+    private var singleColumn: Bool {
+        typeSize.isAccessibilitySize || (containerWidth > 0 && containerWidth < 280)
     }
 
-    private var medicinesSignal: AdminCommandOrbitSignal? {
-        signals.first {
-            $0.id.contains("medicine") || $0.id.contains("pharmacy") || $0.id.contains("drug")
-        }
-    }
-
-    private func lowStockCount(_ signal: AdminCommandOrbitSignal?) -> Int? {
-        guard let count = signal?.count, count > 0 else { return nil }
-        return count
-    }
-
-    private var currentBranchName: String {
+    private var branchName: String {
         let name = branchStore.currentBranchDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !name.isEmpty ? name : Language.get("Branch_Scope_Active", alter: "الفرع الحالي")
+        return name.isEmpty ? Language.get("Branch_Scope_Active", alter: "الفرع الحالي") : name
     }
 
-    private var lowStockLabel: String {
-        Language.get("Stock_LowStock_Label", alter: "مخزون منخفض")
+    private var accessories: String {
+        Language.get("Stock_Accessories_Title", alter: "المخزون والإكسسوارات")
     }
 
-    private var heroColumnWidth: CGFloat {
-        let proposed = containerWidth > 0 ? containerWidth * 0.34 : 232
-        return min(max(proposed, 232), isLandscape ? 300 : 268)
+    private var medicines: String {
+        Language.get("Stock_Medicines_Title", alter: "الأدوية ومنتجات العناية")
+    }
+
+    // These two signals report shortages, never the total number of catalog entries.
+    private var shortages: [AdminCommandOrbitSignal] {
+        ["accessories", "pharmacy"].compactMap { area in
+            signals.first { $0.id == area && $0.count > 0 }
+        }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: isRegular)) {
-            AdminSectionHeader(
-                title: Language.get("Stock_Section_Title", alter: "المخزون والكتالوج"),
-                subtitle: Language.get("Stock_Section_Subtitle", alter: "اختر القسم الذي تريد إدارته في هذا الفرع"),
-                eyebrow: Language.get("Stock_SectionEyebrow", alter: "المخزون والكتالوج"),
-                symbol: "shippingbox.fill",
-                themeColor: AdminSurface.primary,
-                state: .normal,
-                isRegular: isRegular
-            ) {
-                branchScopePill
-            }
+        let pair = singleColumn
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        let alerts = shortages
+        VStack(alignment: .leading, spacing: 10) {
+            CommandHomeHeading(title: Language.get("Stock_Section_Title", alter: "المخزون والكتالوج"))
+                .accessibilityValue(Text(branchName))
 
-            stockSurface
+            pair {
+                tile("stockSector:livePets", symbol: "pawprint",
+                     title: Language.get("Stock_LivePets_Title", alter: "الحيوانات الحية"),
+                     detail: Language.get("Stock_LivePets_Subtitle", alter: "الطيور، القطط، الكلاب، السجلات والشرائح"))
+                tile("stockSector:accessories", symbol: "bag", title: accessories,
+                     detail: Language.get("Stock_Accessories_Subtitle", alter: "الأطواق، الألعاب، ومستلزمات العناية والرعاية"))
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            pair {
+                tile("stockSector:food", symbol: "cart",
+                     title: Language.get("Stock_Food_Title", alter: "الأغذية والتغذية"),
+                     detail: Language.get("Stock_Food_Subtitle", alter: "الأغذية الجافة، الرطبة، المكملات والمكافآت"))
+                tile("stockSector:medicines", symbol: "heart", title: medicines,
+                     detail: Language.get("Stock_Medicines_Subtitle", alter: "الأدوية ومستحضرات العناية، الوصفات، والتشغيلات والصلاحية"))
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            if !alerts.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(alerts) { signal in
+                        if signal.id != alerts.first?.id {
+                            Divider().overlay(AdminSurface.hairline).padding(.leading, 50)
+                        }
+                        shortageRow(signal)
+                    }
+                }
+                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous))
+            }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
 
-    private var branchScopePill: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "building.2")
-                .font(.system(size: 10.5, weight: .semibold))
-                .accessibilityHidden(true)
-
-            Text(currentBranchName)
-                .font(Font.custom("Beiruti-Medium", size: 11, relativeTo: .caption))
-                .lineLimit(1)
-                .truncationMode(.tail)
-        }
-        .foregroundStyle(AdminCommandInk.secondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .frame(maxWidth: isRegular ? 190 : 142, alignment: .trailing)
-        .background(
-            Color(uiColor: .ppBackgroundSecondary),
-            in: Capsule(style: .continuous)
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.7), lineWidth: 0.6)
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(Language.get("Stock_Branch_Context", alter: "الفرع الحالي")))
-        .accessibilityValue(Text(currentBranchName))
-    }
-
-    private var stockSurface: some View {
-        Group {
-            if isRegular {
-                HStack(alignment: .center, spacing: 14) {
-                    livePetsFeature(isRegular: true)
-                        .frame(width: heroColumnWidth)
-
-                    Rectangle()
-                        .fill(Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.8 : 0.72))
-                        .frame(width: 0.7)
-                        .padding(.vertical, 12)
-                        .accessibilityHidden(true)
-
-                    categoryIndex
-                        .frame(maxWidth: .infinity, minHeight: 344, alignment: .center)
-                        .padding(.vertical, 8)
-                }
-            } else {
-                VStack(spacing: 8) {
-                    livePetsFeature(isRegular: false)
-
-                    Rectangle()
-                        .fill(Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.8 : 0.72))
-                        .frame(height: 0.7)
-                        .padding(.horizontal, 12)
-                        .accessibilityHidden(true)
-
-                    categoryIndex
-                }
-            }
-        }
-        .padding(12)
-        .background(
-            Color(uiColor: .ppElevatedSurface),
-            in: RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: CommandCorner.container, style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.9 : 0.72), lineWidth: 0.75)
-        )
-        .frame(maxWidth: .infinity)
-    }
-
-    private func livePetsFeature(isRegular: Bool) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            onRoute("stockSector:livePets")
-        } label: {
-            Group {
-                if isRegular {
-                    VStack(alignment: .leading, spacing: 14) {
-                        livePetsAnimation
-                            .frame(width: 176, height: 176)
-                            .frame(maxWidth: .infinity)
-
-                        livePetsCopy
-
-                        Spacer(minLength: 4)
-
-                        HStack {
-                            Spacer(minLength: 0)
-                            Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(AdminSurface.primary)
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, minHeight: 344, alignment: .topLeading)
-                } else {
-                    HStack(spacing: 12) {
-                        livePetsAnimation
-                            .frame(width: 128, height: 128)
-
-                        livePetsCopy
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(AdminSurface.primary)
-                            .padding(.horizontal, 2)
-                            .accessibilityHidden(true)
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, minHeight: 148)
-                }
-            }
-            .background(
-                AdminSurface.primary.opacity(colorScheme == .dark ? 0.14 : 0.065),
-                in: RoundedRectangle(cornerRadius: CommandCorner.hero, style: .continuous)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: CommandCorner.hero, style: .continuous))
-        }
-        .buttonStyle(
-            CommandStockCardPressStyle(
-                cornerRadius: CommandCorner.hero,
-                reduceMotion: reduceMotion
-            )
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            Text(Language.get("Stock_LivePets_Title", alter: "الحيوانات الحية"))
-        )
-        .accessibilityValue(
-            Text(Language.get("Stock_LivePets_Subtitle", alter: "الطيور، القطط، الكلاب، السجلات والشرائح"))
-        )
-        .accessibilityHint(
-            Text(Language.get("Stock_OpenCategory_Hint", alter: "افتح قسم المخزون هذا"))
-        )
-    }
-
-    private var livePetsCopy: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(AdminSurface.primary)
-                    .frame(width: 5, height: 5)
-
-                Text(Language.get("Stock_Category_LivePets", alter: "حيوانات حية"))
-                    .font(Font.custom("Beiruti-Bold", size: 10.5, relativeTo: .caption2))
-                    .foregroundStyle(AdminSurface.primary)
-            }
-
-            Text(Language.get("Stock_LivePets_Title", alter: "الحيوانات الحية"))
-                .font(Font.custom("Beiruti-Bold", size: 18, relativeTo: .headline))
-                .foregroundStyle(AdminSurface.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text(Language.get("Stock_LivePets_Subtitle", alter: "الطيور، القطط، الكلاب، السجلات والشرائح"))
-                .font(Font.custom("Beiruti-Regular", size: 12.5, relativeTo: .subheadline))
-                .foregroundStyle(AdminCommandInk.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Existing Loader cat Firebase Lottie, kept at its original loop and speed.
-    /// The static paw remains visible during remote loading or when Reduce Motion is enabled.
-    private var livePetsAnimation: some View {
-        GeometryReader { proxy in
-            let available = min(proxy.size.width, proxy.size.height)
-            let cap: CGFloat = isRegular ? 92 : 64
-            let baseSize = max(30, min(available / 1.5, cap))
-            let lottieSize = baseSize * 3.25
-
-            ZStack {
-                Circle()
-                    .fill(AdminSurface.primary.opacity(colorScheme == .dark ? 0.17 : 0.10))
-                    .frame(width: baseSize * 1.4, height: baseSize * 1.4)
-
-                Image(systemName: "pawprint.fill")
-                    .font(.system(size: max(25, baseSize * 0.58), weight: .semibold))
-                    .foregroundStyle(AdminSurface.primary.opacity(reduceMotion ? 0.82 : 0.18))
-
-                if !reduceMotion {
-                    PPLottieFirebaseView(
-                        fileName: "Loader cat",
-                        loop: true,
-                        speed: 0.35,
-                        contentMode: .scaleAspectFit
-                    )
-                    .frame(width: lottieSize, height: lottieSize)
-                    .offset(y: -4)
-                    .allowsHitTesting(false)
-                }
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .clipped()
-        }
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
-    }
-
-    private var categoryIndex: some View {
-        VStack(spacing: 0) {
-            categoryRow(
-                title: Language.get("Stock_Accessories_Title", alter: "المخزون والإكسسوارات"),
-                subtitle: Language.get("Stock_Accessories_Subtitle", alter: "الأطواق، الألعاب، ومستلزمات العناية والرعاية"),
-                symbol: "archivebox.fill",
-                lowStockCount: lowStockCount(accessoriesSignal),
-                route: "stockSector:accessories"
-            )
-
-            categoryDivider
-
-            categoryRow(
-                title: Language.get("Stock_Food_Title", alter: "الأغذية والتغذية"),
-                subtitle: Language.get("Stock_Food_Subtitle", alter: "الأغذية الجافة، الرطبة، المكملات والمكافآت"),
-                symbol: "leaf.fill",
-                lowStockCount: nil,
-                route: "stockSector:food"
-            )
-
-            categoryDivider
-
-            categoryRow(
-                title: Language.get("Stock_Medicines_Title", alter: "الأدوية ومنتجات العناية"),
-                subtitle: Language.get("Stock_Medicines_Subtitle", alter: "الأدوية ومستحضرات العناية، الوصفات، والتشغيلات والصلاحية"),
-                symbol: "cross.case.fill",
-                lowStockCount: lowStockCount(medicinesSignal),
-                route: "stockSector:medicines"
-            )
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var categoryDivider: some View {
-        Rectangle()
-            .fill(Color(uiColor: .ppSurfaceBorder).opacity(colorScheme == .dark ? 0.78 : 0.66))
-            .frame(height: 0.65)
-            .padding(.leading, 58)
-            .padding(.vertical, 2)
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private func lowStockIndicator(_ count: Int?) -> some View {
-        if let count = count, count > 0 {
-            HStack(spacing: 4) {
-                Text(count.formatted(.number))
-                    .font(.caption2.weight(.bold).monospacedDigit())
-
-                Text(lowStockLabel)
-                    .font(Font.custom("Beiruti-Bold", size: 10.5, relativeTo: .caption2))
-            }
-            .foregroundStyle(Color(uiColor: .ppWarning))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(
-                Color(uiColor: .ppWarning).opacity(colorScheme == .dark ? 0.16 : 0.10),
-                in: Capsule(style: .continuous)
-            )
-            .fixedSize()
-        }
-    }
-
-    private func categoryRow(
-        title: String,
-        subtitle: String,
-        symbol: String,
-        lowStockCount: Int?,
-        route: String
-    ) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    private func open(_ route: String) -> () -> Void {
+        let branchID = branchStore.activeBranch?.branchID
+        return {
+            guard branchID == branchStore.activeBranch?.branchID else { return }
             onRoute(route)
-        } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous)
-                        .fill(AdminSurface.primary.opacity(colorScheme == .dark ? 0.15 : 0.075))
-
-                    Image(systemName: symbol)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AdminSurface.primary)
-                        .symbolRenderingMode(.hierarchical)
-                }
-                .frame(width: 44, height: 44)
-                .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(title)
-                            .font(Font.custom("Beiruti-Bold", size: 15, relativeTo: .headline))
-                            .foregroundStyle(AdminSurface.primaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .layoutPriority(1)
-
-                        Spacer(minLength: 0)
-
-                        lowStockIndicator(lowStockCount)
-                    }
-
-                    Text(subtitle)
-                        .font(Font.custom("Beiruti-Regular", size: 12, relativeTo: .caption))
-                        .foregroundStyle(AdminCommandInk.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(AdminCommandInk.secondary.opacity(0.72))
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, minHeight: isRegular ? 84 : 72)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(
-            CommandStockCardPressStyle(
-                cornerRadius: CommandCorner.tile,
-                reduceMotion: reduceMotion
-            )
-        )
+    }
+
+    private func tile(_ sector: String, symbol: String, title: String, detail: String) -> some View {
+        let layout = singleColumn
+            ? AnyLayout(HStackLayout(spacing: 12))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+        let shape = RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
+        return Button(action: open(sector)) {
+            layout {
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: .regular))
+                    .frame(width: 22, height: 22)
+                    .accessibilityHidden(true)
+                if !singleColumn { Spacer(minLength: 0) }
+                Text(title)
+                    .font(AdminType.subheadlineBold)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(AdminSurface.primaryText)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, minHeight: singleColumn ? 60 : 94, maxHeight: .infinity, alignment: .leading)
+            .background(AdminSurface.surface, in: shape)
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(title))
-        .accessibilityValue(
-            Text(
-                lowStockCount.map { $0.formatted(.number) + " " + lowStockLabel } ?? subtitle
-            )
-        )
-        .accessibilityHint(
-            Text(Language.get("Stock_OpenCategory_Hint", alter: "افتح قسم المخزون هذا"))
-        )
-    }
-}
-
-private struct CommandStockCardPressStyle: ButtonStyle {
-    let cornerRadius: CGFloat
-    let reduceMotion: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(
-                configuration.isPressed && !reduceMotion && UIDevice.current.userInterfaceIdiom != .pad
-                    ? 0.992
-                    : 1
-            )
-            .opacity(configuration.isPressed ? 0.9 : 1)
-            .background(
-                configuration.isPressed
-                    ? Color(uiColor: .ppPrimaryShiner).opacity(0.26)
-                    : Color.clear,
-                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            )
-            .animation(
-                reduceMotion ? nil : .easeOut(duration: 0.14),
-                value: configuration.isPressed
-            )
+        .accessibilityValue(Text(detail))
+        .accessibilityHint(Text(Language.get("Stock_OpenCategory_Hint", alter: "افتح قسم المخزون هذا")))
+        .accessibilityIdentifier("admin.command.stock.\(sector)")
     }
 
+    private func shortageRow(_ signal: AdminCommandOrbitSignal) -> some View {
+        let pharmacy = signal.id == "pharmacy"
+        let sector = pharmacy ? "stockSector:medicines" : "stockSector:accessories"
+        let title = Language.get("Stock_LowStock_Label", alter: "مخزون منخفض")
+        let category = pharmacy ? medicines : accessories
+        let count = signal.count.formatted(.number.locale(locale))
+        let layout = singleColumn
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return Button(action: open(sector)) {
+            HStack(spacing: 12) {
+                if !singleColumn {
+                    Image(systemName: "archivebox")
+                        .font(.system(.body, weight: .medium))
+                        .frame(width: 22)
+                }
+                layout {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(AdminType.calloutBold)
+                        Text(category)
+                            .font(AdminType.footnote)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Text(count).font(AdminType.headlineBold).monospacedDigit().fixedSize()
+                }
+                Image(systemName: "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AdminSurface.secondaryText)
+            }
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(AdminSurface.primaryText)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(title), \(category)"))
+        .accessibilityValue(Text(count))
+        .accessibilityHint(Text(Language.get("Stock_OpenCategory_Hint", alter: "افتح قسم المخزون هذا")))
+        .accessibilityIdentifier("admin.command.stock.low.\(sector)")
+    }
 }
-
-
-// MARK: - Operations Launchpad (Deck 3)
 
 private struct CommandQuickActionItem: Identifiable, Hashable {
     let id: String
@@ -6101,132 +5765,22 @@ private struct CommandQuickActionIcon: View {
 
 // MARK: - AXIOM OMEGA iPad operations grid
 
-private struct CommandTabletQuickActionTile: View {
-    let item: CommandQuickActionItem
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(alignment: .center, spacing: 12) {
-                CommandQuickActionIcon(item: item, size: 21)
-                    .frame(width: 46, height: 46)
-                    .background(item.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title)
-                        .font(AdminType.calloutBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(item.subtitle)
-                        .font(AdminType.caption)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if let count = item.badgeCount, count > 0 {
-                    Text(count.formatted())
-                        .font(AdminType.calloutBold)
-                        .monospacedDigit()
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .padding(.horizontal, 9)
-                        .frame(minWidth: 34, minHeight: 30)
-                        .background(item.accent.opacity(0.12), in: Capsule())
-                } else if item.isLive {
-                    Circle().fill(item.accent).frame(width: 8, height: 8)
-                        .accessibilityLabel(Language.get("AdminQuickActions_Live", alter: "Live"))
-                }
-                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(AdminSurface.secondaryText)
-                    .accessibilityHidden(true)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 19, style: .continuous)
-                    .strokeBorder(AdminSurface.hairline.opacity(0.65), lineWidth: 0.75)
-                    .allowsHitTesting(false)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
-        }
-        .buttonStyle(CommandHeaderPressStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.title)
-        .accessibilityValue(item.subtitle + (item.badgeCount.map { ", \($0)" } ?? ""))
-        .accessibilityHint(Language.get("AdminCommandCenter_OpenHint", alter: "Opens this workspace"))
-        .accessibilityIdentifier("admin.quickActions.ipad.\(item.id)")
-    }
-}
-
 private struct CommandTabletQuickActionGrid: View {
     let signals: [AdminCommandOrbitSignal]
     let canOpenServices: Bool
+    let canOpenDelivery: Bool
+    let canOpenFulfillment: Bool
     let containerWidth: CGFloat
     let onRoute: (String) -> Void
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var items: [CommandQuickActionItem] {
-        let fulfillment = signals.first { $0.id.contains("fulfillment") }
-        let delivery = signals.first { $0.id.contains("delivery") }
-        let services = signals.first { $0.id == "services" }
-        let users = signals.first { $0.id.contains("user") }
-        return [
-            CommandQuickActionItem(id: "fulfillment", tag: "fulfillment",
-                title: Language.get("AdminQuickActions_Fulfillment", alter: "Fulfillment"),
-                subtitle: Language.get("AdminQuickActions_Fulfillment_Subtitle", alter: "Process and prepare"),
-                symbolName: "shippingbox.fill", accent: Color(red: 0.96, green: 0.55, blue: 0.12),
-                badgeCount: (fulfillment?.count ?? 0) > 0 ? fulfillment?.count : nil, isLive: fulfillment?.isLive ?? false),
-            CommandQuickActionItem(id: "delivery", tag: "delivery",
-                title: Language.get("AdminQuickActions_Delivery", alter: "Delivery"),
-                subtitle: Language.get("AdminQuickActions_Delivery_Subtitle", alter: "Assign and track"),
-                symbolName: "truck.box.fill", accent: Color(red: 0.14, green: 0.54, blue: 0.98),
-                badgeCount: (delivery?.count ?? 0) > 0 ? delivery?.count : nil, isLive: delivery?.isLive ?? false),
-            CommandQuickActionItem(id: "services", tag: "services",
-                title: Language.get("AdminQuickActions_Services", alter: "Services"),
-                subtitle: Language.get("AdminQuickActions_Services_Subtitle", alter: "Plans and offers"),
-                symbolName: "cross.case.fill", accent: Color(uiColor: .ppQuickActionServices),
-                badgeCount: (services?.count ?? 0) > 0 ? services?.count : nil, isLive: services?.isLive ?? false),
-            CommandQuickActionItem(id: "usersList", tag: "usersList",
-                title: Language.get("AdminQuickActions_Users", alter: "Customers"),
-                subtitle: Language.get("AdminQuickActions_Users_Subtitle", alter: "Accounts and access"),
-                symbolName: "person.2.fill", accent: Color(red: 0.05, green: 0.60, blue: 0.56),
-                badgeCount: (users?.count ?? 0) > 0 ? users?.count : nil, isLive: users?.isLive ?? false),
-            CommandQuickActionItem(id: "audit", tag: "audit",
-                title: Language.get("AdminQuickActions_Audit", alter: "Audit trail"),
-                subtitle: Language.get("AdminQuickActions_Audit_Subtitle", alter: "Oversight and security"),
-                symbolName: "lock.shield.fill", accent: Color(red: 0.35, green: 0.40, blue: 0.52),
-                badgeCount: nil, isLive: false)
-        ].filter { $0.tag != "services" || canOpenServices }
-    }
-
-    private var columns: [GridItem] {
-        let count = dynamicTypeSize.isAccessibilitySize ? 1 : (containerWidth >= 980 ? 3 : 2)
-        return Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: count)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            AdminSectionHeader(
-                title: Language.get("AdminQuickActions_SectionTitle", alter: "Field operations"),
-                subtitle: Language.get("AdminQuickActions_SectionDetail", alter: "Direct access to the teams and workflows that move the day forward."),
-                eyebrow: Language.get("AdminQuickActions_SectionEyebrow", alter: "OPERATIONS"),
-                symbol: "square.grid.2x2",
-                themeColor: AdminSurface.primary,
-                state: .normal,
-                isRegular: true
-            )
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(items) { item in
-                    CommandTabletQuickActionTile(item: item) { onRoute(item.tag) }
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("admin.quickActions.ipad.grid")
+        CommandQuickActionsDeck(
+            signals: signals,
+            canOpenServices: canOpenServices,
+            canOpenDelivery: canOpenDelivery,
+            canOpenFulfillment: canOpenFulfillment,
+            isRegular: true, containerWidth: containerWidth, onRoute: onRoute
+        )
     }
 }
 
@@ -6452,10 +6006,6 @@ private struct CommandLaunchpadKPITrayCell: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var hasActiveCount: Bool {
-        (item.badgeCount ?? 0) > 0
-    }
-
     private var accessibilityValueText: String {
         var parts = [item.subtitle]
         if let count = item.badgeCount, count > 0 {
@@ -6466,90 +6016,36 @@ private struct CommandLaunchpadKPITrayCell: View {
         return parts.joined(separator: ", ")
     }
 
-    private var iconPlate: some View {
-        CommandQuickActionIcon(item: item, size: 19)
-            .frame(width: 38, height: 38)
-            .background(
-                item.accent.opacity(colorScheme == .dark ? 0.18 : 0.12),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(item.accent.opacity(colorScheme == .dark ? 0.28 : 0.16), lineWidth: 0.75)
-                    .allowsHitTesting(false)
-            }
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var kpiValue: some View {
-        if let count = item.badgeCount, count > 0 {
-            Text(count.formatted())
-                .font(AdminType.title2Bold)
-                .monospacedDigit()
-                .foregroundStyle(AdminSurface.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        } else if item.isLive {
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(item.accent)
-                    .frame(width: 7, height: 7)
-                Text("0")
-                    .font(AdminType.title2Bold)
-                    .monospacedDigit()
-                    .foregroundStyle(AdminSurface.primaryText)
-            }
-        } else {
-            Text("—")
-                .font(AdminType.title2Bold)
-                .monospacedDigit()
-                .foregroundStyle(AdminSurface.secondaryText)
-        }
-    }
-
     @ViewBuilder private var cellContent: some View {
-        if stacked {
-            HStack(alignment: .center, spacing: 12) {
-                iconPlate
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title)
-                        .font(AdminType.calloutBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(item.subtitle)
-                        .font(AdminType.caption)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                kpiValue
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-        } else {
-            VStack(alignment: .center, spacing: 6) {
-                iconPlate
-                kpiValue
-                    .frame(minHeight: 28)
-                Text(item.title)
-                    .font(AdminType.captionBold)
-                    .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : AdminSurface.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .truncationMode(.tail)
-                    .multilineTextAlignment(.center)
-                Capsule()
-                    .fill(item.accent.opacity(hasActiveCount ? 0.85 : 0.35))
-                    .frame(width: 24, height: 3)
-                    .padding(.top, 2)
+        HStack(spacing: 12) {
+            if !stacked {
+                Image(systemName: item.symbolName.replacingOccurrences(of: ".fill", with: ""))
+                    .font(.system(.body, weight: .medium))
+                    .frame(width: 24)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            Text(item.title)
+                .font(AdminType.headline)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let count = item.badgeCount, count > 0 {
+                Text(count, format: .number)
+                    .font(AdminType.subheadlineBold)
+                    .monospacedDigit()
+                    .fixedSize()
+                    .padding(.vertical, 3)
+                    .padding(.horizontal, 9)
+                    .background(AdminSurface.primaryText.opacity(colorScheme == .dark ? 0.13 : 0.06), in: Capsule())
+            }
+            Image(systemName: "chevron.forward")
+                .font(.footnote)
+                .foregroundStyle(contrast == .increased ? AdminSurface.primaryText : AdminSurface.secondaryText)
+                .accessibilityHidden(true)
         }
+        .foregroundStyle(AdminSurface.primaryText)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
     }
 
     var body: some View {
@@ -6583,38 +6079,13 @@ private struct CommandLaunchpadKPITray: View {
     private var cornerRadius: CGFloat { 22 }
 
     var body: some View {
-        Group {
-            if stacked {
-                VStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        if index > 0 {
-                            Rectangle()
-                                .fill(AdminSurface.hairline.opacity(0.65))
-                                .frame(height: 0.75)
-                                .accessibilityHidden(true)
-                        }
-                        CommandLaunchpadKPITrayCell(item: item, stacked: true) {
-                            onRoute(item.tag)
-                        }
-                    }
-                }
-            } else {
-                HStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        if index > 0 {
-                            Rectangle()
-                                .fill(AdminSurface.hairline.opacity(0.65))
-                                .frame(width: 0.75)
-                                .accessibilityHidden(true)
-                        }
-                        CommandLaunchpadKPITrayCell(item: item, stacked: false) {
-                            onRoute(item.tag)
-                        }
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            ForEach(items) { item in
+                if item.id != items.first?.id { Divider() }
+                CommandLaunchpadKPITrayCell(item: item, stacked: stacked) { onRoute(item.tag) }
             }
         }
+        .padding(.horizontal, 17)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay {
@@ -6740,15 +6211,7 @@ private struct CommandPaymentsDeliveryLaunchpad: View {
     var body: some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: isTablet)) {
-                AdminSectionHeader(
-                    title: Language.get("AdminCommandCenter_Launchpad_Title", alter: "Payments & Delivery"),
-                    subtitle: Language.get("AdminCommandCenter_Launchpad_Detail", alter: "Manage orders, delivery companies, and fulfillment from one place."),
-                    eyebrow: Language.get("AdminCommandCenter_Launchpad_Eyebrow", alter: "MANAGEMENT"),
-                    symbol: "creditcard.fill",
-                    themeColor: AdminSurface.primary,
-                    state: .normal,
-                    isRegular: isTablet
-                )
+                CommandHomeHeading(title: Language.get("AdminCommandCenter_Launchpad_Title", alter: nil))
 
                 if isTablet {
                     tabletGridContent
@@ -6766,6 +6229,8 @@ private struct CommandPaymentsDeliveryLaunchpad: View {
 private struct CommandQuickActionsDeck: View {
     let signals: [AdminCommandOrbitSignal]
     let canOpenServices: Bool
+    let canOpenDelivery: Bool
+    let canOpenFulfillment: Bool
     var isRegular: Bool = false
     var isLandscape: Bool = false
     var containerWidth: CGFloat = 0
@@ -6835,161 +6300,96 @@ private struct CommandQuickActionsDeck: View {
                 badgeCount: nil,
                 isLive: false
             )
-        ].filter { $0.tag != "services" || canOpenServices }
+        ].filter { item in
+            switch item.tag {
+            case "services": return canOpenServices
+            case "delivery": return canOpenDelivery
+            case "fulfillment": return canOpenFulfillment
+            default: return true
+            }
+        }
     }
 
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: isRegular)) {
-            AdminSectionHeader(
-                title: Language.get("AdminQuickActions_SectionTitle", alter: "إجراءات سريعة"),
-                subtitle: Language.get("AdminQuickActions_SectionDetail", alter: "منصة إطلاق فورية للعمليات الميدانية"),
-                eyebrow: Language.get("AdminQuickActions_SectionEyebrow", alter: "العمليات الميدانية"),
-                symbol: "bolt.fill",
-                themeColor: AdminSurface.primary,
-                state: .normal,
-                isRegular: isRegular
-            ) {
-                let activeSignalsCount = signals.reduce(0) { $0 + ($1.count > 0 ? 1 : 0) }
-                if activeSignalsCount > 0 {
-                    Text(String(format: Language.get("AdminQuickActions_SignalsCount_Format", alter: "%d إشارات نشطة"), activeSignalsCount))
-                        .font(AdminType.caption2Bold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                }
-            }
+    private var columns: Int {
+        if dynamicTypeSize >= .xxLarge || containerWidth < 300 { return 1 }
+        return isRegular && containerWidth >= 950 ? 3 : 2
+    }
 
-            // One continuous surface, one row grammar, one predictable action spine.
-            VStack(spacing: 0) {
-                ForEach(Array(allDeckItems.enumerated()), id: \.element.id) { index, item in
-                    if index > 0 {
-                        Rectangle()
-                            .fill(AdminSurface.hairline.opacity(0.55))
-                            .frame(height: 0.5)
-                            .padding(.leading, 66)
-                            .accessibilityHidden(true)
-                    }
-                    CommandQuickActionCard(item: item, containerWidth: containerWidth) {
+    var body: some View {
+        let items = allDeckItems
+        let fullLast = columns > 1 && items.count % columns == 1
+        VStack(alignment: .leading, spacing: 10) {
+            CommandHomeHeading(title: Language.get("AdminQuickActions_SectionTitle", alter: nil))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
+                ForEach(items.dropLast(fullLast ? 1 : 0)) { item in
+                    CommandQuickActionCard(item: item, horizontal: columns == 1, tablet: isRegular) {
                         onRoute(item.tag)
                     }
                 }
             }
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(AdminSurface.hairline.opacity(0.55), lineWidth: 0.7)
-                    .allowsHitTesting(false)
+            if fullLast, let item = items.last {
+                CommandQuickActionCard(item: item, horizontal: true, tablet: isRegular) {
+                    onRoute(item.tag)
+                }
             }
-            .accessibilityIdentifier("admin.quickActions.fieldOperations")
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(isRegular ? "admin.quickActions.ipad.grid" : "admin.quickActions.fieldOperations")
     }
-
 }
 
 private struct CommandQuickActionCard: View {
     let item: CommandQuickActionItem
-    var containerWidth: CGFloat = 390
+    let horizontal: Bool
+    let tablet: Bool
     let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var icon: some View {
-        CommandQuickActionIcon(item: item, size: 20)
-            .frame(width: 42, height: 42)
-            .background(item.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .accessibilityHidden(true)
-    }
-
-    private var titles: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(item.title)
-                .font(AdminType.calloutBold)
-                .foregroundStyle(AdminSurface.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(item.subtitle)
-                .font(AdminType.caption)
-                .foregroundStyle(AdminSurface.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private var signal: some View {
-        if let count = item.badgeCount, count > 0 {
-            Text(count.formatted())
-                .font(AdminType.calloutBold)
-                .monospacedDigit()
-                .foregroundStyle(AdminSurface.primaryText)
-                .fixedSize()
-        } else if item.isLive {
-            HStack(spacing: 5) {
-                Circle().fill(item.accent).frame(width: 7, height: 7)
-                Text(Language.get("AdminQuickActions_Live", alter: "مباشر"))
-                    .font(AdminType.caption2Bold)
-                    .foregroundStyle(AdminSurface.secondaryText)
-            }
-            .fixedSize()
-        }
-    }
-
-    private var forwardAction: some View {
-        Image(systemName: "chevron.forward")
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(AdminSurface.secondaryText)
-            .frame(width: 24, height: 44)
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var rowContent: some View {
-        if dynamicTypeSize >= .xxxLarge || containerWidth < 360 {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 11) {
-                    icon
-                    titles
-                }
-                HStack(spacing: 10) {
-                    Spacer(minLength: 0)
-                    signal
-                    forwardAction
-                }
-            }
-        } else {
-            HStack(spacing: 11) {
-                icon
-                titles
-                signal
-                forwardAction
-            }
-        }
-    }
-
-    private var accessibilityValue: String {
-        var parts = [item.subtitle]
-        if let count = item.badgeCount, count > 0 {
-            parts.append(count.formatted())
-        } else if item.isLive {
-            parts.append(Language.get("AdminQuickActions_Live", alter: "مباشر"))
-        }
-        return parts.joined(separator: ", ")
-    }
 
     var body: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
-            rowContent
-                .padding(.horizontal, 14)
-                .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 13 : 10)
-                .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 76 : 68, alignment: .leading)
-                .contentShape(Rectangle())
+        let layout = horizontal
+            ? AnyLayout(HStackLayout(spacing: 12))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+        let shape = RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous)
+        return Button(action: action) {
+            layout {
+                HStack(spacing: 6) {
+                    Image(systemName: item.symbolName.replacingOccurrences(of: ".fill", with: ""))
+                        .font(.system(.body, weight: .medium))
+                        .frame(width: 24)
+                        .accessibilityHidden(true)
+                    if !horizontal { Spacer(minLength: 0) }
+                    if let count = item.badgeCount, count > 0 {
+                        Text(count, format: .number)
+                            .font(AdminType.headlineBold)
+                            .monospacedDigit()
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Text(verbatim: item.title)
+                    .font(AdminType.subheadlineBold)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if horizontal {
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .accessibilityHidden(true)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(AdminSurface.primaryText)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: horizontal ? 56 : 92, alignment: .leading)
+            .background(AdminSurface.surface, in: shape)
+            .contentShape(shape)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(item.title))
-        .accessibilityValue(Text(accessibilityValue))
-        .accessibilityHint(Language.get("AdminCommandCenter_OpenHint", alter: "يفتح القسم"))
-        .accessibilityIdentifier("admin.quickActions.\(item.id)")
+        .buttonStyle(CommandHeaderPressStyle())
+        .accessibilityLabel(item.title)
+        .accessibilityValue(item.subtitle + (item.badgeCount.map { ", \($0)" } ?? ""))
+        .accessibilityHint(Language.get("AdminCommandCenter_OpenHint", alter: nil))
+        .accessibilityIdentifier(tablet ? "admin.quickActions.ipad.\(item.id)" : "admin.quickActions.\(item.id)")
     }
 }
 
@@ -7953,9 +7353,7 @@ private struct CommandHotelUnifiedCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isExpanded = false
 
-    private var accent: Color {
-        Color(red: 0.58, green: 0.35, blue: 0.95)
-    }
+    private var accent: Color { Color(uiColor: .ppAccentText) }
 
     private var hotelMetricsAvailable: Bool {
         viewModel.canViewHotel &&
@@ -7974,10 +7372,6 @@ private struct CommandHotelUnifiedCard: View {
             "AdminHotel_SectionDetail",
             alter: "الإشغال والنزلاء، الغرف والأجنحة، ومكتب الاستقبال الفندقي اليومي"
         )
-    }
-
-    private var sectionEyebrow: String {
-        Language.get("AdminHotel_SectionEyebrow", alter: "الضيافة والرعاية الفندقية")
     }
 
     private func copy(_ ar: String, _ en: String) -> String {
@@ -8017,27 +7411,17 @@ private struct CommandHotelUnifiedCard: View {
         HStack(spacing: 8) {
             Button(action: onRoute) {
                 HStack(spacing: 10) {
-                    Image(systemName: "bed.double.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(accent)
-                        .frame(width: 36, height: 36)
-                        .background(
-                            accent.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        )
+                    Image(systemName: "bed.double")
+                        .font(.system(.title3, weight: .medium))
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .frame(width: 28)
                         .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(sectionEyebrow)
-                            .font(AdminType.captionBold)
-                            .foregroundStyle(accent)
-                            .lineLimit(1)
-
                         Text(sectionTitle)
-                            .font(AdminType.headline)
+                            .font(AdminType.headlineBold)
                             .foregroundStyle(AdminSurface.primaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.88)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         Text(sectionSubtitle)
                             .font(AdminType.caption)
@@ -8473,15 +7857,7 @@ private struct CommandVeterinaryDeck: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AdminSectionSpacing.headerToContent(isRegular: isRegular)) {
-            AdminSectionHeader(
-                title: Language.get("AdminVet_SectionTitle", alter: "الأطباء البيطريون والعيادات"),
-                subtitle: Language.get("AdminVet_SectionDetail", alter: "إدارة الشبكة الطبية، الرخص المهنية، الاشتراكات والعيادات المعتمدة"),
-                eyebrow: Language.get("AdminVet_SectionEyebrow", alter: "الرعاية والخدمات البيطرية"),
-                symbol: "stethoscope",
-                themeColor: Color(uiColor: .ppQuickActionServices),
-                state: .normal,
-                isRegular: isRegular
-            )
+            CommandHomeHeading(title: Language.get("AdminVet_SectionTitle", alter: nil))
             VStack(alignment: .leading, spacing: 14) {
                 if store.isLoading {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 48)
