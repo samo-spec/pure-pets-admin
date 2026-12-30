@@ -462,8 +462,7 @@ extension UIViewController {
     public override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .ppBackground
-        let session = AdminSession(source: PPAdminSessionSnapshot())
-        pp_embedSwiftUI(AdminAccountingView(session: session) { [weak self] in
+        pp_embedSwiftUI(LedgerSessionView { [weak self] in
             guard let self = self else {
                 PPAdminNavigationFallback.popOrDismiss()
                 return
@@ -488,7 +487,7 @@ extension UIViewController {
                 return
             }
             PPAdminNavigationFallback.popOrDismiss(from: self)
-        })
+        }, respectsSafeArea: true)
     }
 
     public override func viewWillAppear(_ animated: Bool) {

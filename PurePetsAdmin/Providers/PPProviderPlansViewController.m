@@ -28,11 +28,17 @@ static UILabel *PPPlanLabel(NSString *text, UIFontTextStyle style, CGFloat size,
     return label;
 }
 
+static BOOL PPPlanHasPricing(PPProviderPlan *plan) {
+    return plan.currency.length && isfinite(plan.costValue) && isfinite(plan.commissionRate);
+}
+
 static NSString *PPPlanPercent(double value) {
+    if (!isfinite(value)) return kLang(@"Providers_NotAvailable");
     return [NSString stringWithFormat:@"%@%%", @(value).stringValue];
 }
 
 static NSString *PPPlanFee(PPProviderPlan *plan) {
+    if (!isfinite(plan.costValue) || !plan.currency.length) return kLang(@"Providers_NotAvailable");
     return [plan.costType isEqualToString:@"percentage"] ? PPPlanPercent(plan.costValue)
         : PPProviderMoneyText(plan.costValue, plan.currency);
 }
@@ -261,12 +267,12 @@ static double PPPlanAmount(NSString *text) {
     NSString *ar = kLang(@"Providers_Plans_NameAr");
     BOOL percentage = [self.existingPlan.costType isEqualToString:@"percentage"];
     NSString *unit = percentage ? @"%" : (self.existingPlan.currency ?: @"QAR");
-    NSString *price = [NSString stringWithFormat:@"%@ (%@)", kLang(@"Providers_Plans_Price"), unit];
+    NSString *price = [NSString stringWithFormat:@"%@ (%@)", kLang(percentage ? @"Providers_Plans_CommissionRate" : @"Providers_Plans_Price"), unit];
     NSString *commission = [NSString stringWithFormat:@"%@ (%%)", kLang(@"Providers_Plans_CommissionRate")];
     self.englishField = [self studioField:en value:PPSafeString(self.existingPlan.name[@"en"]) keyboard:UIKeyboardTypeDefault rtl:NO];
     self.arabicField = [self studioField:ar value:PPSafeString(self.existingPlan.name[@"ar"]) keyboard:UIKeyboardTypeDefault rtl:YES];
-    self.priceField = [self studioField:price value:self.existingPlan ? @(self.existingPlan.costValue).stringValue : @"" keyboard:UIKeyboardTypeDecimalPad rtl:NO];
-    self.commissionField = [self studioField:commission value:self.existingPlan ? @(self.existingPlan.commissionRate).stringValue : @"" keyboard:UIKeyboardTypeDecimalPad rtl:NO];
+    self.priceField = [self studioField:price value:self.existingPlan && isfinite(self.existingPlan.costValue) ? @(self.existingPlan.costValue).stringValue : @"" keyboard:UIKeyboardTypeDecimalPad rtl:NO];
+    self.commissionField = [self studioField:commission value:self.existingPlan && isfinite(self.existingPlan.commissionRate) ? @(self.existingPlan.commissionRate).stringValue : @"" keyboard:UIKeyboardTypeDecimalPad rtl:NO];
 
     UIView *enRow = [self studioRow:en field:self.englishField];
     UIView *arRow = [self studioRow:ar field:self.arabicField];
@@ -274,6 +280,8 @@ static double PPPlanAmount(NSString *text) {
     UIView *commissionRow = [self studioRow:commission field:self.commissionField];
     BOOL rtl = [Language isRTL];
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[header, rtl ? arRow : enRow, rtl ? enRow : arRow, priceRow, commissionRow]];
+    commissionRow.hidden = percentage;
+    if (percentage) [stack addArrangedSubview:[self studioLabel:kLang(@"Fin_OneItemRate") size:15 bold:NO style:UIFontTextStyleFootnote]];
     [stack addArrangedSubview:[self studioLabel:kLang(@"Fin_Locked") size:15 bold:NO style:UIFontTextStyleFootnote]];
     self.billingInterval = self.existingPlan.billingInterval.length ? self.existingPlan.billingInterval : @"monthly";
     if ([self.providerType isEqualToString:@"organization"]) {
@@ -385,10 +393,18 @@ static double PPPlanAmount(NSString *text) {
     NSString *nameEn = [self.englishField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
     NSString *nameAr = [self.arabicField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
     double amount = PPPlanAmount(self.priceField.text);
-    double commission = PPPlanAmount(self.commissionField.text);
+    BOOL itemRate = [self.existingPlan.costType isEqualToString:@"percentage"];
+    NSString *rateInput = itemRate ? self.priceField.text : self.commissionField.text;
+    NSNumber *validatedCommission = [PPFinanceNavigation planPercent:rateInput ?: @""];
+    if (itemRate) amount = validatedCommission.doubleValue;
+    double commission = validatedCommission ? validatedCommission.doubleValue : NAN;
+    if (!validatedCommission) {
+        [PPAlertHelper showWarningIn:self title:kLang(@"Providers_Plans_CommissionRate") subtitle:kLang(@"Fin_RulesPercentHint")];
+        return;
+    }
     if (nameEn.length == 0 || nameAr.length == 0 || !isfinite(amount) || !isfinite(commission) ||
         amount < 0.0 || commission < 0.0 || commission > 100.0 ||
-        ([self.existingPlan.costType isEqualToString:@"percentage"] && amount > 100.0)) {
+        (itemRate && (amount <= 0.0 || amount > 100.0))) {
         [self endEditing];
         [PPAlertHelper showWarningIn:self title:kLang(@"Error_Title") subtitle:kLang(@"Providers_Plans_Invalid_Form")];
         return;
@@ -411,7 +427,7 @@ static double PPPlanAmount(NSString *text) {
     [review addTerm:kLang(@"Providers_Plans_Tier_Fee") value:fee previous:oldFee];
     [review addTerm:kLang(@"Providers_ApplicationDetail_Field_BillingInterval")
               value:PPProviderLocalizedBillingInterval(interval) previous:plan ? PPProviderLocalizedBillingInterval(plan.billingInterval) : nil];
-    [review addTerm:kLang(@"Providers_Plans_Commission_Tag") value:PPPlanPercent(commission) previous:plan ? PPPlanPercent(plan.commissionRate) : nil];
+    if (!percentage) [review addTerm:kLang(@"Providers_Plans_Commission_Tag") value:PPPlanPercent(commission) previous:plan ? PPPlanPercent(plan.commissionRate) : nil];
     [review addTerm:kLang(@"Providers_Plans_NameAr") value:nameAr previous:plan ? PPSafeString(plan.name[@"ar"]) : nil];
     [review addTerm:kLang(@"Providers_Plans_NameEn") value:nameEn previous:plan ? PPSafeString(plan.name[@"en"]) : nil];
     [review addTerm:kLang(@"Fin_Features") value:plan ? PPPlanBenefitSummary(plan) : kLang(@"Providers_Plans_No_Features") previous:nil];
@@ -887,6 +903,7 @@ static double PPPlanAmount(NSString *text) {
                          (unsigned long)total, (unsigned long)active, (unsigned long)totalFeatures];
     self.summaryLabel.text = [NSString stringWithFormat:@"%@\n%@ · %.1f%%", summary,
                               kLang(@"Providers_Plans_Bento_AvgCommission"), avgCommission];
+    if (!isfinite(avgCommission)) self.summaryLabel.text = summary;
     self.summaryLabel.hidden = total == 0;
 }
 
@@ -999,6 +1016,10 @@ static double PPPlanAmount(NSString *text) {
 }
 
 - (void)pp_editFeatures:(PPProviderPlan *)plan {
+    if (!PPPlanHasPricing(plan)) {
+        [PPAlertHelper showWarningIn:self title:kLang(@"Providers_Plans_LoadFailed") subtitle:kLang(@"Providers_Plans_Invalid_Form")];
+        return;
+    }
     NSMutableDictionary *payload = [self pp_editablePlanPayload:plan];
     if (!payload) return;
     __weak typeof(self) weakSelf = self;
@@ -1015,7 +1036,7 @@ static double PPPlanAmount(NSString *text) {
 - (NSMutableDictionary *)pp_editablePlanPayload:(PPProviderPlan *)plan {
     if (!PPPlanMayManage()) return nil;
     if (!plan) return [NSMutableDictionary dictionary];
-    if (!plan.planID.length || !plan.featureDocumentsLoaded || plan.featureDocuments.count < plan.features.count) {
+    if (!plan.planID.length || !plan.currency.length || !plan.featureDocumentsLoaded || plan.featureDocuments.count < plan.features.count) {
         [PPAlertHelper showWarningIn:self title:kLang(@"Providers_Plans_LoadFailed") subtitle:kLang(@"Providers_Load_Error_Subtitle")];
         return nil;
     }
@@ -1038,6 +1059,10 @@ static double PPPlanAmount(NSString *text) {
 
 - (void)pp_togglePlanStatus:(PPProviderPlan *)plan {
     BOOL isActive = [plan.status.lowercaseString isEqualToString:@"active"];
+    if (!isActive && !PPPlanHasPricing(plan)) {
+        [PPAlertHelper showWarningIn:self title:kLang(@"Providers_Plans_LoadFailed") subtitle:kLang(@"Providers_Plans_Invalid_Form")];
+        return;
+    }
     if (plan.planID.length && PPPlanMayManage()) {
         [self pp_savePlanPayload:@{@"id":plan.planID, @"isActive":@(!isActive)}];
     }

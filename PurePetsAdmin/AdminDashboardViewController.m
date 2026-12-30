@@ -29,11 +29,7 @@
 #import "BranchSection/PPBranchContextManager.h"
 #import "AgentSection/PPAgentsViewController.h"
 #import "PurePetsAdmin-Swift.h"
-#import "Accounting/PPAccountingViewController.h"
-#import "Providers/PPProviderApplicationsViewController.h"
 #import "Providers/PPProviderPlansViewController.h"
-#import "Providers/PPProviderFeatureAccessViewController.h"
-#import "Providers/PPProviderAccountingViewController.h"
 #import "CategoriesSection/PPContentModerationViewController.h"
 #import "CategoriesSection/PPAuditLogViewController.h"
 #import <QuartzCore/QuartzCore.h>
@@ -3824,7 +3820,7 @@ void PPAdminRefreshCommandSpineDashboard(UIViewController *controller) {
         return [PPProviderPlansViewController new];
     }
     if ([tag isEqualToString:@"providerFeatures"]) {
-        return [PPProviderFeatureAccessViewController new];
+        return [PPProviderFeaturesHostingController new];
     }
     if ([tag isEqualToString:@"providerAccounting"]) {
         return [AdminProviderAccountingHostingController new];

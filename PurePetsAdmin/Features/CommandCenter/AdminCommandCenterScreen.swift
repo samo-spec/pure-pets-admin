@@ -933,17 +933,31 @@ struct AdminCommandCenterScreenView: View {
         }
     }
 
-    private func priorityBoard(paired: Bool) -> some View {
-        CommandPriorityBoard(queue: priorityQueue, tablet: isTabletHome, paired: paired,
-                             onOpen: openPriority, onRetry: refresh)
-            // A branch change resets the local filter so an old severity selection
-            // cannot make a new branch appear to have an empty command queue.
-            .id(branchContext.activeBranch?.branchID ?? "global")
+    private func priorityBoard(paired: Bool, width: CGFloat) -> some View {
+        CommandPriorityBoard(
+            queue: priorityQueue,
+            tablet: isTabletHome,
+            paired: paired,
+            onOpen: openPriority,
+            onRetry: refresh,
+            payments: CommandPaymentsDeliveryLaunchpad(
+                canOpenPayments: store.canOpenPayments,
+                canOpenDelivery: store.canOpenDelivery,
+                canOpenFulfillment: store.canOpenFulfillment,
+                signals: homeSignals,
+                containerWidth: width,
+                isTablet: isTabletHome,
+                onRoute: route
+            )
+        )
+        // A branch change resets the local filter so an old severity selection
+        // cannot make a new branch appear to have an empty command queue.
+        .id(branchContext.activeBranch?.branchID ?? "global")
     }
 
     private func phoneReadyContent(containerWidth: CGFloat, isLandscape: Bool, isRegular: Bool) -> some View {
         VStack(alignment: .leading, spacing: isRegular ? 24 : 18) {
-            priorityBoard(paired: false)
+            priorityBoard(paired: false, width: containerWidth)
             register(width: containerWidth, regular: isRegular, landscape: isLandscape)
             inventory(width: containerWidth, regular: isRegular, landscape: isLandscape)
             accounting(regular: isRegular)
@@ -972,7 +986,7 @@ struct AdminCommandCenterScreenView: View {
         let careLayout = layout.layout(paired: pairCare)
 
         return VStack(alignment: .leading, spacing: layout.gap) {
-            priorityBoard(paired: layout.pairsDecision)
+            priorityBoard(paired: layout.pairsDecision, width: containerWidth)
             register(width: containerWidth, regular: wideCards, landscape: isLandscape)
 
             stockLayout {
@@ -1009,14 +1023,10 @@ struct AdminCommandCenterScreenView: View {
         CommandPOSDeck(
             isRegular: regular, isLandscape: landscape, containerWidth: width,
             canOpenWantedPets: store.canOpenWantedPets, onRoute: route,
-            payments: CommandPaymentsDeliveryLaunchpad(
-                canOpenPayments: store.canOpenPayments,
-                canOpenDelivery: store.canOpenDelivery,
-                canOpenFulfillment: store.canOpenFulfillment,
-                signals: homeSignals,
-                containerWidth: width,
-                isTablet: isTabletHome,
-                onRoute: route
+            needsAttention: CommandNeedsAttentionSection(
+                queue: priorityQueue,
+                tablet: isTabletHome,
+                onOpen: openPriority
             )
         )
     }
@@ -2358,10 +2368,141 @@ private struct CommandPriorityBoard: View {
     let paired: Bool
     let onOpen: (AdminCommandOrbitSignal) -> Void
     let onRetry: () -> Void
+    let payments: CommandPaymentsDeliveryLaunchpad
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var prefix: String { tablet ? "admin.command.home.ipad" : "admin.command.home.iphone" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: tablet ? 18 : 14) {
+            if let first = queue.work.first {
+                decision(first)
+                    .id(first.id)
+            } else {
+                standby
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous))
+            }
+            payments
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(tablet ? "admin.command.home.ipad.situation" : "admin.command.home.iphone.situation")
+    }
+
+    private func decision(_ signal: AdminCommandOrbitSignal) -> some View {
+        let showsParcel = typeSize < .xxLarge && signal.id == "fulfillment"
+        let itemTitle = signal.title.isEmpty ? signal.destination : signal.title
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(Language.get("AdminShift_Next", alter: nil))
+                        .font(AdminType.subheadlineBold)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                    Text(verbatim: itemTitle)
+                        .font(PPBrandFont.bold(size: 27, relativeTo: .title))
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("\(prefix).decision")
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue([signal.destination, queue.context(for: signal)].joined(separator: ". "))
+                if showsParcel {
+                    AdminHomeParcel()
+                        .frame(width: tablet ? 110 : 96)
+                } else if !typeSize.isAccessibilitySize {
+                    Image(systemName: signal.homeSymbol.isEmpty ? signal.tier.tone.symbol : signal.homeSymbol)
+                        .font(.system(.largeTitle, weight: .medium))
+                        .foregroundStyle(AdminSurface.secondaryText)
+                        .frame(minWidth: 46)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: 83)
+            Button { onOpen(signal) } label: {
+                HStack(spacing: 9) {
+                    Text(verbatim: signal.actionLabel)
+                        .font(AdminType.headlineBold)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !typeSize.isAccessibilitySize {
+                        Image(systemName: "arrow.forward")
+                            .font(.body.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                }
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(AdminSurface.primaryPressed, in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(CommandHeaderPressStyle())
+            .accessibilityHint(signal.detail)
+            .accessibilityIdentifier(tablet ? "admin.command.home.ipad.primaryAction" : "admin.command.home.iphone.primaryAction")
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous))
+    }
+
+    private var standby: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return layout {
+            if queue.status == .checking || queue.status == .connecting {
+                ProgressView().accessibilityHidden(true)
+            } else {
+                Image(systemName: queue.status.symbol)
+                    .font(.system(.title3).weight(.medium))
+                    .foregroundStyle(AdminCommandInk.secondary)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: queue.summary)
+                    .font(AdminType.headline)
+                    .foregroundStyle(AdminSurface.primaryText)
+                if let checked = queue.lastChecked, queue.status != .checking {
+                    Text(verbatim: checked)
+                        .font(AdminType.subheadline)
+                        .foregroundStyle(AdminSurface.secondaryText)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if queue.status.showsRecovery || queue.status == .unconfirmed {
+                Button(action: onRetry) {
+                    Text(Language.get("AdminCommandCenter_Retry", alter: nil))
+                        .font(AdminType.headline)
+                        .foregroundStyle(AdminSurface.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .frame(minWidth: 48, minHeight: 48)
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
+                }
+                .accessibilityLabel(Language.get("AdminCommandCenter_Retry", alter: nil))
+                .buttonStyle(CommandHeaderPressStyle())
+            }
+        }
+    }
+}
+
+private struct CommandNeedsAttentionSection: View {
+    let queue: CommandPriorityQueue
+    let tablet: Bool
+    let onOpen: (AdminCommandOrbitSignal) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedFilter: CommandPulseFilter = .all
+    @State private var expanded = false
     @Namespace private var filterSelection
 
     private var prefix: String { tablet ? "admin.command.home.ipad" : "admin.command.home.iphone" }
@@ -2374,39 +2515,18 @@ private struct CommandPriorityBoard: View {
         filter == .all ? queue.work.count : queue.work.filter { filter.matches($0) }.count
     }
 
-    @State private var expanded = false
-
     private var rows: [AdminCommandOrbitSignal] {
         expanded ? Array(filteredWork.dropFirst()) : Array(queue.work.dropFirst().prefix(3))
     }
 
+    @ViewBuilder
     var body: some View {
-        Group {
-            if let first = expanded ? filteredWork.first : queue.work.first {
-                let layout = paired && queue.work.count > 1
-                    ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-                    : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
-                layout {
-                    decision(first)
-                        .id(first.id)
-                    if queue.work.count > 1 || expanded {
-                        followUp
-                    }
+        if queue.work.count > 1 || expanded {
+            followUp
+                .onChange(of: queue.work.isEmpty) { _, isEmpty in
+                    if isEmpty { selectedFilter = .all; expanded = false }
                 }
-            } else if expanded && !queue.work.isEmpty {
-                followUp
-            } else {
-                standby
-                    .padding(18)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous))
-            }
         }
-        .onChange(of: queue.work.isEmpty) { _, isEmpty in
-            if isEmpty { selectedFilter = .all; expanded = false }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(tablet ? "admin.command.home.ipad.situation" : "admin.command.home.iphone.situation")
     }
 
     private var followUp: some View {
@@ -2559,65 +2679,6 @@ private struct CommandPriorityBoard: View {
         .accessibilityIdentifier("\(prefix).pulse.filter.\(filter.rawValue)")
     }
 
-    private func decision(_ signal: AdminCommandOrbitSignal) -> some View {
-        let showsParcel = typeSize < .xxLarge && signal.id == "fulfillment"
-        let itemTitle = signal.title.isEmpty ? signal.destination : signal.title
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(Language.get("AdminShift_Next", alter: nil))
-                        .font(AdminType.subheadlineBold)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                    Text(verbatim: itemTitle)
-                        .font(PPBrandFont.bold(size: 27, relativeTo: .title))
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("\(prefix).decision")
-                        .accessibilityAddTraits(.isHeader)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                .accessibilityValue([signal.destination, queue.context(for: signal)].joined(separator: ". "))
-                if showsParcel {
-                    AdminHomeParcel()
-                        .frame(width: tablet ? 110 : 96)
-                } else if !typeSize.isAccessibilitySize {
-                    Image(systemName: signal.homeSymbol.isEmpty ? signal.tier.tone.symbol : signal.homeSymbol)
-                        .font(.system(.largeTitle, weight: .medium))
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .frame(minWidth: 46)
-                        .accessibilityHidden(true)
-                }
-            }
-            .frame(minHeight: 83)
-            Button { onOpen(signal) } label: {
-                HStack(spacing: 9) {
-                    Text(verbatim: signal.actionLabel)
-                        .font(AdminType.headlineBold)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !typeSize.isAccessibilitySize {
-                        Image(systemName: "arrow.forward")
-                            .font(.body.weight(.semibold))
-                            .accessibilityHidden(true)
-                    }
-                }
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(AdminSurface.primaryPressed, in: RoundedRectangle(cornerRadius: CommandCorner.tile, style: .continuous))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(CommandHeaderPressStyle())
-            .accessibilityHint(signal.detail)
-            .accessibilityIdentifier(tablet ? "admin.command.home.ipad.primaryAction" : "admin.command.home.iphone.primaryAction")
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 15)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.card, style: .continuous))
-    }
-
     private var emptyFilterState: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(Language.get("AdminCommandCenter_Pulse_EmptyTitle", alter: nil))
@@ -2630,49 +2691,6 @@ private struct CommandPriorityBoard: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-    }
-
-    private var standby: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
-        return layout {
-            if queue.status == .checking || queue.status == .connecting {
-                ProgressView().accessibilityHidden(true)
-            } else {
-                Image(systemName: queue.status.symbol)
-                    .font(.system(.title3).weight(.medium))
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: queue.summary)
-                    .font(AdminType.headline)
-                    .foregroundStyle(AdminSurface.primaryText)
-                if let checked = queue.lastChecked, queue.status != .checking {
-                    Text(verbatim: checked)
-                        .font(AdminType.subheadline)
-                        .foregroundStyle(AdminSurface.secondaryText)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            if queue.status.showsRecovery || queue.status == .unconfirmed {
-                Button(action: onRetry) {
-                    Text(Language.get("AdminCommandCenter_Retry", alter: nil))
-                        .font(AdminType.headline)
-                        .foregroundStyle(AdminSurface.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .frame(minWidth: 48, minHeight: 48)
-                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: CommandCorner.control, style: .continuous))
-                }
-                .accessibilityLabel(Language.get("AdminCommandCenter_Retry", alter: nil))
-                .buttonStyle(CommandHeaderPressStyle())
-            }
-        }
     }
 }
 
@@ -3136,7 +3154,8 @@ private struct CommandPOSDeck: View {
     var containerWidth: CGFloat = 0
     let canOpenWantedPets: Bool
     let onRoute: (String) -> Void
-    let payments: CommandPaymentsDeliveryLaunchpad
+    let needsAttention: CommandNeedsAttentionSection
+    var showsNeedsAttention: Bool = false
 
     @ObservedObject private var branchStore = BranchContextStore.shared
     @StateObject private var telemetryStore = CommandPOSShiftTelemetryStore()
@@ -3221,7 +3240,10 @@ private struct CommandPOSDeck: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("home.pos.section")
             }
-            payments
+            if showsNeedsAttention {
+                needsAttention
+                    .id(branchStore.activeBranch?.branchID ?? "global")
+            }
             if let displayed = scope, displayed.canRegister || displayed.canExpense || canOpenWantedPets {
                 supportingActions(displayed)
             }
@@ -4096,7 +4118,7 @@ private final class CommandPOSQuickExpensePresenter: ObservableObject {
     }
 
     func loadShiftTelemetry() {
-        let allExpenses = PPAccountingService.shared().expenses ?? []
+        let allExpenses = PPAccountingService.shared().expenses
         let calendar = Calendar.current
         let todayExpenses = allExpenses.filter { expense in
             guard let created = expense.createdAt else { return false }
@@ -7053,10 +7075,7 @@ struct CommandPressStyle: ButtonStyle {
 
 @MainActor
 private final class CommandAccountingCardViewModel: ObservableObject {
-    @Published private(set) var grossRevenue: Double = 0.0
-    @Published private(set) var totalExpenses: Double = 0.0
-    @Published private(set) var paidOrderCount: Int = 0
-    @Published private(set) var expenseCount: Int = 0
+    @Published private(set) var statement = LedgerStatement()
     @Published private(set) var isLoading: Bool = true
 
     private nonisolated(unsafe) var notificationToken: (any NSObjectProtocol)? = nil
@@ -7082,10 +7101,6 @@ private final class CommandAccountingCardViewModel: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.grossRevenue = 0
-                self?.totalExpenses = 0
-                self?.paidOrderCount = 0
-                self?.expenseCount = 0
                 self?.subscribe()
             }
         }
@@ -7129,213 +7144,92 @@ private final class CommandAccountingCardViewModel: ObservableObject {
             }
         }
         listeners = [wsReg, orderReg, expenseReg, txnReg]
-        sync()
     }
 
     private func sync() {
-        let workspace = service.currentWorkspace
-        let dashboard = workspace?.primaryDashboard
-
-        // Multi-tier revenue derivation
-        if let dashboard, dashboard.income > 0 {
-            grossRevenue = dashboard.income
-            paidOrderCount = workspace?.incomeCount ?? 0
-        } else if let docs = workspace?.documents, !docs.isEmpty {
-            let docIncome = docs.filter { $0.kind == "income" }.reduce(0.0) { $0 + $1.total }
-            let docCount = docs.filter { $0.kind == "income" }.count
-            if docIncome > 0 || docCount > 0 {
-                grossRevenue = docIncome
-                paidOrderCount = docCount
-            } else if service.orderRevenue > 0 || service.orderCount > 0 {
-                grossRevenue = service.orderRevenue
-                paidOrderCount = service.orderCount
-            } else if service.liveTransactionRevenue > 0 || service.liveTransactionCount > 0 {
-                grossRevenue = service.liveTransactionRevenue
-                paidOrderCount = service.liveTransactionCount
-            } else {
-                grossRevenue = 0
-                paidOrderCount = 0
-            }
-        } else if service.orderRevenue > 0 || service.orderCount > 0 {
-            grossRevenue = service.orderRevenue
-            paidOrderCount = service.orderCount
-        } else if service.liveTransactionRevenue > 0 || service.liveTransactionCount > 0 {
-            grossRevenue = service.liveTransactionRevenue
-            paidOrderCount = service.liveTransactionCount
-        } else {
-            grossRevenue = 0
-            paidOrderCount = 0
+        // The entry card must use the same source, including real zeros,
+        // negative totals and incomplete periods, as its destination.
+        guard service.workspaceSettled else {
+            isLoading = true
+            return
         }
-
-        // Multi-tier expense derivation
-        if let dashboard, dashboard.expenses > 0 {
-            totalExpenses = dashboard.expenses
-            expenseCount = workspace?.expenseCount ?? 0
-        } else if let docs = workspace?.documents, !docs.isEmpty {
-            let docExpenses = docs.filter { $0.kind == "expense" }.reduce(0.0) { $0 + $1.total }
-            let docCount = docs.filter { $0.kind == "expense" }.count
-            if docExpenses > 0 || docCount > 0 {
-                totalExpenses = docExpenses
-                expenseCount = docCount
-            } else if service.liveTotalExpenses > 0 || service.liveExpenseCount > 0 {
-                totalExpenses = service.liveTotalExpenses
-                expenseCount = service.liveExpenseCount
-            } else {
-                totalExpenses = 0
-                expenseCount = 0
-            }
-        } else if service.liveTotalExpenses > 0 || service.liveExpenseCount > 0 {
-            totalExpenses = service.liveTotalExpenses
-            expenseCount = service.liveExpenseCount
-        } else {
-            totalExpenses = 0
-            expenseCount = 0
-        }
-
+        statement = LedgerStatement(service: service)
         isLoading = false
-    }
-
-    var netProfit: Double {
-        grossRevenue - totalExpenses
-    }
-
-    var isProfitable: Bool {
-        netProfit >= 0
-    }
-
-    var profitMarginPercent: Double {
-        guard grossRevenue > 0 else { return 0.0 }
-        return (netProfit / grossRevenue) * 100.0
-    }
-
-    var expenseRatio: Double {
-        guard grossRevenue > 0 else { return totalExpenses > 0 ? 1.0 : 0.0 }
-        return min(max(totalExpenses / grossRevenue, 0.0), 1.0)
     }
 }
 
 private struct CommandAccountingSovereignCard: View {
     let onRoute: () -> Void
     @StateObject private var viewModel = CommandAccountingCardViewModel()
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Button(action: {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            onRoute()
-        }) {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .center, spacing: 8) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AdminSurface.secondaryText)
-                        .accessibilityHidden(true)
-                    Text(Language.get("AdminHome_FinanceMonth", alter: "هذا الشهر"))
-                        .font(AdminType.calloutBold)
-                        .foregroundStyle(AdminSurface.primaryText)
+        Button(action: onRoute) {
+            VStack(alignment: .leading, spacing: AdminSpacing.md) {
+                HStack(spacing: 10) {
+                    Text(ledgerText("Period_ThisMonth")).font(AdminType.calloutBold)
                     Spacer(minLength: 0)
-                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                        .foregroundStyle(AdminSurface.primary)
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
                         .accessibilityHidden(true)
                 }
+                .foregroundStyle(AdminSurface.secondaryText)
                 if viewModel.isLoading {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: 60)
-                        .accessibilityLabel(Text(Language.get("Loading", alter: "جارٍ التحميل")))
-                } else {
+                    ProgressView(ledgerText("Loading")).frame(maxWidth: .infinity, minHeight: 60)
+                } else if let net = viewModel.statement.net {
+                    let data = viewModel.statement
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(Language.get("AdminHome_FinanceNet", alter: "صافي الربح التشغيلي"))
-                            .font(AdminType.subheadline)
-                            .foregroundStyle(AdminSurface.secondaryText)
-                        Text(money(viewModel.netProfit))
-                            .font(Font.custom("Beiruti-Bold", size: 38, relativeTo: .largeTitle))
-                            .foregroundStyle(AdminSurface.primaryText)
-                            .monospacedDigit()
+                        Text(ledgerText(net < 0 ? "Loss" : "ProfitLabel")).font(AdminType.body)
+                        Text(verbatim: data.price(net))
+                            .font(.title.bold()).monospacedDigit()
                             .fixedSize(horizontal: false, vertical: true)
-                        if viewModel.grossRevenue > 0, viewModel.profitMarginPercent.isFinite {
-                            Text(Language.get("AdminHome_FinanceMargin", alter: "هامش الربح") + " · " + viewModel.profitMarginPercent.formatted(.number.precision(.fractionLength(1))) + "%")
-                                .font(AdminType.footnote)
-                                .foregroundStyle(AdminSurface.secondaryText)
-                        }
+                    }
+                    if data.hasFallback || data.incomplete {
+                        Text(ledgerText("PartialReport")).font(AdminType.footnote)
+                    } else if PPBranchContextManager.shared().currentBranchID?.isEmpty != false {
+                        Text(ledgerText("GlobalCaution")).font(AdminType.footnote)
+                    } else if data.expenses.contains(where: { $0.isVoid }) {
+                        Text(ledgerText("VoidCaution")).font(AdminType.footnote)
                     }
                     Divider()
-                    ledgerRow(
-                        title: Language.get("AdminHome_FinanceRevenue", alter: "الإيرادات"),
-                        amount: viewModel.grossRevenue,
-                        count: viewModel.paidOrderCount,
-                        countLabel: Language.get("AdminHome_FinanceIncomeEntries", alter: "عمليات دخل"),
-                        symbol: "arrow.down.left",
-                        tint: Color(uiColor: .ppSuccess)
-                    )
-                    Divider()
-                    ledgerRow(
-                        title: Language.get("AdminHome_FinanceExpenses", alter: "المصروفات"),
-                        amount: viewModel.totalExpenses,
-                        count: viewModel.expenseCount,
-                        countLabel: Language.get("AdminHome_FinanceExpenseEntries", alter: "سندات صرف"),
-                        symbol: "arrow.up.right",
-                        tint: Color(uiColor: .ppError)
-                    )
-                    if viewModel.grossRevenue.isFinite, viewModel.grossRevenue > 0,
-                       viewModel.totalExpenses.isFinite, viewModel.totalExpenses >= 0 {
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text(Language.get("AdminHome_FinanceExpenseRatio", alter: "المصروفات من الإيرادات") + " · " + (viewModel.totalExpenses / viewModel.grossRevenue).formatted(.percent.precision(.fractionLength(1))))
-                                .font(AdminType.footnote)
-                                .foregroundStyle(AdminSurface.secondaryText)
-                            ProgressView(value: viewModel.expenseRatio)
-                                .tint(AdminSurface.primary)
-                                .accessibilityHidden(true)
-                        }
+                    line("Revenue", data.price(data.income), count: data.incomeCount)
+                    let count = data.limited || data.incomplete ? nil : data.expenses.count
+                    line("Expenses", data.price(data.cost), count: count)
+                    if let margin = data.margin { line("ProfitMargin", data.percent(margin)) }
+                    if let ratio = data.ratio {
+                        line("CostRatio", data.percent(ratio))
+                        ProgressView(value: min(1, max(0, ratio)))
+                            .tint(AdminSurface.primary).accessibilityHidden(true)
                     }
+                } else {
+                    Text(ledgerText("LoadError")).font(AdminType.body)
                 }
-                HStack {
-                    Text(Language.get("AdminHome_FinanceOpen", alter: "فتح الخزينة والتقارير"))
-                        .font(AdminType.calloutBold)
-                    Spacer(minLength: 0)
-                    Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-                .foregroundStyle(AdminSurface.primary)
-                .frame(minHeight: 44)
+                Text(ledgerText("WorkspaceTitle")).font(AdminType.headline)
+                    .foregroundStyle(Color(uiColor: .ppAccentText))
+                    .frame(minHeight: 44)
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: CommandCorner.container))
-            .overlay(RoundedRectangle(cornerRadius: CommandCorner.container).strokeBorder(AdminSurface.hairline.opacity(0.6), lineWidth: 0.75))
             .contentShape(RoundedRectangle(cornerRadius: CommandCorner.container))
+            .multilineTextAlignment(.leading)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(Language.get("AdminCommandCenter_OpenHint", alter: "يفتح القسم"))
-    }
-
-    private func ledgerRow(title: String, amount: Double, count: Int, countLabel: String, symbol: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 9) {
-                Image(systemName: symbol)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 32, height: 32)
-                    .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                    .accessibilityHidden(true)
-                Text(title).font(AdminType.calloutBold).foregroundStyle(AdminSurface.primaryText)
-                Spacer(minLength: 0)
-                if !dynamicTypeSize.isAccessibilitySize {
-                    Text(money(amount)).font(AdminType.calloutBold).foregroundStyle(AdminSurface.primaryText).monospacedDigit()
-                }
-            }
-            if dynamicTypeSize.isAccessibilitySize {
-                Text(money(amount)).font(AdminType.headline).foregroundStyle(AdminSurface.primaryText).monospacedDigit()
-            }
-            Text(count.formatted() + " " + countLabel)
-                .font(AdminType.footnote)
-                .foregroundStyle(AdminSurface.secondaryText)
+        .accessibilityHint(Language.get("AdminCommandCenter_OpenHint", alter: nil))
+        .accessibilityIdentifier("accounting.openMonth")
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("PPAdminCommandAuthorizationDidChangeNotification"))) { _ in
+            viewModel.subscribe()
         }
     }
 
-    private func money(_ value: Double) -> String {
-        guard value.isFinite else { return "—" }
-        return value.formatted(.number.precision(.fractionLength(0...2))) + " " + Language.get("QAR", alter: "ر.ق")
+    private func line(_ key: String, _ value: String, count: Int? = nil) -> some View {
+        let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
+        return layout {
+            Text(ledgerText(key) + (count.map { " · " + $0.formatted() } ?? ""))
+                .font(AdminType.callout).foregroundStyle(AdminSurface.secondaryText)
+            if typeSize < .xxLarge { Spacer(minLength: 0) }
+            Text(verbatim: value).font(AdminType.headline).monospacedDigit()
+        }
     }
 }
 

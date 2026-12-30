@@ -156,6 +156,7 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 @property (nonatomic, copy) NSDictionary *subscriptionRequest;
 @property (nonatomic, copy) NSString *reviewingRequestID;
 @property (nonatomic, assign) BOOL canManage;
+@property (nonatomic, assign) BOOL canManageCommission;
 @property (nonatomic, assign) BOOL canRecordPayments;
 @property (nonatomic, copy) NSArray<NSDictionary *> *invoices;
 @property (nonatomic, assign) BOOL loading;
@@ -927,6 +928,9 @@ static NSString *PPSSubReadFailure(NSError *error, BOOL hasRetainedRecords) {
 @property (nonatomic, assign) BOOL confirming;
 @property (nonatomic, strong) UITextField *partnerMessage;
 @property (nonatomic, assign) BOOL canRecordPayments;
+@property (nonatomic, strong) NSDecimalNumber *amountDue;
+@property (nonatomic, copy) NSString *paymentCurrency;
+@property (nonatomic, strong) UILabel *paymentGuidance;
 @property (nonatomic, strong) UITextField *paymentReference;
 @property (nonatomic, strong) UITextField *collectedAmount;
 @property (nonatomic, copy) NSString *paymentMethod;
@@ -939,7 +943,8 @@ static NSString *PPSSubRecordedDate(id value) {
 static NSString *PPSSubPlanPrice(NSDictionary *plan) {
     BOOL percentage = [PPSSubString(plan[@"costType"]) isEqualToString:@"percentage"];
     id value = percentage ? plan[@"costValue"] : (plan[@"priceAmount"] ?: plan[@"costValue"]);
-    if (![value isKindOfClass:NSNumber.class] || !isfinite([value doubleValue])) return @"";
+    if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID() ||
+        !isfinite([value doubleValue]) || [value doubleValue] < 0 || (percentage && [value doubleValue] > 100)) return @"";
     if (percentage) return [NSString stringWithFormat:kLang(@"PartnerSub_Percentage"), [value doubleValue]];
     NSString *currency = PPSSubString(plan[@"currency"]);
     return currency.length ? PPProviderMoneyText([value doubleValue], currency) : @"";
@@ -976,11 +981,14 @@ static UIStackView *PPSSubTermColumn(NSDictionary *plan, NSString *name, BOOL pr
     column.spacing = 5;
     column.shouldGroupAccessibilityChildren = YES;
     id rate = plan[@"platformCommissionRate"];
-    if (![rate isKindOfClass:NSNumber.class]) rate = plan[@"commissionRate"];
-    if ([rate isKindOfClass:NSNumber.class] && isfinite([rate doubleValue]) && [rate doubleValue] >= 0 && [rate doubleValue] <= 100) {
+    if ([rate isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)rate) != CFBooleanGetTypeID() &&
+        isfinite([rate doubleValue]) && [rate doubleValue] >= 0 && [rate doubleValue] <= 100) {
         NSString *amount = [NSString stringWithFormat:@"%.2f%%", [rate doubleValue]];
         NSString *commission = [NSString stringWithFormat:@"%@ · %@", kLang(@"Providers_Plans_Commission_Tag"), PPSSubIsolate(amount)];
         [column addArrangedSubview:PPSSubTermLabel(commission, UIFontTextStyleFootnote, 13, NO)];
+    }
+    for (NSString *line in [PPFinanceNavigation accessLines:plan]) {
+        [column addArrangedSubview:PPSSubTermLabel(line, UIFontTextStyleFootnote, 13, NO)];
     }
     return column;
 }
@@ -1085,7 +1093,7 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
 - (NSString *)draftKey { return [NSString stringWithFormat:@"PPPartnerSub.Pending.%@.%@", self.actorUID, self.profileID]; }
 - (BOOL)canRead {
     PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
-    return [self.actorUID isEqualToString:[FIRAuth auth].currentUser.uid] && staff.isActive && staff.hasGlobalScope && [staff hasAnyPermission:@[kStaffPermProvidersView,kStaffPermProvidersManage]];
+    return [self.actorUID isEqualToString:[FIRAuth auth].currentUser.uid] && [staff.uid isEqualToString:self.actorUID] && staff.isActive && staff.hasGlobalScope && [staff hasAnyPermission:@[kStaffPermProvidersView,kStaffPermProvidersManage]];
 }
 - (BOOL)mayWrite { return [self canRead] && [[PPStaffAuth shared].cachedCurrentStaff hasPermission:kStaffPermProvidersManage] && self.canManage; }
 - (void)viewDidLoad {
@@ -1160,7 +1168,7 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
 - (void)clearUnauthorizedDossier {
     self.partner = nil; self.plans = @[]; self.history = @[];
     self.subscriptionRequest = nil; self.reviewingRequestID = nil;
-    self.canManage = NO; self.hasCurrentDossier = NO; self.canRecordPayments = NO; self.invoices = @[];
+    self.canManage = NO; self.canManageCommission = NO; self.hasCurrentDossier = NO; self.canRecordPayments = NO; self.invoices = @[];
 }
 - (void)loadDossier {
     if (!self.profileID.length) {
@@ -1185,11 +1193,32 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
         }
         else { self.partner = PPSSubDict(result[@"partner"]); self.plans = PPSSubArray(result[@"plans"]); self.subscriptionRequest = PPSSubDict(result[@"subscriptionRequest"]); self.history = PPSSubArray(result[@"history"]); self.hasCurrentDossier = YES;
             PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
+            self.canManageCommission = [result[@"canManageCommission"] isEqual:@YES] && PPProviderService.canManagePartnerPayments;
             self.canRecordPayments = [result[@"canRecordPayments"] boolValue] && [staff hasPermission:kStaffPermPaymentsManage];
             self.invoices = [result[@"canViewInvoices"] boolValue] && [staff hasAnyPermission:@[kStaffPermPaymentsManage, kStaffPermPaymentsView]] ? PPSSubArray(result[@"invoices"]) : @[];
             self.canManage = [result[@"canManage"] boolValue]; self.statusMessage = self.pendingCommand ? kLang(@"PartnerSub_Uncertain") : kLang(@"PartnerSub_ManualTerms"); }
         [self.tableView reloadData];
     }];
+}
+- (BOOL)mayEditCommission {
+    return self.canManageCommission && PPProviderService.canManagePartnerPayments && [self mayWrite] &&
+           self.hasCurrentDossier && !self.loading && !self.submitting && !self.pendingCommand &&
+           [PPSSubString(self.partner[@"profileId"]) isEqualToString:self.profileID];
+}
+
+- (void)editCommission {
+    if (![self mayEditCommission] || self.presentedViewController) return;
+    __weak typeof(self) weakSelf = self;
+    UIViewController *editor = [PPFinanceNavigation commission:self.partner actor:self.actorUID refresh:^{
+        [weakSelf loadDossier];
+    }];
+    if (!editor) {
+        [PPAlertHelper showWarningIn:self title:kLang(@"Fin_RulesTitle") subtitle:kLang(@"Fin_RulesUnavailable")];
+        [self loadDossier];
+        return;
+    }
+    editor.modalPresentationStyle = UIModalPresentationFormSheet;
+    [self presentViewController:editor animated:!UIAccessibilityIsReduceMotionEnabled() completion:nil];
 }
 - (NSDictionary *)matchingPlanForRequest:(NSDictionary *)request {
     NSString *planID = PPSSubString(request[@"planId"]);
@@ -1206,6 +1235,7 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
     NSDictionary *request = self.subscriptionRequest;
     if (![request[@"status"] isEqual:@"pending"]) return NO;
     if (![request[@"expectedVersion"] isEqual:self.partner[@"version"]]) return YES;
+    if ([request[@"commissionChanged"] isEqual:@YES]) return YES;
     NSString *action = PPSSubString(request[@"commandAction"]);
     BOOL needsPlan = [action isEqual:@"create"] || [action isEqual:@"change_plan"];
     return needsPlan && ![self matchingPlanForRequest:request];
@@ -1230,7 +1260,7 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return self.invoices.count ? 5 : 4; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == 0) return self.partner.count ? 1 + (self.showsFetchNotice ? 1 : 0) + (self.subscriptionRequest.count ? 2 : 0) : 1;
-    if (section == 1) return self.partner.count ? 4 : 0;
+    if (section == 1) return self.partner.count ? (self.canManageCommission ? 5 : 4) : 0;
     if (section == 2) return self.actions.count ?: (self.partner.count && !self.loading ? 1 : 0);
     if (section == 4) return self.invoices.count;
     return self.history.count ?: (self.partner.count && !self.loading ? 1 : 0);
@@ -1310,6 +1340,10 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
             NSDictionary *proposal = [self.subscriptionRequest[@"status"] isEqual:@"pending"] ? PPSSubDict(self.subscriptionRequest[@"planSnapshot"]) : @{};
             return PPSubscriptionHostedCell([[PPSSubscriptionTerms alloc] initWithPartner:self.partner proposal:proposal]);
         }
+        if (indexPath.row == 4) {
+            BOOL enabled = [self mayEditCommission];
+            return PPSubscriptionActionCell(kLang(@"Fin_RulesTitle"), kLang(@"Fin_RulesSummary"), @"percent", NO, NO, enabled);
+        }
         if (indexPath.row == 1) return PPSubscriptionFactCell(kLang(@"PartnerSub_TermStarts"), PPSSubRecordedDate(sub[@"startedAt"]), @"calendar");
         if (indexPath.row == 2) return PPSubscriptionFactCell(kLang(@"PartnerSub_TermEnds"), PPSSubEndDate(sub), @"calendar.badge.clock");
         return PPSubscriptionFactCell(kLang(@"PartnerSub_Operations"), PPSSubKey(@"PartnerSub_Op_", PPSSubString(self.partner[@"operationalStatus"])), @"shield");
@@ -1343,6 +1377,7 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:NO];
+    if (indexPath.section == 1 && indexPath.row == 4) { [self editCommission]; return; }
     if (indexPath.section != 2 || indexPath.row >= self.actions.count || self.submitting || self.presentedViewController || ![self mayWrite]) return;
     NSString *action = self.actions[indexPath.row]; if ([action isEqualToString:@"retry"]) { [self sendPending]; return; }
     if ([action isEqualToString:@"approve_request"] || [action isEqualToString:@"reject_request"]) {
@@ -1409,12 +1444,31 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
         }
     }
     NSString *reviewedRequestID = [self.reviewingRequestID copy]; self.reviewingRequestID = nil;
+    // Renew the accepted terms. A new plan or change uses the exact option being reviewed.
+    NSDictionary *terms = [action isEqual:@"renew"] ? PPSSubDict(PPSSubDict(reviewedPartner[@"subscription"])[@"planSnapshot"]) : PPSSubDict(reviewedPlan);
+    NSDecimalNumber *due = [PPFinanceNavigation amountDue:action plan:terms];
+    if (!due) {
+        [PPAlertHelper showWarningIn:self title:kLang(@"PartnerReq_Changed") subtitle:kLang(@"PartnerReq_RefreshBeforeReview")];
+        return;
+    }
+    if (due.doubleValue > 0 && (!self.canRecordPayments || !PPProviderService.canManagePartnerPayments)) {
+        [PPAlertHelper showWarningIn:self title:kLang(@"Fin_PaymentRequired") subtitle:kLang(@"Fin_PaymentPermission")];
+        return;
+    }
     PPSSubscriptionConfirmationController *form = [PPSSubscriptionConfirmationController new];
+    form.amountDue = due;
+    form.paymentCurrency = PPSSubString(terms[@"currency"]);
     form.canRecordPayments = self.canRecordPayments;
     form.partner = reviewedPartner; form.action = action; form.plan = reviewedPlan;
     __weak typeof(self) weakSelf = self;
     form.onConfirm = ^(NSString *reason, NSDictionary *extra) {
         __strong typeof(weakSelf) self = weakSelf; if (!self || ![self mayWrite] || self.pendingCommand || ![self.profileID isEqualToString:reviewedProfileID] || ![self.actions containsObject:action]) return;
+        if (due.doubleValue > 0 && (!self.canRecordPayments || !PPProviderService.canManagePartnerPayments ||
+            ![extra[@"collectedAmount"] isEqualToNumber:due] || !PPSSubString(extra[@"paymentReference"]).length ||
+            !PPSSubString(extra[@"paymentMethod"]).length)) {
+            [PPAlertHelper showWarningIn:self title:kLang(@"Fin_PaymentRequired") subtitle:kLang(@"Fin_PaymentPermission")];
+            return;
+        }
         NSMutableDictionary *payload = [@{@"profileId":reviewedProfileID, @"action":action, @"expectedVersion":reviewedVersion,
             @"reason":reason, @"idempotencyKey":NSUUID.UUID.UUIDString.lowercaseString} mutableCopy];
         if (reviewedPlan) { payload[@"planId"] = PPSSubString(reviewedPlan[@"id"]); payload[@"expectedPlanHash"] = PPSSubString(reviewedPlan[@"planHash"]); }
@@ -1459,6 +1513,7 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
         if (![result[@"ok"] isKindOfClass:NSNumber.class] || ![result[@"ok"] boolValue] ||
             ![result[@"contractVersion"] isKindOfClass:NSNumber.class] || [result[@"contractVersion"] integerValue] != 1 ||
             !PPSSubString(result[@"commandId"]).length || ![PPSSubString(confirmed[@"profileId"]) isEqualToString:self.profileID] ||
+            (self.pendingCommand[@"collectedAmount"] && !PPSSubString(result[@"invoiceId"]).length) ||
             ![confirmed[@"version"] isKindOfClass:NSNumber.class]) {
             self.statusMessage = kLang(@"PartnerSub_Uncertain"); [self.tableView reloadData]; return;
         }
@@ -1487,19 +1542,26 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
 - (void)addFinancialFields:(UIStackView *)stack {
     __weak typeof(self) weakSelf = self;
     BOOL reject = [self.action isEqual:@"reject_request"];
-    if (!reject && (!self.canRecordPayments || ![@[@"create", @"renew"] containsObject:self.action])) return;
+    if (!reject && (!self.canRecordPayments || self.amountDue.doubleValue <= 0)) return;
     UILabel *hint = PPSSubLabel(UIFontTextStyleSubheadline, YES);
-    hint.text = kLang(reject ? @"Fin_PartnerHint" : @"Fin_PaymentHint");
+    hint.text = kLang(reject ? @"Fin_PartnerHint" : @"Fin_PaymentRequired");
     [stack addArrangedSubview:hint];
     NSArray *choices = nil;
     if (reject) {
         self.partnerMessage = [self appendFinanceField:kLang(@"Fin_PartnerMessage") stack:stack];
         choices = @[@"FixDocs", @"CheckPlan"];
     } else {
+        UILabel *amount = PPSSubLabel(UIFontTextStyleHeadline, YES);
+        amount.text = PPSSubIsolate(PPProviderMoneyText(self.amountDue.doubleValue, self.paymentCurrency));
+        [stack addArrangedSubview:amount];
+        self.paymentGuidance = PPSSubLabel(UIFontTextStyleFootnote, NO);
+        self.paymentGuidance.text = kLang(@"Fin_PaymentHint");
+        [stack addArrangedSubview:self.paymentGuidance];
         self.paymentReference = [self appendFinanceField:kLang(@"Fin_Reference") stack:stack];
-        self.collectedAmount = [self appendFinanceField:kLang(@"Fin_Amount") stack:stack];
+        NSString *field = [NSString stringWithFormat:@"%@ · %@", kLang(@"Fin_Amount"), PPSSubIsolate(self.paymentCurrency)];
+        self.collectedAmount = [self appendFinanceField:field stack:stack];
         self.collectedAmount.keyboardType = UIKeyboardTypeDecimalPad;
-        choices = @[@"bank_transfer", @"instapay", @"wallet", @"cash_office", @"other", @"None"];
+        choices = @[@"bank_transfer", @"instapay", @"wallet", @"cash_office", @"other"];
     }
     UIButton *choose = [UIButton buttonWithType:UIButtonTypeSystem];
     __weak UIButton *weakButton = choose;
@@ -1513,7 +1575,7 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
         [actions addObject:[UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction *action) {
             if (reject) weakSelf.partnerMessage.text = title;
             else {
-                weakSelf.paymentMethod = [key isEqual:@"None"] ? nil : key;
+                weakSelf.paymentMethod = key;
                 [weakButton setTitle:title forState:UIControlStateNormal];
             }
             [weakSelf updateReasonState];
@@ -1530,22 +1592,24 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
     if (note.length) return @{@"partnerMessage":note};
     NSString *ref = [self.paymentReference.text stringByTrimmingCharactersInSet:space];
     NSString *amount = [self.collectedAmount.text stringByTrimmingCharactersInSet:space];
-    if (!ref.length && !amount.length && !self.paymentMethod.length) return @{};
+    if (self.amountDue.doubleValue <= 0) return @{};
+    if (!self.canRecordPayments || !PPProviderService.canManagePartnerPayments || !self.paymentCurrency.length ||
+        [ref rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound) return nil;
     if (!ref.length || ref.length > 120 || !self.paymentMethod.length) return nil;
     NSMutableString *normalized = [NSMutableString string];
     for (NSUInteger i = 0; i < amount.length; ++i) {
         unichar c = [amount characterAtIndex:i];
         if (c >= 0x660 && c <= 0x669) c = c - 0x660 + '0';
-        if (c == 0x66B) c = '.';
+        if (c >= 0x6F0 && c <= 0x6F9) c = c - 0x6F0 + '0';
+        if (c == 0x66B || c == ',') c = '.';
         [normalized appendFormat:@"%C",c];
     }
-    NSDictionary *snapshot = PPSSubDict(PPSSubDict(self.partner[@"subscription"])[@"planSnapshot"]);
-    NSString *currency = PPSSubString(self.plan[@"currency"] ?: snapshot[@"currency"]).uppercaseString;
+    NSString *currency = self.paymentCurrency;
     BOOL third = [@[@"BHD", @"KWD", @"OMR", @"JOD", @"IQD", @"LYD", @"TND"] containsObject:currency];
     NSString *pattern = third ? @"[0-9]{1,10}([.][0-9]{1,3})?" : @"[0-9]{1,10}([.][0-9]{1,2})?";
     if (![[NSPredicate predicateWithFormat:@"SELF MATCHES %@", pattern] evaluateWithObject:normalized]) return nil;
     NSDecimalNumber *value = [NSDecimalNumber decimalNumberWithString:normalized locale:@{NSLocaleDecimalSeparator:@"."}];
-    if (value.doubleValue <= 0 || value.doubleValue > 1e9 || !isfinite(value.doubleValue)) return nil;
+    if (value.doubleValue <= 0 || value.doubleValue > 1e9 || !isfinite(value.doubleValue) || ![value isEqualToNumber:self.amountDue]) return nil;
     return @{@"paymentReference":ref, @"paymentMethod":self.paymentMethod, @"collectedAmount":value};
 }
 
@@ -1572,7 +1636,7 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
 
     UIView *planReview = [[PPSSubscriptionTerms alloc] initWithPartner:self.partner proposal:PPSSubDict(self.plan)];
     BOOL rejecting = [self.action isEqualToString:@"reject_request"];
-    BOOL acceptsReceipt = self.canRecordPayments && [@[@"create", @"renew"] containsObject:self.action];
+    BOOL acceptsReceipt = self.canRecordPayments && self.amountDue.doubleValue > 0;
     UIView *manualNotice = PPSubscriptionNotice(kLang(@"PartnerSub_ManualTerms"), @"info.circle", NO);
     UILabel *reasonTitle = PPSubscriptionLabel(UIFontTextStyleHeadline, 17, YES); reasonTitle.text = kLang(@"PartnerSub_Reason");
     reasonTitle.accessibilityTraits |= UIAccessibilityTraitHeader;
@@ -1646,7 +1710,10 @@ static NSString *PPSOrganizationTermIntent(NSString *actor, NSDictionary *payloa
     self.reasonGuidance.text = kLang(length > 500 ? @"PartnerSub_ReasonTooLong" : @"PartnerSub_ReasonHint");
     self.reasonGuidance.textColor = length > 500 ? [UIColor ppError] : PPProviderSecondaryTextColor();
     NSString *financeHint = kLang(self.partnerMessage ? @"Fin_PartnerMessage" : @"Fin_PaymentHint");
-    self.confirmButton.accessibilityHint = valid ? nil : (fieldsValid ? self.reasonGuidance.text : financeHint);
+    BOOL incomplete = !fieldsValid && self.collectedAmount.text.length && self.paymentReference.text.length && self.paymentMethod.length;
+    self.paymentGuidance.text = incomplete ? kLang(@"Fin_PaymentMismatch") : financeHint;
+    self.paymentGuidance.textColor = incomplete ? UIColor.ppError : PPProviderSecondaryTextColor();
+    self.confirmButton.accessibilityHint = valid ? nil : (fieldsValid ? self.reasonGuidance.text : (self.paymentGuidance.text ?: financeHint));
 }
 - (void)textViewDidChange:(UITextView *)textView {
     [self updateReasonState]; [textView invalidateIntrinsicContentSize]; [self.view layoutIfNeeded]; [self revealReasonCaret];

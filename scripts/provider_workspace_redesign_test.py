@@ -66,9 +66,13 @@ class Workspace(unittest.TestCase):
         self.assertIn("AdminProviderAccountingView(isEmbeddedInTab: true)", swift)
 
     def test_legacy_provider_viewports_use_safe_area_without_fixed_dock_padding(self):
-        features = (root/"Providers/PPProviderFeatureAccessViewController.m").read_text()
+        features=swift.split("public struct AdminProviderFeaturesView: View",1)[1].split("private var catalogOverview",1)[0]
+        self.assertIn(".refreshable",features)
+        self.assertIn("AdminFeatureInspectorSheet",features)
+        self.assertNotIn(".ignoresSafeArea(", features)
+        self.assertIn('staff.hasPermission("providers.view") || staff.hasPermission("providers.manage")',swift)
         subscriptions = (root/"Providers/PPProviderSubscriptionsViewController.m").read_text()
-        for source in (plans, features, subscriptions):
+        for source in (plans, subscriptions):
             self.assertIn("[self.tableView.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor]", source)
             self.assertNotIn("[self.tableView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]", source)
         self.assertIn("[scroll.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor]", plans)

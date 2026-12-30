@@ -3,15 +3,26 @@ from pathlib import Path
 import unittest
 
 SRC = (Path(__file__).resolve().parents[1] / "PurePetsAdmin/Features/CommandCenter/AdminCommandCenterScreen.swift").read_text()
+PRIORITY_BOARD = SRC.split("private struct CommandPriorityBoard: View", 1)[1].split("private struct CommandNeedsAttentionSection: View", 1)[0]
 POS = SRC.split("private struct CommandPOSDeck: View", 1)[1].split("private struct CommandPOSHomeFigures: View", 1)[0]
 
 
 class HomeRegisterContractTests(unittest.TestCase):
-    def test_sales_card_precedes_payments_then_supporting_actions(self):
+    def test_sales_card_precedes_hidden_needs_attention_and_payments_moved_to_priority_board(self):
+        priority_body = PRIORITY_BOARD.split("var body: some View {", 1)[1].split("private func decision(", 1)[0]
+        self.assertIn("let payments: CommandPaymentsDeliveryLaunchpad", PRIORITY_BOARD)
+        self.assertNotIn("followUp", PRIORITY_BOARD)
+        self.assertLess(priority_body.index("decision(first)"), priority_body.index("payments"))
+        self.assertLess(priority_body.index("standby"), priority_body.index("payments"))
+
         body = POS.split("var body: some View {", 1)[1].split("private func hasFigures", 1)[0]
+        self.assertIn("let needsAttention: CommandNeedsAttentionSection", POS)
+        self.assertIn("var showsNeedsAttention: Bool = false", POS)
+        self.assertNotIn("payments", body)
         self.assertEqual(body.count("registerLedger(displayed)"), 1)
-        self.assertLess(body.index("registerLedger(displayed)"), body.index("payments"))
-        self.assertLess(body.index("payments"), body.index("supportingActions(displayed)"))
+        self.assertIn("if showsNeedsAttention {", body)
+        self.assertLess(body.index("registerLedger(displayed)"), body.index("if showsNeedsAttention {"))
+        self.assertLess(body.index("needsAttention"), body.index("supportingActions(displayed)"))
         self.assertIn("displayed.canReadHistory", body)
         self.assertIn("if displayed.canRegister", POS)
         self.assertNotIn("registerSlipShape", POS)

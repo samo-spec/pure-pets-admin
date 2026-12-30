@@ -9,6 +9,86 @@ final class AdminPartnerAccountingTests: XCTestCase {
         ["totalSales": 999999.0]
     ]
 
+    func testLedgerRequiresBalancedSignedEntriesForTheCurrentProvider() {
+        var entry: [String: Any] = [
+            "providerID": "partner", "profileId": "shop", "id": "sale", "ledgerId": "sale",
+            "ledgerType": "provider_sale_commission", "immutable": true,
+            "status": "pending", "currency": "KWD", "grossSaleAmount": 4.125,
+            "platformCommissionAmount": 0.125, "providerNetAmount": 4,
+            "commissionRatePercent": 3.03, "commissionLines": [["itemId": "sku", "rateBps": 303]]
+        ]
+        func valid() -> Bool { PartnerLedgerContract.eligible(entry, provider: "partner") }
+        XCTAssertTrue(valid())
+        XCTAssertFalse(PartnerLedgerContract.eligible(entry, provider: "other"))
+        entry["providerNetAmount"] = 4.001
+        XCTAssertFalse(valid())
+        entry["providerNetAmount"] = 4
+        entry["ledgerType"] = "provider_refund"
+        entry["refundOf"] = "prior"
+        XCTAssertFalse(valid())
+        entry["grossSaleAmount"] = -4.125
+        entry["providerNetAmount"] = -4
+        entry["platformCommissionAmount"] = -0.125
+        XCTAssertTrue(valid())
+        entry["refundOf"] = nil
+        XCTAssertFalse(valid())
+        entry["refundOf"] = "prior"
+        entry["commissionLines"] = [["itemId": "sku", "rateBps": 10_001]]
+        XCTAssertFalse(valid())
+        entry["commissionLines"] = [["itemId": "sku", "rateBps": 303]]
+        entry["profileId"] = ""
+        XCTAssertFalse(valid())
+        XCTAssertNil(PartnerLedgerContract.amount(true))
+        XCTAssertNil(PartnerLedgerContract.amount(Double.infinity))
+    }
+
+    func testCommissionPercentIsExactInArabicAndEnglish() {
+        for bps in 0...10_000 {
+            XCTAssertEqual(PartnerCommissionTerms.bps(PartnerCommissionTerms.percent(bps)), bps)
+        }
+        XCTAssertEqual(PartnerCommissionTerms.bps(" ١٢٫٣٥ "), 1235)
+        XCTAssertEqual(PartnerCommissionTerms.bps("۰٫۰۱"), 1)
+        XCTAssertEqual(PartnerCommissionTerms.bps("1,25"), 125)
+        XCTAssertEqual(PartnerCommissionTerms.bps("٠"), 0)
+        for bad in ["", "12.345", "100.01", "-1", "nan", "1e2", "0%", "0.", "١٫٢.٠", "1,000", "1 2", "0000"] {
+            XCTAssertNil(PartnerCommissionTerms.bps(bad), bad)
+        }
+    }
+
+    func testCommissionRejectsMalformedOrAmbiguousRules() {
+        var raw: [String: Any] = ["version": 0, "defaultBps": NSNull(), "products": ["p": 0], "services": [:] as [String: Int]]
+        XCTAssertNotNil(PartnerCommissionTerms.decode(raw))
+        raw["defaultBps"] = true
+        XCTAssertNil(PartnerCommissionTerms.decode(raw))
+        raw["defaultBps"] = 10_001
+        XCTAssertNil(PartnerCommissionTerms.decode(raw))
+        raw["defaultBps"] = nil
+        XCTAssertNil(PartnerCommissionTerms.decode(raw))
+        raw["defaultBps"] = 0
+        raw["products"] = ["p": 2.1]
+        XCTAssertNil(PartnerCommissionTerms.decode(raw))
+        for id in ["", " slash", "..", "a/b", "__proto__", "__reserved__", "constructor", "prototype", "x\\ny"] {
+            XCTAssertFalse(PartnerCommissionTerms.validID(id))
+        }
+        let row = PartnerCommissionLine(key: "item", rate: "1.25")
+        XCTAssertNil(PartnerCommissionLine.values([row, row]))
+        let rows = (0...50).map { PartnerCommissionLine(key: String($0), rate: "1") }
+        XCTAssertNil(PartnerCommissionLine.values(rows))
+        XCTAssertEqual(PartnerCommissionLine.values(Array(rows.prefix(50)))?.count, 50)
+    }
+
+    func testCommissionRequiresExactVersionAndExplicitInheritance() {
+        let terms = PartnerCommissionTerms(version: 7, defaultBps: nil, products: ["p": 0], services: [:])
+        let command = terms.command(profile: "acct_marketplace", reason: "Contract", commandID: "command1")
+        XCTAssertTrue(command["defaultBps"] is NSNull)
+        XCTAssertEqual(command["expectedVersion"] as? Int, 7)
+        XCTAssertEqual(command["profileId"] as? String, "acct_marketplace")
+        XCTAssertFalse(terms.confirms(terms))
+        XCTAssertFalse(terms.confirms(.init(version: 8, defaultBps: 0, products: ["p": 0], services: [:])))
+        XCTAssertFalse(terms.confirms(.init(version: 8, defaultBps: nil, products: [:], services: [:])))
+        XCTAssertTrue(terms.confirms(.init(version: 8, defaultBps: nil, products: ["p": 0], services: [:])))
+    }
+
     func testCurrencyIsolationAlsoAppliesToVoidsAndSettlements() {
         let egp = ProviderLedgerSummary.parse(from: totals, currency: "EGP", rowCount: 2)
         XCTAssertEqual(egp.currency, "EGP")
@@ -35,7 +115,12 @@ final class AdminPartnerAccountingTests: XCTestCase {
 
     func testCanonicalZeroCommissionOverridesLegacyRate() {
         let legacy = PPProviderPlan(dictionary: ["commissionRate": 12.5], documentID: "legacy")
-        XCTAssertEqual(legacy.commissionRate, 12.5)
+        XCTAssertTrue(legacy.commissionRate.isNaN)
+        XCTAssertTrue(legacy.costValue.isNaN)
+        for invalid: Any in [true, "0", -1, 101] {
+            let plan = PPProviderPlan(dictionary: ["platformCommissionRate": invalid], documentID: "bad")
+            XCTAssertTrue(plan.commissionRate.isNaN)
+        }
         let zero = PPProviderPlan(dictionary: ["commissionRate": 12.5, "platformCommissionRate": 0], documentID: "free")
         XCTAssertEqual(zero.commissionRate, 0)
     }
@@ -69,6 +154,42 @@ final class AdminPartnerAccountingTests: XCTestCase {
         XCTAssertNotNil(item?.date)
         XCTAssertNil(ProviderPayoutRecord(payout, provider: "foreign", profile: "profile"))
         XCTAssertNil(ProviderPayoutRecord(payout, provider: "provider", profile: "other"))
+    }
+
+    func testReceiptMatchesQuotedFixedTermAndNoOtherAction() {
+        let quote: [String: Any] = ["costType": "price", "currency": "KWD", "priceAmount": 12.345]
+        for action in ["create", "change_plan", "renew"] {
+            XCTAssertEqual(PartnerTermPayment.due(action: action, plan: quote), Decimal(string: "12.345"))
+            XCTAssertEqual(PartnerTermPayment.due(action: action, plan: ["costType": "percentage"]), .zero)
+            XCTAssertEqual(PartnerTermPayment.due(action: action, plan: ["costType": "price", "currency": "QAR", "priceAmount": 0]), .zero)
+            XCTAssertNil(PartnerTermPayment.due(action: action, plan: ["costType": "price", "priceAmount": 12]))
+            XCTAssertNil(PartnerTermPayment.due(action: action, plan: ["costType": "price", "currency": "QAR", "priceAmount": true]))
+            XCTAssertNil(PartnerTermPayment.due(action: action, plan: ["costType": "price", "currency": "QAR", "priceAmount": -1]))
+        }
+        for action in ["pause", "cancel", "reject_request", "resume"] {
+            XCTAssertEqual(PartnerTermPayment.due(action: action, plan: quote), .zero)
+        }
+    }
+
+    func testPlanControlsUseKnownKeysAndExplicitLimits() {
+        XCTAssertEqual(PartnerPlanControl.allCases.map(\.rawValue), ["branches", "products", "publishing", "services"])
+        for key in PartnerPlanControl.allCases {
+            var row = key.draft()
+            XCTAssertTrue(row.valid)
+            XCTAssertEqual(row.payload(at: 0)["limitValue"] as? String, "")
+            row.limit = "١٠٠٠٠"
+            XCTAssertEqual(row.payload(at: 0)["limitValue"] as? String, key.allowsLimit ? "10000" : "")
+            row.enabled = false
+            XCTAssertEqual(row.payload(at: 0)["limitValue"] as? String, "")
+            XCTAssertEqual(row.payload(at: 0)["enabled"] as? Bool, false)
+        }
+        XCTAssertEqual(PartnerPlanControl.quota(" ۳ "), "3")
+        for raw in ["10001", "0", "٠", "1.4", "1,000", "1e2", "-1", "١٥٫٣"] {
+            XCTAssertNil(PartnerPlanControl.quota(raw))
+        }
+        var custom = PlanFeatureDraft(["featureKey": "bookings", "title": ["en": "Bookings", "ar": "الحجوزات"]])
+        custom.key = " Branches "
+        XCTAssertFalse(custom.valid)
     }
 
     func testFeatureEditsKeepIdentityAndDisableState() {

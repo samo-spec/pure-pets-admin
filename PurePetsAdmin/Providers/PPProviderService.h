@@ -60,6 +60,12 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface PPProviderCommissionRecord : NSObject
 @property (nonatomic, copy) NSString *recordID;
+@property (nonatomic, copy) NSString *profileID;
+@property (nonatomic, copy) NSString *ledgerType;
+@property (nonatomic, copy) NSString *refundOf;
+@property (nonatomic, assign) NSInteger rulesVersion;
+@property (nonatomic, assign) BOOL blended;
+@property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *> *commissionLines;
 @property (nonatomic, copy) NSString *providerID;
 @property (nonatomic, copy) NSString *orderID;
 @property (nonatomic, copy) NSString *fulfillmentID;
@@ -77,6 +83,11 @@ NS_ASSUME_NONNULL_BEGIN
 @interface PPProviderService : NSObject
 + (instancetype)shared;
 @property (class, nonatomic, readonly) BOOL canViewAccounting;
+@property (class, nonatomic, readonly) BOOL canManagePartnerPayments;
+- (void)saveCommissionRules:(NSDictionary<NSString *, id> *)command
+                    actorUID:(NSString *)actorUID
+                  completion:(void(^)(NSDictionary<NSString *, id> * _Nullable result, NSError * _Nullable error))completion
+                  NS_SWIFT_NAME(saveCommissionRules(_:actorUID:completion:));
 - (void)accountingOperation:(NSString *)operation parameters:(NSDictionary<NSString *,id> *)query
                   completion:(void(^)(NSDictionary<NSString *,id> * _Nullable result, NSError * _Nullable error))completion
                   NS_SWIFT_NAME(accounting(_:parameters:completion:));
@@ -93,34 +104,13 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)reviewApplication:(NSString *)appID
                     status:(NSString *)status
                      notes:(nullable NSString *)notes
-                 completion:(void(^)(NSDictionary *result, NSError * _Nullable error))completion;
-- (void)reviewApplication:(NSString *)appID
-                    status:(NSString *)status
-                     notes:(nullable NSString *)notes
              rejectionCode:(nullable NSString *)rejectionCode
             reviewFindings:(nullable NSArray<NSDictionary *> *)reviewFindings
-                completion:(void(^)(NSDictionary * _Nullable result, NSError * _Nullable error))completion;
-- (void)reviewApplication:(NSString *)appID
-                    status:(NSString *)status
-                     notes:(nullable NSString *)notes
-             rejectionCode:(nullable NSString *)rejectionCode
-            reviewFindings:(nullable NSArray<NSDictionary *> *)reviewFindings
-           expectedVersion:(nullable NSNumber *)expectedVersion
-                completion:(void(^)(NSDictionary * _Nullable result, NSError * _Nullable error))completion;
-- (void)reviewApplication:(NSString *)appID
-                    status:(NSString *)status
-                     notes:(nullable NSString *)notes
-             rejectionCode:(nullable NSString *)rejectionCode
-            reviewFindings:(nullable NSArray<NSDictionary *> *)reviewFindings
-           expectedVersion:(nullable NSNumber *)expectedVersion
-            idempotencyKey:(nullable NSString *)idempotencyKey
+           expectedVersion:(NSNumber *)expectedVersion
+            idempotencyKey:(NSString *)idempotencyKey
                 completion:(void(^)(NSDictionary * _Nullable result, NSError * _Nullable error))completion;
 - (void)savePlan:(NSDictionary *)planData completion:(void(^)(NSString *planID, NSError * _Nullable error))completion;
 - (void)deletePlan:(NSString *)planID completion:(void(^)(NSError * _Nullable error))completion;
-- (void)fetchCommissionReportForProviderID:(NSString *)providerID
-                                completion:(void(^)(NSArray<PPProviderCommissionRecord *> *records,
-                                                     NSArray<NSDictionary *> *totals,
-                                                      NSError * _Nullable error))completion;
 - (void)batchAssignReviewer:(NSArray<NSString *> *)applicationIDs
                  reviewerUid:(NSString *)reviewerUid
                   completion:(void(^)(NSInteger updatedCount, NSError * _Nullable error))completion;
@@ -129,6 +119,8 @@ NS_ASSUME_NONNULL_BEGIN
           completion:(void(^)(NSInteger updatedCount, NSError * _Nullable error))completion;
 - (void)reviewApplicationDocument:(NSString *)applicationID
                      documentType:(NSString *)documentType
+                       documentID:(NSString *)documentID
+                  expectedVersion:(NSNumber *)expectedVersion
                          decision:(NSString *)decision
                           finding:(nullable NSString *)finding
                        expiryDate:(nullable NSString *)expiryDate

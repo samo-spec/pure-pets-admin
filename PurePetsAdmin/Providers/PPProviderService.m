@@ -84,6 +84,13 @@ static NSError *PPProviderLedgerAccessError(void) {
 }
 @end
 
+static double PPProviderPlanNumber(id value) {
+    if (![value isKindOfClass:NSNumber.class] ||
+        CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NAN;
+    double number = [value doubleValue];
+    return isfinite(number) && number >= 0 ? number : NAN;
+}
+
 @implementation PPProviderPlan
 - (instancetype)initWithDictionary:(NSDictionary *)dict documentID:(NSString *)docID {
     self = [super init];
@@ -97,14 +104,14 @@ static NSError *PPProviderLedgerAccessError(void) {
         _trialDays = PPSafeIntegerUniversal(dict[@"trialDays"]);
         _providerType = PPSafeString(dict[@"providerType"]);
         _costType = PPSafeString(dict[@"costType"]);
-        _costValue = PPSafeDouble(dict[@"costValue"] ?: dict[@"priceAmount"] ?: dict[@"price"]);
+        _costValue = PPProviderPlanNumber(dict[@"costValue"] ?: dict[@"priceAmount"]);
+        if ([_costType isEqualToString:@"percentage"] && _costValue > 100) _costValue = NAN;
         _price = @(_costValue);
         _currency = PPSafeString(dict[@"currency"]);
-        if (_currency.length == 0) _currency = @"QAR";
         _billingInterval = PPSafeString(dict[@"billingInterval"]);
-        // A canonical zero is an explicit rate. Legacy documents used commissionRate.
-        id rate = dict[@"platformCommissionRate"];
-        _commissionRate = PPSafeDouble([rate isKindOfClass:NSNumber.class] ? rate : dict[@"commissionRate"]);
+        // Missing terms must never be interpreted as a zero-fee agreement.
+        _commissionRate = PPProviderPlanNumber(dict[@"platformCommissionRate"]);
+        if (_commissionRate > 100) _commissionRate = NAN;
         _status = PPSafeString(dict[@"status"]);
         _features = PPSafeArray(dict[@"features"]);
         _featureDocuments = @[];
@@ -122,20 +129,23 @@ static NSError *PPProviderLedgerAccessError(void) {
 - (instancetype)initWithDictionary:(NSDictionary *)dict {
     self = [super init];
     if (self) {
-        _recordID = PPSafeString(dict[@"id"] ?: dict[@"ledgerId"]);
-        _providerID = PPSafeString(dict[@"providerID"] ?: dict[@"providerId"]);
+        _recordID = PPSafeString(dict[@"id"]);
+        _profileID = PPSafeString(dict[@"profileId"]);
+        _ledgerType = PPSafeString(dict[@"ledgerType"]);
+        _refundOf = PPSafeString(dict[@"refundOf"]);
+        _rulesVersion = PPSafeIntegerUniversal(dict[@"rulesVersion"]);
+        _blended = [dict[@"blended"] isEqual:@YES];
+        _commissionLines = [PPSafeArray(dict[@"commissionLines"]) copy];
+        _providerID = PPSafeString(dict[@"providerID"]);
         _orderID = PPSafeString(dict[@"orderID"]);
         _fulfillmentID = PPSafeString(dict[@"fulfillmentID"]);
         _planID = PPSafeString(dict[@"planID"]);
         _currency = PPSafeString(dict[@"currency"]);
-        if (_currency.length == 0) _currency = @"QAR";
         _status = PPSafeString(dict[@"status"]);
         _grossSaleAmount = PPSafeDouble(dict[@"grossSaleAmount"]);
         _platformCommissionAmount = PPSafeDouble(dict[@"platformCommissionAmount"]);
         _providerNetAmount = PPSafeDouble(dict[@"providerNetAmount"]);
-        _commissionRate = [dict[@"commissionRatePercent"] isKindOfClass:NSNumber.class] ?
-            PPSafeDouble(dict[@"commissionRatePercent"]) / 100.0 :
-            PPSafeDouble(dict[@"commissionRateSnapshot"]) / ([dict[@"commissionRateUnit"] isEqual:@"fraction"] ? 1.0 : 100.0);
+        _commissionRate = PPSafeDouble(dict[@"commissionRatePercent"]) / 100.0;
         _createdAt = PPProviderServiceDate(dict[@"createdAt"]);
     }
     return self;
@@ -174,6 +184,32 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
 
 + (BOOL)canViewAccounting {
     return PPProviderLedgerStaffCanRead([PPStaffAuth shared].cachedCurrentStaff);
+}
+
+// The selected profile's workspace must also grant canManageCommission.
+// Never infer editing rights from read-only ledger access.
++ (BOOL)canManagePartnerPayments {
+    PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
+    NSString *uid = [FIRAuth auth].currentUser.uid;
+    return uid.length && [staff.uid isEqualToString:uid] && staff.isActive && staff.hasGlobalScope &&
+        [staff hasPermission:kStaffPermProvidersManage] && [staff hasPermission:kStaffPermPaymentsManage];
+}
+
+- (void)saveCommissionRules:(NSDictionary *)command actorUID:(NSString *)actorUID
+                  completion:(void(^)(NSDictionary *, NSError *))completion {
+    BOOL (^allowed)(void) = ^BOOL{
+        return [actorUID isEqualToString:[FIRAuth auth].currentUser.uid] && PPProviderService.canManagePartnerPayments;
+    };
+    NSError *denied = [NSError errorWithDomain:FIRFunctionsErrorDomain code:FIRFunctionsErrorCodePermissionDenied userInfo:nil];
+    if (!allowed()) { completion(nil, denied); return; }
+    FIRHTTPSCallable *callable = [[FIRFunctions functionsForRegion:@"us-central1"] HTTPSCallableWithName:@"saveProviderCommissionRules"];
+    callable.timeoutInterval = 40;
+    [callable callWithObject:[command copy] completion:^(FIRHTTPSCallableResult *result, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!allowed()) { completion(nil, denied); return; }
+            completion([result.data isKindOfClass:NSDictionary.class] ? result.data : nil, error);
+        });
+    }];
 }
 
 - (void)fetchSubscriptionWorkspace:(NSDictionary *)query completion:(void(^)(NSDictionary *, NSError *))completion {
@@ -256,56 +292,34 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
     return instance;
 }
 
+- (FIRQuery *)applicationQueue {
+    return [[[FIRFirestore firestore] collectionWithPath:@"providerApplications"] queryWhereField:@"providerType"
+        in:@[@"delivery_company", @"service", @"marketplace", @"pharmacy", @"vet", @"organization"]];
+}
+
+- (NSArray<PPProviderApplication *> *)applicationsFromSnapshot:(FIRQuerySnapshot *)snapshot {
+    NSMutableArray *apps = [NSMutableArray arrayWithCapacity:snapshot.documents.count];
+    for (FIRDocumentSnapshot *doc in snapshot.documents) {
+        [apps addObject:[[PPProviderApplication alloc] initWithDictionary:doc.data documentID:doc.documentID]];
+    }
+    [apps sortUsingComparator:^NSComparisonResult(PPProviderApplication *left, PPProviderApplication *right) {
+        NSDate *leftDate = left.submittedAt ?: left.createdAt ?: left.updatedAt ?: NSDate.distantPast;
+        NSDate *rightDate = right.submittedAt ?: right.createdAt ?: right.updatedAt ?: NSDate.distantPast;
+        NSComparisonResult order = [rightDate compare:leftDate];
+        return order == NSOrderedSame ? [left.applicationID compare:right.applicationID] : order;
+    }];
+    return apps.copy;
+}
+
 - (void)fetchApplicationsWithCompletion:(void(^)(NSArray<PPProviderApplication *> *, NSError *))completion {
-    FIRFirestore *db = [FIRFirestore firestore];
-    FIRQuery *query = [[db collectionWithPath:@"providerApplications"] queryWhereField:@"providerType" in:@[
-        @"delivery_company",
-        @"service",
-        @"marketplace",
-        @"pharmacy",
-        @"vet",
-        @"organization"
-    ]];
-    [query getDocumentsWithCompletion:^(FIRQuerySnapshot *snapshot, NSError *error) {
-        if (error) { if (completion) completion(@[], error); return; }
-        NSMutableArray *apps = [NSMutableArray array];
-        for (FIRDocumentSnapshot *doc in snapshot.documents) {
-            [apps addObject:[[PPProviderApplication alloc] initWithDictionary:doc.data documentID:doc.documentID]];
-        }
-        [apps sortUsingComparator:^NSComparisonResult(PPProviderApplication *left, PPProviderApplication *right) {
-            NSDate *leftDate = left.submittedAt ?: left.createdAt ?: left.updatedAt ?: NSDate.distantPast;
-            NSDate *rightDate = right.submittedAt ?: right.createdAt ?: right.updatedAt ?: NSDate.distantPast;
-            return [rightDate compare:leftDate];
-        }];
-        if (completion) completion(apps.copy, nil);
+    [[self applicationQueue] getDocumentsWithCompletion:^(FIRQuerySnapshot *snapshot, NSError *error) {
+        if (completion) completion(error ? @[] : [self applicationsFromSnapshot:snapshot], error);
     }];
 }
 
 - (id<FIRListenerRegistration>)listenApplicationsWithUpdate:(void(^)(NSArray<PPProviderApplication *> *, NSError *))updateBlock {
-    FIRFirestore *db = [FIRFirestore firestore];
-    FIRQuery *query = [[db collectionWithPath:@"providerApplications"] queryWhereField:@"providerType" in:@[
-        @"delivery_company",
-        @"service",
-        @"marketplace",
-        @"pharmacy",
-        @"vet",
-        @"organization"
-    ]];
-    return [query addSnapshotListener:^(FIRQuerySnapshot * _Nullable snapshot, NSError * _Nullable error) {
-        if (error) {
-            if (updateBlock) updateBlock(@[], error);
-            return;
-        }
-        NSMutableArray *apps = [NSMutableArray array];
-        for (FIRDocumentSnapshot *doc in snapshot.documents) {
-            [apps addObject:[[PPProviderApplication alloc] initWithDictionary:doc.data documentID:doc.documentID]];
-        }
-        [apps sortUsingComparator:^NSComparisonResult(PPProviderApplication *left, PPProviderApplication *right) {
-            NSDate *leftDate = left.submittedAt ?: left.createdAt ?: left.updatedAt ?: NSDate.distantPast;
-            NSDate *rightDate = right.submittedAt ?: right.createdAt ?: right.updatedAt ?: NSDate.distantPast;
-            return [rightDate compare:leftDate];
-        }];
-        if (updateBlock) updateBlock(apps.copy, nil);
+    return [[self applicationQueue] addSnapshotListener:^(FIRQuerySnapshot *snapshot, NSError *error) {
+        if (updateBlock) updateBlock(error ? @[] : [self applicationsFromSnapshot:snapshot], error);
     }];
 }
 
@@ -355,36 +369,10 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
 - (void)reviewApplication:(NSString *)appID
                     status:(NSString *)status
                      notes:(nullable NSString *)notes
-                completion:(void(^)(NSDictionary *, NSError *))completion {
-    [self reviewApplication:appID status:status notes:notes rejectionCode:nil reviewFindings:nil completion:completion];
-}
-
-- (void)reviewApplication:(NSString *)appID
-                    status:(NSString *)status
-                     notes:(nullable NSString *)notes
              rejectionCode:(nullable NSString *)rejectionCode
             reviewFindings:(nullable NSArray<NSDictionary *> *)reviewFindings
-                completion:(void(^)(NSDictionary * _Nullable, NSError * _Nullable))completion {
-    [self reviewApplication:appID status:status notes:notes rejectionCode:rejectionCode reviewFindings:reviewFindings expectedVersion:nil completion:completion];
-}
-
-- (void)reviewApplication:(NSString *)appID
-                    status:(NSString *)status
-                     notes:(nullable NSString *)notes
-             rejectionCode:(nullable NSString *)rejectionCode
-            reviewFindings:(nullable NSArray<NSDictionary *> *)reviewFindings
-           expectedVersion:(nullable NSNumber *)expectedVersion
-                completion:(void(^)(NSDictionary * _Nullable, NSError * _Nullable))completion {
-    [self reviewApplication:appID status:status notes:notes rejectionCode:rejectionCode reviewFindings:reviewFindings expectedVersion:expectedVersion idempotencyKey:nil completion:completion];
-}
-
-- (void)reviewApplication:(NSString *)appID
-                    status:(NSString *)status
-                     notes:(nullable NSString *)notes
-             rejectionCode:(nullable NSString *)rejectionCode
-            reviewFindings:(nullable NSArray<NSDictionary *> *)reviewFindings
-           expectedVersion:(nullable NSNumber *)expectedVersion
-            idempotencyKey:(nullable NSString *)idempotencyKey
+           expectedVersion:(NSNumber *)expectedVersion
+            idempotencyKey:(NSString *)idempotencyKey
                 completion:(void(^)(NSDictionary * _Nullable, NSError * _Nullable))completion {
     FIRFunctions *functions = [FIRFunctions functions];
     FIRHTTPSCallable *callable = [functions HTTPSCallableWithName:@"reviewProviderApplication"];
@@ -400,12 +388,8 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
     if (reviewFindings.count > 0) {
         payload[@"reviewFindings"] = reviewFindings;
     }
-    if (expectedVersion) {
-        payload[@"expectedVersion"] = expectedVersion;
-    }
-    NSString *effectiveKey = idempotencyKey ?: [NSString stringWithFormat:@"rev_%@_%@_%@", appID ?: @"app", status ?: @"stat", [[NSUUID UUID] UUIDString].lowercaseString];
-    payload[@"idempotencyKey"] = effectiveKey;
-
+    payload[@"expectedVersion"] = expectedVersion;
+    payload[@"idempotencyKey"] = idempotencyKey;
     [callable callWithObject:payload.copy completion:^(FIRHTTPSCallableResult *result, NSError *error) {
         if (completion) completion(PPSafeDict(result.data), error);
     }];
@@ -453,44 +437,6 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
     }];
 }
 
-- (void)fetchCommissionReportForProviderID:(NSString *)providerID
-                                completion:(void(^)(NSArray<PPProviderCommissionRecord *> *, NSArray<NSDictionary *> *, NSError *))completion {
-    PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
-    if (!PPProviderLedgerStaffCanRead(staff)) {
-        if (completion) completion(@[], @[], PPProviderLedgerAccessError());
-        return;
-    }
-    NSString *cleanProviderID = [PPSafeString(providerID) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (cleanProviderID.length == 0) {
-        NSError *error = [NSError errorWithDomain:@"PPProviderService"
-                                             code:1
-                                         userInfo:@{NSLocalizedDescriptionKey: kLang(@"Providers_Accounting_ProviderRequired")}];
-        if (completion) completion(@[], @[], error);
-        return;
-    }
-    FIRHTTPSCallable *callable = [[FIRFunctions functions] HTTPSCallableWithName:@"getProviderCommissionReport"];
-    [callable callWithObject:@{@"providerID": cleanProviderID} completion:^(FIRHTTPSCallableResult *result, NSError *error) {
-        if (!PPProviderLedgerStaffCanRead(staff)) {
-            if (completion) completion(@[], @[], PPProviderLedgerAccessError());
-            return;
-        }
-        if (error) {
-            if (completion) completion(@[], @[], error);
-            return;
-        }
-        NSDictionary *data = PPSafeDict(result.data);
-        NSMutableArray<PPProviderCommissionRecord *> *records = [NSMutableArray array];
-        for (id value in PPSafeArray(data[@"rows"])) {
-            NSDictionary *row = PPSafeDict(value);
-            if (row.count) [records addObject:[[PPProviderCommissionRecord alloc] initWithDictionary:row]];
-        }
-        [records sortUsingComparator:^NSComparisonResult(PPProviderCommissionRecord *left, PPProviderCommissionRecord *right) {
-            return [(right.createdAt ?: NSDate.distantPast) compare:(left.createdAt ?: NSDate.distantPast)];
-        }];
-        if (completion) completion(records.copy, PPSafeArray(data[@"totals"]), nil);
-    }];
-}
-
 - (void)batchAssignReviewer:(NSArray<NSString *> *)applicationIDs
                  reviewerUid:(NSString *)reviewerUid
                   completion:(void(^)(NSInteger updatedCount, NSError * _Nullable error))completion {
@@ -531,6 +477,8 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
 
 - (void)reviewApplicationDocument:(NSString *)applicationID
                      documentType:(NSString *)documentType
+                       documentID:(NSString *)documentID
+                  expectedVersion:(NSNumber *)expectedVersion
                          decision:(NSString *)decision
                           finding:(nullable NSString *)finding
                        expiryDate:(nullable NSString *)expiryDate
@@ -539,8 +487,10 @@ static BOOL PPSubscriptionWorkspaceResponseMatchesQuery(NSDictionary *response, 
     FIRHTTPSCallable *callable = [functions HTTPSCallableWithName:@"reviewApplicationDocument"];
     NSMutableDictionary *payload = [NSMutableDictionary dictionary];
     payload[@"applicationId"] = applicationID ?: @"";
-    payload[@"documentType"] = documentType ?: @"";
-    payload[@"decision"] = decision ?: @"";
+    payload[@"documentType"] = documentType;
+    payload[@"documentId"] = documentID;
+    payload[@"expectedVersion"] = expectedVersion;
+    payload[@"decision"] = decision;
     if (finding.length > 0) {
         payload[@"finding"] = finding;
     }

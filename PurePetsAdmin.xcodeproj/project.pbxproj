@@ -314,18 +314,15 @@
 		F2A1BB0B2E75205900B86BF9 /* PPImageCacheHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A1BB0A2E75204A00B86BF9 /* PPImageCacheHelper.m */; };
 		F2A1BB0E2E752EC700B86BF9 /* PPImageManager.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A1BB0D2E752EC700B86BF9 /* PPImageManager.m */; };
 		F2A24AD63003C478003AB79D /* PPHomeControlPanelViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24AD43003C478003AB79D /* PPHomeControlPanelViewController.m */; };
-		F2A24AF83003C4D3003AB79D /* PPProviderApplicationsViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24AF03003C4D3003AB79D /* PPProviderApplicationsViewController.m */; };
 		F2A24AF93003C4D3003AB79D /* PPPOSService.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24AEB3003C4D3003AB79D /* PPPOSService.m */; };
 		F2A24AFA3003C4D3003AB79D /* PPFulfillmentOrdersViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A24AE23003C4D3003AB79D /* PPFulfillmentOrdersViewController.swift */; };
 		F2A24AFC3003C4D3003AB79D /* PPProviderPlansViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24AF43003C4D3003AB79D /* PPProviderPlansViewController.m */; };
 		F2A24AFD3003C4D3003AB79D /* PPFulfillmentService.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24AE43003C4D3003AB79D /* PPFulfillmentService.m */; };
-		F2A24AFE3003C4D3003AB79D /* PPAccountingViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24ADA3003C4D3003AB79D /* PPAccountingViewController.m */; };
+		F2A24AFE3003C4D3003AB79D /* LedgerStatement.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A24ADA3003C4D3003AB79D /* LedgerStatement.swift */; };
 		F2A24B003003C4D3003AB79D /* PPDeliveryManagementViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24ADD3003C4D3003AB79D /* PPDeliveryManagementViewController.m */; };
 		F2A24B013003C4D3003AB79D /* PPDeliveryService.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24ADF3003C4D3003AB79D /* PPDeliveryService.m */; };
-		F2A24B023003C4D3003AB79D /* PPProviderFeatureAccessViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24AF23003C4D3003AB79D /* PPProviderFeatureAccessViewController.m */; };
 		F2A24B033003C4D3003AB79D /* PPProviderService.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24AF63003C4D3003AB79D /* PPProviderService.m */; };
-		F2A24B043003C4D3003AB79D /* PPProviderAccountingViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24AEE3003C4D3003AB79D /* PPProviderAccountingViewController.m */; };
-		F2A24B053003C4D3003AB79D /* PPAccountingService.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24AD83003C4D3003AB79D /* PPAccountingService.m */; };
+		F2A24B053003C4D3003AB79D /* PPAccountingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A24AD83003C4D3003AB79D /* PPAccountingService.swift */; };
 		F2A24B063003C4D3003AB79D /* PPProviderUI.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A24B083003C4D3003AB79D /* PPProviderUI.m */; };
 		F2A3462E2E58056E00C6713D /* RoleSelectorCell.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A3462C2E58052300C6713D /* RoleSelectorCell.m */; };
 		F2A346312E5807CB00C6713D /* RoleSummaryCell.m in Sources */ = {isa = PBXBuildFile; fileRef = F2A346302E5807BB00C6713D /* RoleSummaryCell.m */; };
@@ -934,10 +931,8 @@
 		F2A1BB0D2E752EC700B86BF9 /* PPImageManager.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPImageManager.m; sourceTree = "<group>"; };
 		F2A24AD33003C478003AB79D /* PPHomeControlPanelViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPHomeControlPanelViewController.h; sourceTree = "<group>"; };
 		F2A24AD43003C478003AB79D /* PPHomeControlPanelViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPHomeControlPanelViewController.m; sourceTree = "<group>"; };
-		F2A24AD73003C4D3003AB79D /* PPAccountingService.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPAccountingService.h; sourceTree = "<group>"; };
-		F2A24AD83003C4D3003AB79D /* PPAccountingService.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPAccountingService.m; sourceTree = "<group>"; };
-		F2A24AD93003C4D3003AB79D /* PPAccountingViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPAccountingViewController.h; sourceTree = "<group>"; };
-		F2A24ADA3003C4D3003AB79D /* PPAccountingViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPAccountingViewController.m; sourceTree = "<group>"; };
+		F2A24AD83003C4D3003AB79D /* PPAccountingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PPAccountingService.swift; sourceTree = "<group>"; };
+		F2A24ADA3003C4D3003AB79D /* LedgerStatement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerStatement.swift; sourceTree = "<group>"; };
 		F2A24ADC3003C4D3003AB79D /* PPDeliveryManagementViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPDeliveryManagementViewController.h; sourceTree = "<group>"; };
 		F2A24ADD3003C4D3003AB79D /* PPDeliveryManagementViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPDeliveryManagementViewController.m; sourceTree = "<group>"; };
 		F2A24ADE3003C4D3003AB79D /* PPDeliveryService.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPDeliveryService.h; sourceTree = "<group>"; };
@@ -947,12 +942,6 @@
 		F2A24AE43003C4D3003AB79D /* PPFulfillmentService.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPFulfillmentService.m; sourceTree = "<group>"; };
 		F2A24AEA3003C4D3003AB79D /* PPPOSService.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPPOSService.h; sourceTree = "<group>"; };
 		F2A24AEB3003C4D3003AB79D /* PPPOSService.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPPOSService.m; sourceTree = "<group>"; };
-		F2A24AED3003C4D3003AB79D /* PPProviderAccountingViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPProviderAccountingViewController.h; sourceTree = "<group>"; };
-		F2A24AEE3003C4D3003AB79D /* PPProviderAccountingViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPProviderAccountingViewController.m; sourceTree = "<group>"; };
-		F2A24AEF3003C4D3003AB79D /* PPProviderApplicationsViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPProviderApplicationsViewController.h; sourceTree = "<group>"; };
-		F2A24AF03003C4D3003AB79D /* PPProviderApplicationsViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPProviderApplicationsViewController.m; sourceTree = "<group>"; };
-		F2A24AF13003C4D3003AB79D /* PPProviderFeatureAccessViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPProviderFeatureAccessViewController.h; sourceTree = "<group>"; };
-		F2A24AF23003C4D3003AB79D /* PPProviderFeatureAccessViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPProviderFeatureAccessViewController.m; sourceTree = "<group>"; };
 		F2A24AF33003C4D3003AB79D /* PPProviderPlansViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPProviderPlansViewController.h; sourceTree = "<group>"; };
 		F2A24AF43003C4D3003AB79D /* PPProviderPlansViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPProviderPlansViewController.m; sourceTree = "<group>"; };
 		F2A24AF53003C4D3003AB79D /* PPProviderService.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPProviderService.h; sourceTree = "<group>"; };
@@ -1986,10 +1975,8 @@
 		F2A24ADB3003C4D3003AB79D /* Accounting */ = {
 			isa = PBXGroup;
 			children = (
-				F2A24AD73003C4D3003AB79D /* PPAccountingService.h */,
-				F2A24AD83003C4D3003AB79D /* PPAccountingService.m */,
-				F2A24AD93003C4D3003AB79D /* PPAccountingViewController.h */,
-				F2A24ADA3003C4D3003AB79D /* PPAccountingViewController.m */,
+				F2A24AD83003C4D3003AB79D /* PPAccountingService.swift */,
+				F2A24ADA3003C4D3003AB79D /* LedgerStatement.swift */,
 			);
 			path = Accounting;
 			sourceTree = "<group>";
@@ -2034,12 +2021,6 @@
 		F2A24AF73003C4D3003AB79D /* Providers */ = {
 			isa = PBXGroup;
 			children = (
-				F2A24AED3003C4D3003AB79D /* PPProviderAccountingViewController.h */,
-				F2A24AEE3003C4D3003AB79D /* PPProviderAccountingViewController.m */,
-				F2A24AEF3003C4D3003AB79D /* PPProviderApplicationsViewController.h */,
-				F2A24AF03003C4D3003AB79D /* PPProviderApplicationsViewController.m */,
-				F2A24AF13003C4D3003AB79D /* PPProviderFeatureAccessViewController.h */,
-				F2A24AF23003C4D3003AB79D /* PPProviderFeatureAccessViewController.m */,
 				F2A24AF33003C4D3003AB79D /* PPProviderPlansViewController.h */,
 				F2A24AF43003C4D3003AB79D /* PPProviderPlansViewController.m */,
 				F2A24AF53003C4D3003AB79D /* PPProviderService.h */,
@@ -2861,24 +2842,21 @@
 				F2D542E92E5A44A0004F6B9F /* PPFunc.m in Sources */,
 				93E4C4B825184049A053BDDE /* PPFunc+Haptics.m in Sources */,
 				F29C7B042E57E57D00E427DA /* XLFormSubtitleSwitchCell.m in Sources */,
-				F2A24AF83003C4D3003AB79D /* PPProviderApplicationsViewController.m in Sources */,
 				F2A24AF93003C4D3003AB79D /* PPPOSService.m in Sources */,
 				F2A24AFA3003C4D3003AB79D /* PPFulfillmentOrdersViewController.swift in Sources */,
 				F2A24AFC3003C4D3003AB79D /* PPProviderPlansViewController.m in Sources */,
 				F2A24AFD3003C4D3003AB79D /* PPFulfillmentService.m in Sources */,
 				A6C26B011115000100A6C001 /* PPDeliveryPickupStoreViewController.m in Sources */,
 				A6C26B041115000100A6C004 /* PPDeliveryPickupStoreSheet.swift in Sources */,
-				F2A24AFE3003C4D3003AB79D /* PPAccountingViewController.m in Sources */,
+				F2A24AFE3003C4D3003AB79D /* LedgerStatement.swift in Sources */,
 				F2A24B003003C4D3003AB79D /* PPDeliveryManagementViewController.m in Sources */,
 				F2A24B013003C4D3003AB79D /* PPDeliveryService.m in Sources */,
 				348B4F8DD7FB48378213C81F /* PPDriverWorkspaceViewController.m in Sources */,
 				45F1BF21C1E74B3889297300 /* PPDriverWorkspaceService.m in Sources */,
-				F2A24B023003C4D3003AB79D /* PPProviderFeatureAccessViewController.m in Sources */,
 				F2A24B033003C4D3003AB79D /* PPProviderService.m in Sources */,
 				99CB650CAE4A4C5BB49DA371 /* PPProviderSubscriptionsViewController.m in Sources */,
 				2B7B3E3ABF4C4B77B37B708A /* PPProviderSubscriptionPresentation.m in Sources */,
-				F2A24B043003C4D3003AB79D /* PPProviderAccountingViewController.m in Sources */,
-				F2A24B053003C4D3003AB79D /* PPAccountingService.m in Sources */,
+				F2A24B053003C4D3003AB79D /* PPAccountingService.swift in Sources */,
 				F2A24B063003C4D3003AB79D /* PPProviderUI.m in Sources */,
 				F2A1BB0B2E75205900B86BF9 /* PPImageCacheHelper.m in Sources */,
 				F28AE1482E5690E3007279F5 /* Language.m in Sources */,

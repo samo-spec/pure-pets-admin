@@ -301,6 +301,7 @@ struct AdminAppShell: View {
                 if case .serviceRequest = route { return true }
                 if case .moderationReport = route { return true }
                 if case .adoptionCase = route { return true }
+                if case .categories = route { return true }
                 return false
             }()
             AdminRouteDestinationView(route: route, session: session, router: router, notificationSessionStore: sessionStore)

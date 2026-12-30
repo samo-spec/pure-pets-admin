@@ -2,15 +2,10 @@
 //  CategoriesView.swift
 //  PurePetsAdmin
 //
-//  NextGen V6 Sovereign Animal Taxonomy & Species Spatial Studio.
-//  Reimagined from absolute first principles with a 4-Tier Deep Subcollection Hierarchy:
 //  - Tier 1: MainKindsCollection/{mainKindDocID} (Species / Root Categories)
 //  - Tier 2: SubKinds/{subKindDocID} (Breeds & SubKinds) + synced to SubKindsArray
 //  - Tier 3: SubSubKinds/{subSubDocID} (Sub-Varieties & Precision Strains)
 //  - Tier 4: Items/{itemDocID} (Specifications, Traits & Gender Characteristics)
-//
-//  Featuring Spatial Specimen Cards, Phylogenetic Tree Atlas, Real-time Consumer
-//  Storefront Simulator, Cascading Multi-Tier Workbench, and Sovereign Modal Sheets.
 //
 
 import SwiftUI
@@ -70,7 +65,7 @@ struct AdminCategoryItem: Identifiable, Equatable, Sendable {
             Color(red: 0.30, green: 0.75, blue: 0.65), // Teal mint
             Color(red: 0.75, green: 0.50, blue: 0.35)  // Desert sand
         ]
-        let idx = abs(numericID) % palette.count
+        let idx = abs(numericID % palette.count)
         return palette[idx]
     }
 
@@ -440,7 +435,10 @@ final class AdminCategoriesViewModel: ObservableObject {
     @Published var searchText: String = ""
     @Published var selectedFilter: CategoryFilter = .all
     @Published var viewMode: CategoryViewMode = .cards
-    @Published var isReorderMode: Bool = false
+    @Published private(set) var pendingCategories: Set<String> = []
+    @Published private(set) var hasServerSnapshot = false
+    private var generation = UUID()
+    private var notice = UUID()
     @Published private(set) var isLoading: Bool = true
     @Published private(set) var errorMessage: String? = nil
     @Published private(set) var canManage: Bool = false
@@ -471,34 +469,48 @@ final class AdminCategoriesViewModel: ObservableObject {
 
     // MARK: - Level 1: MainKinds Real-time Stream
 
+    func ensureListening() {
+        evaluatePermissions()
+        if listener == nil { startListening() }
+    }
+
     func startListening() {
+        stopListening()
+        let subscription = generation
         evaluatePermissions()
         isLoading = true
+        hasServerSnapshot = false
         errorMessage = nil
 
         let query = Firestore.firestore().collection("MainKindsCollection").order(by: "sortingKey", descending: false)
-        listener = query.addSnapshotListener { [weak self] snapshot, error in
+        listener = query.addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, error in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.generation == subscription else { return }
                 self.isLoading = false
                 if let error {
+                    self.hasServerSnapshot = false
                     self.errorMessage = error.localizedDescription
                     return
                 }
-                guard let docs = snapshot?.documents else { return }
-                self.categories = docs.compactMap { AdminCategoryItem.fromSnapshot($0) }
+                guard let snapshot else { return }
+                self.errorMessage = nil
+                self.hasServerSnapshot = !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites
+                let values = snapshot.documents.compactMap { AdminCategoryItem.fromSnapshot($0) }
+                guard self.categories != values else { return }
+                self.categories = values
                 self.applyFilter()
             }
         }
     }
 
     func stopListening() {
+        generation = UUID()
         listener?.remove()
         listener = nil
     }
 
     func applyFilter() {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let query = taxonomyQuery(searchText)
 
         var list = categories
 
@@ -517,13 +529,7 @@ final class AdminCategoriesViewModel: ObservableObject {
 
         if !query.isEmpty {
             list = list.filter { item in
-                item.nameAr.contains(query) ||
-                item.nameEn.lowercased().contains(query) ||
-                "\(item.numericID)".contains(query) ||
-                item.documentID.lowercased().contains(query) ||
-                item.subKinds.contains { sub in
-                    sub.nameAr.contains(query) || sub.nameEn.lowercased().contains(query)
-                }
+                Taxon.category(item).matches(query) || item.subKinds.contains { Taxon.breed($0).matches(query) }
             }
         }
 
@@ -531,10 +537,13 @@ final class AdminCategoriesViewModel: ObservableObject {
     }
 
     func showToast(_ message: String, isError: Bool = false) {
+        notice = UUID()
+        let current = notice
         toastMessage = message
+        UIAccessibility.post(notification: .announcement, argument: message)
         isErrorToast = isError
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-            if self?.toastMessage == message {
+            if self?.notice == current {
                 self?.toastMessage = nil
             }
         }
@@ -543,7 +552,9 @@ final class AdminCategoriesViewModel: ObservableObject {
     // MARK: - MainKind Actions
 
     func toggleVisibility(for item: AdminCategoryItem) {
-        guard canManage else { return }
+        evaluatePermissions()
+        guard canManage, hasServerSnapshot, categories.contains(item),
+              pendingCategories.insert(item.id).inserted else { return }
         let newVisible = !item.isVisible
         let docID = item.documentID.isEmpty ? "\(item.numericID)" : item.documentID
         let itemID = item.id
@@ -562,6 +573,7 @@ final class AdminCategoriesViewModel: ObservableObject {
             .httpsCallable("adminCategoryGovernanceCommand")
             .call(payload) { [weak self] _, error in
                 Task { @MainActor in
+                    self?.pendingCategories.remove(itemID)
                     if let error {
                         if let idx = self?.categories.firstIndex(where: { $0.id == itemID }) {
                             self?.categories[idx].isVisible = !newVisible
@@ -580,7 +592,9 @@ final class AdminCategoriesViewModel: ObservableObject {
     }
 
     func toggleAdoptionEligibility(for item: AdminCategoryItem) {
-        guard canManage else { return }
+        evaluatePermissions()
+        guard canManage, hasServerSnapshot, categories.contains(item),
+              pendingCategories.insert(item.id).inserted else { return }
         let newEligible = !item.isEligibleForAdoption
         let docID = item.documentID.isEmpty ? "\(item.numericID)" : item.documentID
         let itemID = item.id
@@ -599,6 +613,7 @@ final class AdminCategoriesViewModel: ObservableObject {
             .httpsCallable("adminCategoryGovernanceCommand")
             .call(payload) { [weak self] _, error in
                 Task { @MainActor in
+                    self?.pendingCategories.remove(itemID)
                     if let error {
                         if let idx = self?.categories.firstIndex(where: { $0.id == itemID }) {
                             self?.categories[idx].isEligibleForAdoption = !newEligible
@@ -616,10 +631,15 @@ final class AdminCategoriesViewModel: ObservableObject {
             }
     }
 
-    func moveCategory(from source: IndexSet, to destination: Int) {
-        var reordered = filteredCategories
-        reordered.move(fromOffsets: source, toOffset: destination)
-        filteredCategories = reordered
+    // Reorder always operates on the full collection. A live change invalidates the draft.
+    func commitOrder(_ reordered: [AdminCategoryItem], baseline: [AdminCategoryItem],
+                     completion: @escaping @MainActor @Sendable (String?) -> Void) {
+        evaluatePermissions()
+        guard canManage, hasServerSnapshot, pendingCategories.isEmpty, categories == baseline,
+              reordered.count == categories.count, Set(reordered.map(\.id)) == Set(categories.map(\.id)) else {
+            completion(taxText("Tax_Changed"))
+            return
+        }
 
         let batch = Firestore.firestore().batch()
         for (index, item) in reordered.enumerated() {
@@ -632,16 +652,57 @@ final class AdminCategoriesViewModel: ObservableObject {
         batch.commit { [weak self] error in
             Task { @MainActor in
                 if let error {
-                    self?.showToast(error.localizedDescription, isError: true)
+                    completion(error.localizedDescription)
                 } else {
                     self?.showToast(Language.get("Categories_Reordered_Success", alter: "تم حفظ الترتيب الجديد بنجاح"))
                     self?.writeAuditLog(action: "reorder_categories", targetID: "batch", before: nil, after: ["count": count])
+                    completion(nil)
                 }
             }
         }
     }
 
+    // The next numeric ID is a proposal. Check the document and its parent chain
+    // in the same operation so an old sheet cannot replace a concurrent creation
+    // or add a child beneath a deleted breed or variety.
+    private func writeRecord(_ node: Taxon, at reference: DocumentReference, isNew: Bool = false,
+                             deleting: Bool = false, completion: @escaping @Sendable (Error?) -> Void) {
+        let conflict = NSError(domain: "AdminCategories", code: 409,
+                               userInfo: [NSLocalizedDescriptionKey: taxText("Tax_Changed")])
+        Firestore.firestore().runTransaction({ transaction, errorPointer -> Any? in
+            do {
+                var ancestor = reference.parent.parent
+                while let parent = ancestor {
+                    guard try transaction.getDocument(parent).exists else { throw conflict }
+                    ancestor = parent.parent.parent
+                }
+                let current = try transaction.getDocument(reference)
+                guard current.exists != isNew else { throw conflict }
+                if !isNew, let number = current.data()?["ID"] as? NSNumber, number.intValue != node.number {
+                    throw conflict
+                }
+                if deleting {
+                    transaction.deleteDocument(reference)
+                } else {
+                    let fields: [String: Any]
+                    switch node {
+                    case .category(let item): fields = item.toFirestoreDictionary()
+                    case .breed(let item): fields = item.toDictionary()
+                    case .variety(let item): fields = item.toDictionary()
+                    case .item(let item): fields = item.toDictionary()
+                    }
+                    transaction.setData(fields, forDocument: reference, merge: true)
+                }
+                return true
+            } catch {
+                errorPointer?.pointee = error as NSError
+                return nil
+            }
+        }) { _, error in completion(error) }
+    }
+
     func saveCategory(_ item: AdminCategoryItem, isNew: Bool, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
+        evaluatePermissions()
         guard canManage else {
             completion(false, Language.get("Permission_Denied", alter: "ليس لديك صلاحية التعديل"))
             return
@@ -657,7 +718,7 @@ final class AdminCategoriesViewModel: ObservableObject {
         let ref = Firestore.firestore().collection("MainKindsCollection").document(docID)
 
         if isNew {
-            ref.setData(payload, merge: true) { [weak self] error in
+            writeRecord(.category(item), at: ref, isNew: true) { [weak self] error in
                 Task { @MainActor in
                     if let error {
                         completion(false, error.localizedDescription)
@@ -695,13 +756,15 @@ final class AdminCategoriesViewModel: ObservableObject {
                     }
                     return
                 }
+                // The breed writer owns this projection, including edits from another device.
                 var visualPayload = payload
+                visualPayload.removeValue(forKey: "SubKindsArray")
                 visualPayload.removeValue(forKey: "is_visible_in_user_app")
                 visualPayload.removeValue(forKey: "is_eligible_for_adoption")
-                ref.setData(visualPayload, merge: true) { error in
+                ref.updateData(visualPayload) { error in
                     Task { @MainActor in
-                        if let error {
-                            completion(false, error.localizedDescription)
+                        if error != nil {
+                            completion(false, taxText("Tax_Partial"))
                         } else {
                             NotificationCenter.default.post(name: NSNotification.Name("MainKindsUpdatedNotification"), object: nil)
                             completion(true, Language.get("Category_Saved", alter: "تم حفظ التصنيف بنجاح"))
@@ -712,13 +775,15 @@ final class AdminCategoriesViewModel: ObservableObject {
     }
 
     func deleteCategory(_ item: AdminCategoryItem, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
+        evaluatePermissions()
         guard canManage else {
             completion(false, Language.get("Permission_Denied", alter: "ليس لديك صلاحية الحذف"))
             return
         }
         let docID = item.documentID.isEmpty ? "\(item.numericID)" : item.documentID
 
-        Firestore.firestore().collection("MainKindsCollection").document(docID).delete { [weak self] error in
+        let ref = Firestore.firestore().collection("MainKindsCollection").document(docID)
+        writeRecord(.category(item), at: ref, deleting: true) { [weak self] error in
             Task { @MainActor in
                 if let error {
                     completion(false, error.localizedDescription)
@@ -733,22 +798,23 @@ final class AdminCategoriesViewModel: ObservableObject {
 
     // MARK: - Level 2: SubKinds Subcollection Stream & Sync
 
-    func listenToSubKinds(for mainKindDocID: String, onUpdate: @escaping @MainActor ([AdminSubKindItem]) -> Void) -> any ListenerRegistration {
+    func listenToSubKinds(for mainKindDocID: String, onUpdate: @escaping @MainActor ([AdminSubKindItem], Bool, String?) -> Void) -> any ListenerRegistration {
         let db = Firestore.firestore()
         let ref = db.collection("MainKindsCollection").document(mainKindDocID).collection("SubKinds").order(by: "ID", descending: false)
-        return ref.addSnapshotListener { snapshot, _ in
+        return ref.addSnapshotListener(includeMetadataChanges: true) { snapshot, error in
             Task { @MainActor in
-                guard let docs = snapshot?.documents else {
-                    onUpdate([])
+                guard let snapshot, error == nil else {
+                    onUpdate([], false, error?.localizedDescription ?? taxText("Tax_LoadError"))
                     return
                 }
-                let items = docs.compactMap { AdminSubKindItem.fromSnapshot($0) }
-                onUpdate(items)
+                let items = snapshot.documents.compactMap { AdminSubKindItem.fromSnapshot($0) }
+                onUpdate(items, !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites, nil)
             }
         }
     }
 
     func saveSubKind(mainKindDocID: String, subKind: AdminSubKindItem, isNew: Bool, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
+        evaluatePermissions()
         guard canManage else {
             completion(false, Language.get("Permission_Denied", alter: "ليس لديك صلاحية التعديل"))
             return
@@ -759,11 +825,10 @@ final class AdminCategoriesViewModel: ObservableObject {
         let mainRef = db.collection("MainKindsCollection").document(mainKindDocID)
         let subRef = mainRef.collection("SubKinds").document(docID)
 
-        let payload = subKind.toDictionary()
         let action = isNew ? "create_subkind" : "update_subkind"
         let target = "\(mainKindDocID)/\(docID)"
 
-        subRef.setData(payload, merge: true) { [weak self] error in
+        writeRecord(.breed(subKind), at: subRef, isNew: isNew) { [weak self] error in
             Task { @MainActor in
                 if let error {
                     completion(false, error.localizedDescription)
@@ -779,6 +844,7 @@ final class AdminCategoriesViewModel: ObservableObject {
     }
 
     func deleteSubKind(mainKindDocID: String, subKind: AdminSubKindItem, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
+        evaluatePermissions()
         guard canManage else {
             completion(false, Language.get("Permission_Denied", alter: "ليس لديك صلاحية الحذف"))
             return
@@ -790,7 +856,7 @@ final class AdminCategoriesViewModel: ObservableObject {
         let subRef = mainRef.collection("SubKinds").document(docID)
         let target = "\(mainKindDocID)/\(docID)"
 
-        subRef.delete { [weak self] error in
+        writeRecord(.breed(subKind), at: subRef, deleting: true) { [weak self] error in
             Task { @MainActor in
                 if let error {
                     completion(false, error.localizedDescription)
@@ -816,7 +882,7 @@ final class AdminCategoriesViewModel: ObservableObject {
 
     // MARK: - Level 3: SubSubKinds Subcollection Stream
 
-    func listenToSubSubKinds(mainKindDocID: String, subKindDocID: String, onUpdate: @escaping @MainActor ([AdminSubSubKindItem]) -> Void) -> any ListenerRegistration {
+    func listenToSubSubKinds(mainKindDocID: String, subKindDocID: String, onUpdate: @escaping @MainActor ([AdminSubSubKindItem], Bool, String?) -> Void) -> any ListenerRegistration {
         let db = Firestore.firestore()
         let ref = db.collection("MainKindsCollection")
             .document(mainKindDocID)
@@ -825,19 +891,20 @@ final class AdminCategoriesViewModel: ObservableObject {
             .collection("SubSubKinds")
             .order(by: "ID", descending: false)
 
-        return ref.addSnapshotListener { snapshot, _ in
+        return ref.addSnapshotListener(includeMetadataChanges: true) { snapshot, error in
             Task { @MainActor in
-                guard let docs = snapshot?.documents else {
-                    onUpdate([])
+                guard let snapshot, error == nil else {
+                    onUpdate([], false, error?.localizedDescription ?? taxText("Tax_LoadError"))
                     return
                 }
-                let items = docs.compactMap { AdminSubSubKindItem.fromSnapshot($0) }
-                onUpdate(items)
+                let items = snapshot.documents.compactMap { AdminSubSubKindItem.fromSnapshot($0) }
+                onUpdate(items, !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites, nil)
             }
         }
     }
 
     func saveSubSubKind(mainKindDocID: String, subKindDocID: String, subSub: AdminSubSubKindItem, isNew: Bool, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
+        evaluatePermissions()
         guard canManage else {
             completion(false, Language.get("Permission_Denied", alter: "ليس لديك صلاحية التعديل"))
             return
@@ -852,11 +919,10 @@ final class AdminCategoriesViewModel: ObservableObject {
             .collection("SubSubKinds")
             .document(docID)
 
-        let payload = subSub.toDictionary()
         let action = isNew ? "create_subsubkind" : "update_subsubkind"
         let target = "\(mainKindDocID)/\(subKindDocID)/\(docID)"
 
-        ref.setData(payload, merge: true) { [weak self] error in
+        writeRecord(.variety(subSub), at: ref, isNew: isNew) { [weak self] error in
             Task { @MainActor in
                 if let error {
                     completion(false, error.localizedDescription)
@@ -869,6 +935,7 @@ final class AdminCategoriesViewModel: ObservableObject {
     }
 
     func deleteSubSubKind(mainKindDocID: String, subKindDocID: String, subSub: AdminSubSubKindItem, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
+        evaluatePermissions()
         guard canManage else {
             completion(false, Language.get("Permission_Denied", alter: "ليس لديك صلاحية الحذف"))
             return
@@ -884,7 +951,7 @@ final class AdminCategoriesViewModel: ObservableObject {
             .document(docID)
         let target = "\(mainKindDocID)/\(subKindDocID)/\(docID)"
 
-        ref.delete { [weak self] error in
+        writeRecord(.variety(subSub), at: ref, deleting: true) { [weak self] error in
             Task { @MainActor in
                 if let error {
                     completion(false, error.localizedDescription)
@@ -898,7 +965,7 @@ final class AdminCategoriesViewModel: ObservableObject {
 
     // MARK: - Level 4: Items Subcollection Stream
 
-    func listenToItems(mainKindDocID: String, subKindDocID: String, subSubDocID: String, onUpdate: @escaping @MainActor ([AdminSubKindItemDetail]) -> Void) -> any ListenerRegistration {
+    func listenToItems(mainKindDocID: String, subKindDocID: String, subSubDocID: String, onUpdate: @escaping @MainActor ([AdminSubKindItemDetail], Bool, String?) -> Void) -> any ListenerRegistration {
         let db = Firestore.firestore()
         let ref = db.collection("MainKindsCollection")
             .document(mainKindDocID)
@@ -909,19 +976,20 @@ final class AdminCategoriesViewModel: ObservableObject {
             .collection("Items")
             .order(by: "ID", descending: false)
 
-        return ref.addSnapshotListener { snapshot, _ in
+        return ref.addSnapshotListener(includeMetadataChanges: true) { snapshot, error in
             Task { @MainActor in
-                guard let docs = snapshot?.documents else {
-                    onUpdate([])
+                guard let snapshot, error == nil else {
+                    onUpdate([], false, error?.localizedDescription ?? taxText("Tax_LoadError"))
                     return
                 }
-                let items = docs.compactMap { AdminSubKindItemDetail.fromSnapshot($0) }
-                onUpdate(items)
+                let items = snapshot.documents.compactMap { AdminSubKindItemDetail.fromSnapshot($0) }
+                onUpdate(items, !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites, nil)
             }
         }
     }
 
     func saveItem(mainKindDocID: String, subKindDocID: String, subSubDocID: String, item: AdminSubKindItemDetail, isNew: Bool, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
+        evaluatePermissions()
         guard canManage else {
             completion(false, Language.get("Permission_Denied", alter: "ليس لديك صلاحية التعديل"))
             return
@@ -938,11 +1006,10 @@ final class AdminCategoriesViewModel: ObservableObject {
             .collection("Items")
             .document(docID)
 
-        let payload = item.toDictionary()
         let action = isNew ? "create_kind_item" : "update_kind_item"
         let target = "\(mainKindDocID)/\(subKindDocID)/\(subSubDocID)/\(docID)"
 
-        ref.setData(payload, merge: true) { [weak self] error in
+        writeRecord(.item(item), at: ref, isNew: isNew) { [weak self] error in
             Task { @MainActor in
                 if let error {
                     completion(false, error.localizedDescription)
@@ -955,6 +1022,7 @@ final class AdminCategoriesViewModel: ObservableObject {
     }
 
     func deleteItem(mainKindDocID: String, subKindDocID: String, subSubDocID: String, item: AdminSubKindItemDetail, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
+        evaluatePermissions()
         guard canManage else {
             completion(false, Language.get("Permission_Denied", alter: "ليس لديك صلاحية الحذف"))
             return
@@ -972,7 +1040,7 @@ final class AdminCategoriesViewModel: ObservableObject {
             .document(docID)
         let target = "\(mainKindDocID)/\(subKindDocID)/\(subSubDocID)/\(docID)"
 
-        ref.delete { [weak self] error in
+        writeRecord(.item(item), at: ref, deleting: true) { [weak self] error in
             Task { @MainActor in
                 if let error {
                     completion(false, error.localizedDescription)
@@ -1002,3787 +1070,2272 @@ final class AdminCategoriesViewModel: ObservableObject {
     }
 }
 
-// MARK: - 4. Main Screen: AdminCategoriesView
+// MARK: - One browsing path for the four existing document types
+
+private func taxText(_ key: String) -> String {
+    Language.get(key, alter: key)
+}
+
+private func taxonomyQuery(_ input: String) -> String {
+    input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().map {
+        $0.wholeNumberValue.map { String($0) } ?? String($0)
+    }.joined()
+}
+
+private enum Taxon: Identifiable, Equatable, Sendable {
+    case category(AdminCategoryItem)
+    case breed(AdminSubKindItem)
+    case variety(AdminSubSubKindItem)
+    case item(AdminSubKindItemDetail)
+
+    var id: String {
+        switch self {
+        case .category(let value): value.id
+        case .breed(let value): value.id
+        case .variety(let value): value.id
+        case .item(let value): value.id
+        }
+    }
+
+    var number: Int {
+        switch self {
+        case .category(let value): value.numericID
+        case .breed(let value): value.numericID
+        case .variety(let value): value.numericID
+        case .item(let value): value.numericID
+        }
+    }
+
+    var name: String {
+        let text: String
+        switch self {
+        case .category(let value): text = value.localizedName
+        case .breed(let value): text = value.localizedName
+        case .variety(let value): text = value.localizedName
+        case .item(let value): text = value.localizedName
+        }
+        return text.isEmpty ? "#\(number)" : text
+    }
+
+    var secondary: String {
+        let text: String
+        switch self {
+        case .category(let value): text = value.secondaryName
+        case .breed(let value): text = value.secondaryName
+        case .variety(let value): text = value.secondaryName
+        case .item(let value): text = value.secondaryName
+        }
+        return text == name ? "" : text
+    }
+
+    var photo: String {
+        switch self {
+        case .category(let value): value.imageUrl
+        case .breed(let value): value.iconUrl
+        case .variety(let value): value.imageUrl
+        case .item(let value): value.imageUrl
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .category(let value):
+            if !value.iconName.isEmpty, UIImage(systemName: value.iconName) != nil { return value.iconName }
+            return value.resolvedIconName
+        case .breed(let value):
+            return UIImage(systemName: value.iconName) == nil ? "pawprint.fill" : value.iconName
+        case .variety: return "leaf.fill"
+        case .item: return "tag.fill"
+        }
+    }
+
+    var tint: Color {
+        if case .category(let value) = self { return value.accentColor }
+        return AdminSurface.primary
+    }
+
+    var kind: String {
+        switch self {
+        case .category: taxText("Tax_Category")
+        case .breed: taxText("Tax_Breed")
+        case .variety: taxText("Tax_Variety")
+        case .item: taxText("Tax_Item")
+        }
+    }
+
+    func matches(_ query: String) -> Bool {
+        query.isEmpty || name.localizedCaseInsensitiveContains(query)
+            || secondary.localizedCaseInsensitiveContains(query)
+            || String(number).contains(query) || id.lowercased().contains(query)
+    }
+
+    var summary: String {
+        switch self {
+        case .category(let value):
+            var parts = [taxText(value.isVisible ? "Tax_Visible" : "Tax_Hidden")]
+            if value.isEligibleForAdoption { parts.append(taxText("Tax_Adoption")) }
+            parts.append(String(format: taxText("Tax_Order"), value.sortingKey))
+            return parts.joined(separator: " · ")
+        case .breed(let value):
+            var parts: [String] = []
+            if value.adultHood > 0 { parts.append(String(format: taxText("Tax_Maturity"), value.adultHood)) }
+            if value.haveSubSub == 1 { parts.append(taxText("Tax_Varieties")) }
+            if value.haveItems == 1 { parts.append(taxText("Tax_Items")) }
+            return parts.joined(separator: " · ")
+        case .variety:
+            return ""
+        case .item(let value):
+            return [(value.male, "Tax_Male"), (value.female, "Tax_Female")].compactMap { text, key in
+                text.isEmpty ? nil : String(format: taxText(key), text)
+            }.joined(separator: "\n")
+        }
+    }
+}
+
+private typealias TaxonomyCompletion = @MainActor @Sendable (Bool, String?) -> Void
+
+/// The path keeps Firestore document IDs separate from the numeric IDs stored in child fields.
+private struct TaxonomyPath {
+    var category: AdminCategoryItem
+    var breed: AdminSubKindItem?
+    var variety: AdminSubSubKindItem?
+
+    var nodes: [Taxon] {
+        [Taxon.category(category), breed.map(Taxon.breed), variety.map(Taxon.variety)].compactMap { $0 }
+    }
+
+    var title: String { nodes.map(\.name).joined(separator: "  /  ") }
+
+    var childrenTitle: String {
+        taxText(variety != nil ? "Tax_Items" : breed != nil ? "Tax_Varieties" : "Tax_Breeds")
+    }
+
+    var addTitle: String {
+        taxText(variety != nil ? "Tax_AddItem" : breed != nil ? "Tax_AddVariety" : "Tax_AddBreed")
+    }
+
+    func child(_ node: Taxon) -> Self? {
+        switch node {
+        case .breed(let value): Self(category: category, breed: value)
+        case .variety(let value): Self(category: category, breed: breed, variety: value)
+        default: nil
+        }
+    }
+
+    func newChild(_ number: Int) -> Taxon {
+        if let variety {
+            return .item(.init(id: String(number), numericID: number, subSubKindID: variety.numericID,
+                               itemNameAr: "", itemNameEn: "", male: "", female: ""))
+        }
+        if let breed {
+            return .variety(.init(id: String(number), numericID: number, subKindID: breed.numericID,
+                                  nameAr: "", nameEn: ""))
+        }
+        return .breed(.init(id: String(number), numericID: number, mainKindID: category.numericID,
+                            nameAr: "", nameEn: "", iconUrl: "", iconName: "", imageName: "",
+                            adultHood: 12, haveSubSub: 0, haveItems: 0))
+    }
+}
+
+/// Only expanded branches and open pages own a subscription. Ignore any callback
+/// queued before a retry, collapse or change of parent.
+@MainActor
+private final class TaxonomyFeed: ObservableObject {
+    @Published private(set) var rows: [Taxon] = []
+    @Published private(set) var loading = true
+    @Published private(set) var error: String?
+    @Published private(set) var confirmed = false
+    private nonisolated(unsafe) var listener: (any ListenerRegistration)?
+    private var token = UUID()
+
+    deinit { listener?.remove() }
+
+    func stop() {
+        token = UUID()
+        listener?.remove()
+        listener = nil
+        confirmed = false
+    }
+
+    func listen(_ path: TaxonomyPath, using model: AdminCategoriesViewModel) {
+        stop()
+        loading = true
+        error = nil
+        let current = token
+        let update: @MainActor ([Taxon], Bool, String?) -> Void = { [weak self] rows, live, failure in
+            guard let self, current == self.token else { return }
+            self.loading = false
+            self.error = failure
+            self.confirmed = live
+            if failure == nil { self.rows = rows }
+        }
+        if let breed = path.breed, let variety = path.variety {
+            listener = model.listenToItems(mainKindDocID: path.category.id, subKindDocID: breed.id,
+                                            subSubDocID: variety.id) { update($0.map(Taxon.item), $1, $2) }
+        } else if let breed = path.breed {
+            listener = model.listenToSubSubKinds(mainKindDocID: path.category.id, subKindDocID: breed.id) {
+                update($0.map(Taxon.variety), $1, $2)
+            }
+        } else {
+            listener = model.listenToSubKinds(for: path.category.id) {
+                update($0.map(Taxon.breed), $1, $2)
+            }
+        }
+    }
+}
+
+private struct TaxonomyTarget: Identifiable {
+    let id = UUID()
+    let node: Taxon
+    let parent: TaxonomyPath?
+    var source: TaxonomyFeed? = nil
+    var isNew = false
+}
+
+private func nextTaxonomyNumber(_ rows: [Taxon]) -> Int? {
+    // A nonnumeric document ID can have a numeric field and vice versa.
+    let last = rows.reduce(0) { max($0, $1.number, Int($1.id) ?? 0) }
+    return last < Int.max ? last + 1 : nil
+}
+
+private extension AdminCategoriesViewModel {
+    func persist(_ value: Taxon, under parent: TaxonomyPath?, isNew: Bool,
+                 completion: @escaping TaxonomyCompletion) {
+        switch value {
+        case .category(let category):
+            saveCategory(category, isNew: isNew, completion: completion)
+        case .breed(let breed):
+            guard let parent else { completion(false, taxText("Tax_Changed")); return }
+            saveSubKind(mainKindDocID: parent.category.id, subKind: breed, isNew: isNew, completion: completion)
+        case .variety(let variety):
+            guard let parent, let breed = parent.breed else { completion(false, taxText("Tax_Changed")); return }
+            saveSubSubKind(mainKindDocID: parent.category.id, subKindDocID: breed.id, subSub: variety,
+                           isNew: isNew, completion: completion)
+        case .item(let item):
+            guard let parent, let breed = parent.breed, let variety = parent.variety else {
+                completion(false, taxText("Tax_Changed"))
+                return
+            }
+            saveItem(mainKindDocID: parent.category.id, subKindDocID: breed.id, subSubDocID: variety.id,
+                     item: item, isNew: isNew, completion: completion)
+        }
+    }
+
+    func remove(_ value: Taxon, under parent: TaxonomyPath?, completion: @escaping TaxonomyCompletion) {
+        switch value {
+        case .category(let category):
+            deleteCategory(category, completion: completion)
+        case .breed(let breed):
+            guard let parent else { completion(false, taxText("Tax_Changed")); return }
+            deleteSubKind(mainKindDocID: parent.category.id, subKind: breed, completion: completion)
+        case .variety(let variety):
+            guard let parent, let breed = parent.breed else { completion(false, taxText("Tax_Changed")); return }
+            deleteSubSubKind(mainKindDocID: parent.category.id, subKindDocID: breed.id, subSub: variety, completion: completion)
+        case .item(let item):
+            guard let parent, let breed = parent.breed, let variety = parent.variety else {
+                completion(false, taxText("Tax_Changed"))
+                return
+            }
+            deleteItem(mainKindDocID: parent.category.id, subKindDocID: breed.id,
+                       subSubDocID: variety.id, item: item, completion: completion)
+        }
+    }
+}
+
+// MARK: - Draft and destructive action boundaries
+
+@MainActor
+private final class TaxonomyActions: ObservableObject {
+    @Published var draft: TaxonomyTarget?
+    @Published var removal: TaxonomyTarget?
+    @Published var deleting = false
+    @Published var failure: String?
+
+    func current(_ target: TaxonomyTarget, in viewModel: AdminCategoriesViewModel) -> Bool {
+        guard viewModel.hasServerSnapshot, viewModel.canManage, !deleting else { return false }
+        let rows: [Taxon]
+        if let parent = target.parent {
+            guard viewModel.categories.contains(where: { $0.id == parent.category.id }),
+                  let source = target.source, source.confirmed else { return false }
+            rows = source.rows
+        } else {
+            guard !viewModel.pendingCategories.contains(target.node.id) else { return false }
+            rows = viewModel.categories.map(Taxon.category)
+        }
+        if target.isNew {
+            return !rows.contains { $0.id == target.node.id || $0.number == target.node.number }
+        }
+        if case .category(var original) = target.node,
+           let current = viewModel.categories.first(where: { $0.id == original.id }) {
+            original.subKinds = current.subKinds
+            return original == current
+        }
+        return rows.contains(target.node)
+    }
+
+    func delete(_ target: TaxonomyTarget, using viewModel: AdminCategoriesViewModel) {
+        viewModel.evaluatePermissions()
+        guard current(target, in: viewModel) else { failure = taxText("Tax_Changed"); return }
+        deleting = true
+        viewModel.remove(target.node, under: target.parent) { [weak self] success, message in
+            self?.deleting = false
+            if success { viewModel.showToast(taxText("Tax_Deleted")) }
+            else { self?.failure = message ?? taxText("Tax_Changed") }
+        }
+    }
+}
+
+private struct TaxonomyPresentations: ViewModifier {
+    @ObservedObject var actions: TaxonomyActions
+    @ObservedObject var viewModel: AdminCategoriesViewModel
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(actions.deleting)
+            .sheet(item: $actions.draft) { target in
+                TaxonomyEditor(original: target.node, isNew: target.isNew,
+                               ancestry: target.parent?.title ?? "", viewModel: viewModel) { value, completion in
+                    viewModel.evaluatePermissions()
+                    guard value.id == target.node.id, actions.current(target, in: viewModel) else {
+                        completion(false, taxText("Tax_Changed"))
+                        return
+                    }
+                    if case .category(let newCat) = value, target.isNew {
+                        viewModel.saveCategory(newCat, isNew: true) { success, message in
+                            completion(success, message)
+                        }
+                    } else {
+                        viewModel.persist(value, under: target.parent, isNew: target.isNew, completion: completion)
+                    }
+                }
+                .id(target.id)
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+            }
+            .alert(taxText("Tax_DeleteTitle"), isPresented: Binding(
+                get: { actions.removal != nil },
+                set: { if !$0 { actions.removal = nil } }
+            ), presenting: actions.removal) { target in
+                Button(taxText("Tax_Delete"), role: .destructive) { actions.delete(target, using: viewModel) }
+                Button(taxText("Tax_Cancel"), role: .cancel) {}
+            } message: { target in
+                let trail = (target.parent?.nodes ?? []) + [target.node]
+                Text(String(format: taxText("Tax_DeleteBody"), trail.map(\.name).joined(separator: " / ")))
+            }
+            .alert(taxText("Tax_ActionFailed"), isPresented: Binding(
+                get: { actions.failure != nil }, set: { if !$0 { actions.failure = nil } }
+            )) {
+                Button(taxText("Tax_OK"), role: .cancel) {}
+            } message: {
+                Text(actions.failure ?? "")
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if actions.deleting {
+                    ProgressView(taxText("Tax_Deleting")).padding().frame(maxWidth: .infinity).background(.regularMaterial)
+                } else if let message = viewModel.toastMessage {
+                    HStack(spacing: 12) {
+                        Image(systemName: viewModel.isErrorToast ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                            .foregroundStyle(viewModel.isErrorToast ? AdminSurface.danger : AdminSurface.emerald)
+                        Text(message).font(AdminType.headline).frame(maxWidth: .infinity, alignment: .leading)
+                        Button { viewModel.toastMessage = nil } label: {
+                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                        }.accessibilityLabel(taxText("Tax_Close"))
+                    }
+                    .padding(.leading, 16).padding(.vertical, 6)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+                }
+            }
+    }
+}
+
+// MARK: - Shared visual language
+
+private struct TaxonomyPortrait: View {
+    let node: Taxon
+    let side: CGFloat
+
+    private var angle: Double {
+        if case .category(let category) = node { return category.professionalAngle }
+        return 0
+    }
+
+    private var lightness: Double {
+        if case .category(let category) = node { return min(0.60, max(0.05, category.lightenAmount)) }
+        return 0.09
+    }
+
+    var body: some View {
+        let outline = UnevenRoundedRectangle(topLeadingRadius: side * 0.48, bottomLeadingRadius: side * 0.23,
+                                             bottomTrailingRadius: side * 0.48, topTrailingRadius: side * 0.23)
+        ZStack {
+            outline.fill(node.tint.opacity(lightness))
+            Group {
+                if node.photo.isEmpty {
+                    fallback
+                } else {
+                    AdminRemoteImage(urlString: node.photo, contentMode: .fit,
+                                     targetSize: CGSize(width: side * 3, height: side * 3)) { fallback }
+                }
+            }
+            .frame(width: side * 0.86, height: side * 0.86)
+            .rotationEffect(.degrees(angle))
+        }
+        .frame(width: side, height: side)
+        .clipShape(outline)
+        .accessibilityHidden(true)
+    }
+
+    private var fallback: some View {
+        Image(systemName: node.symbol)
+            .font(.system(size: side * 0.43, weight: .medium))
+            .foregroundStyle(AdminSurface.primaryText)
+    }
+}
+
+private struct TaxonomyIdentity: View {
+    let node: Taxon
+    var compact = false
+    var detailed = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        layout {
+            TaxonomyPortrait(node: node, side: detailed ? 88 : compact ? 48 : 72)
+            VStack(alignment: .leading, spacing: 3) {
+                if detailed {
+                    Text("\(node.kind)  ·  #\(node.number)")
+                        .font(AdminType.footnoteBold).foregroundStyle(AdminSurface.secondaryText)
+                }
+                Text(node.name).font(detailed ? AdminType.title : compact ? AdminType.title3 : AdminType.title2)
+                    .foregroundStyle(AdminSurface.primaryText)
+                if !node.secondary.isEmpty {
+                    Text(node.secondary).font(AdminType.body).foregroundStyle(AdminSurface.secondaryText)
+                }
+                if !node.summary.isEmpty {
+                    Text(node.summary).font(AdminType.footnoteBold).foregroundStyle(AdminSurface.secondaryText)
+                        .padding(.top, 2)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .multilineTextAlignment(.leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct TaxonomySearch: View {
+    @Binding var text: String
+    let prompt: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").accessibilityHidden(true)
+            TextField(prompt, text: $text)
+                .focused($focused)
+                .font(AdminType.body)
+                .foregroundStyle(AdminSurface.primaryText)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit { focused = false }
+            if !text.isEmpty {
+                Button { text = ""; focused = true } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(taxText("Tax_ClearSearch"))
+            }
+        }
+        .padding(.leading, 14).padding(.trailing, text.isEmpty ? 14 : 2)
+        .frame(minHeight: 48)
+        .foregroundStyle(AdminSurface.secondaryText)
+        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 15))
+    }
+}
+
+private struct TaxonomyMessage: View {
+    let symbol: String
+    let title: String
+    var action: String? = nil
+    var retry: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: symbol)
+                .font(AdminType.body).foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            if let action, let retry {
+                Button(action, action: retry).font(AdminType.headline).frame(minHeight: 44)
+            }
+        }
+        .padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Pet Categories
+
+private struct TaxonomyDestination: Identifiable {
+    let id = UUID()
+    let path: TaxonomyPath
+    let source: TaxonomyFeed
+}
 
 @MainActor
 public struct AdminCategoriesView: View {
-    var onDismiss: (() -> Void)? = nil
+    private let onDismiss: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var viewModel = AdminCategoriesViewModel()
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var phase
+    @StateObject private var model = AdminCategoriesViewModel()
+    @StateObject private var actions = TaxonomyActions()
+    @State private var destination: TaxonomyDestination?
+    @State private var sorting = false
+    @State private var expanded = Set<String>()
 
-    // Navigation & Inspection State
-    @State private var selectedCategoryForStudio: AdminCategoryItem? = nil
-    @State private var isCreatingCategory: Bool = false
-    @State private var categoryToDelete: AdminCategoryItem? = nil
-    @State private var expandedCategoryIDs: Set<String> = []
+    public init(onDismiss: (() -> Void)? = nil) { self.onDismiss = onDismiss }
 
-    public init(onDismiss: (() -> Void)? = nil) {
-        self.onDismiss = onDismiss
+    private var canChange: Bool {
+        model.hasServerSnapshot && model.pendingCategories.isEmpty && model.canManage
     }
 
     public var body: some View {
-        ZStack {
-            AdminSurface.background.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                // Top Sovereign Navigation Bar
-                dossierHeaderView
-                sovereignTaxonomyActions
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.bottom, 8)
-
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(spacing: 14) {
-                        // Live Telemetry Pulse Section
-                        telemetryPulseSection
-
-                        // Multi-Attribute Search & Discovery Field
-                        searchAndFilterSection
-
-                        // Species Canvas
-                        categoryCanvasContent
+        VStack(spacing: 0) {
+            header
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        TaxonomySearch(text: $model.searchText, prompt: taxText("Tax_Search"))
+                            .id("taxonomy-search")
+                        sovereignTaxonomyActions
+                        catalog
                     }
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.top, AdminSpacing.xs)
-                    .padding(.bottom, AdminSpacing.xxl)
+                    .frame(maxWidth: 840, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 32)
+                    .frame(maxWidth: .infinity)
                 }
-                .refreshable {
-                    viewModel.startListening()
+                .scrollDismissesKeyboard(.interactively)
+                .refreshable { await MainActor.run { model.startListening() } }
+                .onChange(of: model.searchText) { _, _ in
+                    model.applyFilter()
+                    scroll.scrollTo("taxonomy-search", anchor: .top)
+                }
+                .onChange(of: model.selectedFilter) { _, _ in
+                    model.applyFilter()
+                    scroll.scrollTo("taxonomy-search", anchor: .top)
                 }
             }
-
-            // Toast Notification Overlay
-            if let message = viewModel.toastMessage {
-                VStack {
-                    Spacer()
-                    toastBanner(message: message, isError: viewModel.isErrorToast)
-                        .padding(.horizontal, AdminSpacing.screenMargin)
-                        .padding(.bottom, AdminSpacing.lg)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                .animation(AdminAnimation.standard, value: viewModel.toastMessage)
+        }
+        .background(AdminSurface.surface.ignoresSafeArea())
+        .foregroundStyle(AdminSurface.primaryText)
+        .tint(AdminSurface.primary)
+        .modifier(TaxonomyPresentations(actions: actions, viewModel: model))
+        .fullScreenCover(item: $destination) { target in
+            // Both the dashboard host and the SwiftUI router enter the same native stack.
+            NavigationStack {
+                TaxonomyPage(path: target.path, source: target.source, model: model, isRoot: true)
             }
-
-            // Push Navigation Link to Category Studio
-            NavigationLink(
-                destination: Group {
-                    if let cat = selectedCategoryForStudio {
-                        AdminCategoryStudioView(
-                            category: cat,
-                            viewModel: viewModel,
-                            onDismiss: {
-                                selectedCategoryForStudio = nil
-                            }
-                        )
-                    }
-                },
-                isActive: Binding(
-                    get: { selectedCategoryForStudio != nil },
-                    set: { if !$0 { selectedCategoryForStudio = nil } }
-                )
-            ) {
-                EmptyView()
-            }
-            .hidden()
+            .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+            .tint(AdminSurface.primary)
+        }
+        .sheet(isPresented: $sorting) {
+            TaxonomyOrder(model: model)
+                .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        .sheet(isPresented: $isCreatingCategory) {
-            let nextID = (viewModel.categories.map { $0.numericID }.max() ?? 0) + 1
-            AdminCategoryCreateSheet(
-                nextNumericID: nextID,
-                onSave: { newCat in
-                    viewModel.saveCategory(newCat, isNew: true) { success, msg in
-                        if success {
-                            viewModel.showToast(msg ?? "")
-                            isCreatingCategory = false
-                        } else {
-                            viewModel.showToast(msg ?? "", isError: true)
-                        }
-                    }
-                }
-            )
-        }
-        .confirmationDialog(
-            Language.get("Categories_Delete_Confirm_Title", alter: "تأكيد حذف التصنيف"),
-            isPresented: Binding(get: { categoryToDelete != nil }, set: { if !$0 { categoryToDelete = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let cat = categoryToDelete {
-                Button(Language.get("Delete", alter: "حذف"), role: .destructive) {
-                    viewModel.deleteCategory(cat) { success, msg in
-                        if success {
-                            viewModel.showToast(msg ?? "")
-                        } else {
-                            viewModel.showToast(msg ?? "", isError: true)
-                        }
-                        categoryToDelete = nil
-                    }
-                }
-                Button(Language.get("Cancel", alter: "إلغاء"), role: .cancel) {
-                    categoryToDelete = nil
-                }
-            }
-        } message: {
-            if let cat = categoryToDelete {
-                Text(String(format: Language.get("Categories_Delete_Confirm_Body", alter: "هل أنت متأكد من حذف تصنيف \"%@\" نهائياً؟"), cat.localizedName))
-            }
-        }
-        .onAppear {
-            viewModel.startListening()
-        }
+        .onAppear { model.ensureListening() }
         .onDisappear {
-            viewModel.stopListening()
+            if destination == nil && actions.draft == nil && !sorting { model.stopListening() }
         }
-        .onChange(of: viewModel.searchText) { _ in
-            viewModel.applyFilter()
-        }
-        .onChange(of: viewModel.selectedFilter) { _ in
-            viewModel.applyFilter()
+        .onChange(of: phase) { _, value in
+            if value == .active { model.evaluatePermissions() }
         }
     }
 
-    // MARK: - Navigation Header
-
-    private var dossierHeaderView: some View {
-        AdminSovereignNavigationBar(
-            title: Language.get("Categories_Title", alter: "تصنيفات وفصائل الحيوانات"),
-            subtitle: "\(viewModel.totalCount) " + Language.get("Categories_Total_Sub", alter: "فصائل") + " • \(viewModel.totalBreedsCount) " + Language.get("Categories_Total_Breeds", alter: "سلالة"),
-            statusDotColor: Color(uiColor: .ppSuccess),
-            onBack: {
-                if let onDismiss {
-                    onDismiss()
-                } else {
-                    dismiss()
+    private var header: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+        return layout {
+            HStack {
+                Button {
+                    if let onDismiss { onDismiss() } else { dismiss() }
+                } label: {
+                    Image(systemName: "chevron.backward")
+                        .font(.headline)
+                        .frame(width: 44, height: 44).background(AdminSurface.control, in: Circle())
+                }
+                .accessibilityLabel(taxText("Tax_Back"))
+                if typeSize.isAccessibilitySize { Spacer(); addButton }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(taxText("Categories_Title")).font(AdminType.title2).accessibilityAddTraits(.isHeader)
+                if !model.categories.isEmpty && !typeSize.isAccessibilitySize {
+                    Text(String(format: taxText("Tax_Summary"), model.totalCount, model.totalBreedsCount))
+                        .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
                 }
             }
-        ) { EmptyView() }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !typeSize.isAccessibilitySize { addButton }
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: 840)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+    }
+
+    @ViewBuilder private var addButton: some View {
+        if model.canManage {
+            Button {
+                guard canChange, let next = nextTaxonomyNumber(model.categories.map(Taxon.category)) else {
+                    actions.failure = taxText("Tax_Changed")
+                    return
+                }
+                let new = AdminCategoryItem(documentID: String(next), numericID: next, sortingKey: next,
+                                            nameAr: "", nameEn: "", iconName: "pawprint.fill", imageName: "",
+                                            imageUrl: "", lightenAmount: 0.25, professionalAngle: 0,
+                                            isVisible: true, subKinds: [], colorHex: "#4A90E2")
+                actions.draft = TaxonomyTarget(node: .category(new), parent: nil, isNew: true)
+            } label: {
+                Image(systemName: "plus").font(.headline).foregroundStyle(.white)
+                    .frame(width: 44, height: 44).background(AdminSurface.primary, in: Circle())
+            }
+            .disabled(!canChange)
+            .accessibilityLabel(taxText("Category_New"))
+        }
     }
 
     private var sovereignTaxonomyActions: some View {
-        HStack(spacing: 8) {
-                // View Mode Switcher
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return VStack(alignment: .leading, spacing: 0) {
+            if typeSize.isAccessibilitySize {
+                Text(String(format: taxText("Tax_Summary"), model.totalCount, model.totalBreedsCount))
+                    .font(AdminType.footnote).padding(.top, 8)
+            }
+            layout {
                 Menu {
-                    ForEach(CategoryViewMode.allCases) { mode in
-                        Button {
-                            withAnimation(reduceMotion ? nil : AdminAnimation.standard) {
-                                viewModel.viewMode = mode
-                            }
-                        } label: {
-                            Label(mode.title, systemImage: mode.icon)
+                    Picker(taxText("Tax_Filter"), selection: $model.selectedFilter) {
+                        ForEach(CategoryFilter.allCases) { filter in
+                            Text("\(filter.title) · \(count(filter))").tag(filter)
                         }
                     }
                 } label: {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(AdminSurface.surface)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-                            )
-                        Image(systemName: viewModel.viewMode.icon)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(AdminSurface.primaryText)
+                    HStack(spacing: 6) {
+                        Text("\(model.selectedFilter.title) · \(model.filteredCategories.count)")
+                        Image(systemName: "chevron.down").font(.caption.bold())
                     }
-                    .frame(width: 44, height: 44)
-                    .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 2)
-                }
-
-                // Reorder Mode Toggle
-                if viewModel.canManage {
-                    Button {
-                        withAnimation(reduceMotion ? nil : AdminAnimation.standard) {
-                            viewModel.isReorderMode.toggle()
-                        }
-                    } label: {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(viewModel.isReorderMode ? AdminSurface.primary : AdminSurface.surface)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .strokeBorder(viewModel.isReorderMode ? Color.white.opacity(0.18) : Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-                                )
-                            Image(systemName: viewModel.isReorderMode ? "checkmark" : "arrow.up.arrow.down")
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(viewModel.isReorderMode ? Color.white : AdminSurface.primaryText)
-                        }
-                        .frame(width: 44, height: 44)
-                        .shadow(color: viewModel.isReorderMode ? AdminSurface.primary.opacity(0.32) : Color.black.opacity(0.04), radius: 6, x: 0, y: 2)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Language.get("Categories_Reorder_Mode", alter: "إعادة الترتيب"))
-                }
-
-                // Add Category Button
-                if viewModel.canManage {
-                    AdminPrimaryPillButton(
-                        title: Language.get("Category_New", alter: "فصيلة جديدة"),
-                        systemImage: "plus"
-                    ) {
-                        isCreatingCategory = true
-                    }
-                }
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-
-    // MARK: - Telemetry Intelligence Pulse
-
-    private var telemetryPulseSection: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
-            telemetryCard(
-                title: Language.get("Categories_Pulse_Total", alter: "إجمالي الفصائل"),
-                value: "\(viewModel.totalCount)",
-                symbol: "pawprint.fill",
-                tint: AdminSurface.primary
-            )
-            telemetryCard(
-                title: Language.get("Categories_Pulse_Visible", alter: "معروض بالمتجر"),
-                value: "\(viewModel.visibleCount)",
-                symbol: "eye.fill",
-                tint: Color(uiColor: .ppSuccess)
-            )
-            telemetryCard(
-                title: Language.get("Categories_Pulse_Hidden", alter: "مخفي"),
-                value: "\(viewModel.hiddenCount)",
-                symbol: "eye.slash.fill",
-                tint: Color(uiColor: .ppWarning)
-            )
-            telemetryCard(
-                title: Language.get("Categories_Pulse_Breeds", alter: "سلالات موثقة"),
-                value: "\(viewModel.totalBreedsCount)",
-                symbol: "point.3.connected.trianglepath.dotted",
-                tint: Color(uiColor: .ppInfo)
-            )
-        }
-        .padding(8)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline, lineWidth: 0.75))
-    }
-
-    private func telemetryCard(title: String, value: String, symbol: String, tint: Color) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 36, height: 36)
-                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(value).font(AdminType.title2Bold).monospacedDigit()
-                    .foregroundStyle(AdminSurface.primaryText)
-                Text(title).font(AdminType.caption1)
-                    .foregroundStyle(AdminSurface.secondaryText)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(9)
-        .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
-        .background(AdminSurface.control.opacity(0.55), in: RoundedRectangle(cornerRadius: 13))
-        .accessibilityElement(children: .combine)
-    }
-
-    // MARK: - Search & Filter Engine
-
-    private var searchAndFilterSection: some View {
-        VStack(spacing: AdminSpacing.sm) {
-            AdminSearchField(
-                text: $viewModel.searchText,
-                placeholder: Language.get("Categories_Search_Placeholder", alter: "بحث في الفصائل والسلالات والتفريعات...")
-            )
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: AdminSpacing.xs) {
-                    ForEach(CategoryFilter.allCases) { filter in
-                        let isSelected = viewModel.selectedFilter == filter
-                        Button {
-                            withAnimation(reduceMotion ? nil : AdminAnimation.fast) {
-                                viewModel.selectedFilter = filter
-                            }
-                        } label: {
-                            Text(filter.title)
-                                .font(isSelected ? AdminType.captionBold : AdminType.caption)
-                                .foregroundColor(isSelected ? .white : AdminSurface.secondaryText)
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 44)
-                                .background(
-                                    isSelected ? AdminSurface.primary : AdminSurface.control,
-                                    in: RoundedRectangle(cornerRadius: 12)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .strokeBorder(isSelected ? Color.clear : Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - Category Canvas Content
-
-    @ViewBuilder
-    private var categoryCanvasContent: some View {
-        if viewModel.isLoading && viewModel.categories.isEmpty {
-            VStack(spacing: AdminSpacing.md) {
-                ProgressView()
-                    .tint(AdminSurface.primary)
-                    .scaleEffect(1.2)
-                Text(Language.get("Categories_Loading", alter: "جارٍ تحميل تصنيفات الحيوانات..."))
-                    .font(AdminType.callout)
-                    .foregroundColor(AdminSurface.secondaryText)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 60)
-        } else if let error = viewModel.errorMessage, viewModel.categories.isEmpty {
-            VStack(spacing: AdminSpacing.md) {
-                Image(systemName: "wifi.exclamationmark")
-                    .font(.system(size: 34, weight: .light))
-                    .foregroundColor(Color(uiColor: .ppError))
-                Text(error)
-                    .font(AdminType.subheadline)
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .multilineTextAlignment(.center)
-                Button {
-                    viewModel.startListening()
-                } label: {
-                    Text(Language.get("TryAgain", alter: "إعادة المحاولة"))
-                        .font(AdminType.calloutBold)
-                        .padding(.horizontal, 20)
-                        .frame(height: 38)
-                        .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 12))
-                        .foregroundColor(.white)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 60)
-        } else if viewModel.filteredCategories.isEmpty {
-            VStack(spacing: AdminSpacing.md) {
-                Image(systemName: "pawprint.circle.fill")
-                    .font(.system(size: 44, weight: .light))
-                    .foregroundColor(AdminSurface.secondaryText.opacity(0.4))
-                Text(Language.get("Categories_Empty_Title", alter: "لا توجد فصائل مطابقة"))
                     .font(AdminType.headline)
-                    .foregroundColor(AdminSurface.primaryText)
-                Text(Language.get("Categories_Empty_Sub", alter: "جرّب تغيير عبارة البحث أو الفلتر النشط."))
-                    .font(AdminType.caption1)
-                    .foregroundColor(AdminSurface.secondaryText)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 60)
-        } else {
-            if viewModel.isReorderMode {
-                reorderListView
-            } else {
-                switch viewModel.viewMode {
-                case .cards:
-                    cardsGridView
-                case .tree:
-                    phylogeneticTreeView
+                    .frame(minHeight: 44)
+                    .foregroundStyle(model.selectedFilter == .all ? AdminSurface.primaryText : AdminSurface.primary)
                 }
-            }
-        }
-    }
-
-    // MARK: - Reorder Mode List
-
-    private var reorderListView: some View {
-        VStack(spacing: AdminSpacing.sm) {
-            HStack {
-                Text(Language.get("Categories_Reorder_Notice", alter: "قم بسحب العناصر لتغيير ترتيب ظهورها بالمتجر الاستهلاكي"))
-                    .font(AdminType.caption2)
-                    .foregroundColor(AdminSurface.primary)
-                Spacer()
-            }
-            .padding(.horizontal, 4)
-
-            LazyVStack(spacing: 8) {
-                ForEach(viewModel.filteredCategories) { item in
-                    HStack(spacing: 12) {
-                        Image(systemName: "line.3.horizontal")
-                            .foregroundColor(AdminSurface.secondaryText)
-                            .font(.system(size: 16, weight: .semibold))
-
-                        Text("#\(item.sortingKey)")
-                            .font(AdminType.caption2Bold)
-                            .foregroundColor(AdminSurface.secondaryText)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
-
-                        Text(item.localizedName)
-                            .font(AdminType.calloutBold)
-                            .foregroundColor(AdminSurface.primaryText)
-
-                        Spacer()
-
-                        Text("\(item.subKinds.count) " + Language.get("Breeds", alter: "سلالة"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                    .padding(14)
-                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AdminSurface.hairline))
-                }
-                .onMove { source, destination in
-                    viewModel.moveCategory(from: source, to: destination)
-                }
-            }
-        }
-    }
-
-    // MARK: - Cards Grid View
-
-    private var cardsGridView: some View {
-        LazyVStack(spacing: AdminSpacing.md) {
-            ForEach(viewModel.filteredCategories) { category in
-                AdminCategoryCardView(
-                    category: category,
-                    canManage: viewModel.canManage,
-                    isExpanded: expandedCategoryIDs.contains(category.id),
-                    onToggleVisibility: {
-                        viewModel.toggleVisibility(for: category)
-                    },
-                    onToggleExpand: {
-                        withAnimation(reduceMotion ? nil : AdminAnimation.standard) {
-                            if expandedCategoryIDs.contains(category.id) {
-                                expandedCategoryIDs.remove(category.id)
-                            } else {
-                                expandedCategoryIDs.insert(category.id)
-                            }
+                .accessibilityLabel(taxText("Tax_Filter"))
+                .accessibilityValue("\(model.selectedFilter.title) · \(model.filteredCategories.count)")
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                HStack(spacing: 0) {
+                    ForEach(CategoryViewMode.allCases) { mode in
+                        Button { model.viewMode = mode } label: {
+                            Image(systemName: mode.icon).frame(width: 44, height: 44)
+                                .foregroundStyle(model.viewMode == mode ? AdminSurface.primary : AdminSurface.secondaryText)
+                                .background(model.viewMode == mode ? AdminSurface.primary.opacity(0.09) : .clear,
+                                            in: RoundedRectangle(cornerRadius: 13))
                         }
-                    },
-                    onOpenStudio: {
-                        selectedCategoryForStudio = category
-                    },
-                    onDelete: {
-                        categoryToDelete = category
+                        .accessibilityLabel(mode.title)
+                        .accessibilityAddTraits(model.viewMode == mode ? .isSelected : [])
                     }
-                )
-            }
-        }
-    }
-
-    // MARK: - Phylogenetic Interactive Tree View
-
-    private var phylogeneticTreeView: some View {
-        LazyVStack(spacing: AdminSpacing.sm) {
-            ForEach(viewModel.filteredCategories) { cat in
-                AdminCategoryTreeBranch(
-                    category: cat,
-                    viewModel: viewModel,
-                    onOpenStudio: {
-                        selectedCategoryForStudio = cat
+                    if model.canManage {
+                        Button { sorting = true } label: {
+                            Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel(taxText("Categories_Reorder_Mode"))
+                        .disabled(!canChange || model.totalCount < 2)
                     }
-                )
-            }
-        }
-    }
-
-    // MARK: - Toast Banner Helper
-
-    private func toastBanner(message: String, isError: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundColor(isError ? Color(uiColor: .ppError) : Color(uiColor: .ppSuccess))
-            Text(message)
-                .font(AdminType.calloutBold)
-                .foregroundColor(AdminSurface.primaryText)
-            Spacer()
-        }
-        .padding(14)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: Color.black.opacity(0.12), radius: 10, x: 0, y: 4)
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(isError ? Color(uiColor: .ppError).opacity(0.4) : Color(uiColor: .ppSuccess).opacity(0.4), lineWidth: 1)
-        )
-    }
-}
-
-// MARK: - 5. Specimen Spatial Card: AdminCategoryCardView
-
-struct AdminCategoryCardView: View {
-    let category: AdminCategoryItem
-    let canManage: Bool
-    let isExpanded: Bool
-    let onToggleVisibility: () -> Void
-    let onToggleExpand: () -> Void
-    let onOpenStudio: () -> Void
-    let onDelete: () -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            // Main Specimen Card Header
-            VStack(spacing: AdminSpacing.sm) {
-                HStack(alignment: .top, spacing: 12) {
-                    // Specimen Avatar Icon / Artwork
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(category.accentColor.opacity(0.16))
-                            .frame(width: 58, height: 58)
-
-                        if !category.imageUrl.isEmpty, let url = URL(string: category.imageUrl) {
-                            AdminRemoteImage(url: url, contentMode: .fit, targetSize: CGSize(width: 58, height: 58)) {
-                                Image(systemName: category.resolvedIconName)
-                                    .font(.system(size: 24, weight: .semibold))
-                                    .foregroundStyle(category.accentColor)
-                            }
-                            .frame(width: 46, height: 46)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        } else {
-                            Image(systemName: category.resolvedIconName)
-                                .font(.system(size: 26, weight: .semibold))
-                                .foregroundColor(category.accentColor)
-                                .rotationEffect(.degrees(category.professionalAngle))
-                        }
-                    }
-
-                    // Titles & Lineage
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(category.localizedName)
-                                .font(AdminType.headline)
-                                .foregroundColor(AdminSurface.primaryText)
-                                .lineLimit(1)
-
-                            Text("#\(category.numericID)")
-                                .font(.system(size: 11, weight: .bold).monospacedDigit())
-                                .foregroundColor(category.accentColor)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(category.accentColor.opacity(0.12), in: Capsule())
-
-                            Spacer()
-
-                            // Storefront Live Visibility Switch
-                            if canManage {
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    onToggleVisibility()
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Circle()
-                                            .fill(category.isVisible ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppWarning))
-                                            .frame(width: 7, height: 7)
-                                        Text(category.isVisible ? Language.get("Visible", alter: "معروض") : Language.get("Hidden", alter: "مخفي"))
-                                            .font(AdminType.caption2Bold)
-                                            .foregroundColor(category.isVisible ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppWarning))
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(
-                                        (category.isVisible ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppWarning)).opacity(0.1),
-                                        in: Capsule()
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-
-                        if !category.secondaryName.isEmpty {
-                            Text(category.secondaryName)
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-
-                        // Meta Badges: Breeds count, Sorting key & Adoption eligibility
-                        HStack(spacing: 8) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "point.3.connected.trianglepath.dotted")
-                                    .font(.system(size: 10, weight: .bold))
-                                Text("\(category.subKinds.count) " + Language.get("Breeds", alter: "سلالة"))
-                                    .font(AdminType.caption2Bold)
-                            }
-                            .foregroundColor(AdminSurface.secondaryText)
-
-                            Text("•")
-                                .foregroundColor(AdminSurface.secondaryText.opacity(0.5))
-
-                            HStack(spacing: 3) {
-                                Image(systemName: "arrow.up.and.down.text.horizontal")
-                                    .font(.system(size: 10))
-                                Text("ترتيب: \(category.sortingKey)")
-                                    .font(AdminType.caption2)
-                            }
-                            .foregroundColor(AdminSurface.secondaryText)
-
-                            if category.isEligibleForAdoption {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "heart.fill")
-                                        .font(.system(size: 9, weight: .bold))
-                                    Text(Language.get("Categories_Adoption_Eligible_Badge", alter: "مؤهل للتبني"))
-                                        .font(AdminType.caption2Bold)
-                                }
-                                .foregroundColor(AdminSurface.primary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(AdminSurface.primary.opacity(0.12), in: Capsule())
-                            }
-                        }
-                        .padding(.top, 2)
-                    }
-                }
-
-                // Card Footer Actions
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { categoryActions }
-                    VStack(alignment: .leading, spacing: 8) { categoryActions }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 4)
-            }
-            .padding(AdminSpacing.cardPadding)
-
-            // Inline Expanded Breeds Drawer
-            if isExpanded {
-                VStack(spacing: 6) {
-                    Divider().background(AdminSurface.hairline)
-
-                    if category.subKinds.isEmpty {
-                        Text(Language.get("Categories_No_Breeds_Yet", alter: "لا توجد سلالات مسجلة لهذه الفصيلة بعد."))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                            .padding(.vertical, 8)
-                    } else {
-                        VStack(spacing: 6) {
-                            ForEach(category.subKinds.prefix(6)) { sub in
-                                HStack(spacing: 8) {
-                                    Circle()
-                                        .fill(category.accentColor)
-                                        .frame(width: 5, height: 5)
-
-                                    Text(sub.localizedName)
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.primaryText)
-
-                                    if !sub.secondaryName.isEmpty {
-                                        Text("(\(sub.secondaryName))")
-                                            .font(AdminType.caption2)
-                                            .foregroundColor(AdminSurface.secondaryText)
-                                    }
-
-                                    Spacer()
-
-                                    if sub.haveSubSub == 1 {
-                                        Text(Language.get("Categories_Has_SubSub", alter: "تفريعات فرعية"))
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundColor(Color(uiColor: .ppInfo))
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(Color(uiColor: .ppInfo).opacity(0.12), in: Capsule())
-                                    }
-
-                                    if sub.haveItems == 1 {
-                                        Text(Language.get("Categories_Has_Items", alter: "مواصفات وجنس"))
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundColor(Color(uiColor: .ppSuccess))
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(Color(uiColor: .ppSuccess).opacity(0.12), in: Capsule())
-                                    }
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            }
-
-                            if category.subKinds.count > 6 {
-                                Button {
-                                    onOpenStudio()
-                                } label: {
-                                    Text(String(format: Language.get("Categories_View_All_Breeds", alter: "+ %ld سلالات أخرى... اضغط للمزيد"), category.subKinds.count - 6))
-                                        .font(AdminType.caption2Bold)
-                                        .foregroundColor(category.accentColor)
-                                        .padding(.vertical, 4)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, AdminSpacing.cardPadding)
-                        .padding(.vertical, 8)
-                    }
-                }
-                .background(AdminSurface.control.opacity(0.5))
-            }
-        }
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: AdminRadius.card, style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-        )
-    }
-    @ViewBuilder
-    private var categoryActions: some View {
-                    // Expand/Collapse Breeds Inline Preview
-                    Button {
-                        onToggleExpand()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                                .font(.system(size: 11, weight: .bold))
-                            Text(isExpanded ? Language.get("Collapse", alter: "طي السلالات") : Language.get("Categories_Explore_Breeds", alter: "استعراض السلالات"))
-                                .font(AdminType.captionBold)
-                        }
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 44)
-                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-
-
-                    // Delete Button
-                    if canManage {
-                        Button {
-                            onDelete()
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(Color(uiColor: .ppError))
-                                .frame(width: 44, height: 44)
-                                .background(Color(uiColor: .ppError).opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    // Open Full Studio Button
-                    Button {
-                        onOpenStudio()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(Language.get("Categories_Open_Studio", alter: "استوديو الفصيلة"))
-                                .font(AdminType.captionBold)
-                            Image(systemName: Language.isRTL() ? "arrow.left" : "arrow.right")
-                                .font(.system(size: 11, weight: .bold))
-                        }
-                        .foregroundColor(AdminSurface.primaryText)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .background(category.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-
-    }
-
-}
-
-// MARK: - 6. Phylogenetic Tree Branch Component
-
-struct AdminCategoryTreeBranch: View {
-    let category: AdminCategoryItem
-    @ObservedObject var viewModel: AdminCategoriesViewModel
-    let onOpenStudio: () -> Void
-
-    @State private var isExpanded: Bool = false
-    @State private var subKinds: [AdminSubKindItem] = []
-    @State private var listener: (any ListenerRegistration)? = nil
-
-    var body: some View {
-        VStack(spacing: 0) {
-            // Tier 1 Root Node
-            HStack(spacing: 10) {
-                Button {
-                    withAnimation(AdminAnimation.standard) {
-                        isExpanded.toggle()
-                        if isExpanded && listener == nil {
-                            startSubKindsListener()
-                        }
-                    }
-                } label: {
-                    Image(systemName: isExpanded ? "chevron.down.circle.fill" : (Language.isRTL() ? "chevron.left.circle.fill" : "chevron.right.circle.fill"))
-                        .font(.system(size: 20))
-                        .foregroundColor(category.accentColor)
-                }
-                .buttonStyle(.plain)
-
-                Image(systemName: category.resolvedIconName)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(category.accentColor)
-
-                Text(category.localizedName)
-                    .font(AdminType.calloutBold)
-                    .foregroundColor(AdminSurface.primaryText)
-
-                Spacer()
-
-                Text("\(category.subKinds.count) " + Language.get("Breeds", alter: "سلالة"))
-                    .font(AdminType.caption2Bold)
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(AdminSurface.control, in: Capsule())
-
-                Button {
-                    onOpenStudio()
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 14))
-                        .foregroundColor(AdminSurface.primaryText)
-                        .frame(width: 32, height: 32)
-                        .background(AdminSurface.control, in: Circle())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(14)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.8), lineWidth: 0.8)
-            )
-
-            // Nested Tier 2 Children
-            if isExpanded {
-                VStack(spacing: 6) {
-                    if subKinds.isEmpty && category.subKinds.isEmpty {
-                        Text(Language.get("Categories_No_Breeds", alter: "لا توجد سلالات مسجلة."))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                            .padding(8)
-                    } else {
-                        let displayList = subKinds.isEmpty ? category.subKinds : subKinds
-                        ForEach(displayList) { breed in
-                            AdminSubKindTreeLeaf(
-                                mainKindDocID: category.documentID,
-                                breed: breed,
-                                accentColor: category.accentColor,
-                                viewModel: viewModel
-                            )
-                        }
-                    }
-                }
-                .padding(.leading, Language.isRTL() ? 0 : 24)
-                .padding(.trailing, Language.isRTL() ? 24 : 0)
-                .padding(.top, 6)
-            }
-        }
-        .onDisappear {
-            listener?.remove()
-        }
-    }
-
-    private func startSubKindsListener() {
-        listener = viewModel.listenToSubKinds(for: category.documentID) { items in
-            self.subKinds = items
-        }
-    }
-}
-
-struct AdminSubKindTreeLeaf: View {
-    let mainKindDocID: String
-    let breed: AdminSubKindItem
-    let accentColor: Color
-    @ObservedObject var viewModel: AdminCategoriesViewModel
-
-    @State private var isSubSubExpanded: Bool = false
-    @State private var subSubKinds: [AdminSubSubKindItem] = []
-    @State private var listener: (any ListenerRegistration)? = nil
-
-    var body: some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 8) {
-                if breed.haveSubSub == 1 {
-                    Button {
-                        withAnimation(AdminAnimation.standard) {
-                            isSubSubExpanded.toggle()
-                            if isSubSubExpanded && listener == nil {
-                                startListener()
-                            }
-                        }
-                    } label: {
-                        Image(systemName: isSubSubExpanded ? "chevron.down" : (Language.isRTL() ? "chevron.left" : "chevron.right"))
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(accentColor)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Circle()
-                        .fill(accentColor.opacity(0.5))
-                        .frame(width: 4, height: 4)
-                }
-
-                Text(breed.localizedName)
-                    .font(AdminType.captionBold)
-                    .foregroundColor(AdminSurface.primaryText)
-
-                Spacer()
-
-                if breed.haveSubSub == 1 {
-                    Text("\(subSubKinds.count) " + Language.get("Strains", alter: "تفريعات"))
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(Color(uiColor: .ppInfo))
-                }
-
-                if breed.haveItems == 1 {
-                    Text(Language.get("Items", alter: "مواصفات"))
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(Color(uiColor: .ppSuccess))
-                }
-            }
-            .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-            // Level 3 Children
-            if isSubSubExpanded {
-                VStack(spacing: 4) {
-                    ForEach(subSubKinds) { s in
-                        HStack {
-                            Image(systemName: "circle.grid.2x1.fill")
-                                .font(.system(size: 9))
-                                .foregroundColor(accentColor)
-                            Text(s.localizedName)
-                                .font(AdminType.caption2Bold)
-                                .foregroundColor(AdminSurface.primaryText)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                }
-                .padding(.leading, Language.isRTL() ? 0 : 20)
-                .padding(.trailing, Language.isRTL() ? 20 : 0)
-            }
-        }
-        .onDisappear {
-            listener?.remove()
+            Divider()
         }
     }
 
-    private func startListener() {
-        listener = viewModel.listenToSubSubKinds(mainKindDocID: mainKindDocID, subKindDocID: breed.id) { list in
-            self.subSubKinds = list
+    private func count(_ filter: CategoryFilter) -> Int {
+        switch filter {
+        case .all: model.totalCount
+        case .visible: model.visibleCount
+        case .hidden: model.hiddenCount
+        case .adoptionEligible: model.adoptionEligibleCount
+        case .withSubKinds: model.categories.lazy.filter { !$0.subKinds.isEmpty }.count
         }
+    }
+
+    @ViewBuilder private var catalog: some View {
+        if model.isLoading {
+            ProgressView(taxText("Tax_Loading")).frame(maxWidth: .infinity).padding()
+        } else if let error = model.errorMessage {
+            TaxonomyMessage(symbol: "exclamationmark.triangle", title: error,
+                            action: taxText("Tax_TryAgain"), retry: model.startListening)
+        } else if !model.hasServerSnapshot {
+            TaxonomyMessage(symbol: "icloud.slash", title: taxText("Tax_Waiting"),
+                            action: taxText("Tax_TryAgain"), retry: model.startListening)
+        } else if !model.canManage {
+            TaxonomyMessage(symbol: "lock", title: taxText("Tax_ViewOnly"))
+        }
+        if model.filteredCategories.isEmpty {
+            if model.hasServerSnapshot && !model.isLoading {
+                if model.categories.isEmpty {
+                    TaxonomyMessage(symbol: "pawprint", title: taxText("Tax_Empty"))
+                } else {
+                    TaxonomyMessage(symbol: "magnifyingglass", title: taxText("Tax_NoResults"),
+                                    action: taxText("Tax_Reset")) {
+                        model.searchText = ""
+                        model.selectedFilter = .all
+                    }
+                }
+            }
+        } else if model.viewMode == .cards && model.searchText.isEmpty && !typeSize.isAccessibilitySize {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 330), spacing: 24)], alignment: .leading, spacing: 0) {
+                ForEach(model.filteredCategories) { category in
+                    entry(category)
+                }
+            }
+        } else {
+            ForEach(model.filteredCategories) { category in entry(category) }
+        }
+    }
+
+    private func entry(_ category: AdminCategoryItem) -> some View {
+        VStack(spacing: 0) {
+            AdminCategoryCardView(category: category, model: model, actions: actions,
+                                  expanded: expanded.contains(category.id), toggle: {
+                if !expanded.insert(category.id).inserted { expanded.remove(category.id) }
+            }, open: { destination = $0 })
+            Divider()
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
-// MARK: - 7. Flagship Category Studio: AdminCategoryStudioView (Tier 1 & Tier 2)
-
-struct AdminCategoryStudioView: View {
+private struct AdminCategoryCardView: View {
     let category: AdminCategoryItem
-    @ObservedObject var viewModel: AdminCategoriesViewModel
-    let onDismiss: () -> Void
+    @ObservedObject var model: AdminCategoriesViewModel
+    @ObservedObject var actions: TaxonomyActions
+    let expanded: Bool
+    let toggle: () -> Void
+    let open: (TaxonomyDestination) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @StateObject private var breeds = TaxonomyFeed()
 
-    @Environment(\.dismiss) private var dismiss
+    private var path: TaxonomyPath { TaxonomyPath(category: category) }
+    private var node: Taxon { .category(category) }
+    private var search: String { taxonomyQuery(model.searchText) }
+    private var matching: [AdminSubKindItem] {
+        guard !search.isEmpty else { return [] }
+        return category.subKinds.filter { Taxon.breed($0).matches(search) }
+    }
+    private var tree: Bool { model.viewMode == .tree }
+    private var automaticMatch: Bool { !matching.isEmpty && model.filteredCategories.count == 1 }
+    private var showsChildren: Bool { expanded || automaticMatch }
+    private var pending: Bool { model.pendingCategories.contains(category.id) }
+    private var branchQuery: String {
+        if automaticMatch && expanded { return "" }
+        return matching.isEmpty ? "" : search
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 6) {
+                if tree && !typeSize.isAccessibilitySize {
+                    disclosure
+                }
+                Button { open(.init(path: path, source: breeds)) } label: {
+                    TaxonomyIdentity(node: node, compact: tree)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(taxText("Tax_OpenCategory"))
+                if pending {
+                    ProgressView().frame(width: 44, height: 44)
+                } else if model.canManage {
+                    controls
+                } else {
+                    Image(systemName: "chevron.forward").foregroundStyle(AdminSurface.secondaryText)
+                        .frame(width: 32, height: 44).accessibilityHidden(true)
+                }
+            }
+            if !search.isEmpty && !showsChildren && !matching.isEmpty {
+                Text(matching.prefix(3).map(\.localizedName).joined(separator: " · "))
+                    .font(AdminType.headline).foregroundStyle(AdminSurface.primary)
+                    .padding(.top, 8)
+            }
+            if !tree || typeSize.isAccessibilitySize {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    disclosure
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    Button { open(.init(path: path, source: breeds)) } label: {
+                        HStack(spacing: 6) {
+                            Text(taxText("Tax_Open"))
+                            Image(systemName: "chevron.forward").font(.caption.bold())
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .accessibilityLabel(String(format: taxText("Tax_OpenName"), node.name))
+                }
+                .font(AdminType.headline)
+                .padding(.top, 8)
+            }
+            if showsChildren {
+                AdminCategoryTreeBranch(path: path, source: breeds, model: model, tree: tree,
+                                        query: branchQuery, open: open)
+                    .padding(.top, tree ? 12 : 0)
+            }
+        }
+        .padding(.top, tree ? 12 : 20)
+        .padding(.bottom, 6)
+        .onChange(of: showsChildren) { _, showing in if !showing { breeds.stop() } }
+    }
+
+    private var disclosure: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { toggle() }
+        } label: {
+            if tree && !typeSize.isAccessibilitySize {
+                VStack(spacing: 2) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.forward").font(.footnote.bold())
+                    Text(String(category.subKinds.count)).font(AdminType.footnoteBold).monospacedDigit()
+                }
+                .frame(minWidth: 44, minHeight: 48)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14))
+            } else {
+                HStack(spacing: 7) {
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption.bold())
+                    Text(disclosureTitle)
+                }
+                .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            }
+        }
+        .accessibilityLabel("\(node.name) · \(disclosureTitle)")
+        .accessibilityValue(taxText(expanded ? "Tax_Expanded" : "Tax_Collapsed"))
+    }
+
+    private var disclosureTitle: String {
+        if expanded { return taxText(automaticMatch ? "Tax_MatchesOnly" : "Tax_Collapse") }
+        if !matching.isEmpty && !automaticMatch { return taxText("Tax_ShowMatches") }
+        return String(format: taxText(automaticMatch ? "Tax_AllBreeds" : "Tax_BreedCount"), category.subKinds.count)
+    }
+
+    private var controls: some View {
+        Menu {
+            Button {
+                actions.draft = TaxonomyTarget(node: node, parent: nil)
+            } label: { Label(taxText("Category_Edit"), systemImage: "pencil") }
+            Button { model.toggleVisibility(for: category) } label: {
+                Label(taxText(category.isVisible ? "Tax_Hide" : "Tax_Show"),
+                      systemImage: category.isVisible ? "eye.slash" : "eye")
+            }
+            Button { model.toggleAdoptionEligibility(for: category) } label: {
+                Label(taxText(category.isEligibleForAdoption ? "Tax_NoAdoption" : "Tax_AllowAdoption"),
+                      systemImage: category.isEligibleForAdoption ? "heart.slash" : "heart")
+            }
+            Divider()
+            Button(role: .destructive) {
+                actions.removal = TaxonomyTarget(node: node, parent: nil)
+            } label: { Label(taxText("Categories_Delete_Category"), systemImage: "trash") }
+        } label: {
+            Image(systemName: "ellipsis").frame(width: 44, height: 44)
+                .background(AdminSurface.control, in: Circle())
+        }
+        .disabled(!model.hasServerSnapshot)
+        .accessibilityLabel(String(format: taxText("Tax_Actions"), node.name))
+    }
+}
+
+private struct AdminCategoryTreeBranch: View {
+    let path: TaxonomyPath
+    @ObservedObject var source: TaxonomyFeed
+    @ObservedObject var model: AdminCategoriesViewModel
+    let tree: Bool
+    let query: String
+    let open: (TaxonomyDestination) -> Void
+
+    private var filtered: [Taxon] { source.rows.filter { $0.matches(query) } }
+    private var displayed: [Taxon] { tree || !query.isEmpty ? filtered : Array(filtered.prefix(6)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if source.loading {
+                ProgressView(taxText("Tax_Loading")).padding(.vertical, 10)
+            } else if let error = source.error {
+                TaxonomyMessage(symbol: "exclamationmark.triangle", title: error, action: taxText("Tax_TryAgain")) {
+                    source.listen(path, using: model)
+                }
+            } else if filtered.isEmpty {
+                Text(taxText(source.confirmed ? (query.isEmpty ? "Tax_NoBreeds" : "Tax_NoBreedMatch") : "Tax_Waiting"))
+                    .font(AdminType.callout).padding(.vertical, 12)
+            }
+            if source.rows.isEmpty && !source.confirmed {
+                // Array entries are previews. Their synthetic IDs must never address a document.
+                ForEach(Array(path.category.subKinds.filter { Taxon.breed($0).matches(query) }.prefix(6).enumerated()),
+                        id: \.offset) { _, value in
+                    Text(value.localizedName).font(AdminType.body).foregroundStyle(AdminSurface.secondaryText)
+                }
+            }
+            ForEach(displayed) { node in
+                if case .breed(let breed) = node {
+                    TaxonomyBreedBranch(path: .init(category: path.category, breed: breed), breed: breed,
+                                        source: source, model: model, showTree: tree || !query.isEmpty,
+                                        singleMatch: !query.isEmpty && filtered.count == 1, open: open)
+                }
+            }
+            if displayed.count < filtered.count {
+                Button(String(format: taxText("Tax_AllBreeds"), filtered.count)) {
+                    open(.init(path: path, source: source))
+                }
+                .font(AdminType.headline).frame(minHeight: 44)
+            }
+        }
+        .padding(.leading, 16)
+        .overlay(alignment: .leading) { Capsule().fill(path.category.accentColor.opacity(0.48)).frame(width: 2) }
+        .padding(.leading, 8)
+        .padding(.bottom, 12)
+        .onAppear { source.listen(path, using: model) }
+    }
+}
+
+private struct TaxonomyBreedBranch: View {
+    let path: TaxonomyPath
+    let breed: AdminSubKindItem
+    @ObservedObject var source: TaxonomyFeed
+    @ObservedObject var model: AdminCategoriesViewModel
+    let showTree: Bool
+    let singleMatch: Bool
+    let open: (TaxonomyDestination) -> Void
+    @StateObject private var varieties = TaxonomyFeed()
+    @State private var disclosure: Bool?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    // Editable Draft State
-    @State private var draftAr: String = ""
-    @State private var draftEn: String = ""
-    @State private var draftNumericID: Int = 0
-    @State private var draftSortingKey: Int = 0
-    @State private var draftIconName: String = ""
-    @State private var draftImageUrl: String = ""
-    @State private var draftLighten: Double = 0.25
-    @State private var draftAngle: Double = 0.0
-    @State private var draftIsVisible: Bool = true
-    @State private var draftIsEligibleForAdoption: Bool = false
-    @State private var draftColorHex: String = ""
-
-    // SubKinds (Level 2) Stream State
-    @State private var subKindsList: [AdminSubKindItem] = []
-    @State private var subKindsListener: (any ListenerRegistration)? = nil
-    @State private var selectedSubKindForStudio: AdminSubKindItem? = nil
-    @State private var isAddingBreedSheet: Bool = false
-    @State private var editingBreedItem: AdminSubKindItem? = nil
-    @State private var breedToDelete: AdminSubKindItem? = nil
-
-    @State private var selectedTab: StudioTab = .subKinds
-    @State private var isSaving: Bool = false
-
-    enum StudioTab: String, CaseIterable, Identifiable {
-        case subKinds = "subkinds"
-        case appearance = "appearance"
-        case identity = "identity"
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .subKinds: return Language.get("Categories_Tab_SubKinds", alter: "السلالات والتفريعات")
-            case .appearance: return Language.get("Categories_Tab_Appearance", alter: "محاكي المتجر والمظهر")
-            case .identity: return Language.get("Categories_Tab_Identity", alter: "البيانات والحوكمة")
-            }
-        }
-
-        var icon: String {
-            switch self {
-            case .subKinds: return "point.3.connected.trianglepath.dotted"
-            case .appearance: return "paintpalette.fill"
-            case .identity: return "slider.horizontal.3"
-            }
-        }
-    }
-
-    private let popularGlyphs: [String] = [
-        "dog.fill", "cat.fill", "bird.fill", "fish.fill", "hare.fill", "tortoise.fill",
-        "pawprint.fill", "ladybug.fill", "ant.fill", "crown.fill", "star.fill", "heart.fill"
-    ]
-
-    init(category: AdminCategoryItem, viewModel: AdminCategoriesViewModel, onDismiss: @escaping () -> Void) {
-        self.category = category
-        self.viewModel = viewModel
-        self.onDismiss = onDismiss
-
-        _draftAr = State(initialValue: category.nameAr)
-        _draftEn = State(initialValue: category.nameEn)
-        _draftNumericID = State(initialValue: category.numericID)
-        _draftSortingKey = State(initialValue: category.sortingKey)
-        _draftIconName = State(initialValue: category.iconName.isEmpty ? category.resolvedIconName : category.iconName)
-        _draftImageUrl = State(initialValue: category.imageUrl)
-        _draftLighten = State(initialValue: category.lightenAmount)
-        _draftAngle = State(initialValue: category.professionalAngle)
-        _draftIsVisible = State(initialValue: category.isVisible)
-        _draftIsEligibleForAdoption = State(initialValue: category.isEligibleForAdoption)
-        _draftColorHex = State(initialValue: category.colorHex)
-    }
-
-    var builtDraft: AdminCategoryItem {
-        AdminCategoryItem(
-            documentID: category.documentID,
-            numericID: draftNumericID,
-            sortingKey: draftSortingKey,
-            nameAr: draftAr,
-            nameEn: draftEn,
-            iconName: draftIconName,
-            imageName: category.imageName,
-            imageUrl: draftImageUrl,
-            lightenAmount: draftLighten,
-            professionalAngle: draftAngle,
-            isVisible: draftIsVisible,
-            isEligibleForAdoption: draftIsEligibleForAdoption,
-            subKinds: subKindsList,
-            colorHex: draftColorHex
-        )
-    }
+    private var expanded: Bool { showTree && (disclosure ?? singleMatch) }
 
     var body: some View {
-        ZStack {
-            AdminSurface.background.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                // Top Navigation Bar
-                AdminSovereignNavigationBar(
-                    title: draftAr.isEmpty ? category.localizedName : draftAr,
-                    subtitle: String(format: Language.get("Categories_Breeds_Count", alter: "%ld سلالة موثقة"), subKindsList.count),
-                    statusDotColor: nil,
-                    customTopSpacing: 0,
-                    onBack: {
-                        onDismiss()
-                        dismiss()
-                    }
-                ) {
-                    AdminPrimaryPillButton(
-                        title: Language.get("Save", alter: "حفظ"),
-                        systemImage: "checkmark",
-                        isLoading: isSaving
-                    ) {
-                        saveChanges()
-                    }
-                }
-
-                // Studio Tab Matrix
-                tabSegmentedControl
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.top, AdminSpacing.xs)
-
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: AdminSpacing.sectionSpacing) {
-                        switch selectedTab {
-                        case .subKinds:
-                            subKindsWorkbenchSection
-                        case .appearance:
-                            appearanceStudioSection
-                        case .identity:
-                            identityGovernanceSection
-                        }
-                    }
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.top, AdminSpacing.md)
-                    .padding(.bottom, AdminSpacing.xxl)
-                }
-            }
-
-            // Push to SubKind Studio Link
-            NavigationLink(
-                destination: Group {
-                    if let sub = selectedSubKindForStudio {
-                        AdminSubKindStudioView(
-                            mainKindDocID: category.documentID,
-                            subKind: sub,
-                            viewModel: viewModel,
-                            onDismiss: {
-                                selectedSubKindForStudio = nil
-                            }
-                        )
-                    }
-                },
-                isActive: Binding(
-                    get: { selectedSubKindForStudio != nil },
-                    set: { if !$0 { selectedSubKindForStudio = nil } }
-                )
-            ) {
-                EmptyView()
-            }
-            .hidden()
-        }
-        .navigationBarHidden(true)
-        .sheet(isPresented: $isAddingBreedSheet) {
-            let nextSubID = (subKindsList.map { $0.numericID }.max() ?? 0) + 1
-            AdminSubKindEditorSheet(
-                subKind: AdminSubKindItem(
-                    id: "\(nextSubID)",
-                    numericID: nextSubID,
-                    mainKindID: category.numericID,
-                    nameAr: "",
-                    nameEn: "",
-                    iconUrl: "",
-                    iconName: "",
-                    imageName: "",
-                    adultHood: 12,
-                    haveSubSub: 0,
-                    haveItems: 0
-                ),
-                isNew: true,
-                onSave: { newBreed in
-                    viewModel.saveSubKind(mainKindDocID: category.documentID, subKind: newBreed, isNew: true) { success, msg in
-                        if success {
-                            viewModel.showToast(msg ?? "")
-                            isAddingBreedSheet = false
-                        } else {
-                            viewModel.showToast(msg ?? "", isError: true)
-                        }
-                    }
-                }
-            )
-        }
-        .sheet(item: $editingBreedItem) { breed in
-            AdminSubKindEditorSheet(
-                subKind: breed,
-                isNew: false,
-                onSave: { updatedBreed in
-                    viewModel.saveSubKind(mainKindDocID: category.documentID, subKind: updatedBreed, isNew: false) { success, msg in
-                        if success {
-                            viewModel.showToast(msg ?? "")
-                            editingBreedItem = nil
-                        } else {
-                            viewModel.showToast(msg ?? "", isError: true)
-                        }
-                    }
-                }
-            )
-        }
-        .confirmationDialog(
-            Language.get("SubKind_Delete_Confirm_Title", alter: "تأكيد حذف السلالة"),
-            isPresented: Binding(get: { breedToDelete != nil }, set: { if !$0 { breedToDelete = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let breed = breedToDelete {
-                Button(Language.get("Delete", alter: "حذف"), role: .destructive) {
-                    viewModel.deleteSubKind(mainKindDocID: category.documentID, subKind: breed) { success, msg in
-                        if success {
-                            viewModel.showToast(msg ?? "")
-                        } else {
-                            viewModel.showToast(msg ?? "", isError: true)
-                        }
-                        breedToDelete = nil
-                    }
-                }
-                Button(Language.get("Cancel", alter: "إلغاء"), role: .cancel) {
-                    breedToDelete = nil
-                }
-            }
-        } message: {
-            if let breed = breedToDelete {
-                Text(String(format: Language.get("SubKind_Delete_Confirm_Body", alter: "هل أنت متأكد من حذف سلالة \"%@\" نهائياً؟"), breed.localizedName))
-            }
-        }
-        .onAppear {
-            startListeningSubKinds()
-        }
-        .onDisappear {
-            subKindsListener?.remove()
-        }
-    }
-
-    private func startListeningSubKinds() {
-        subKindsList = category.subKinds
-        subKindsListener = viewModel.listenToSubKinds(for: category.documentID) { items in
-            self.subKindsList = items
-        }
-    }
-
-    private func saveChanges() {
-        isSaving = true
-        viewModel.saveCategory(builtDraft, isNew: false) { success, msg in
-            isSaving = false
-            if success {
-                viewModel.showToast(msg ?? "")
-            } else {
-                viewModel.showToast(msg ?? "", isError: true)
-            }
-        }
-    }
-
-    // MARK: - Tab Segmented Matrix
-
-    private var tabSegmentedControl: some View {
-        HStack(spacing: 4) {
-            ForEach(StudioTab.allCases) { tab in
-                let isSelected = selectedTab == tab
-                Button {
-                    withAnimation(reduceMotion ? nil : AdminAnimation.fast) {
-                        selectedTab = tab
-                    }
-                } label: {
-                    VStack(spacing: 5) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 12, weight: isSelected ? .bold : .medium))
-                        Text(tab.title)
-                            .font(isSelected ? AdminType.captionBold : AdminType.caption)
-                    }
-                    .foregroundColor(isSelected ? AdminSurface.primary : AdminSurface.secondaryText)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 58)
-                    .background(
-                        isSelected ? AdminSurface.surface : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(isSelected ? AdminSurface.hairline : Color.clear)
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-            }
-        }
-        .padding(4)
-        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AdminSurface.hairline))
-    }
-
-    // MARK: - SubKinds Workbench (Tab 1)
-
-    private var subKindsWorkbenchSection: some View {
-        VStack(alignment: .leading, spacing: AdminSpacing.md) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("Categories_SubKinds_List_Title", alter: "السلالات والأنواع الفرعية"))
-                        .font(AdminType.calloutBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("Categories_SubKinds_List_Sub", alter: "اضغط على السلالة لإدارة تفريعاتها الدقيقة ومواصفاتها."))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-
-                Spacer()
-
-                if viewModel.canManage {
-                    AdminPrimaryPillButton(
-                        title: Language.get("Categories_Add_SubKind", alter: "إضافة سلالة"),
-                        systemImage: "plus"
-                    ) {
-                        isAddingBreedSheet = true
-                    }
-                }
-            }
-
-            if subKindsList.isEmpty {
-                VStack(spacing: AdminSpacing.sm) {
-                    Image(systemName: "point.3.connected.trianglepath.dotted")
-                        .font(.system(size: 36, weight: .light))
-                        .foregroundColor(AdminSurface.secondaryText.opacity(0.4))
-                    Text(Language.get("Categories_No_Breeds_Registered", alter: "لا توجد سلالات مضافة لهذه الفصيلة بعد"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("Categories_Add_First_Breed", alter: "أضف السلالة الأولى لتمكين المستهلكين من تصفحها."))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(32)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-            } else {
-                LazyVStack(spacing: 10) {
-                    ForEach(subKindsList) { breed in
-                        breedRowView(breed)
-                    }
-                }
-            }
-        }
-    }
-
-    private func breedRowView(_ breed: AdminSubKindItem) -> some View {
-        AdminBreedSpecimenCard(
-            breed: breed,
-            accentColor: builtDraft.accentColor,
-            canManage: viewModel.canManage,
-            onSelect: {
-                selectedSubKindForStudio = breed
-            },
-            onEdit: {
-                editingBreedItem = breed
-            },
-            onDelete: {
-                breedToDelete = breed
-            }
-        )
-    }
-
-    // MARK: - Appearance Studio (Tab 2)
-
-    private var appearanceStudioSection: some View {
-        VStack(spacing: AdminSpacing.md) {
-            // Real-time Storefront Simulator Preview
-            storefrontSimulatorPreview
-
-            // Icon & SF Symbol Chooser
-            iconSelectorCard
-
-            // Professional Angle & Lighten Sliders
-            visualPhysicsCard
-        }
-    }
-
-    private var storefrontSimulatorPreview: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(builtDraft.accentColor)
-                Text(Language.get("Categories_Simulator_Title", alter: "محاكي المظهر بالمتجر الاستهلاكي"))
-                    .font(AdminType.calloutBold)
-                    .foregroundColor(AdminSurface.primaryText)
-                Spacer()
-                Text(draftIsVisible ? Language.get("Visible", alter: "معروض") : Language.get("Hidden", alter: "مخفي"))
-                    .font(AdminType.caption2Bold)
-                    .foregroundColor(draftIsVisible ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppWarning))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background((draftIsVisible ? Color(uiColor: .ppSuccess) : Color(uiColor: .ppWarning)).opacity(0.12), in: Capsule())
-            }
-
-            // Consumer Card Replica
-            HStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(builtDraft.accentColor.opacity(draftLighten))
-                        .frame(width: 80, height: 80)
-
-                    if !draftImageUrl.isEmpty, let url = URL(string: draftImageUrl) {
-                        AdminRemoteImage(url: url, contentMode: .fit, targetSize: CGSize(width: 80, height: 80)) {
-                            Color.clear
-                        }
-                        .frame(width: 60, height: 60)
-                    } else {
-                        Image(systemName: draftIconName)
-                            .font(.system(size: 34, weight: .semibold))
-                            .foregroundColor(builtDraft.accentColor)
-                            .rotationEffect(.degrees(draftAngle))
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(draftAr.isEmpty ? "اسم الفصيلة" : draftAr)
-                        .font(AdminType.headline)
-                        .foregroundColor(AdminSurface.primaryText)
-
-                    Text(draftEn.isEmpty ? "Species Name" : draftEn)
-                        .font(AdminType.caption1)
-                        .foregroundColor(AdminSurface.secondaryText)
-
-                    Text(String(format: Language.get("Categories_Simulator_Breeds", alter: "يحتوي %ld سلالة موثقة"), subKindsList.count))
-                        .font(AdminType.caption2Bold)
-                        .foregroundColor(builtDraft.accentColor)
-                        .padding(.top, 2)
-                }
-
-                Spacer()
-            }
-            .padding(14)
-            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .padding(AdminSpacing.cardPadding)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-    }
-
-    private var iconSelectorCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(Language.get("Categories_Icon_And_Symbol", alter: "أيقونة ومظهر الفصيلة"))
-                .font(AdminType.calloutBold)
-                .foregroundColor(AdminSurface.primaryText)
-
-            // Preset Glyphs
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(popularGlyphs, id: \.self) { glyph in
-                        let isSelected = draftIconName == glyph
-                        Button {
-                            withAnimation(reduceMotion ? nil : AdminAnimation.fast) {
-                                draftIconName = glyph
-                            }
-                        } label: {
-                            Image(systemName: glyph)
-                                .font(.system(size: 20, weight: isSelected ? .bold : .regular))
-                                .foregroundColor(isSelected ? .white : AdminSurface.primaryText)
-                                .frame(width: 44, height: 44)
-                                .background(isSelected ? AdminSurface.primary : AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .stroke(isSelected ? Color.clear : AdminSurface.hairline)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
-            AdminPetImageUploaderSection(
-                title: Language.get("Category_Image_Title", alter: "صورة الفصيلة الرئيسية"),
-                subtitle: Language.get("Category_Image_Sub", alter: "الصورة المعروضة في بطاقة الفصيلة في المتجر وقوائم التطبيق."),
-                imageUrl: $draftImageUrl,
-                storagePath: "categories"
-            )
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(Language.get("Category_IconName", alter: "اسم أيقونة مخصصة (SF Symbol)"))
-                    .font(AdminType.caption2)
-                    .foregroundColor(AdminSurface.secondaryText)
-
-                TextField("pawprint.fill", text: $draftIconName)
-                    .font(AdminType.callout)
-                    .padding(.horizontal, 12)
-                    .frame(height: 40)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-            }
-        }
-        .padding(AdminSpacing.cardPadding)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-    }
-
-    private var visualPhysicsCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(Language.get("Categories_Physics_Controls", alter: "معايير زاوية العرض والسطوع"))
-                .font(AdminType.calloutBold)
-                .foregroundColor(AdminSurface.primaryText)
-
-            // Professional Angle Slider
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(Language.get("Categories_Angle", alter: "زاوية الميل الاحترافية"))
-                        .font(AdminType.caption)
-                        .foregroundColor(AdminSurface.secondaryText)
-                    Spacer()
-                    Text("\(Int(draftAngle))°")
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                }
-                Slider(value: $draftAngle, in: -45...45, step: 1)
-                    .tint(AdminSurface.primary)
-            }
-
-            // Lighten Amount Slider
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(Language.get("Categories_Lighten", alter: "درجة إضاءة الخلفية"))
-                        .font(AdminType.caption)
-                        .foregroundColor(AdminSurface.secondaryText)
-                    Spacer()
-                    Text("\(Int(draftLighten * 100))%")
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                }
-                Slider(value: $draftLighten, in: 0.05...0.6, step: 0.05)
-                    .tint(AdminSurface.primary)
-            }
-
-            // Color Hex
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Language.get("Categories_Color_Hex", alter: "كود اللون (HEX)"))
-                    .font(AdminType.caption)
-                    .foregroundColor(AdminSurface.secondaryText)
-
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(Color(hex: draftColorHex))
-                        .frame(width: 24, height: 24)
-
-                    TextField("#4A90E2", text: $draftColorHex)
-                        .font(AdminType.callout)
-                        .padding(.horizontal, 12)
-                        .frame(height: 40)
-                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                }
-            }
-        }
-        .padding(AdminSpacing.cardPadding)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-    }
-
-    // MARK: - Identity & Governance (Tab 3)
-
-    private var identityGovernanceSection: some View {
-        VStack(spacing: AdminSpacing.md) {
-            // Naming & Identification Card
-            VStack(alignment: .leading, spacing: 12) {
-                Text(Language.get("Categories_Identity_Title", alter: "بيانات الهوية والتسمية"))
-                    .font(AdminType.calloutBold)
-                    .foregroundColor(AdminSurface.primaryText)
-
-                VStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Language.get("Category_NameAr", alter: "الاسم بالعربية"))
-                            .font(AdminType.captionBold)
-                            .foregroundColor(AdminSurface.secondaryText)
-                        TextField("اسم الفصيلة", text: $draftAr)
-                            .font(AdminType.callout)
-                            .padding(.horizontal, 12)
-                            .frame(height: 42)
-                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Language.get("Category_NameEn", alter: "الاسم بالإنجليزية"))
-                            .font(AdminType.captionBold)
-                            .foregroundColor(AdminSurface.secondaryText)
-                        TextField("Species English Name", text: $draftEn)
-                            .font(AdminType.callout)
-                            .padding(.horizontal, 12)
-                            .frame(height: 42)
-                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                    }
-
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(Language.get("Category_NumericID", alter: "المعرف الرقمي (ID)"))
-                                .font(AdminType.captionBold)
-                                .foregroundColor(AdminSurface.secondaryText)
-                            Text("\(draftNumericID)")
-                                .font(AdminType.calloutBold)
-                                .foregroundColor(AdminSurface.primaryText)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 12)
-                                .frame(height: 42)
-                                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                        }
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(Language.get("Category_SortingKey", alter: "مفتاح الترتيب"))
-                                .font(AdminType.captionBold)
-                                .foregroundColor(AdminSurface.secondaryText)
-                            TextField("1", value: $draftSortingKey, formatter: NumberFormatter())
-                                .font(AdminType.callout)
-                                .padding(.horizontal, 12)
-                                .frame(height: 42)
-                                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                        }
-                    }
-                }
-            }
-            .padding(AdminSpacing.cardPadding)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-            .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-
-            // Storefront & Adoption Governance Card
-            VStack(alignment: .leading, spacing: 12) {
-                Text(Language.get("Categories_Storefront_Governance", alter: "حوكمة الظهور بالمتجر"))
-                    .font(AdminType.calloutBold)
-                    .foregroundColor(AdminSurface.primaryText)
-
-                Toggle(isOn: $draftIsVisible) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("Categories_Visibility_Toggle", alter: "ظهور التصنيف للمستهلكين"))
-                            .font(AdminType.callout)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text(Language.get("Categories_Visibility_Subtitle", alter: "عند التعطيل، يختفي التصنيف وجميع سلالاته من شاشات المستخدم."))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                }
-                .tint(AdminSurface.primary)
-                .disabled(!viewModel.canManage)
-
-                Divider()
-                    .background(AdminSurface.hairline)
-
-                Toggle(isOn: $draftIsEligibleForAdoption) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("Categories_Adoption_Toggle", alter: "مؤهل كتصنيف للتبني"))
-                            .font(AdminType.callout)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text(Language.get("Categories_Adoption_Subtitle", alter: "عند التفعيل، يُسمح بإنشاء وعرض إعلانات التبني لحيوانات هذا التصنيف في المجتمع."))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                }
-                .tint(AdminSurface.primary)
-                .disabled(!viewModel.canManage)
-
-                if !viewModel.canManage {
-                    Text(Language.get("Categories_Governance_ReadOnly_Notice", alter: "يتطلب صلاحية إدارة التصنيفات لتعديل إعدادات الحوكمة."))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-            }
-            .padding(AdminSpacing.cardPadding)
-            .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-            .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-        }
-    }
-}
-
-// MARK: - 7.5 Sovereign Breed Specimen Card (NextGen V6)
-
-@MainActor
-struct AdminBreedSpecimenCard: View {
-    let breed: AdminSubKindItem
-    let accentColor: Color
-    let canManage: Bool
-    let onSelect: () -> Void
-    let onEdit: () -> Void
-    let onDelete: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Interactive Specimen Portal & Identity Deck
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                onSelect()
-            } label: {
-                HStack(spacing: 12) {
-                    // Specimen Portal (Hero Avatar)
-                    specimenPortal
-
-                    // Nomenclature & Capabilities Horizon
-                    VStack(alignment: .leading, spacing: 4) {
-                        // Level 1: Primary Name + Zoological Index Chip
-                        HStack(alignment: .center, spacing: 6) {
-                            Text(breed.localizedName)
-                                .font(AdminType.calloutBold)
-                                .foregroundColor(AdminSurface.primaryText)
-                                .lineLimit(1)
-
-                            Text(String(format: "#%02d", breed.numericID))
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundColor(AdminSurface.secondaryText)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1.5)
-                                .background(AdminSurface.control, in: Capsule())
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(AdminSurface.hairline.opacity(0.8), lineWidth: 0.5)
-                                )
-                        }
-
-                        // Level 2: Secondary Scientific / Localized Nomenclature
-                        if !breed.secondaryName.isEmpty {
-                            Text(breed.secondaryName)
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                                .lineLimit(1)
-                        }
-
-                        // Level 3: Telemetry Deck (Adulthood Milestone + Capabilities)
-                        telemetryDeck
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .buttonStyle(AdminSpecimenPressStyle())
-
-            Divider().overlay(AdminSurface.hairline)
-            // Curator Action Cluster
-            actionCluster.frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(
-            AdminSurface.surface,
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.75), lineWidth: 0.8)
-        )
-
-        .contextMenu {
-            Button {
-                onSelect()
-            } label: {
-                Label(Language.get("Categories_SubKind_Manage_Tree", alter: "إدارة التفريعات والمواصفات"), systemImage: "point.3.connected.trianglepath.dotted")
-            }
-
-            if canManage {
-                Button {
-                    onEdit()
-                } label: {
-                    Label(Language.get("Edit", alter: "تعديل السلالة"), systemImage: "pencil")
-                }
-
-                Divider()
-
-                Button(role: .destructive) {
-                    onDelete()
-                } label: {
-                    Label(Language.get("Delete", alter: "حذف السلالة"), systemImage: "trash")
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(breed.localizedName), \(breed.secondaryName)")
-        .accessibilityHint(Language.get("Categories_Breed_Card_Accessibility_Hint", alter: "اضغط مرتين لفتح وإدارة السلالة"))
-    }
-
-    // MARK: - Subviews
-
-    private var specimenPortal: some View {
-        ZStack {
-            // Luminous Multi-stop Specimen Well
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            accentColor.opacity(0.14),
-                            accentColor.opacity(0.05)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: 52, height: 52)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(accentColor.opacity(0.24), lineWidth: 0.8)
-                )
-
-            if !breed.iconUrl.isEmpty, let url = URL(string: breed.iconUrl) {
-                AdminRemoteImage(url: url, contentMode: .fit, targetSize: CGSize(width: 100, height: 100)) {
-                    Image(systemName: "pawprint.fill")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(accentColor.opacity(0.4))
-                }
-                .frame(width: 40, height: 40)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            } else {
-                Image(systemName: !breed.iconName.isEmpty ? breed.iconName : "pawprint.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(accentColor)
-            }
-        }
-    }
-
-    private var telemetryDeck: some View {
-        ViewThatFits(in: .horizontal) {
-            // Full Telemetry Chips
-            HStack(spacing: 5) {
-                adulthoodChip(full: true)
-                if breed.haveSubSub == 1 {
-                    subSubChip(full: true)
-                }
-                if breed.haveItems == 1 {
-                    itemsChip(full: true)
-                }
-            }
-
-            // Compact Telemetry Chips (for narrow viewports)
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                adulthoodChip(full: false)
-                if breed.haveSubSub == 1 {
-                    subSubChip(full: false)
-                }
-                if breed.haveItems == 1 {
-                    itemsChip(full: false)
-                }
-            }
-        }
-    }
-
-    private func adulthoodChip(full: Bool) -> some View {
-        HStack(spacing: 3.5) {
-            Image(systemName: "calendar.badge.clock")
-                .font(.system(size: 8.5, weight: .semibold))
-            Text(full
-                 ? String(format: Language.get("Categories_Breed_Adulthood", alter: "سن البلوغ: %ld شهر"), breed.adultHood)
-                 : String(format: Language.get("Categories_Breed_Adulthood_Short", alter: "%ld شهر"), breed.adultHood)
-            )
-            .font(AdminType.caption2)
-        }
-        .foregroundColor(AdminSurface.secondaryText)
-        .padding(.horizontal, 6.5)
-        .padding(.vertical, 2.5)
-        .background(AdminSurface.control, in: Capsule())
-        .overlay(
-            Capsule()
-                .strokeBorder(AdminSurface.hairline.opacity(0.6), lineWidth: 0.5)
-        )
-    }
-
-    private func subSubChip(full: Bool) -> some View {
-        HStack(spacing: 3.5) {
-            Image(systemName: "point.3.connected.trianglepath.dotted")
-                .font(.system(size: 8.5, weight: .bold))
-            Text(full
-                 ? Language.get("Categories_Has_SubSub", alter: "تفريعات فرعية")
-                 : Language.get("Categories_Has_SubSub_Short", alter: "تفريعات")
-            )
-            .font(.system(size: 9.5, weight: .bold))
-        }
-        .foregroundColor(Color(uiColor: .ppInfo))
-        .padding(.horizontal, 6.5)
-        .padding(.vertical, 2.5)
-        .background(Color(uiColor: .ppInfo).opacity(0.10), in: Capsule())
-        .overlay(
-            Capsule()
-                .strokeBorder(Color(uiColor: .ppInfo).opacity(0.25), lineWidth: 0.5)
-        )
-    }
-
-    private func itemsChip(full: Bool) -> some View {
-        HStack(spacing: 3.5) {
-            Image(systemName: "slider.horizontal.2.square")
-                .font(.system(size: 8.5, weight: .bold))
-            Text(full
-                 ? Language.get("Categories_Has_Items", alter: "مواصفات وجنس")
-                 : Language.get("Categories_Has_Items_Short", alter: "مواصفات")
-            )
-            .font(.system(size: 9.5, weight: .bold))
-        }
-        .foregroundColor(Color(uiColor: .ppSuccess))
-        .padding(.horizontal, 6.5)
-        .padding(.vertical, 2.5)
-        .background(Color(uiColor: .ppSuccess).opacity(0.10), in: Capsule())
-        .overlay(
-            Capsule()
-                .strokeBorder(Color(uiColor: .ppSuccess).opacity(0.25), lineWidth: 0.5)
-        )
-    }
-
-    private var actionCluster: some View {
-        HStack(spacing: 6) {
-            if canManage {
-                // Quick Edit Trigger
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    onEdit()
-                } label: {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(AdminSurface.primaryText)
-                        .frame(width: 44, height: 44)
-                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(AdminSurface.hairline, lineWidth: 0.5))
+                Button { open(.init(path: path, source: source)) } label: {
+                    TaxonomyIdentity(node: .breed(breed), compact: true)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Language.get("Edit", alter: "تعديل"))
-
-                // Restrained Destructive Action
-                Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    onDelete()
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(Color(uiColor: .ppError))
-                        .frame(width: 44, height: 44)
-                        .background(Color(uiColor: .ppError).opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(uiColor: .ppError).opacity(0.20), lineWidth: 0.5))
+                if showTree {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { disclosure = !expanded }
+                    } label: {
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(taxText("Tax_Varieties"))
+                    .accessibilityValue(taxText(expanded ? "Tax_Expanded" : "Tax_Collapsed"))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Language.get("Delete", alter: "حذف"))
             }
-
-            // Directional Drill-down Navigation Indicator
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                onSelect()
-            } label: {
-                Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(AdminSurface.secondaryText)
-                    .frame(width: 44, height: 44)
-                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(AdminSurface.hairline, lineWidth: 0.5))
+            if expanded {
+                VStack(alignment: .leading, spacing: 0) {
+                    if varieties.loading {
+                        ProgressView(taxText("Tax_Loading"))
+                    } else if let error = varieties.error {
+                        TaxonomyMessage(symbol: "exclamationmark.triangle", title: error, action: taxText("Tax_TryAgain")) {
+                            varieties.listen(path, using: model)
+                        }
+                    } else if varieties.rows.isEmpty {
+                        Text(taxText(varieties.confirmed ? "Tax_NoVarieties" : "Tax_Waiting"))
+                            .font(AdminType.callout).padding(.vertical, 8)
+                    }
+                    ForEach(varieties.rows) { node in
+                        if let child = path.child(node) {
+                            Button { open(.init(path: child, source: varieties)) } label: {
+                                HStack {
+                                    Text(node.name).font(AdminType.headline)
+                                    Spacer()
+                                    Image(systemName: "chevron.forward").font(.footnote)
+                                }
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                        }
+                    }
+                }
+                .padding(.leading, 18)
+                .overlay(alignment: .leading) { Rectangle().fill(AdminSurface.hairline).frame(width: 1) }
+                .onAppear { varieties.listen(path, using: model) }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Language.get("Open", alter: "فتح"))
         }
+        .padding(.vertical, 6)
+        .onChange(of: expanded) { _, showing in if !showing { varieties.stop() } }
     }
 }
 
-// MARK: - Specimen Card Press Style
+// MARK: - Drill down without opening an editable draft
 
-struct AdminSpecimenPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
-            .opacity(configuration.isPressed ? 0.88 : 1.0)
-            .animation(.spring(response: 0.22, dampingFraction: 0.75), value: configuration.isPressed)
-    }
-}
-
-// MARK: - 8. Flagship Breed & SubSubKind Studio: AdminSubKindStudioView (Tier 2 & Tier 3)
-
-@MainActor
-struct AdminSubKindStudioView: View {
-    let mainKindDocID: String
-    let subKind: AdminSubKindItem
-    @ObservedObject var viewModel: AdminCategoriesViewModel
-    let onDismiss: () -> Void
-
+private struct TaxonomyPage: View {
+    let path: TaxonomyPath
+    @ObservedObject var source: TaxonomyFeed
+    @ObservedObject var model: AdminCategoriesViewModel
+    var isRoot = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @StateObject private var children = TaxonomyFeed()
+    @StateObject private var actions = TaxonomyActions()
+    @State private var search = ""
 
-    // Editable Breed State
-    @State private var nameAr: String = ""
-    @State private var nameEn: String = ""
-    @State private var iconUrl: String = ""
-    @State private var adultMonths: Int = 12
-    @State private var haveSubSub: Int = 0
-    @State private var haveItems: Int = 0
-    @State private var isSaving: Bool = false
-
-    // SubSubKinds (Level 3) Stream State
-    @State private var subSubKindsList: [AdminSubSubKindItem] = []
-    @State private var subSubListener: (any ListenerRegistration)? = nil
-    @State private var selectedSubSubForStudio: AdminSubSubKindItem? = nil
-    @State private var isAddingSubSubSheet: Bool = false
-    @State private var editingSubSubItem: AdminSubSubKindItem? = nil
-    @State private var subSubToDelete: AdminSubSubKindItem? = nil
-
-    init(mainKindDocID: String, subKind: AdminSubKindItem, viewModel: AdminCategoriesViewModel, onDismiss: @escaping () -> Void) {
-        self.mainKindDocID = mainKindDocID
-        self.subKind = subKind
-        self.viewModel = viewModel
-        self.onDismiss = onDismiss
-
-        _nameAr = State(initialValue: subKind.nameAr)
-        _nameEn = State(initialValue: subKind.nameEn)
-        _iconUrl = State(initialValue: subKind.iconUrl)
-        _adultMonths = State(initialValue: subKind.adultHood)
-        _haveSubSub = State(initialValue: subKind.haveSubSub)
-        _haveItems = State(initialValue: subKind.haveItems)
+    private var parent: TaxonomyPath? {
+        if path.variety != nil { return .init(category: path.category, breed: path.breed) }
+        if path.breed != nil { return .init(category: path.category) }
+        return nil
     }
 
-    var builtBreed: AdminSubKindItem {
-        var copy = subKind
-        copy.nameAr = nameAr
-        copy.nameEn = nameEn
-        copy.iconUrl = iconUrl
-        copy.adultHood = adultMonths
-        copy.haveSubSub = haveSubSub
-        copy.haveItems = haveItems
-        return copy
+    private var subject: Taxon? {
+        guard let category = model.categories.first(where: { $0.id == path.category.id }) else { return nil }
+        if let variety = path.variety { return source.rows.first { $0.id == variety.id } }
+        if let breed = path.breed { return source.rows.first { $0.id == breed.id } }
+        return .category(category)
+    }
+
+    private var canWrite: Bool {
+        model.canManage && model.hasServerSnapshot && (parent == nil || source.confirmed)
+            && !model.pendingCategories.contains(path.category.id)
+    }
+
+    private var results: [Taxon] {
+        let term = taxonomyQuery(search)
+        return children.rows.filter { $0.matches(term) }
     }
 
     var body: some View {
-        ZStack {
-            AdminSurface.background.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                // Top Navigation Bar
-                AdminSovereignNavigationBar(
-                    title: nameAr.isEmpty ? subKind.localizedName : nameAr,
-                    subtitle: String(format: Language.get("Categories_SubSub_Count", alter: "%ld تفريع فرعي"), subSubKindsList.count),
-                    statusDotColor: Color(uiColor: .ppSuccess),
-                    onBack: {
-                        onDismiss()
-                        dismiss()
-                    }
-                ) {
-                    AdminPrimaryPillButton(
-                        title: Language.get("Save", alter: "حفظ"),
-                        systemImage: "checkmark",
-                        isLoading: isSaving
-                    ) {
-                        saveBreedChanges()
-                    }
-                }
-
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: AdminSpacing.sectionSpacing) {
-                        // Breadcrumb Indicator
-                        HStack(spacing: 6) {
-                            Image(systemName: "folder.fill")
-                                .font(.system(size: 11))
-                            Text("الفصيلة: \(mainKindDocID)")
-                                .font(AdminType.caption2Bold)
-                            Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
-                            Text("السلالة: \(subKind.localizedName)")
-                                .font(AdminType.caption2Bold)
-                            Spacer()
-                        }
-                        .foregroundColor(AdminSurface.secondaryText)
-                        .padding(.horizontal, 4)
-
-                        // Breed Properties Card
-                        breedDetailsCard
-
-                        // SubSubKinds (Level 3) Manager
-                        subSubKindsManagerSection
-                    }
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.top, AdminSpacing.md)
-                    .padding(.bottom, AdminSpacing.xxl)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if let subject {
+                    let livePath = refreshedPath(subject)
+                    header(subject, path: livePath)
+                    Divider().padding(.vertical, 18)
+                    childList(livePath)
+                } else {
+                    TaxonomyMessage(symbol: "exclamationmark.circle", title: taxText("Tax_Changed"),
+                                    action: taxText("Tax_Back")) { dismiss() }
                 }
             }
-
-            // Push to Level 4 Items Studio Link
-            NavigationLink(
-                destination: Group {
-                    if let s = selectedSubSubForStudio {
-                        AdminSubSubKindStudioView(
-                            mainKindDocID: mainKindDocID,
-                            subKindDocID: subKind.id,
-                            subSubKind: s,
-                            viewModel: viewModel,
-                            onDismiss: {
-                                selectedSubSubForStudio = nil
-                            }
-                        )
-                    }
-                },
-                isActive: Binding(
-                    get: { selectedSubSubForStudio != nil },
-                    set: { if !$0 { selectedSubSubForStudio = nil } }
-                )
-            ) {
-                EmptyView()
-            }
-            .hidden()
+            .frame(maxWidth: 740, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity)
         }
-        .navigationBarHidden(true)
-        .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $isAddingSubSubSheet) {
-            let nextID = (subSubKindsList.map { $0.numericID }.max() ?? 0) + 1
-            AdminSubSubKindEditorSheet(
-                subSub: AdminSubSubKindItem(
-                    id: "\(nextID)",
-                    numericID: nextID,
-                    subKindID: subKind.numericID,
-                    nameAr: "",
-                    nameEn: ""
-                ),
-                isNew: true,
-                onSave: { newSubSub in
-                    viewModel.saveSubSubKind(
-                        mainKindDocID: mainKindDocID,
-                        subKindDocID: subKind.id,
-                        subSub: newSubSub,
-                        isNew: true
-                    ) { success, msg in
-                        if success {
-                            viewModel.showToast(msg ?? "")
-                            isAddingSubSubSheet = false
-                        } else {
-                            viewModel.showToast(msg ?? "", isError: true)
-                        }
-                    }
-                }
-            )
-        }
-        .sheet(item: $editingSubSubItem) { item in
-            AdminSubSubKindEditorSheet(
-                subSub: item,
-                isNew: false,
-                onSave: { updated in
-                    viewModel.saveSubSubKind(
-                        mainKindDocID: mainKindDocID,
-                        subKindDocID: subKind.id,
-                        subSub: updated,
-                        isNew: false
-                    ) { success, msg in
-                        if success {
-                            viewModel.showToast(msg ?? "")
-                            editingSubSubItem = nil
-                        } else {
-                            viewModel.showToast(msg ?? "", isError: true)
-                        }
-                    }
-                }
-            )
-        }
-        .confirmationDialog(
-            Language.get("SubSub_Delete_Confirm_Title", alter: "تأكيد حذف التفريع"),
-            isPresented: Binding(get: { subSubToDelete != nil }, set: { if !$0 { subSubToDelete = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let subSub = subSubToDelete {
-                Button(Language.get("Delete", alter: "حذف"), role: .destructive) {
-                    viewModel.deleteSubSubKind(mainKindDocID: mainKindDocID, subKindDocID: subKind.id, subSub: subSub) { success, msg in
-                        if success {
-                            viewModel.showToast(msg ?? "")
-                        } else {
-                            viewModel.showToast(msg ?? "", isError: true)
-                        }
-                        subSubToDelete = nil
-                    }
-                }
-                Button(Language.get("Cancel", alter: "إلغاء"), role: .cancel) {
-                    subSubToDelete = nil
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable { await MainActor.run { children.listen(path, using: model) } }
+        .background(AdminSurface.surface.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(subject?.name ?? path.childrenTitle)
+        .toolbar {
+            if isRoot {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel(taxText("Tax_Close"))
                 }
             }
-        } message: {
-            if let s = subSubToDelete {
-                Text(String(format: Language.get("SubSub_Delete_Confirm_Body", alter: "هل أنت متأكد من حذف تفريع \"%@\" نهائياً؟"), s.localizedName))
+            if let subject {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(taxText(model.canManage ? "Tax_Edit" : "Tax_Open")) {
+                        actions.draft = TaxonomyTarget(node: subject, parent: parent, source: source)
+                    }
+                    .disabled(model.canManage && !canWrite)
+                    .accessibilityLabel(String(format: taxText(model.canManage ? "Tax_EditName" : "Tax_OpenName"), subject.name))
+                }
             }
         }
+        .modifier(TaxonomyPresentations(actions: actions, viewModel: model))
         .onAppear {
-            startListeningSubSub()
-        }
-        .onDisappear {
-            subSubListener?.remove()
+            model.evaluatePermissions()
+            if children.loading && children.rows.isEmpty { children.listen(path, using: model) }
         }
     }
 
-    private func startListeningSubSub() {
-        subSubListener = viewModel.listenToSubSubKinds(mainKindDocID: mainKindDocID, subKindDocID: subKind.id) { items in
-            self.subSubKindsList = items
+    private func refreshedPath(_ node: Taxon) -> TaxonomyPath {
+        var result = path
+        if let category = model.categories.first(where: { $0.id == path.category.id }) {
+            result.category = category
+        }
+        switch node {
+        case .breed(let breed): result.breed = breed
+        case .variety(let variety): result.variety = variety
+        default: break
+        }
+        return result
+    }
+
+    @ViewBuilder private func header(_ node: Taxon, path: TaxonomyPath) -> some View {
+        let trail = path.nodes.dropLast().map(\.name).joined(separator: "  /  ")
+        if !trail.isEmpty {
+            Text(trail).font(AdminType.headline).foregroundStyle(AdminSurface.secondaryText)
+                .fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
+        }
+        TaxonomyIdentity(node: node, detailed: true)
+        if !model.canManage {
+            TaxonomyMessage(symbol: "lock", title: taxText("Tax_ViewOnly"))
+        } else if !canWrite {
+            TaxonomyMessage(symbol: "icloud.slash", title: source.error ?? model.errorMessage ?? taxText("Tax_Waiting"),
+                            action: taxText("Tax_TryAgain")) {
+                if let parent { source.listen(parent, using: model) }
+                model.startListening()
+            }
         }
     }
 
-    private func saveBreedChanges() {
-        isSaving = true
-        viewModel.saveSubKind(mainKindDocID: mainKindDocID, subKind: builtBreed, isNew: false) { success, msg in
-            isSaving = false
-            if success {
-                viewModel.showToast(msg ?? "")
+    @ViewBuilder private func childList(_ livePath: TaxonomyPath) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            Text(livePath.childrenTitle)
+                .font(AdminType.title2).accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if model.canManage {
+                Button {
+                    guard let next = nextTaxonomyNumber(children.rows) else {
+                        actions.failure = taxText("Tax_Changed")
+                        return
+                    }
+                    actions.draft = TaxonomyTarget(node: livePath.newChild(next), parent: livePath,
+                                                   source: children, isNew: true)
+                } label: {
+                    Label(livePath.addTitle, systemImage: "plus").font(AdminType.headline).frame(minHeight: 44)
+                }
+                .disabled(!canWrite || !children.confirmed)
+            }
+        }
+        .padding(.bottom, 12)
+
+        if !children.rows.isEmpty || !search.isEmpty {
+            TaxonomySearch(text: $search, prompt: taxText("Tax_ChildSearch"))
+                .padding(.bottom, 8)
+        }
+        if children.loading {
+            ProgressView(taxText("Tax_Loading")).padding(.vertical, 20)
+        } else if let error = children.error {
+            TaxonomyMessage(symbol: "exclamationmark.triangle", title: error, action: taxText("Tax_TryAgain")) {
+                children.listen(livePath, using: model)
+            }
+        } else if !children.confirmed {
+            TaxonomyMessage(symbol: "icloud.slash", title: taxText("Tax_Waiting"),
+                            action: taxText("Tax_TryAgain")) { children.listen(livePath, using: model) }
+        } else if results.isEmpty {
+            if search.isEmpty {
+                TaxonomyMessage(symbol: "list.bullet.indent", title: taxText(
+                    livePath.variety != nil ? "Tax_NoItems" : livePath.breed != nil ? "Tax_NoVarieties" : "Tax_NoBreeds"
+                ))
             } else {
-                viewModel.showToast(msg ?? "", isError: true)
+                TaxonomyMessage(symbol: "magnifyingglass", title: taxText("Tax_NoResults"),
+                                action: taxText("Tax_ClearSearch")) { search = "" }
             }
+        }
+        ForEach(results) { child in
+            row(child, path: livePath)
+            Divider()
         }
     }
 
-    // MARK: - Breed Details Card
-
-    private var breedDetailsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(Language.get("Categories_Breed_Properties", alter: "خصائص وبيانات السلالة"))
-                .font(AdminType.calloutBold)
-                .foregroundColor(AdminSurface.primaryText)
-
-            VStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(Language.get("Categories_Breed_NameAr", alter: "اسم السلالة (عربي)"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.secondaryText)
-                    TextField("اسم السلالة", text: $nameAr)
-                        .font(AdminType.callout)
-                        .padding(.horizontal, 12)
-                        .frame(height: 42)
-                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(Language.get("Categories_Breed_NameEn", alter: "اسم السلالة (إنجليزي)"))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.secondaryText)
-                    TextField("Breed English Name", text: $nameEn)
-                        .font(AdminType.callout)
-                        .padding(.horizontal, 12)
-                        .frame(height: 42)
-                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                }
-
-                // Adulthood Months Stepper
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.get("Categories_Adulthood", alter: "سن البلوغ"))
-                            .font(AdminType.callout)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text(Language.get("Categories_Adulthood_Sub", alter: "عمر اكتمال نمو السلالة بالأشهر"))
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
+    private func row(_ child: Taxon, path: TaxonomyPath) -> some View {
+        let target = TaxonomyTarget(node: child, parent: path, source: children)
+        return HStack(alignment: .top, spacing: 6) {
+            if let next = path.child(child) {
+                NavigationLink {
+                    TaxonomyPage(path: next, source: children, model: model)
+                } label: {
+                    HStack {
+                        TaxonomyIdentity(node: child, compact: true)
+                        Image(systemName: "chevron.forward").font(.footnote)
+                            .foregroundStyle(AdminSurface.secondaryText)
                     }
-
-                    Spacer()
-
-                    HStack(spacing: 12) {
-                        Button {
-                            if adultMonths > 1 { adultMonths -= 1 }
-                        } label: {
-                            Image(systemName: "minus")
-                                .font(.system(size: 12, weight: .bold))
-                                .frame(width: 30, height: 30)
-                                .background(AdminSurface.control, in: Circle())
-                        }
-
-                        Text("\(adultMonths) " + Language.get("Months", alter: "شهر"))
-                            .font(AdminType.calloutBold)
-                            .foregroundColor(AdminSurface.primaryText)
-
-                        Button {
-                            adultMonths += 1
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 12, weight: .bold))
-                                .frame(width: 30, height: 30)
-                                .background(AdminSurface.control, in: Circle())
-                        }
-                    }
+                    .contentShape(Rectangle())
                 }
-                .padding(.vertical, 4)
-
-                // Capability Toggles
-                VStack(spacing: 10) {
-                    Toggle(isOn: Binding(
-                        get: { haveSubSub == 1 },
-                        set: { haveSubSub = $0 ? 1 : 0 }
-                    )) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Language.get("Categories_Enable_SubSub", alter: "تفعيل التفريعات الفرعية (SubSubKinds)"))
-                                .font(AdminType.callout)
-                                .foregroundColor(AdminSurface.primaryText)
-                            Text(Language.get("Categories_Enable_SubSub_Sub", alter: "تتيح تقسيم السلالة إلى خطوط إنتاج أو فئات دقيقة."))
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-                    }
-                    .tint(AdminSurface.primary)
-
-                    Toggle(isOn: Binding(
-                        get: { haveItems == 1 },
-                        set: { haveItems = $0 ? 1 : 0 }
-                    )) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Language.get("Categories_Enable_Items", alter: "تفعيل المواصفات والعناصر (Items)"))
-                                .font(AdminType.callout)
-                                .foregroundColor(AdminSurface.primaryText)
-                            Text(Language.get("Categories_Enable_Items_Sub", alter: "تتيح إدارة خصائص الذكر والأنثى والمواصفات."))
-                                .font(AdminType.caption2)
-                                .foregroundColor(AdminSurface.secondaryText)
-                        }
-                    }
-                    .tint(Color(uiColor: .ppSuccess))
-                }
-                .padding(.top, 4)
-
-                // Pet Image Uploader Section
-                AdminPetImageUploaderSection(
-                    title: Language.get("Categories_SubKind_ImageTitle", alter: "صورة وأيقونة السلالة"),
-                    subtitle: Language.get("Categories_SubKind_ImageSub", alter: "تظهر هذه الصورة كأيقونة وهوية مرئية للسلالة في الكتالوج."),
-                    imageUrl: $iconUrl,
-                    storagePath: "subkinds"
-                )
-            }
-        }
-        .padding(AdminSpacing.cardPadding)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-    }
-
-    // MARK: - SubSubKinds Manager Section
-
-    private var subSubKindsManagerSection: some View {
-        VStack(alignment: .leading, spacing: AdminSpacing.md) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("Categories_SubSub_Title", alter: "التفريعات الفرعية الدقيقة"))
-                        .font(AdminType.calloutBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("Categories_SubSub_Description", alter: "المستوى الثالث في شجرة التصنيف (SubSubKinds)."))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-
-                Spacer()
-
-                if viewModel.canManage {
-                    AdminPrimaryPillButton(
-                        title: Language.get("Categories_Add_SubSub", alter: "إضافة تفريع"),
-                        systemImage: "plus"
-                    ) {
-                        isAddingSubSubSheet = true
-                    }
-                }
-            }
-
-            if subSubKindsList.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "circle.grid.2x1.fill")
-                        .font(.system(size: 32, weight: .light))
-                        .foregroundColor(AdminSurface.secondaryText.opacity(0.4))
-                    Text(Language.get("Categories_No_SubSub_Yet", alter: "لا توجد تفريعات فرعية بعد."))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("Categories_SubSub_Hint", alter: "اضغط على زر الإضافة لإنشاء تفريع جديد."))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(28)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
+                .buttonStyle(.plain)
             } else {
-                LazyVStack(spacing: 8) {
-                    ForEach(subSubKindsList) { item in
-                        subSubRowView(item)
+                Button { actions.draft = target } label: { TaxonomyIdentity(node: child, compact: true) }
+                    .buttonStyle(.plain).disabled(model.canManage && (!canWrite || !children.confirmed))
+            }
+            if model.canManage {
+                Menu {
+                    Button { actions.draft = target } label: { Label(taxText("Tax_Edit"), systemImage: "pencil") }
+                    Button(role: .destructive) {
+                        actions.removal = target
+                    } label: { Label(taxText("Tax_Delete"), systemImage: "trash") }
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(String(format: taxText("Tax_Actions"), child.name))
+                .disabled(!canWrite || !children.confirmed)
+            }
+        }
+        .padding(.vertical, 14)
+    }
+}
+
+// MARK: - Review a complete order before committing it
+
+private struct TaxonomyOrder: View {
+    @ObservedObject var model: AdminCategoriesViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var baseline: [AdminCategoryItem]
+    @State private var rows: [AdminCategoryItem]
+    @State private var saving = false
+    @State private var failure: String?
+    @State private var discard = false
+
+    init(model: AdminCategoriesViewModel) {
+        self.model = model
+        _baseline = State(initialValue: model.categories)
+        _rows = State(initialValue: model.categories)
+    }
+
+    private var changed: Bool { rows != baseline }
+    private var stale: Bool { !saving && (baseline != model.categories || !model.hasServerSnapshot) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if stale || failure != nil {
+                        TaxonomyMessage(symbol: "exclamationmark.triangle", title: failure ?? taxText("Tax_Changed"),
+                                        action: taxText("Tax_Reload")) {
+                            baseline = model.categories
+                            rows = baseline
+                            failure = nil
+                            if !model.hasServerSnapshot { model.startListening() }
+                        }
+                    }
+                    ForEach(rows) { row in
+                        let index = rows.firstIndex { $0.id == row.id } ?? 0
+                        HStack(spacing: 14) {
+                            Text(String(index + 1)).monospacedDigit().foregroundStyle(AdminSurface.secondaryText)
+                            TaxonomyPortrait(node: .category(row), side: 40)
+                            Text(row.localizedName).font(AdminType.headline)
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAdjustableAction { direction in
+                            switch direction {
+                            case .increment where index + 1 < rows.count:
+                                move(IndexSet(integer: index), index + 2)
+                            case .decrement where index > 0:
+                                move(IndexSet(integer: index), index - 1)
+                            default: break
+                            }
+                        }
+                    }
+                    .onMove(perform: move)
+                    .moveDisabled(stale || saving)
+                } header: {
+                    Text(taxText("Tax_ReorderHelp")).font(AdminType.callout).textCase(nil)
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .disabled(saving)
+            .navigationTitle(taxText("Categories_Reorder_Mode"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(taxText("Tax_Cancel")) {
+                        if changed { discard = true } else { dismiss() }
+                    }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if saving { ProgressView() }
+                    else {
+                        Button(taxText("Tax_Save")) {
+                            saving = true
+                            failure = nil
+                            model.commitOrder(rows, baseline: baseline) { error in
+                                saving = false
+                                if let error { failure = error } else { dismiss() }
+                            }
+                        }
+                        .disabled(!changed || stale || !model.canManage)
                     }
                 }
             }
+            .confirmationDialog(taxText("TaxEdit_Unsaved"), isPresented: $discard, titleVisibility: .visible) {
+                Button(taxText("TaxEdit_Discard"), role: .destructive) { dismiss() }
+                Button(taxText("Tax_Cancel"), role: .cancel) {}
+            }
+        }
+        .interactiveDismissDisabled(saving || changed)
+        .tint(AdminSurface.primary)
+    }
+
+    private func move(_ offsets: IndexSet, _ destination: Int) {
+        guard !saving, !stale else { return }
+        failure = nil
+        rows.move(fromOffsets: offsets, toOffset: destination)
+    }
+}
+
+// MARK: - Category, breed, variety and trait editor
+
+private struct TaxonomyDraft: Equatable {
+    var arabic = ""
+    var english = ""
+    var photo = ""
+    var order = ""
+    var visible = true
+    var adoption = false
+    var symbol = ""
+    var hex = ""
+    var angle = 0.0
+    var lightness = 0.25
+    var months = 12
+    var varieties = 0
+    var traits = 0
+    var male = ""
+    var female = ""
+
+    init(_ original: Taxon) {
+        switch original {
+        case .category(let category):
+            arabic = category.nameAr
+            english = category.nameEn
+            photo = category.imageUrl
+            order = String(category.sortingKey)
+            visible = category.isVisible
+            adoption = category.isEligibleForAdoption
+            symbol = category.iconName
+            hex = category.colorHex
+            angle = category.professionalAngle
+            lightness = category.lightenAmount
+        case .breed(let breed):
+            arabic = breed.nameAr
+            english = breed.nameEn
+            photo = breed.iconUrl
+            months = breed.adultHood
+            varieties = breed.haveSubSub
+            traits = breed.haveItems
+        case .variety(let variety):
+            arabic = variety.nameAr
+            english = variety.nameEn
+            photo = variety.imageUrl
+        case .item(let item):
+            arabic = item.itemNameAr
+            english = item.itemNameEn
+            photo = item.imageUrl
+            male = item.male
+            female = item.female
         }
     }
 
-    private func subSubRowView(_ item: AdminSubSubKindItem) -> some View {
-        HStack(spacing: 12) {
-            Circle()
-                .fill(Color(uiColor: .ppInfo))
-                .frame(width: 8, height: 8)
+    var nameAr: String { arabic.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var nameEn: String { english.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var icon: String { symbol.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var colorCode: String { hex.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(item.localizedName)
-                        .font(AdminType.calloutBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text("#\(item.numericID)")
-                        .font(.system(size: 10, weight: .bold).monospacedDigit())
-                        .foregroundColor(AdminSurface.secondaryText)
+    // Keep the entered text intact until validation so an invalid paste cannot change the order.
+    var sortingKey: Int? {
+        let value = order.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.unicodeScalars.allSatisfy({ CharacterSet.decimalDigits.contains($0) }) else { return nil }
+        return Int(value.compactMap(\.wholeNumberValue).map(String.init).joined())
+    }
+
+    // Copy the original record, preserving document identity, parent IDs and legacy metadata.
+    func applying(to original: Taxon) -> Taxon {
+        let url = photo.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch original {
+        case .category(var category):
+            category.nameAr = nameAr
+            category.nameEn = nameEn
+            category.imageUrl = url
+            category.sortingKey = sortingKey ?? category.sortingKey
+            category.isVisible = visible
+            category.isEligibleForAdoption = adoption
+            category.iconName = icon
+            category.colorHex = colorCode
+            category.professionalAngle = angle
+            category.lightenAmount = lightness
+            return .category(category)
+        case .breed(var breed):
+            breed.nameAr = nameAr
+            breed.nameEn = nameEn
+            breed.iconUrl = url
+            breed.adultHood = months
+            breed.haveSubSub = varieties
+            breed.haveItems = traits
+            return .breed(breed)
+        case .variety(var variety):
+            variety.nameAr = nameAr
+            variety.nameEn = nameEn
+            variety.imageUrl = url
+            return .variety(variety)
+        case .item(var item):
+            item.itemNameAr = nameAr
+            item.itemNameEn = nameEn
+            item.imageUrl = url
+            item.male = male
+            item.female = female
+            return .item(item)
+        }
+    }
+}
+
+@MainActor
+private struct TaxonomyEditor: View {
+    let original: Taxon
+    let isNew: Bool
+    let ancestry: String
+    @ObservedObject var viewModel: AdminCategoriesViewModel
+    let onSave: (Taxon, @escaping @MainActor @Sendable (Bool, String?) -> Void) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var draft: TaxonomyDraft
+    @State private var working = false
+    @State private var saving = false
+    @State private var confirmingClose = false
+    @State private var failure: String?
+    @State private var invalidField: Field?
+    @FocusState private var focus: Field?
+    private enum Field: Hashable { case arabic, english, order, male, female, hex, symbol }
+
+    init(
+        original: Taxon, isNew: Bool, ancestry: String, viewModel: AdminCategoriesViewModel,
+        onSave: @escaping (Taxon, @escaping @MainActor @Sendable (Bool, String?) -> Void) -> Void
+    ) {
+        self.original = original
+        self.isNew = isNew
+        self.ancestry = ancestry
+        self.viewModel = viewModel
+        self.onSave = onSave
+        _draft = State(initialValue: TaxonomyDraft(original))
+    }
+
+    private var dirty: Bool { draft != TaxonomyDraft(original) }
+    private var busy: Bool { saving || working }
+    private var locked: Bool { busy || !viewModel.canManage }
+    private var needsArabic: Bool {
+        if case .category = original { return !isNew }
+        return false
+    }
+
+    private var folder: String {
+        switch original {
+        case .category: return "categories"
+        case .breed: return "subkinds"
+        case .variety: return "subsubkinds"
+        case .item: return "subkind_items"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { scroll in
+                actions(scroll)
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        if let message = notice {
+                            warning(message).id("editorNotice")
+                        }
+                        identity
+                            .disabled(locked)
+                            .id("identity")
+                        attributes
+                            .disabled(locked)
+                        Divider()
+                        appearance
+                            .id("appearance")
+                    }
+                    .frame(maxWidth: 620, alignment: .leading)
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
                 }
-
-                if !item.secondaryName.isEmpty {
-                    Text(item.secondaryName)
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: notice) { _, message in
+                    if message != nil { scroll.scrollTo("editorNotice", anchor: .top) }
                 }
             }
-
-            Spacer()
-
+        }
+        .font(AdminType.callout)
+        .foregroundStyle(AdminSurface.primaryText)
+        .background(AdminSurface.surface.ignoresSafeArea())
+        .tint(AdminSurface.primary)
+        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+        .interactiveDismissDisabled(dirty || busy)
+        .onAppear { viewModel.evaluatePermissions() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { viewModel.evaluatePermissions() }
+        }
+        .onChange(of: draft) { _, _ in
+            failure = nil
+            invalidField = nil
+        }
+        .confirmationDialog(taxText("TaxEdit_Unsaved"), isPresented: $confirmingClose, titleVisibility: .visible) {
             if viewModel.canManage {
-                Button {
-                    editingSubSubItem = item
-                } label: {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(AdminSurface.primaryText)
-                        .frame(width: 32, height: 32)
-                        .background(AdminSurface.control, in: Circle())
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    subSubToDelete = item
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Color(uiColor: .ppError))
-                        .frame(width: 32, height: 32)
-                        .background(Color(uiColor: .ppError).opacity(0.1), in: Circle())
-                }
-                .buttonStyle(.plain)
+                Button(taxText("TaxEdit_SaveClose")) { save() }
+                    .disabled(busy)
             }
-
-            // Drill down to Level 4 (Items)
-            Button {
-                selectedSubSubForStudio = item
-            } label: {
-                HStack(spacing: 4) {
-                    Text(Language.get("Categories_Items_Traits", alter: "المواصفات"))
-                        .font(AdminType.captionBold)
-                    Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 10, weight: .bold))
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(Color(uiColor: .ppInfo), in: Capsule())
+            Button(taxText("TaxEdit_Discard"), role: .destructive) {
+                if !busy { dismiss() }
             }
-            .buttonStyle(.plain)
-        }
-        .padding(12)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AdminSurface.hairline))
-    }
-}
-
-// MARK: - 9. Flagship Sub-Variety & Items Studio: AdminSubSubKindStudioView (Tier 3 & Tier 4)
-
-@MainActor
-struct AdminSubSubKindStudioView: View {
-    let mainKindDocID: String
-    let subKindDocID: String
-    let subSubKind: AdminSubSubKindItem
-    @ObservedObject var viewModel: AdminCategoriesViewModel
-    let onDismiss: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var nameAr: String = ""
-    @State private var nameEn: String = ""
-    @State private var isSaving: Bool = false
-
-    // Items (Level 4) Stream State
-    @State private var itemsList: [AdminSubKindItemDetail] = []
-    @State private var itemsListener: (any ListenerRegistration)? = nil
-    @State private var isAddingItemSheet: Bool = false
-    @State private var editingDetailItem: AdminSubKindItemDetail? = nil
-    @State private var itemToDelete: AdminSubKindItemDetail? = nil
-
-    init(mainKindDocID: String, subKindDocID: String, subSubKind: AdminSubSubKindItem, viewModel: AdminCategoriesViewModel, onDismiss: @escaping () -> Void) {
-        self.mainKindDocID = mainKindDocID
-        self.subKindDocID = subKindDocID
-        self.subSubKind = subSubKind
-        self.viewModel = viewModel
-        self.onDismiss = onDismiss
-
-        _nameAr = State(initialValue: subSubKind.nameAr)
-        _nameEn = State(initialValue: subSubKind.nameEn)
-    }
-
-    var builtSubSub: AdminSubSubKindItem {
-        var copy = subSubKind
-        copy.nameAr = nameAr
-        copy.nameEn = nameEn
-        return copy
-    }
-
-    var body: some View {
-        ZStack {
-            AdminSurface.background.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                // Top Navigation Bar
-                AdminSovereignNavigationBar(
-                    title: nameAr.isEmpty ? subSubKind.localizedName : nameAr,
-                    subtitle: String(format: Language.get("Categories_Items_Count", alter: "%ld مواصفة / عنصر"), itemsList.count),
-                    statusDotColor: Color(uiColor: .ppSuccess),
-                    onBack: {
-                        onDismiss()
-                        dismiss()
-                    }
-                ) {
-                    AdminPrimaryPillButton(
-                        title: Language.get("Save", alter: "حفظ"),
-                        systemImage: "checkmark",
-                        isLoading: isSaving
-                    ) {
-                        saveSubSubChanges()
-                    }
-                }
-
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: AdminSpacing.sectionSpacing) {
-                        // SubSub Names Card
-                        VStack(alignment: .leading, spacing: AdminSpacing.md) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "tag.fill")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(AdminSurface.primary)
-                                Text(Language.get("Categories_SubSub_Identity", alter: "بيانات التفريع الفرعي"))
-                                    .font(AdminType.calloutBold)
-                                    .foregroundColor(AdminSurface.primaryText)
-                            }
-
-                            VStack(spacing: AdminSpacing.sm) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Category_NameAr", alter: "الاسم بالعربية"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    TextField("اسم التفريع", text: $nameAr)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 14)
-                                        .frame(height: 44)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: AdminRadius.medium))
-                                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.medium).stroke(AdminSurface.hairline))
-                                }
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Category_NameEn", alter: "الاسم بالإنجليزية"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    TextField("Strain English Name", text: $nameEn)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 14)
-                                        .frame(height: 44)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: AdminRadius.medium))
-                                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.medium).stroke(AdminSurface.hairline))
-                                }
-                            }
-                        }
-                        .padding(AdminSpacing.cardPadding)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-
-                        // Items (Level 4) Section
-                        itemsManagementSection
-                    }
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.top, AdminSpacing.md)
-                    .padding(.bottom, AdminSpacing.xxl)
-                }
-            }
-        }
-        .navigationBarHidden(true)
-        .sheet(isPresented: $isAddingItemSheet) {
-            let nextID = (itemsList.map { $0.numericID }.max() ?? 0) + 1
-            AdminItemEditorSheet(
-                item: AdminSubKindItemDetail(
-                    id: "\(nextID)",
-                    numericID: nextID,
-                    subSubKindID: subSubKind.numericID,
-                    itemNameAr: "",
-                    itemNameEn: "",
-                    male: "",
-                    female: ""
-                ),
-                isNew: true,
-                onSave: { newItem in
-                    viewModel.saveItem(
-                        mainKindDocID: mainKindDocID,
-                        subKindDocID: subKindDocID,
-                        subSubDocID: subSubKind.id,
-                        item: newItem,
-                        isNew: true
-                    ) { success, msg in
-                        if success {
-                            viewModel.showToast(msg ?? "")
-                            isAddingItemSheet = false
-                        } else {
-                            viewModel.showToast(msg ?? "", isError: true)
-                        }
-                    }
-                }
-            )
-        }
-        .sheet(item: $editingDetailItem) { itm in
-            AdminItemEditorSheet(
-                item: itm,
-                isNew: false,
-                onSave: { updated in
-                    viewModel.saveItem(
-                        mainKindDocID: mainKindDocID,
-                        subKindDocID: subKindDocID,
-                        subSubDocID: subSubKind.id,
-                        item: updated,
-                        isNew: false
-                    ) { success, msg in
-                        if success {
-                            viewModel.showToast(msg ?? "")
-                            editingDetailItem = nil
-                        } else {
-                            viewModel.showToast(msg ?? "", isError: true)
-                        }
-                    }
-                }
-            )
-        }
-        .confirmationDialog(
-            Language.get("Item_Delete_Confirm_Title", alter: "تأكيد حذف العنصر والمواصفة"),
-            isPresented: Binding(get: { itemToDelete != nil }, set: { if !$0 { itemToDelete = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let itm = itemToDelete {
-                Button(Language.get("Delete", alter: "حذف"), role: .destructive) {
-                    viewModel.deleteItem(mainKindDocID: mainKindDocID, subKindDocID: subKindDocID, subSubDocID: subSubKind.id, item: itm) { success, msg in
-                        if success {
-                            viewModel.showToast(msg ?? "")
-                        } else {
-                            viewModel.showToast(msg ?? "", isError: true)
-                        }
-                        itemToDelete = nil
-                    }
-                }
-                Button(Language.get("Cancel", alter: "إلغاء"), role: .cancel) {
-                    itemToDelete = nil
-                }
-            }
+            Button(taxText("TaxEdit_Keep"), role: .cancel) {}
         } message: {
-            if let itm = itemToDelete {
-                Text(String(format: Language.get("Item_Delete_Confirm_Body", alter: "هل أنت متأكد من حذف مواصفة \"%@\" نهائياً؟"), itm.localizedName))
-            }
-        }
-        .navigationBarHidden(true)
-        .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
-        .onAppear {
-            startListeningItems()
-        }
-        .onDisappear {
-            itemsListener?.remove()
+            Text(isNew ? original.kind : original.name)
         }
     }
 
-    private func startListeningItems() {
-        itemsListener = viewModel.listenToItems(mainKindDocID: mainKindDocID, subKindDocID: subKindDocID, subSubDocID: subSubKind.id) { list in
-            self.itemsList = list
-        }
-    }
-
-    private func saveSubSubChanges() {
-        isSaving = true
-        viewModel.saveSubSubKind(mainKindDocID: mainKindDocID, subKindDocID: subKindDocID, subSub: builtSubSub, isNew: false) { success, msg in
-            isSaving = false
-            if success {
-                viewModel.showToast(msg ?? "")
-            } else {
-                viewModel.showToast(msg ?? "", isError: true)
-            }
-        }
-    }
-
-    // MARK: - Items Management Section (Level 4)
-
-    private var itemsManagementSection: some View {
-        VStack(alignment: .leading, spacing: AdminSpacing.md) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("Categories_Items_Traits_Title", alter: "المواصفات وخصائص الجنسين"))
-                        .font(AdminType.calloutBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("Categories_Items_Traits_Sub", alter: "المستوى الرابع في شجرة التصنيف (Items: الذكر والأنثى)."))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
+    private func actions(_ scroll: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Button {
+                    guard !busy else { return }
+                    focus = nil
+                    if dirty { confirmingClose = true } else { dismiss() }
+                } label: {
+                    Image(systemName: "xmark")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-
-                Spacer()
-
-                if viewModel.canManage {
-                    AdminPrimaryPillButton(
-                        title: Language.get("Categories_Add_Item", alter: "إضافة مواصفة"),
-                        systemImage: "plus"
-                    ) {
-                        isAddingItemSheet = true
-                    }
-                }
-            }
-
-            if itemsList.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "list.bullet.rectangle.portrait.fill")
-                        .font(.system(size: 32, weight: .light))
-                        .foregroundColor(AdminSurface.secondaryText.opacity(0.4))
-                    Text(Language.get("Categories_No_Items_Yet", alter: "لا توجد مواصفات أو عناصر بعد."))
-                        .font(AdminType.captionBold)
-                        .foregroundColor(AdminSurface.primaryText)
-                    Text(Language.get("Categories_Items_Hint", alter: "أضف مواصفات مثل جاهزية الإنتاج، العمر، صفات الذكر والأنثى."))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(28)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-            } else {
-                LazyVStack(spacing: 10) {
-                    ForEach(itemsList) { item in
-                        itemDetailCard(item)
-                    }
-                }
-            }
-        }
-    }
-
-    private func itemDetailCard(_ item: AdminSubKindItemDetail) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
+                .buttonStyle(.plain)
+                .accessibilityLabel(taxText("TaxEdit_Close"))
+                .disabled(busy)
+                Menu {
+                    Button {
+                        jump(to: "identity", in: scroll)
+                    } label: { Label(taxText("Category_Names"), systemImage: "textformat") }
+                    Button {
+                        jump(to: "appearance", in: scroll)
+                    } label: { Label(taxText("TaxEdit_Appearance"), systemImage: "photo") }
+                } label: {
                     HStack(spacing: 6) {
-                        Text(item.localizedName)
-                            .font(AdminType.calloutBold)
-                            .foregroundColor(AdminSurface.primaryText)
-                        Text("#\(item.numericID)")
-                            .font(.system(size: 10, weight: .bold).monospacedDigit())
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-
-                    if !item.secondaryName.isEmpty {
-                        Text(item.secondaryName)
-                            .font(AdminType.caption2)
-                            .foregroundColor(AdminSurface.secondaryText)
-                    }
-                }
-
-                Spacer()
-
-                if viewModel.canManage {
-                    Button {
-                        editingDetailItem = item
-                    } label: {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(AdminSurface.primaryText)
-                            .frame(width: 32, height: 32)
-                            .background(AdminSurface.control, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        itemToDelete = item
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(Color(uiColor: .ppError))
-                            .frame(width: 32, height: 32)
-                            .background(Color(uiColor: .ppError).opacity(0.1), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            // Gender Attributes Split Card
-            HStack(spacing: 8) {
-                // Male Traits
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "circle.circle.fill")
-                            .font(.system(size: 10))
-                            .foregroundColor(Color(uiColor: .ppInfo))
-                        Text(Language.get("Male", alter: "الذكر"))
-                            .font(AdminType.caption2Bold)
-                            .foregroundColor(Color(uiColor: .ppInfo))
-                    }
-
-                    Text(item.male.isEmpty ? "—" : item.male)
-                        .font(AdminType.caption1)
-                        .foregroundColor(AdminSurface.primaryText)
-                        .lineLimit(2)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(uiColor: .ppInfo).opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-
-                // Female Traits
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "circle.circle.fill")
-                            .font(.system(size: 10))
-                            .foregroundColor(Color(uiColor: .ppWarning))
-                        Text(Language.get("Female", alter: "الأنثى"))
-                            .font(AdminType.caption2Bold)
-                            .foregroundColor(Color(uiColor: .ppWarning))
-                    }
-
-                    Text(item.female.isEmpty ? "—" : item.female)
-                        .font(AdminType.caption1)
-                        .foregroundColor(AdminSurface.primaryText)
-                        .lineLimit(2)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(uiColor: .ppWarning).opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-            }
-        }
-        .padding(AdminSpacing.cardPadding)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AdminSurface.hairline))
-    }
-}
-
-// MARK: - Dedicated Category/Breed Photo Picker & Uploader
-
-private struct AdminCategoryPhotoPicker: UIViewControllerRepresentable {
-    let onPicked: @MainActor @Sendable (UIImage) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    func makeUIViewController(context: Context) -> PHPickerViewController {
-        var config = PHPickerConfiguration()
-        config.selectionLimit = 1
-        config.filter = .images
-        let picker = PHPickerViewController(configuration: config)
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
-    }
-
-    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
-        let parent: AdminCategoryPhotoPicker
-
-        init(_ parent: AdminCategoryPhotoPicker) {
-            self.parent = parent
-        }
-
-        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-            parent.dismiss()
-            guard let first = results.first else { return }
-
-            if first.itemProvider.canLoadObject(ofClass: UIImage.self) {
-                first.itemProvider.loadObject(ofClass: UIImage.self) { object, _ in
-                    if let img = object as? UIImage {
-                        Task { @MainActor in
-                            self.parent.onPicked(img)
+                        if typeSize.isAccessibilitySize {
+                            Image(systemName: "list.bullet")
+                        } else {
+                            title
+                            Image(systemName: "chevron.down").font(.caption.bold())
                         }
                     }
+                    .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(taxText("Tax_Sections"))
+                .disabled(busy)
+                Spacer(minLength: 0)
+                if saving {
+                    ProgressView()
+                        .accessibilityLabel(taxText("TaxEdit_Saving"))
+                } else if viewModel.canManage {
+                    Button(taxText(isNew ? "TaxEdit_Create" : "TaxEdit_Save")) { save() }
+                        .font(AdminType.calloutBold)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(locked || (!isNew && !dirty))
                 }
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
-}
 
-struct AdminPetImageUploaderSection: View {
-    let title: String
-    let subtitle: String?
-    @Binding var imageUrl: String
-    let storagePath: String
+    private func jump(to anchor: String, in scroll: ScrollViewProxy) {
+        focus = nil
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+            scroll.scrollTo(anchor, anchor: .top)
+        }
+    }
 
-    @State private var pickedImage: UIImage? = nil
-    @State private var isShowingPicker = false
-    @State private var isUploading = false
-    @State private var uploadError: String? = nil
-    @State private var isManualUrlExpanded = false
-    @State private var isFitMode: Bool = true
+    private var notice: String? {
+        guard viewModel.canManage else { return dirty ? taxText("TaxEdit_Permission") : nil }
+        return invalidField == nil ? failure : nil
+    }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private var title: some View {
+        Text(viewModel.canManage
+             ? String(format: taxText(isNew ? "TaxEdit_New" : "TaxEdit_Edit"), original.kind)
+             : original.kind)
+            .font(AdminType.headline)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func warning(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.circle")
+            .font(AdminType.callout)
+            .foregroundStyle(AdminSurface.danger)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var identity: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if typeSize.isAccessibilitySize { title }
+            VStack(alignment: .leading, spacing: 4) {
+                if !ancestry.isEmpty {
+                    Text(ancestry).foregroundStyle(AdminSurface.secondaryText)
+                }
+                if !isNew {
+                    Text(original.name)
+                        .font(AdminType.title)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Label(String(format: taxText("TaxEdit_ID"), original.number), systemImage: "lock")
+                    .font(AdminType.captionBold)
+                    .foregroundStyle(AdminSurface.secondaryText)
+            }
+            field(taxText(needsArabic ? "TaxEdit_ArabicRequired" : "TaxEdit_Arabic"), $draft.arabic, .arabic)
+            field(taxText("TaxEdit_English"), $draft.english, .english)
+            if case .category = original {
+                field(taxText("TaxEdit_Order"), $draft.order, .order)
+            }
+        }
+    }
+
+    @ViewBuilder private var attributes: some View {
+        switch original {
+        case .category:
+            Divider()
+            heading(taxText("TaxEdit_Store"))
+            toggle(taxText("TaxEdit_Visible"), taxText("TaxEdit_VisibleHelp"), $draft.visible)
+            toggle(taxText("TaxEdit_Adoption"), taxText("TaxEdit_AdoptionHelp"), $draft.adoption)
+        case .breed:
+            Divider()
+            heading(taxText("TaxEdit_Properties"))
+            let maturity = String(format: taxText("TaxEdit_Months"), draft.months)
+            VStack(alignment: .leading, spacing: 6) {
+                if typeSize.isAccessibilitySize { Text(maturity).accessibilityHidden(true) }
+                Stepper {
+                    if !typeSize.isAccessibilitySize { Text(maturity).fixedSize(horizontal: false, vertical: true) }
+                } onIncrement: {
+                    if draft.months < Int.max { draft.months += 1 }
+                } onDecrement: {
+                    if draft.months > 1 { draft.months -= 1 }
+                }
+                .accessibilityLabel(maturity)
+            }
+            toggle(taxText("TaxEdit_Varieties"), taxText("TaxEdit_VarietiesHelp"), flag($draft.varieties))
+            toggle(taxText("TaxEdit_Traits"), taxText("TaxEdit_TraitsHelp"), flag($draft.traits))
+        case .variety:
+            EmptyView()
+        case .item:
+            Divider()
+            heading(taxText("TaxEdit_Values"))
+            field(taxText("TaxEdit_Male"), $draft.male, .male)
+            field(taxText("TaxEdit_Female"), $draft.female, .female)
+        }
+    }
+
+    private func flag(_ value: Binding<Int>) -> Binding<Bool> {
+        Binding(get: { value.wrappedValue == 1 }, set: { value.wrappedValue = $0 ? 1 : 0 })
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text).font(AdminType.headline).accessibilityAddTraits(.isHeader)
+    }
+
+    private func toggle(_ title: String, _ help: String, _ binding: Binding<Bool>) -> some View {
+        Toggle(isOn: binding) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(AdminType.calloutBold)
+                Text(help).font(AdminType.subheadline).foregroundStyle(AdminSurface.secondaryText)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func field(_ title: String, _ value: Binding<String>, _ key: Field) -> some View {
+        let multiline = key == .male || key == .female
+        let direction: LayoutDirection = multiline ? (Language.isRTL() ? .rightToLeft : .leftToRight)
+            : (key == .arabic ? .rightToLeft : .leftToRight)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(AdminType.calloutBold).accessibilityHidden(true)
+            TextField("", text: value, axis: multiline ? .vertical : .horizontal)
+                .lineLimit(multiline ? 2...8 : 1...4)
+                .environment(\.layoutDirection, direction)
+                .focused($focus, equals: key)
+                .keyboardType(key == .order ? .numberPad : .default)
+                .textInputAutocapitalization(key == .english ? .words : .never)
+                .autocorrectionDisabled(!multiline)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(minHeight: 48)
+                .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(focus == key ? AdminSurface.primary : AdminSurface.hairline, lineWidth: 1)
+                }
+                .accessibilityLabel(title)
+            if invalidField == key, let failure { warning(failure) }
+        }
+    }
+
+    // Keep the uploader mounted while a URL or transfer needs attention.
+    // It owns retry and undo. All competing actions stay locked until it finishes.
+    private var appearance: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            heading(taxText("TaxEdit_Appearance"))
+            if case .category = original {
+                sovereignSpeciesPreview
+                categoryStyle
+                    .disabled(locked)
+            } else {
+                artwork
+            }
+        }
+    }
+
+    private var artwork: some View {
+        TaxonomyArtwork(
+            url: $draft.photo, working: $working, folder: folder, tint: accent,
+            symbol: previewSymbol, angle: draft.angle, lightness: draft.lightness
+        )
+        .disabled(saving || !viewModel.canManage)
+    }
+
+    @ViewBuilder
+    private var sovereignSpeciesPreview: some View {
+        let primary = Language.isRTL() ? draft.nameAr : draft.nameEn
+        let secondary = Language.isRTL() ? draft.nameEn : draft.nameAr
+        VStack(alignment: .leading, spacing: 4) {
+            Text(primary.isEmpty ? (secondary.isEmpty ? original.kind : secondary) : primary)
+                .font(AdminType.headline)
+                .foregroundStyle(AdminSurface.primaryText)
+            if !primary.isEmpty && !secondary.isEmpty { Text(secondary) }
+            Label(taxText(draft.visible ? "TaxEdit_Shown" : "TaxEdit_Hidden"),
+                  systemImage: draft.visible ? "eye" : "eye.slash")
+                .font(AdminType.captionBold)
+            if case .category(let category) = original {
+                Text(String(format: taxText("TaxEdit_Breeds"), category.subKinds.count))
+                    .font(AdminType.caption)
+            }
+        }
+        .foregroundStyle(AdminSurface.secondaryText)
+        .accessibilityElement(children: .combine)
+        artwork
+    }
+
+    private var previewSymbol: String {
+        if !draft.icon.isEmpty, UIImage(systemName: draft.icon) != nil { return draft.icon }
+        if case .category(var category) = original {
+            category.iconName = ""
+            return category.resolvedIconName
+        }
+        return original.symbol
+    }
+
+    private var defaultAccent: Color {
+        guard case .category(var category) = original else { return original.tint }
+        category.colorHex = ""
+        return category.accentColor
+    }
+
+    private var validHex: Bool {
+        let raw = draft.colorCode
+        let digits = raw.hasPrefix("#") ? raw.dropFirst() : raw[...]
+        return digits.count == 6 && digits.allSatisfy { $0.isHexDigit }
+    }
+
+    private var accent: Color {
+        validHex ? Color(hex: draft.colorCode) : defaultAccent
+    }
+
+    private var categoryStyle: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Divider()
+            heading(taxText("TaxEdit_Adjust"))
+            adjustment(taxText("TaxEdit_Angle"), $draft.angle, -45...45, 1, draft.angle.formatted(.number.precision(.fractionLength(0))) + "°")
+            adjustment(taxText("TaxEdit_Background"), $draft.lightness, 0.05...0.60, 0.01, draft.lightness.formatted(.percent.precision(.fractionLength(0))))
+            Button(taxText("TaxEdit_Reset")) {
+                draft.angle = 0
+                draft.lightness = 0.25
+            }
+            .frame(minHeight: 44)
+            .disabled(draft.angle == 0 && draft.lightness == 0.25)
+            Divider()
+            heading(taxText("TaxEdit_Color"))
+            swatches
+            field(taxText("TaxEdit_Hex"), $draft.hex, .hex)
+            Divider()
+            heading(taxText("TaxEdit_Icon"))
+            symbols
+            field(taxText("TaxEdit_Symbol"), $draft.symbol, .symbol)
+        }
+    }
+
+    private func adjustment(
+        _ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>,
+        _ step: Double, _ description: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(title)
-                    .font(AdminType.calloutBold)
-                    .foregroundColor(AdminSurface.primaryText)
                 Spacer()
-                if isUploading {
-                    ProgressView()
-                        .tint(AdminSurface.primary)
-                        .scaleEffect(0.8)
-                }
+                Text(description).monospacedDigit()
             }
-
-            if let sub = subtitle, !sub.isEmpty {
-                Text(sub)
-                    .font(AdminType.caption2)
-                    .foregroundColor(AdminSurface.secondaryText)
-            }
-
-            // Image Preview Card or Empty Upload Prompt
-            if let image = pickedImage {
-                imagePreviewCard(content:
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: isFitMode ? .fit : .fill)
-                )
-            } else if !imageUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                imagePreviewCard(content:
-                    AdminRemoteImage(
-                        urlString: imageUrl,
-                        contentMode: isFitMode ? .fit : .fill,
-                        targetSize: CGSize(width: 400, height: 180)
-                    ) {
-                        uploadPlaceholder()
-                    }
-                )
-            } else {
-                uploadPlaceholder()
-            }
-
-            if let err = uploadError {
-                Text(err)
-                    .font(AdminType.captionBold)
-                    .foregroundColor(Color.red)
-                    .padding(.top, 2)
-            }
-
-            // Collapsible Manual URL Disclosure
-            DisclosureGroup(
-                isExpanded: $isManualUrlExpanded,
-                content: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        TextField("https://...", text: $imageUrl)
-                            .font(AdminType.caption)
-                            .padding(.horizontal, 10)
-                            .frame(height: 38)
-                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(AdminSurface.hairline))
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                    }
-                    .padding(.top, 6)
-                },
-                label: {
-                    Text(Language.get("Categories_Manual_URL", alter: "تعديل رابط الصورة يدوياً (اختياري)"))
-                        .font(AdminType.caption2)
-                        .foregroundColor(AdminSurface.secondaryText)
-                }
-            )
-            .padding(.top, 2)
-        }
-        .padding(AdminSpacing.cardPadding)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-        .sheet(isPresented: $isShowingPicker) {
-            AdminCategoryPhotoPicker { img in
-                self.pickedImage = img
-                self.uploadImageToStorage(img)
-            }
+            .accessibilityHidden(true)
+            Slider(value: value, in: range, step: step)
+                .frame(minHeight: 44)
+                .accessibilityLabel(title)
+                .accessibilityValue(description)
         }
     }
 
-    private func imagePreviewCard<Content: View>(content: Content) -> some View {
-        ZStack(alignment: .topTrailing) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(AdminSurface.control)
-
-                content
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 180)
-                    .padding(isFitMode ? 8 : 0)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 180)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(AdminSurface.hairline, lineWidth: 1)
-            )
-
-            HStack(spacing: 6) {
-                // Content Mode Toggle Button (Fit / Fill)
+    private var swatches: some View {
+        let options = [
+            ("", "TaxEdit_Default"), ("#C4264F", "TaxEdit_Crimson"), ("#0EA5E9", "TaxEdit_Sky"),
+            ("#10B981", "TaxEdit_Emerald"), ("#F59E0B", "TaxEdit_Amber"), ("#8B5CF6", "TaxEdit_Violet"),
+            ("#EC4899", "TaxEdit_Rose"), ("#14B8A6", "TaxEdit_Teal")
+        ]
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 48), spacing: 6)], spacing: 6) {
+            ForEach(options, id: \.0) { code, label in
+                let selected = draft.colorCode.uppercased() == code
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                        isFitMode.toggle()
-                    }
+                    draft.hex = code
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: isFitMode ? "arrow.up.left.and.arrow.down.right" : "aspectratio.fill")
-                            .font(.system(size: 11, weight: .bold))
-                        Text(isFitMode ? Language.get("Fit", alter: "احتواء") : Language.get("Fill", alter: "ملء"))
-                            .font(AdminType.caption2Bold)
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .background(Color.black.opacity(0.65), in: Capsule())
-                }
-                .accessibilityLabel(isFitMode ? "احتواء الصورة" : "ملء الإطار")
-
-                // Change Photo Button
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    isShowingPicker = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "photo.badge.plus")
-                            .font(.system(size: 11, weight: .bold))
-                        Text(Language.get("Change", alter: "تغيير"))
-                            .font(AdminType.caption2Bold)
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.black.opacity(0.65), in: Capsule())
-                }
-
-                // Delete Photo Button
-                Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    pickedImage = nil
-                    imageUrl = ""
-                } label: {
-                    Image(systemName: "trash.fill")
-                        .font(.system(size: 12))
-                        .foregroundColor(.white)
-                        .padding(7)
-                        .background(Color.red.opacity(0.85), in: Circle())
-                }
-            }
-            .padding(10)
-        }
-    }
-
-    private func uploadPlaceholder(hasError: Bool = false) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            isShowingPicker = true
-        } label: {
-            VStack(spacing: 8) {
-                ZStack {
                     Circle()
-                        .fill(AdminSurface.primary.opacity(0.12))
-                        .frame(width: 44, height: 44)
-                    Image(systemName: hasError ? "exclamationmark.triangle" : "photo.badge.plus")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(hasError ? Color.orange : AdminSurface.primary)
+                        .fill(code.isEmpty ? defaultAccent : Color(hex: code))
+                        .frame(width: 30, height: 30)
+                        .padding(4)
+                        .overlay { if selected { Circle().stroke(AdminSurface.primaryText, lineWidth: 2) } }
+                        .frame(minWidth: 48, minHeight: 48)
+                        .contentShape(Rectangle())
                 }
-
-                Text(hasError ? Language.get("Image_Load_Error", alter: "تعذر تحميل الصورة • اضغط للتغيير") : Language.get("Categories_Upload_Prompt", alter: "اختر صورة أو أيقونة من المعرض"))
-                    .font(AdminType.captionBold)
-                    .foregroundColor(AdminSurface.primaryText)
-
-                Text(Language.get("Categories_Upload_Hint", alter: "PNG أو JPEG • سيتم الرفع تلقائياً وتحديث الرابط"))
-                    .font(AdminType.caption2)
-                    .foregroundColor(AdminSurface.secondaryText)
+                .buttonStyle(.plain)
+                .accessibilityLabel(taxText(label))
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 22)
-            .background(AdminSurface.control.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [5]))
-                    .foregroundColor(AdminSurface.primary.opacity(0.35))
-            )
         }
-        .buttonStyle(.plain)
     }
 
-    private func uploadImageToStorage(_ img: UIImage) {
-        guard let data = img.pngData() else {
-            uploadError = "Failed to encode image data"
+    private var symbols: some View {
+        let options = [
+            ("dog.fill", "TaxEdit_Dog"), ("cat.fill", "TaxEdit_Cat"), ("bird.fill", "TaxEdit_Bird"),
+            ("fish.fill", "TaxEdit_Fish"), ("hare.fill", "TaxEdit_Rabbit"), ("tortoise.fill", "TaxEdit_Tortoise"),
+            ("pawprint.fill", "TaxEdit_Paw"), ("lizard.fill", "TaxEdit_Lizard"), ("ant.fill", "TaxEdit_Ant"),
+            ("ladybug.fill", "TaxEdit_Ladybug"), ("crown.fill", "TaxEdit_Crown"), ("heart.fill", "TaxEdit_Heart")
+        ]
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 8)], spacing: 8) {
+            ForEach(options, id: \.0) { symbol, label in
+                let selected = previewSymbol == symbol
+                Button {
+                    draft.symbol = symbol
+                } label: {
+                    Image(systemName: symbol)
+                        .font(AdminType.headline)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay {
+                            if selected {
+                                RoundedRectangle(cornerRadius: 12).strokeBorder(AdminSurface.primaryText, lineWidth: 2)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(taxText(label))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+
+    private func report(_ message: String, field: Field? = nil) {
+        invalidField = field
+        failure = message
+        focus = field
+        UIAccessibility.post(notification: .announcement, argument: message)
+    }
+
+    private func save() {
+        guard !busy else { return }
+        viewModel.evaluatePermissions()
+        guard viewModel.canManage else { return }
+        if needsArabic && draft.nameAr.isEmpty {
+            report(taxText("TaxEdit_RequireArabic"), field: .arabic)
             return
         }
-
-        isUploading = true
-        uploadError = nil
-
-        let fileName = "\(UUID().uuidString).png"
-        let storageRef = Storage.storage().reference().child("\(storagePath)/\(fileName)")
-        let meta = StorageMetadata()
-        meta.contentType = "image/png"
-        meta.customMetadata = [
-            "uploaded_by": Auth.auth().currentUser?.uid ?? "",
-            "folder": storagePath
-        ]
-
-        storageRef.putData(data, metadata: meta) { _, err in
-            if let err = err {
-                Task { @MainActor in
-                    self.isUploading = false
-                    self.uploadError = err.localizedDescription
-                    UINotificationFeedbackGenerator().notificationOccurred(.error)
-                }
+        guard !draft.nameAr.isEmpty || !draft.nameEn.isEmpty else {
+            report(taxText("TaxEdit_RequireName"), field: .arabic)
+            return
+        }
+        if case .category(let category) = original {
+            if draft.nameAr.utf16.count > 120 || draft.nameEn.utf16.count > 120 {
+                report(taxText("Tax_NameLength"), field: draft.nameAr.utf16.count > 120 ? .arabic : .english)
                 return
             }
+            guard let order = draft.sortingKey, (0...100000).contains(order) else {
+                report(taxText("TaxEdit_InvalidOrder"), field: .order)
+                return
+            }
+            if !draft.colorCode.isEmpty, draft.colorCode != category.colorHex, !validHex {
+                report(taxText("TaxEdit_InvalidHex"), field: .hex)
+                return
+            }
+            if !draft.icon.isEmpty, draft.icon != category.iconName, UIImage(systemName: draft.icon) == nil {
+                report(taxText("TaxEdit_InvalidSymbol"), field: .symbol)
+                return
+            }
+        }
+        focus = nil
+        failure = nil
+        invalidField = nil
+        saving = true
+        onSave(draft.applying(to: original)) { success, message in
+            saving = false
+            if success {
+                viewModel.showToast(taxText("TaxEdit_Saved"))
+                dismiss()
+            } else {
+                report(message ?? taxText("TaxEdit_Failed"))
+            }
+        }
+    }
+}
 
-            storageRef.downloadURL { url, dlErr in
+// MARK: - Shared taxonomy artwork
+
+@MainActor
+private struct TaxonomyArtwork: View {
+    @Binding var url: String
+    @Binding var working: Bool
+    let folder: String
+    let tint: Color
+    let symbol: String
+    let angle: Double
+    let lightness: Double
+
+    private struct Selection {
+        let item: PhotosPickerItem
+        let owner: String?
+        let path: String
+        var uploaded = false
+    }
+
+    @Environment(\.isEnabled) private var enabled
+    @State private var showingPicker = false
+    @State private var pickerOwner: String?
+    @State private var selection: Selection?
+    @State private var attempt: UUID?
+    @State private var reading: Task<Void, Never>?
+    @State private var transfer: StorageUploadTask?
+    @State private var preview: UIImage?
+    @State private var failure: String?
+    @State private var removedURL: String?
+    @State private var manualURL: String?
+    @State private var fit = true
+
+    private var source: String { url.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var link: String { (manualURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var photoAction: String { taxText(source.isEmpty ? "TaxPhoto_Choose" : "TaxPhoto_Replace") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if enabled {
+                Button(action: choose) { portrait }
+                    .buttonStyle(.plain)
+                    .disabled(working)
+                    .accessibilityLabel(photoAction)
+                    .accessibilityValue(taxText(source.isEmpty && preview == nil ? "TaxPhoto_NoPhoto" : "TaxPhoto_Preview"))
+            } else {
+                portrait
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(taxText(source.isEmpty ? "TaxPhoto_NoPhoto" : "TaxPhoto_Preview"))
+            }
+
+            if let failure {
+                Text(failure)
+                    .font(AdminType.callout)
+                    .foregroundStyle(AdminSurface.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if selection != nil {
+                if failure == nil {
+                    HStack(spacing: 10) {
+                        ProgressView().tint(AdminSurface.primary).accessibilityHidden(true)
+                        Text(taxText(preview == nil ? "TaxPhoto_Preparing" : "TaxPhoto_Uploading"))
+                            .font(AdminType.callout)
+                            .foregroundStyle(AdminSurface.secondaryText)
+                    }
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 20) { recovery }.fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 0) { recovery }
+                }
+            } else if manualURL != nil {
+                linkEditor
+            } else if enabled {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 18) { actions }.fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 0) { actions }
+                }
+                .disabled(working)
+                if let removedURL, source.isEmpty {
+                    action("TaxPhoto_Undo", "arrow.uturn.backward") {
+                        url = removedURL
+                        self.removedURL = nil
+                    }
+                    .disabled(working)
+                }
+                action("TaxPhoto_Link", "link") {
+                    manualURL = source
+                    working = true
+                }
+                .disabled(working)
+            }
+        }
+        .photosPicker(isPresented: $showingPicker, selection: pickerItem, matching: .images)
+        .onChange(of: showingPicker) { _, presented in
+            if !presented && selection == nil && manualURL == nil { working = false }
+        }
+        .onChange(of: enabled) { _, allowed in
+            if !allowed && working { discard() }
+        }
+        .onDisappear {
+            if !showingPicker && working { discard() }
+        }
+    }
+
+    private var portrait: some View {
+        RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(tint.opacity(min(0.60, max(0.08, lightness))))
+            .frame(maxWidth: .infinity)
+            .frame(height: 168)
+            .overlay {
+                Group {
+                    if let preview {
+                        Image(uiImage: preview)
+                            .resizable()
+                            .aspectRatio(contentMode: fit ? .fit : .fill)
+                    } else if !source.isEmpty {
+                        AdminRemoteImage(
+                            urlString: source,
+                            contentMode: fit ? .fit : .fill,
+                            targetSize: CGSize(width: 384, height: 384)
+                        ) { fallback }
+                        .id(source)
+                    } else {
+                        fallback
+                    }
+                }
+                .frame(width: 128, height: 128)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .rotationEffect(.degrees(angle))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contentShape(Rectangle())
+    }
+
+    private var fallback: some View {
+        Image(systemName: symbol.isEmpty ? "pawprint.fill" : symbol)
+            .font(.system(size: 54, weight: .medium))
+            .foregroundStyle(tint)
+    }
+
+    @ViewBuilder private var actions: some View {
+        action(source.isEmpty ? "TaxPhoto_Choose" : "TaxPhoto_Replace", "photo.badge.plus", perform: choose)
+        if !source.isEmpty {
+            action(fit ? "TaxPhoto_Fill" : "TaxPhoto_Fit", "aspectratio") { fit.toggle() }
+            action("TaxPhoto_Remove", "trash", color: AdminSurface.danger) {
+                removedURL = url
+                url = ""
+            }
+        }
+    }
+
+    @ViewBuilder private var recovery: some View {
+        if failure != nil {
+            action("TaxPhoto_Retry", "arrow.clockwise", perform: start)
+        }
+        action("TaxPhoto_Discard", "xmark", color: AdminSurface.secondaryText, perform: discard)
+    }
+
+    private var linkEditor: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField(taxText("TaxPhoto_Address"), text: Binding(
+                get: { manualURL ?? "" },
+                set: { manualURL = $0 }
+            ))
+            .font(AdminType.callout)
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 48)
+            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .submitLabel(.done)
+            .onSubmit { applyLink() }
+
+            if !link.isEmpty && !Self.validLink(link) {
+                Text(taxText("TaxPhoto_Invalid"))
+                    .font(AdminType.caption)
+                    .foregroundStyle(AdminSurface.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 18) { linkActions }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 0) { linkActions }
+            }
+        }
+    }
+
+    @ViewBuilder private var linkActions: some View {
+        action("TaxPhoto_Apply", "checkmark", perform: applyLink)
+            .disabled(!Self.validLink(link))
+        action("TaxPhoto_Cancel", "xmark", color: AdminSurface.secondaryText, perform: discard)
+    }
+
+    private func action(_ key: String, _ icon: String, color: Color = AdminSurface.primary,
+                        perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Label(taxText(key), systemImage: icon)
+                .font(AdminType.calloutBold)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .tint(color)
+    }
+
+    private static func validLink(_ value: String) -> Bool {
+        guard let address = URL(string: value, encodingInvalidCharacters: false),
+              address.scheme?.lowercased() == "https",
+              let host = address.host, !host.isEmpty,
+              address.user == nil, address.password == nil else { return false }
+        return true
+    }
+
+    private func applyLink() {
+        guard enabled, Self.validLink(link) else { return }
+        url = link
+        removedURL = nil
+        manualURL = nil
+        working = false
+    }
+
+    private func choose() {
+        guard enabled, !working else { return }
+        pickerOwner = Auth.auth().currentUser?.uid
+        working = true
+        showingPicker = true
+    }
+
+    private var pickerItem: Binding<PhotosPickerItem?> {
+        Binding(get: { selection?.item }, set: { item in
+            guard enabled, let item, selection == nil else { return }
+            working = true
+            selection = Selection(
+                item: item,
+                owner: pickerOwner,
+                path: "\(folder)/\(UUID().uuidString).png"
+            )
+            start()
+        })
+    }
+
+    // Retain the previous draft URL until downloadURL succeeds. An unsuccessful
+    // selection keeps Save locked until the user explicitly retries or discards.
+    private func start() {
+        guard enabled, let selection, attempt == nil else { return }
+        let id = UUID()
+        attempt = id
+        failure = nil
+        guard let owner = selection.owner, !owner.isEmpty, owner == Auth.auth().currentUser?.uid else {
+            fail("TaxPhoto_Session")
+            return
+        }
+        if selection.uploaded {
+            resolveURL(id, path: selection.path)
+            return
+        }
+        reading = Task { @MainActor in
+            let bytes = await Self.png(from: selection.item)
+            guard attempt == id, !Task.isCancelled else { return }
+            reading = nil
+            guard let bytes, let image = UIImage(data: bytes) else {
+                fail("TaxPhoto_LoadError")
+                return
+            }
+            guard owner == Auth.auth().currentUser?.uid else {
+                fail("TaxPhoto_Session")
+                return
+            }
+            guard bytes.count < 15 * 1024 * 1024 else {
+                fail("Tax_PhotoSize")
+                return
+            }
+            preview = image
+            let metadata = StorageMetadata()
+            metadata.contentType = "image/png"
+            metadata.customMetadata = ["uploaded_by": owner, "folder": folder]
+            let path = selection.path
+            let reference = Storage.storage().reference().child(path)
+            transfer = reference.putData(bytes, metadata: metadata) { _, error in
+                let success = error == nil
                 Task { @MainActor in
-                    self.isUploading = false
-                    if let dlErr = dlErr {
-                        self.uploadError = dlErr.localizedDescription
-                        UINotificationFeedbackGenerator().notificationOccurred(.error)
-                    } else if let downloadString = url?.absoluteString {
-                        self.imageUrl = downloadString
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    guard self.attempt == id else { return }
+                    self.transfer = nil
+                    guard success else {
+                        self.fail("TaxPhoto_UploadError")
+                        return
                     }
+                    self.selection?.uploaded = true
+                    self.resolveURL(id, path: path)
                 }
             }
         }
     }
-}
 
-// MARK: - 10. Sovereign Category Create Sheet
+    nonisolated private static func png(from item: PhotosPickerItem) async -> Data? {
+        guard let data = try? await item.loadTransferable(type: Data.self), !Task.isCancelled else { return nil }
+        return autoreleasepool { UIImage(data: data)?.pngData() }
+    }
 
-struct AdminCategoryCreateSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let nextNumericID: Int
-    let onSave: (AdminCategoryItem) -> Void
-
-    @State private var nameAr: String = ""
-    @State private var nameEn: String = ""
-    @State private var iconName: String = "pawprint.fill"
-    @State private var imageUrl: String = ""
-    @State private var lighten: Double = 0.25
-    @State private var angle: Double = 0.0
-    @State private var isVisible: Bool = true
-    @State private var isEligibleForAdoption: Bool = false
-    @State private var colorHex: String = "#4A90E2"
-
-    var body: some View {
-        ZStack {
-            AdminSurface.background.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                AdminSovereignNavigationBar(
-                    title: Language.get("Category_New", alter: "فصيلة وتصنيف جديد"),
-                    subtitle: Language.get("Category_New_Sub", alter: "المستوى الأول في شجرة التصنيف (Species)"),
-                    isModal: true,
-                    onBack: { dismiss() }
-                ) {
-                    AdminPrimaryPillButton(
-                        title: Language.get("Create", alter: "إنشاء"),
-                        systemImage: "plus"
-                    ) {
-                        let item = AdminCategoryItem(
-                            documentID: "\(nextNumericID)",
-                            numericID: nextNumericID,
-                            sortingKey: nextNumericID,
-                            nameAr: nameAr,
-                            nameEn: nameEn,
-                            iconName: iconName,
-                            imageName: "",
-                            imageUrl: imageUrl,
-                            lightenAmount: lighten,
-                            professionalAngle: angle,
-                            isVisible: isVisible,
-                            isEligibleForAdoption: isEligibleForAdoption,
-                            subKinds: [],
-                            colorHex: colorHex
-                        )
-                        onSave(item)
-                    }
-                    .disabled(nameAr.trimmingCharacters(in: .whitespaces).isEmpty && nameEn.trimmingCharacters(in: .whitespaces).isEmpty)
+    private func resolveURL(_ id: UUID, path: String) {
+        Storage.storage().reference().child(path).downloadURL { location, error in
+            let result = error == nil ? location?.absoluteString : nil
+            Task { @MainActor in
+                guard self.attempt == id else { return }
+                guard let owner = self.selection?.owner, owner == Auth.auth().currentUser?.uid else {
+                    self.fail("TaxPhoto_Session")
+                    return
                 }
-
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 12) {
-                        sovereignSpeciesPreview
-                        // Identity Card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(Language.get("Category_Identity", alter: "الهوية والمُعرّفات"))
-                                .font(AdminType.calloutBold)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            VStack(spacing: 8) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Category_NameAr", alter: "الاسم بالعربية"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    TextField("مثال: الكلاب، القطط، الطيور", text: $nameAr)
-                                        .environment(\.layoutDirection, .rightToLeft)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 12)
-                                        .frame(minHeight: 48)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                }
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Category_NameEn", alter: "الاسم بالإنجليزية"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    TextField("e.g. Dogs, Cats, Birds", text: $nameEn)
-                                        .environment(\.layoutDirection, .leftToRight)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 12)
-                                        .frame(minHeight: 48)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                }
-
-                                HStack {
-                                    Text(Language.get("Category_NumericID", alter: "المعرف الرقمي المقترح"))
-                                        .font(AdminType.caption)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    Spacer()
-                                    Text("#\(nextNumericID)")
-                                        .font(AdminType.calloutBold)
-                                        .foregroundColor(AdminSurface.primary)
-                                }
-                                .padding(.top, 4)
-                            }
-                        }
-                        .padding(AdminSpacing.cardPadding)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-
-                        // Appearance Card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(Language.get("Category_Appearance", alter: "المظهر والأيقونة واللون"))
-                                .font(AdminType.calloutBold)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            VStack(spacing: 8) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Category_IconName", alter: "أيقونة SF Symbol"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    TextField("pawprint.fill", text: $iconName)
-                                        .environment(\.layoutDirection, .leftToRight)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 12)
-                                        .frame(minHeight: 48)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                        .autocorrectionDisabled()
-                                        .textInputAutocapitalization(.never)
-                                }
-
-                                AdminPetImageUploaderSection(
-                                    title: Language.get("Category_Image_Title", alter: "صورة الفصيلة الرئيسية"),
-                                    subtitle: Language.get("Category_Image_Sub", alter: "الصورة المعروضة في بطاقة الفصيلة في المتجر وقوائم التطبيق."),
-                                    imageUrl: $imageUrl,
-                                    storagePath: "categories"
-                                )
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Category_ColorHex", alter: "لون التمييز (HEX)"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    HStack(spacing: 8) {
-                                        Circle()
-                                            .fill(Color(hex: colorHex))
-                                            .frame(width: 24, height: 24)
-                                        TextField("#4A90E2", text: $colorHex)
-                                        .environment(\.layoutDirection, .leftToRight)
-                                            .font(AdminType.callout)
-                                            .padding(.horizontal, 12)
-                                            .frame(minHeight: 48)
-                                            .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                            .autocorrectionDisabled()
-                                            .textInputAutocapitalization(.never)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(AdminSpacing.cardPadding)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-
-                        // Governance Toggles Card
-                        VStack(alignment: .leading, spacing: 12) {
-                            Toggle(isOn: $isVisible) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(Language.get("Categories_Visibility", alter: "ظهور التصنيف بالمتجر فور الإنشاء"))
-                                        .font(AdminType.calloutBold)
-                                        .foregroundColor(AdminSurface.primaryText)
-                                    Text(Language.get("Categories_Visibility_Notice", alter: "سيكون متاحاً لجميع مستخدمي التطبيق الاستهلاكي."))
-                                        .font(AdminType.caption2)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                }
-                            }
-                            .tint(AdminSurface.primary)
-
-                            Divider()
-                                .background(AdminSurface.hairline)
-
-                            Toggle(isOn: $isEligibleForAdoption) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(Language.get("Categories_Adoption_Toggle", alter: "مؤهل كتصنيف للتبني"))
-                                        .font(AdminType.calloutBold)
-                                        .foregroundColor(AdminSurface.primaryText)
-                                    Text(Language.get("Categories_Adoption_Create_Notice", alter: "يمكن للمستخدمين والجهات المعتمدة نشر إعلانات تبني تحت هذا التصنيف."))
-                                        .font(AdminType.caption2)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                }
-                            }
-                            .tint(AdminSurface.primary)
-                        }
-                        .padding(AdminSpacing.cardPadding)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-                    }
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.top, AdminSpacing.md)
-                    .padding(.bottom, AdminSpacing.xxl)
+                guard let result, Self.validLink(result) else {
+                    self.fail("TaxPhoto_UploadError")
+                    return
                 }
+                self.url = result
+                self.removedURL = nil
+                self.selection = nil
+                self.attempt = nil
+                self.preview = nil
+                self.working = false
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
             }
         }
-        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-    }
-    private var sovereignSpeciesPreview: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 18).fill(Color(hex: colorHex).opacity(0.14))
-                if !imageUrl.isEmpty {
-                    AdminRemoteImage(urlString: imageUrl, contentMode: .fit, targetSize: CGSize(width: 76, height: 76)) {
-                        Image(systemName: "pawprint.fill").foregroundStyle(Color(hex: colorHex))
-                    }
-                    .padding(8)
-                } else {
-                    Image(systemName: UIImage(systemName: iconName) == nil ? "pawprint.fill" : iconName)
-                        .font(.system(size: 30, weight: .semibold))
-                        .foregroundStyle(Color(hex: colorHex))
-                }
-            }
-            .frame(width: 76, height: 76)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Language.isRTL() ? "معاينة التصنيف" : "Species preview")
-                    .font(AdminType.caption1Bold).foregroundStyle(AdminSurface.secondaryText)
-                Text((Language.isRTL() ? nameAr : nameEn).isEmpty ? Language.get("Category_New", alter: "تصنيف جديد") : (Language.isRTL() ? nameAr : nameEn))
-                    .font(AdminType.title3Bold).foregroundStyle(AdminSurface.primaryText)
-                Text("#" + String(nextNumericID))
-                    .font(AdminType.caption1).monospacedDigit().foregroundStyle(AdminSurface.secondaryText)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(AdminSurface.hairline, lineWidth: 0.75))
-        .accessibilityElement(children: .combine)
     }
 
-}
-
-// MARK: - 11. Sovereign SubKind (Breed) Editor Sheet
-
-@MainActor
-struct AdminSubKindEditorSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let subKind: AdminSubKindItem
-    let isNew: Bool
-    let onSave: (AdminSubKindItem) -> Void
-
-    @State private var nameAr: String = ""
-    @State private var nameEn: String = ""
-    @State private var iconUrl: String = ""
-    @State private var adultMonths: Int = 12
-    @State private var haveSubSub: Int = 0
-    @State private var haveItems: Int = 0
-
-    init(subKind: AdminSubKindItem, isNew: Bool, onSave: @escaping (AdminSubKindItem) -> Void) {
-        self.subKind = subKind
-        self.isNew = isNew
-        self.onSave = onSave
-
-        _nameAr = State(initialValue: subKind.nameAr)
-        _nameEn = State(initialValue: subKind.nameEn)
-        _iconUrl = State(initialValue: subKind.iconUrl)
-        _adultMonths = State(initialValue: subKind.adultHood)
-        _haveSubSub = State(initialValue: subKind.haveSubSub)
-        _haveItems = State(initialValue: subKind.haveItems)
+    private func fail(_ key: String) {
+        attempt = nil
+        failure = taxText(key)
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+        UIAccessibility.post(notification: .announcement, argument: failure)
     }
 
-    var body: some View {
-        ZStack {
-            AdminSurface.background.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                AdminSovereignNavigationBar(
-                    title: isNew ? Language.get("Categories_Add_SubKind", alter: "إضافة سلالة جديدة") : Language.get("Categories_Edit_SubKind", alter: "تعديل السلالة"),
-                    subtitle: Language.get("Categories_SubKind_Level2", alter: "المستوى الثاني في شجرة التصنيف (Breeds)"),
-                    isModal: true,
-                    onBack: { dismiss() }
-                ) {
-                    AdminPrimaryPillButton(
-                        title: Language.get("Save", alter: "حفظ"),
-                        systemImage: "checkmark"
-                    ) {
-                        var copy = subKind
-                        copy.nameAr = nameAr
-                        copy.nameEn = nameEn
-                        copy.iconUrl = iconUrl
-                        copy.adultHood = adultMonths
-                        copy.haveSubSub = haveSubSub
-                        copy.haveItems = haveItems
-                        onSave(copy)
-                    }
-                    .disabled(nameAr.trimmingCharacters(in: .whitespaces).isEmpty && nameEn.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: AdminSpacing.md) {
-                        // Names Card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(Language.get("Category_Names", alter: "الأسماء واللغات"))
-                                .font(AdminType.calloutBold)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            VStack(spacing: 8) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Categories_SubKind_NameAr", alter: "اسم السلالة (عربي)"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    TextField("مثال: هاسكي سيبيري، شيواوا", text: $nameAr)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 42)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                }
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Categories_SubKind_NameEn", alter: "اسم السلالة (إنجليزي)"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    TextField("e.g. Siberian Husky", text: $nameEn)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 42)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                }
-                            }
-                        }
-                        .padding(AdminSpacing.cardPadding)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-
-                        // Properties Card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(Language.get("Categories_SubKind_Properties", alter: "خصائص السلالة ومظهرها"))
-                                .font(AdminType.calloutBold)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            VStack(spacing: 8) {
-                                // Adulthood
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(Language.get("Categories_SubKind_AdultMonths", alter: "سن البلوغ"))
-                                            .font(AdminType.callout)
-                                            .foregroundColor(AdminSurface.primaryText)
-                                        Text(Language.get("Categories_Adulthood_Sub", alter: "عمر اكتمال نمو السلالة بالأشهر"))
-                                            .font(AdminType.caption2)
-                                            .foregroundColor(AdminSurface.secondaryText)
-                                    }
-
-                                    Spacer()
-
-                                    HStack(spacing: 12) {
-                                        Button {
-                                            if adultMonths > 1 { adultMonths -= 1 }
-                                        } label: {
-                                            Image(systemName: "minus")
-                                                .font(.system(size: 12, weight: .bold))
-                                                .frame(width: 30, height: 30)
-                                                .background(AdminSurface.control, in: Circle())
-                                        }
-
-                                        Text("\(adultMonths) " + Language.get("Months", alter: "شهر"))
-                                            .font(AdminType.calloutBold)
-                                            .foregroundColor(AdminSurface.primaryText)
-
-                                        Button {
-                                            adultMonths += 1
-                                        } label: {
-                                            Image(systemName: "plus")
-                                                .font(.system(size: 12, weight: .bold))
-                                                .frame(width: 30, height: 30)
-                                                .background(AdminSurface.control, in: Circle())
-                                        }
-                                    }
-                                }
-                                .padding(.vertical, 4)
-
-                            }
-                        }
-                        .padding(AdminSpacing.cardPadding)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-
-                        // Pet Image Uploader Section
-                        AdminPetImageUploaderSection(
-                            title: Language.get("Categories_SubKind_ImageTitle", alter: "صورة وأيقونة السلالة"),
-                            subtitle: Language.get("Categories_SubKind_ImageSub", alter: "تظهر هذه الصورة كأيقونة وهوية مرئية للسلالة في الكتالوج."),
-                            imageUrl: $iconUrl,
-                            storagePath: "subkinds"
-                        )
-                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-
-                        // Capabilities Card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(Language.get("Categories_SubKind_Capabilities", alter: "إمكانيات وتفريعات السلالة"))
-                                .font(AdminType.calloutBold)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            VStack(spacing: 10) {
-                                Toggle(isOn: Binding(
-                                    get: { haveSubSub == 1 },
-                                    set: { haveSubSub = $0 ? 1 : 0 }
-                                )) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(Language.get("Categories_Have_SubSub", alter: "تحتوي تفريعات فرعية (SubSubKinds)"))
-                                            .font(AdminType.callout)
-                                            .foregroundColor(AdminSurface.primaryText)
-                                        Text(Language.get("Categories_Have_SubSub_Sub", alter: "تفعيل المستوى الثالث لهذه السلالة."))
-                                            .font(AdminType.caption2)
-                                            .foregroundColor(AdminSurface.secondaryText)
-                                    }
-                                }
-                                .tint(AdminSurface.primary)
-
-                                Toggle(isOn: Binding(
-                                    get: { haveItems == 1 },
-                                    set: { haveItems = $0 ? 1 : 0 }
-                                )) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(Language.get("Categories_Have_Items", alter: "تحتوي مواصفات وعناصر (Items)"))
-                                            .font(AdminType.callout)
-                                            .foregroundColor(AdminSurface.primaryText)
-                                        Text(Language.get("Categories_Have_Items_Sub", alter: "تفعيل المستوى الرابع لمواصفات الذكر والأنثى."))
-                                            .font(AdminType.caption2)
-                                            .foregroundColor(AdminSurface.secondaryText)
-                                    }
-                                }
-                                .tint(Color(uiColor: .ppSuccess))
-                            }
-                        }
-                        .padding(AdminSpacing.cardPadding)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-                    }
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.top, AdminSpacing.md)
-                    .padding(.bottom, AdminSpacing.xxl)
-                }
-            }
-        }
-        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        .navigationBarHidden(true)
-        .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
-    }
-}
-
-// MARK: - 12. Sovereign SubSubKind (Sub-Variety) Editor Sheet
-
-@MainActor
-struct AdminSubSubKindEditorSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let subSub: AdminSubSubKindItem
-    let isNew: Bool
-    let onSave: (AdminSubSubKindItem) -> Void
-
-    @State private var nameAr: String = ""
-    @State private var nameEn: String = ""
-    @State private var imageUrl: String = ""
-
-    init(subSub: AdminSubSubKindItem, isNew: Bool, onSave: @escaping (AdminSubSubKindItem) -> Void) {
-        self.subSub = subSub
-        self.isNew = isNew
-        self.onSave = onSave
-
-        _nameAr = State(initialValue: subSub.nameAr)
-        _nameEn = State(initialValue: subSub.nameEn)
-        _imageUrl = State(initialValue: subSub.imageUrl)
-    }
-
-    var body: some View {
-        ZStack {
-            AdminSurface.background.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                AdminSovereignNavigationBar(
-                    title: isNew ? Language.get("Categories_Add_SubSub", alter: "تفريع فرعي جديد") : Language.get("Categories_Edit_SubSub", alter: "تعديل التفريع"),
-                    subtitle: Language.get("Categories_SubSub_Level3", alter: "المستوى الثالث في شجرة التصنيف (SubSubKinds)"),
-                    isModal: true,
-                    onBack: { dismiss() }
-                ) {
-                    AdminPrimaryPillButton(
-                        title: Language.get("Save", alter: "حفظ"),
-                        systemImage: "checkmark"
-                    ) {
-                        var copy = subSub
-                        copy.nameAr = nameAr
-                        copy.nameEn = nameEn
-                        copy.imageUrl = imageUrl
-                        onSave(copy)
-                    }
-                    .disabled(nameAr.trimmingCharacters(in: .whitespaces).isEmpty && nameEn.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: AdminSpacing.md) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(Language.get("Category_Names", alter: "بيانات التفريع واللغات"))
-                                .font(AdminType.calloutBold)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            VStack(spacing: 8) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Category_NameAr", alter: "الاسم بالعربية"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    TextField("مثال: خط روسي نقي، قصير الشعر", text: $nameAr)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 42)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                }
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Category_NameEn", alter: "الاسم بالإنجليزية"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    TextField("e.g. Pure Russian Line", text: $nameEn)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 42)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                }
-                            }
-                        }
-                        .padding(AdminSpacing.cardPadding)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-
-                        // Pet Image Uploader Section
-                        AdminPetImageUploaderSection(
-                            title: Language.get("Categories_SubSub_ImageTitle", alter: "صورة التفريع الفرعي"),
-                            subtitle: Language.get("Categories_SubSub_ImageSub", alter: "صورة مميزة لهذا التفريع أو الخط النقي."),
-                            imageUrl: $imageUrl,
-                            storagePath: "subsubkinds"
-                        )
-                    }
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.top, AdminSpacing.md)
-                    .padding(.bottom, AdminSpacing.xxl)
-                }
-            }
-        }
-        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-    }
-}
-
-// MARK: - 13. Sovereign SubKind Item (Specification / Trait) Editor Sheet
-
-@MainActor
-struct AdminItemEditorSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let item: AdminSubKindItemDetail
-    let isNew: Bool
-    let onSave: (AdminSubKindItemDetail) -> Void
-
-    @State private var itemNameAr: String = ""
-    @State private var itemNameEn: String = ""
-    @State private var male: String = ""
-    @State private var female: String = ""
-    @State private var imageUrl: String = ""
-
-    init(item: AdminSubKindItemDetail, isNew: Bool, onSave: @escaping (AdminSubKindItemDetail) -> Void) {
-        self.item = item
-        self.isNew = isNew
-        self.onSave = onSave
-
-        _itemNameAr = State(initialValue: item.itemNameAr)
-        _itemNameEn = State(initialValue: item.itemNameEn)
-        _male = State(initialValue: item.male)
-        _female = State(initialValue: item.female)
-        _imageUrl = State(initialValue: item.imageUrl)
-    }
-
-    var body: some View {
-        ZStack {
-            AdminSurface.background.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                AdminSovereignNavigationBar(
-                    title: isNew ? Language.get("Categories_Add_Item", alter: "مواصفة وعنصر جديد") : Language.get("Categories_Edit_Item", alter: "تعديل المواصفة"),
-                    subtitle: Language.get("Categories_Items_Level4", alter: "المستوى الرابع في شجرة التصنيف (Items)"),
-                    isModal: true,
-                    onBack: { dismiss() }
-                ) {
-                    AdminPrimaryPillButton(
-                        title: Language.get("Save", alter: "حفظ"),
-                        systemImage: "checkmark"
-                    ) {
-                        var copy = item
-                        copy.itemNameAr = itemNameAr
-                        copy.itemNameEn = itemNameEn
-                        copy.male = male
-                        copy.female = female
-                        copy.imageUrl = imageUrl
-                        onSave(copy)
-                    }
-                    .disabled(itemNameAr.trimmingCharacters(in: .whitespaces).isEmpty && itemNameEn.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: AdminSpacing.md) {
-                        // Title Card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(Language.get("Categories_Item_Identity", alter: "مسمى المواصفة / العنصر"))
-                                .font(AdminType.calloutBold)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            VStack(spacing: 8) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Category_NameAr", alter: "الاسم بالعربية"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    TextField("مثال: جاهز للإنتاج، مدرب، صغير السن", text: $itemNameAr)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 42)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                }
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(Language.get("Category_NameEn", alter: "الاسم بالإنجليزية"))
-                                        .font(AdminType.captionBold)
-                                        .foregroundColor(AdminSurface.secondaryText)
-                                    TextField("e.g. Proven Breeder, Trained, Juvenile", text: $itemNameEn)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 42)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                }
-                            }
-                        }
-                        .padding(AdminSpacing.cardPadding)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-
-                        // Gender Characteristics Card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(Language.get("Categories_Gender_Traits", alter: "خصائص ومواصفات الجنسين"))
-                                .font(AdminType.calloutBold)
-                                .foregroundColor(AdminSurface.primaryText)
-
-                            VStack(spacing: 8) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 4) {
-                                        Circle()
-                                            .fill(Color(uiColor: .ppInfo))
-                                            .frame(width: 8, height: 8)
-                                        Text(Language.get("Male", alter: "مواصفات الذكر (Male)"))
-                                            .font(AdminType.captionBold)
-                                            .foregroundColor(Color(uiColor: .ppInfo))
-                                    }
-                                    TextField("مواصفات الذكر أو السعر أو الخصائص...", text: $male)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 42)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                }
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 4) {
-                                        Circle()
-                                            .fill(Color(uiColor: .ppWarning))
-                                            .frame(width: 8, height: 8)
-                                        Text(Language.get("Female", alter: "مواصفات الأنثى (Female)"))
-                                            .font(AdminType.captionBold)
-                                            .foregroundColor(Color(uiColor: .ppWarning))
-                                    }
-                                    TextField("مواصفات الأنثى أو السعر أو الخصائص...", text: $female)
-                                        .font(AdminType.callout)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 42)
-                                        .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AdminSurface.hairline))
-                                }
-                            }
-                        }
-                        .padding(AdminSpacing.cardPadding)
-                        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: AdminRadius.card))
-                        .overlay(RoundedRectangle(cornerRadius: AdminRadius.card).stroke(AdminSurface.hairline))
-
-                        // Pet Image Uploader Section
-                        AdminPetImageUploaderSection(
-                            title: Language.get("Categories_Item_ImageTitle", alter: "صورة المواصفة أو العنصر"),
-                            subtitle: Language.get("Categories_Item_ImageSub", alter: "صورة توضيحية لخصائص ومواصفات هذا الصنف."),
-                            imageUrl: $imageUrl,
-                            storagePath: "subkind_items"
-                        )
-                    }
-                    .padding(.horizontal, AdminSpacing.screenMargin)
-                    .padding(.top, AdminSpacing.md)
-                    .padding(.bottom, AdminSpacing.xxl)
-                }
-            }
-        }
-        .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        .navigationBarHidden(true)
-        .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
+    private func discard() {
+        attempt = nil
+        reading?.cancel()
+        transfer?.cancel()
+        reading = nil
+        transfer = nil
+        selection = nil
+        pickerOwner = nil
+        showingPicker = false
+        manualURL = nil
+        preview = nil
+        failure = nil
+        working = false
     }
 }

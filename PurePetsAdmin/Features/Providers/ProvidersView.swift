@@ -8,6 +8,7 @@
 import SwiftUI
 import UIKit
 import FirebaseAuth
+import FirebaseFirestore
 import FirebaseFunctions
 
 extension PPProviderApplication: @unchecked Sendable, Identifiable {
@@ -133,6 +134,7 @@ public struct AdminProvidersView: View {
     @StateObject private var sharedViewModel = ProviderApplicationsViewModel()
     @State private var deliveryAccessPresentation: AdminDeliveryReviewerPresentation? = nil
     @State private var deliveryReviewerUID: String? = nil
+    @State private var workspaceActor = Auth.auth().currentUser?.uid
     @State private var deliveryReviewerAuthListener: AuthStateDidChangeListenerHandle? = nil
     @State private var pendingDeliveryAccessDeepLinkConsumed = false
     private let initialApplicationID: String?
@@ -180,7 +182,14 @@ public struct AdminProvidersView: View {
         .onAppear {
             if deliveryReviewerAuthListener == nil {
                 deliveryReviewerAuthListener = Auth.auth().addStateDidChangeListener { _, user in
-                    guard let uid = user?.uid else {
+                    let nextActor = user?.uid
+                    DispatchQueue.main.async {
+                        guard workspaceActor != nextActor else { return }
+                        workspaceActor = nextActor
+                        sharedViewModel.resetForActorChange()
+                        if nextActor != nil && selectedTab == .applications { sharedViewModel.startListening() }
+                    }
+                    guard let uid = nextActor else {
                         DispatchQueue.main.async {
                             self.deliveryReviewerUID = nil
                             self.ledgerReaderUID = nil
@@ -395,7 +404,12 @@ public struct AdminProvidersView: View {
                 return vc
             }
         case .features:
-            AdminProviderFeaturesView(isRegular: isRegular)
+            if let staff = PPStaffAuth.shared().cachedCurrentStaff, staff.uid == Auth.auth().currentUser?.uid,
+               staff.isActive(), staff.hasPermission("providers.view") || staff.hasPermission("providers.manage") {
+                AdminProviderFeaturesView(isRegular: isRegular)
+            } else {
+                Text(Language.get("PartnerSub_Permission", alter: nil)).font(AdminType.body)
+            }
         case .accounting:
             if let ledgerReaderUID, ledgerReaderUID == Auth.auth().currentUser?.uid, PPProviderService.canViewAccounting {
                 AdminProviderAccountingView(isEmbeddedInTab: true).id(ledgerReaderUID)
@@ -653,16 +667,15 @@ final class ProviderFeaturesViewModel: ObservableObject {
                 var orderedTypes: [String] = []
 
                 for plan in plans {
-                    let pID = plan.planID ?? ""
-                    let pStatus = plan.status ?? "inactive"
-                    let pType = plan.providerType ?? ""
+                    let pID = plan.planID
+                    let pStatus = plan.status
+                    let pType = plan.providerType
                     let planNameDict = plan.name as? [String: Any] ?? [:]
                     let pNameAr = planNameDict["ar"] as? String ?? ""
                     let pNameEn = planNameDict["en"] as? String ?? ""
 
-                    for doc in plan.featureDocuments ?? [] {
-                        let fKey = (doc["featureKey"] as? String) ?? (doc["key"] as? String) ?? (doc["id"] as? String) ?? ""
-                        guard !fKey.isEmpty else { continue }
+                    for doc in plan.featureDocuments {
+                        guard let fKey = doc["featureKey"] as? String, !fKey.isEmpty else { continue }
 
                         var tAr = ""
                         var tEn = ""
@@ -938,6 +951,7 @@ public struct AdminProviderFeaturesView: View {
                     )
                 }
                 .buttonStyle(ProviderPressStyle())
+                .accessibilityAddTraits(isAllSelected ? .isSelected : [])
 
                 // Individual Sector Chips
                 ForEach(viewModel.availableProviderTypes, id: \.self) { type in
@@ -947,7 +961,6 @@ public struct AdminProviderFeaturesView: View {
                         id: "", featureKey: "", titleAr: "", titleEn: "", descriptionAr: "", descriptionEn: "",
                         planID: "", planNameAr: "", planNameEn: "", providerType: type, planStatus: "", enabled: true, limitValue: ""
                     )
-                    let color = sector.sectorColor
 
                     Button {
                         UISelectionFeedbackGenerator().selectionChanged()
@@ -968,7 +981,7 @@ public struct AdminProviderFeaturesView: View {
                         .frame(minHeight: 44)
                         .background(
                             isSelected
-                                ? color
+                                ? AdminSurface.primary
                                 : AdminSurface.control,
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                         )
@@ -978,6 +991,7 @@ public struct AdminProviderFeaturesView: View {
                         )
                     }
                     .buttonStyle(ProviderPressStyle())
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
@@ -1384,6 +1398,44 @@ private struct AdminFeatureSkeletonCard: View {
     }
 }
 
+// Only submitted work belongs to a reviewer. Corrections return to the
+// partner until a fresh submission arrives. Managed organizations have
+// their own verified decision path.
+@MainActor
+private enum PartnerReviewAccess {
+    static func permits(_ uid: String) -> Bool {
+        guard !uid.isEmpty, uid == Auth.auth().currentUser?.uid,
+              let staff = PPStaffAuth.shared().cachedCurrentStaff else { return false }
+        return staff.uid == uid && staff.isActive() && staff.hasGlobalScope() && staff.hasPermission("providers.manage")
+    }
+
+    static func eligible(_ application: PPProviderApplication) -> Bool {
+        !application.userId.isEmpty && application.userId != Auth.auth().currentUser?.uid &&
+            application.providerType != "organization" &&
+            ["pending", "submitted", "under_review", "resubmitted"].contains(application.status.lowercased())
+    }
+
+    static func evidenceReady(_ application: PPProviderApplication) -> Bool {
+        let form = application.form
+        let count = ["commercialRegistrationDocumentURL", "licenseDocumentURL"].filter {
+            !(form[$0] as? String ?? "").isEmpty
+        }.count + ((form["documentRefs"] as? [String])?.count ?? 0)
+        guard application.documents.count == count else { return false }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return application.documents.values.allSatisfy { value in
+            guard let record = value as? [String: Any], record["status"] as? String == "verified",
+                  record["verificationStamp"] is [String: Any] else { return false }
+            guard let expiry = record["expiryDate"] as? String else { return true }
+            return (formatter.date(from: expiry) ?? .distantPast) > Date()
+        }
+    }
+
+    static func canReview(_ application: PPProviderApplication) -> Bool {
+        eligible(application) && permits(Auth.auth().currentUser?.uid ?? "")
+    }
+}
+
 // MARK: - Applications View Model
 
 @MainActor
@@ -1398,7 +1450,9 @@ final class ProviderApplicationsViewModel: ObservableObject {
     @Published var reviewTargetApp: PPProviderApplication?
     private var pendingDeepLinkApplicationID: String?
     private var openedApplicationID: String?
-    private var listenerRegistration: AnyObject? = nil
+    private var listenerRegistration: ListenerRegistration?
+    private var listenerID = UUID()
+    private var readID = UUID()
     
     enum AppFilter: String, CaseIterable {
         case all = "all"
@@ -1686,98 +1740,114 @@ final class ProviderApplicationsViewModel: ObservableObject {
         pendingDeepLinkApplicationID = nil
     }
 
-    func startListening() {
-        guard listenerRegistration == nil else { return }
-        if applications.isEmpty {
-            isLoading = true
+    private func accept(_ apps: [PPProviderApplication]?, error: Error?) {
+        isLoading = false
+        isRefreshing = false
+        self.error = error
+        if let error {
+            // Never retain the last user's application details after loss of access.
+            let failure = error as NSError
+            // Firestore permission-denied and unauthenticated are terminal for the cached list.
+            if [7, 16].contains(failure.code) { clearApplications() }
+            return
         }
+        applications = apps ?? []
+        selectedBatchIds.formIntersection(applications.map(\.applicationID))
+        selectPendingDeepLinkApplicationIfAvailable()
+        if let current = selectedDetailApp {
+            selectedDetailApp = applications.first { $0.id == current.id }
+        }
+    }
+
+    private func clearApplications() {
+        applications = []
+        selectedDetailApp = nil
+        reviewTargetApp = nil
+        selectedBatchIds.removeAll()
+        isBatchMode = false
+        openedApplicationID = nil
+        pendingDeepLinkApplicationID = nil
+    }
+
+    func resetForActorChange() {
+        stopListening()
+        clearApplications()
+        error = nil
+        isLoading = false
+        isRefreshing = false
+    }
+
+    func startListening() {
+        guard listenerRegistration == nil, let uid = Auth.auth().currentUser?.uid else { return }
+        if applications.isEmpty { isLoading = true }
+        let ticket = UUID()
+        listenerID = ticket
         listenerRegistration = PPProviderService.shared().listenApplications { [weak self] apps, error in
             DispatchQueue.main.async {
-                guard let self else { return }
-                self.isLoading = false
-                self.isRefreshing = false
-                if let error = error {
-                    self.error = error
-                } else {
-                    self.applications = apps ?? []
-                    self.selectPendingDeepLinkApplicationIfAvailable()
-                    // Keep inspector detail fresh with live updates
-                    if let current = self.selectedDetailApp,
-                       let updated = self.applications.first(where: { $0.id == current.id }) {
-                        self.selectedDetailApp = updated
-                    }
-                }
+                guard let self, ticket == self.listenerID, uid == Auth.auth().currentUser?.uid else { return }
+                self.readID = UUID()
+                if error != nil { self.stopListening() }
+                self.accept(apps, error: error)
             }
         }
     }
-    
+
     func stopListening() {
-        if let reg = listenerRegistration as? NSObject, reg.responds(to: Selector(("remove"))) {
-            reg.perform(Selector(("remove")))
-        }
+        listenerID = UUID()
+        readID = UUID()
+        listenerRegistration?.remove()
         listenerRegistration = nil
+        isRefreshing = false
     }
-    
+
     func fetch() {
-        if applications.isEmpty {
-            isLoading = true
-        }
+        guard let uid = Auth.auth().currentUser?.uid else { resetForActorChange(); return }
+        if applications.isEmpty { isLoading = true }
         isRefreshing = true
         error = nil
-        
+        let ticket = UUID()
+        readID = ticket
         PPProviderService.shared().fetchApplications { [weak self] apps, error in
             DispatchQueue.main.async {
-                guard let self else { return }
-                self.isLoading = false
-                self.isRefreshing = false
-                if let error = error {
-                    self.error = error
-                } else {
-                    self.applications = apps ?? []
-                    self.selectPendingDeepLinkApplicationIfAvailable()
-                    if let current = self.selectedDetailApp,
-                       let updated = self.applications.first(where: { $0.id == current.id }) {
-                        self.selectedDetailApp = updated
-                    }
-                }
+                guard let self, self.readID == ticket, uid == Auth.auth().currentUser?.uid else { return }
+                self.accept(apps, error: error)
             }
         }
     }
-    
+
     func submitReview(
         appID: String,
         decision: String,
         notes: String,
-        rejectionCode: String? = nil,
-        reviewFindings: [[String: Any]]? = nil,
-        expectedVersion: NSNumber? = nil,
-        idempotencyKey: String? = nil,
-        completion: @escaping @Sendable (Bool) -> Void
+        rejectionCode: String?,
+        reviewFindings: [[String: Any]]?,
+        expectedVersion: NSNumber,
+        idempotencyKey: String,
+        completion: @escaping @MainActor (Bool) -> Void
     ) {
-        let key = idempotencyKey ?? "rev_\(appID)_\(decision)_\(UUID().uuidString.lowercased())"
+        guard let uid = Auth.auth().currentUser?.uid, PartnerReviewAccess.permits(uid),
+              let current = applications.first(where: { $0.applicationID == appID }),
+              current.version == expectedVersion.intValue, PartnerReviewAccess.eligible(current) else {
+            completion(false)
+            return
+        }
         PPProviderService.shared().reviewApplication(
-            appID,
-            status: decision,
-            notes: notes,
-            rejectionCode: rejectionCode,
-            reviewFindings: reviewFindings,
-            expectedVersion: expectedVersion,
-            idempotencyKey: key
+            appID, status: decision, notes: notes, rejectionCode: rejectionCode,
+            reviewFindings: reviewFindings, expectedVersion: expectedVersion, idempotencyKey: idempotencyKey
         ) { [weak self] result, error in
+            let confirmed = error == nil && result?["ok"] as? Bool == true &&
+                result?["applicationId"] as? String == appID && result?["decision"] as? String == decision
             DispatchQueue.main.async {
-                guard let self else { return }
-                if let error = error {
-                    self.error = error
-                    completion(false)
-                } else {
+                guard let self, PartnerReviewAccess.permits(uid) else { completion(false); return }
+                if confirmed {
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    self.fetch()
-                    completion(true)
                 }
+                if !confirmed || self.listenerRegistration == nil { self.fetch() }
+                completion(confirmed)
             }
         }
     }
-    
+
     func toggleBatchMode() {
         isBatchMode.toggle()
         if !isBatchMode {
@@ -2478,7 +2548,7 @@ private struct PPProviderApplicationCard: View {
         let typeInfo = ProviderTheme.localizedType(application.providerType)
         let name = resolvedName
         let dateText = resolvedDateText
-        let isPending = application.status.lowercased() == "pending" || application.status.lowercased() == "under_review" || application.status.isEmpty
+        let isPending = PartnerReviewAccess.canReview(application)
         
         VStack(alignment: .leading, spacing: 8) {
             Button {
@@ -2587,7 +2657,9 @@ private struct PPProviderApplicationCard: View {
 // MARK: - Document Inspection Model
 
 public struct PPDocumentInspectionItem: Identifiable, Sendable {
-    public var id: String { type }
+    public var id: String { documentID }
+    public let documentID: String
+    public let applicationVersion: Int
     public let type: String
     public let localizedTitle: String
     public let fileUrl: String
@@ -2610,17 +2682,16 @@ public struct AdminProviderApplicationDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showingReviewSheet = false
+    @State private var reviewingApplication: PPProviderApplication?
     @State private var copiedField: String? = nil
     @State private var selectedInspectionDoc: PPDocumentInspectionItem? = nil
     @State private var subscriptionWorkspace: [String: Any]? = nil
     @State private var isLoadingSubscription: Bool = false
     @State private var subscriptionError: String? = nil
-    @State private var activeSubscriptionActionItem: SubscriptionActionItem? = nil
     @State private var showingFinance = false
     @State private var showingAdvancedSubscriptionDossier: Bool = false
     @State private var organizationTermRefresh = 0
-    @State private var subscriptionSuccessBanner: String? = nil
+    @State private var subscriptionRequestID = UUID()
     
     init(
         application: PPProviderApplication,
@@ -2686,43 +2757,21 @@ public struct AdminProviderApplicationDetailView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isPending && !isRegular && application.providerType != "organization" {
+                if !isRegular && PartnerReviewAccess.canReview(application) {
                     decisionDock
                 }
             }
         }
-        .onAppear {
+        .task(id: application.applicationID + "|" + String(application.version) + "|" + application.status) {
             loadSubscription()
         }
-        .sheet(isPresented: $showingReviewSheet) {
-            ProviderReviewDecisionSheet(application: application, viewModel: viewModel)
+        .sheet(item: $reviewingApplication) { snapshot in
+            ProviderReviewDecisionSheet(application: snapshot, viewModel: viewModel)
                 .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
         .sheet(item: $selectedInspectionDoc) { docItem in
             PPDocumentInspectionSheet(application: application, documentItem: docItem, viewModel: viewModel)
                 .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-        }
-        .sheet(item: $activeSubscriptionActionItem) { actionItem in
-            ProviderSubscriptionActionSheet(
-                action: actionItem.action,
-                profileId: resolvedProfileId,
-                partnerName: resolvedName,
-                workspace: subscriptionWorkspace,
-                currentTermEnd: currentTermEnd,
-                onActionExecuted: { _ in
-                    withAnimation {
-                        subscriptionSuccessBanner = Language.get("PartnerSub_ActionDone", alter: "تم تنفيذ الإجراء وتحديث اشتراك المزود بنجاح")
-                    }
-                    loadSubscription()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
-                        withAnimation {
-                            subscriptionSuccessBanner = nil
-                        }
-                    }
-                }
-            )
-            .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
-            .environment(\.locale, Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA"))
         }
         .sheet(isPresented: $showingFinance) {
             AdminProviderAccountingView(initialProviderID: application.userId, initialProfile: resolvedProfileId,
@@ -2730,10 +2779,11 @@ public struct AdminProviderApplicationDetailView: View {
         }
         .sheet(isPresented: $showingAdvancedSubscriptionDossier, onDismiss: {
             if application.providerType == "organization" { organizationTermRefresh += 1 }
+            else { loadSubscription() }
         }) {
             let actorUid = PPStaffAuth.shared().cachedCurrentStaff?.uid ?? ""
             PPSSubscriptionDetailWrapper(profileId: resolvedProfileId, actorUid: actorUid) {
-                loadSubscription()
+                showingAdvancedSubscriptionDossier = false
             }
             .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         }
@@ -2777,7 +2827,7 @@ public struct AdminProviderApplicationDetailView: View {
                 .foregroundStyle(AdminSurface.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if application.status == "approved", !application.userId.isEmpty,
+            if application.status == "approved", !application.userId.isEmpty, !resolvedProfileId.isEmpty,
                PPProviderService.canViewAccounting {
                 Button { showingFinance = true } label: {
                     Image(systemName: "banknote").frame(width: 44, height: 44)
@@ -2813,7 +2863,7 @@ public struct AdminProviderApplicationDetailView: View {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 16) {
                 heroDossierCard
-                if isPending { reviewButton }
+                if PartnerReviewAccess.canReview(application) { reviewButton }
                 reviewHistorySection
             }
             .frame(minWidth: 270, idealWidth: 320, maxWidth: 360)
@@ -2832,7 +2882,7 @@ public struct AdminProviderApplicationDetailView: View {
     private var reviewButton: some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            showingReviewSheet = true
+            reviewingApplication = application
         } label: {
             Text(Language.get("Providers_TakeDecision_CTA", alter: "مراجعة القرار"))
                 .font(AdminType.headline)
@@ -3377,98 +3427,22 @@ public struct AdminProviderApplicationDetailView: View {
     }
     
     private var documentItems: [PPDocumentInspectionItem] {
-        var items: [PPDocumentInspectionItem] = []
-        let rawDocs = application.documents
-        let form = application.form
-        
-        // 1. Commercial Registration
-        let crDict = rawDocs["commercial_registration"] as? [String: Any]
-        let crUrl = (crDict?["fileUrl"] as? String) ?? (form["commercialRegistrationDocumentURL"] as? String) ?? (form["commercialRegDocument"] as? String) ?? ""
-        if !crUrl.isEmpty || crDict != nil {
-            items.append(makeDocItem(
-                type: "commercial_registration",
-                title: Language.get("Doc_CR", alter: "السجل التجاري"),
-                dict: crDict,
-                fallbackUrl: crUrl,
-                fallbackName: "commercial_registration.pdf"
-            ))
+        guard let docs = application.documents as? [String: [String: Any]] else { return [] }
+        return docs.keys.sorted().compactMap { type in
+            guard let record = docs[type], let id = record["documentId"] as? String, !id.isEmpty,
+                  let url = record["fileUrl"] as? String, !url.isEmpty, record["type"] as? String == type,
+                  let name = record["fileName"] as? String, let status = record["status"] as? String else { return nil }
+            let stamp = record["verificationStamp"] as? [String: Any]
+            return PPDocumentInspectionItem(
+                documentID: id, applicationVersion: application.version, type: type,
+                localizedTitle: localizedDocTitle(for: type), fileUrl: url, fileName: name, status: status,
+                reviewFinding: record["reviewFinding"] as? String, verifiedByUid: record["reviewedByUid"] as? String,
+                verifiedAt: record["reviewedAt"] as? String, expiryDate: record["expiryDate"] as? String,
+                checksum: stamp?["checksum"] as? String
+            )
         }
-        
-        // 2. License / Trade License / Pharmacy License
-        let licKey = application.providerType.lowercased() == "pharmacy" ? "pharmacy_license" : "license"
-        let licDict = (rawDocs[licKey] as? [String: Any]) ?? (rawDocs["license"] as? [String: Any]) ?? (rawDocs["trade_license"] as? [String: Any])
-        let licUrl = (licDict?["fileUrl"] as? String) ?? (form["licenseDocumentURL"] as? String) ?? (form["licenseDocument"] as? String) ?? ""
-        if !licUrl.isEmpty || licDict != nil {
-            let licTitle = application.providerType.lowercased() == "pharmacy"
-                ? Language.get("Doc_PharmacyLicense", alter: "رخصة المنشأة الصيدلانية")
-                : Language.get("Doc_License", alter: "رخصة المزاولة التجارية")
-            items.append(makeDocItem(
-                type: licKey,
-                title: licTitle,
-                dict: licDict,
-                fallbackUrl: licUrl,
-                fallbackName: "\(licKey).pdf"
-            ))
-        }
-        
-        // 3. Other explicit keys in rawDocs
-        for (rawKey, val) in rawDocs {
-            guard let key = rawKey as? String,
-                  !["commercial_registration", "license", "trade_license", "pharmacy_license"].contains(key) else { continue }
-            if let dict = val as? [String: Any] {
-                let title = localizedDocTitle(for: key)
-                let url = (dict["fileUrl"] as? String) ?? ""
-                let name = (dict["fileName"] as? String) ?? "\(key).pdf"
-                items.append(makeDocItem(type: key, title: title, dict: dict, fallbackUrl: url, fallbackName: name))
-            }
-        }
-        
-        // 4. Any documentRefs in form not covered
-        if let refs = form["documentRefs"] as? [String] {
-            for (idx, ref) in refs.enumerated() where !ref.isEmpty && !items.contains(where: { $0.fileUrl == ref }) {
-                items.append(PPDocumentInspectionItem(
-                    type: "document_\(idx + 1)",
-                    localizedTitle: "\(Language.get("Doc_Attachment", alter: "مرفق ترخيص إضافي")) #\(idx + 1)",
-                    fileUrl: ref,
-                    fileName: "attachment_\(idx + 1).pdf",
-                    status: "uploaded",
-                    reviewFinding: nil,
-                    verifiedByUid: nil,
-                    verifiedAt: nil,
-                    expiryDate: nil,
-                    checksum: nil
-                ))
-            }
-        }
-        
-        return items
     }
-    
-    private func makeDocItem(type: String, title: String, dict: [String: Any]?, fallbackUrl: String, fallbackName: String) -> PPDocumentInspectionItem {
-        let status = (dict?["status"] as? String) ?? (!fallbackUrl.isEmpty ? "uploaded" : "missing")
-        let url = (dict?["fileUrl"] as? String) ?? fallbackUrl
-        let name = (dict?["fileName"] as? String) ?? fallbackName
-        let finding = dict?["reviewFinding"] as? String
-        let reviewedBy = dict?["reviewedByUid"] as? String
-        let reviewedAt = dict?["reviewedAt"] as? String
-        let expiry = dict?["expiryDate"] as? String
-        let stamp = dict?["verificationStamp"] as? [String: Any]
-        let checksum = stamp?["checksum"] as? String
-        
-        return PPDocumentInspectionItem(
-            type: type,
-            localizedTitle: title,
-            fileUrl: url,
-            fileName: name,
-            status: status,
-            reviewFinding: finding,
-            verifiedByUid: reviewedBy,
-            verifiedAt: reviewedAt,
-            expiryDate: expiry,
-            checksum: checksum
-        )
-    }
-    
+
     private func localizedDocTitle(for type: String) -> String {
         switch type.lowercased() {
         case "commercial_registration":
@@ -3500,10 +3474,11 @@ public struct AdminProviderApplicationDetailView: View {
         let terms = ProviderFileTerms(snapshot ?? [:])
         let recordedName = localizedPlanName(application.planSnapshot["name"]) ?? application.planId
 
-        let rawAllowed = partner?["allowedActions"] as? [String] ?? []
-        let effectiveAllowedActions = !isLoadingSubscription && subscriptionError == nil &&
-            (subscriptionWorkspace?["canManage"] as? Bool == true)
-            ? rawAllowed.filter { ["create", "change_plan", "pause", "activate", "renew", "cancel"].contains($0) } : []
+        let approved = application.status == "approved"
+        let managesTerms = verified && subscriptionWorkspace?["canManage"] as? Bool == true
+        let managesRates = managesTerms && subscriptionWorkspace?["canManageCommission"] as? Bool == true
+            && PPProviderService.canManagePartnerPayments
+        let caption = managesRates ? "Fin_RulesManage" : managesTerms ? "Fin_RulesManageTerm" : "Fin_RulesTerms"
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -3515,7 +3490,7 @@ public struct AdminProviderApplicationDetailView: View {
                 if isLoadingSubscription {
                     ProgressView()
                         .scaleEffect(0.8)
-                } else {
+                } else if approved && !resolvedProfileId.isEmpty {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         loadSubscription()
@@ -3537,22 +3512,6 @@ public struct AdminProviderApplicationDetailView: View {
                         .font(AdminType.footnote).foregroundStyle(AdminCommandInk.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                // Success Banner if an action just occurred
-                if let banner = subscriptionSuccessBanner {
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(ProviderTheme.approved)
-                        Text(banner)
-                            .font(AdminType.caption1Bold)
-                            .foregroundStyle(ProviderTheme.approved)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(ProviderTheme.approved.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-                
                 VStack(alignment: .leading, spacing: 10) {
                     if verified, snapshot != nil {
                         Text(terms.title).font(AdminType.title2).accessibilityAddTraits(.isHeader)
@@ -3560,7 +3519,7 @@ public struct AdminProviderApplicationDetailView: View {
                             .font(AdminType.captionBold)
                         Divider()
                         fileFact(Language.get("ProviderFile_Fee", alter: "الرسوم"), terms.fee)
-                        fileFact(Language.get("Commission", alter: "عمولة"), terms.commission)
+                        fileFact(Language.get("Fin_RulesPlanRate", alter: nil), terms.commission)
                         fileFact(Language.get("PartnerSub_Period", alter: "مدة الاشتراك"), terms.period)
                         if let expiry = sub?["expiresAt"], !(expiry is NSNull) {
                             fileFact(Language.get("PartnerSub_TermEnds", alter: "تنتهي المدة"), formatSubscriptionDate(expiry))
@@ -3569,71 +3528,37 @@ public struct AdminProviderApplicationDetailView: View {
                         if !recordedName.isEmpty {
                             fileFact(Language.get("ProviderFile_ApplicationPlan", alter: "الباقة في الطلب"), recordedName)
                         }
-                        Label(verified ? statusTone.text : Language.get("V10_Provider_Unverified", alter: "غير متحقق"), systemImage: verified ? statusTone.symbol : "questionmark.circle")
-                            .font(AdminType.footnote)
+                        if approved {
+                            Label(verified ? statusTone.text : Language.get("V10_Provider_Unverified", alter: nil),
+                                  systemImage: verified ? statusTone.symbol : "questionmark.circle")
+                                .font(AdminType.footnote)
+                        } else {
+                            let proposed = ProviderFileTerms(application.planSnapshot as? [String: Any] ?? [:])
+                            fileFact(Language.get("ProviderFile_Fee", alter: nil), proposed.fee)
+                            fileFact(Language.get("Fin_RulesPlanRate", alter: nil), proposed.commission)
+                            fileFact(Language.get("PartnerSub_Period", alter: nil), proposed.period)
+                        }
                     }
                 }
                 .foregroundStyle(AdminSurface.primaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Divider()
-
-                // MARK: Subscription Control Action Deck
-                VStack(alignment: .leading, spacing: 8) {
-                    if !effectiveAllowedActions.isEmpty {
-                        Text(Language.get("Providers_SubscriptionActions", alter: "إجراءات وحوكمة الاشتراك"))
-                            .font(AdminType.caption2Bold)
-                            .foregroundStyle(AdminCommandInk.secondary)
-
-                        // Dynamic Responsive Actions Grid
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 8)], spacing: 8) {
-                            ForEach(effectiveAllowedActions, id: \.self) { action in
-                                let config = actionConfig(for: action)
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                    activeSubscriptionActionItem = SubscriptionActionItem(action: action)
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: config.icon)
-                                            .font(.system(size: 14, weight: .bold))
-                                            .foregroundStyle(config.color)
-                                        Text(config.title)
-                                            .font(AdminType.caption1Bold)
-                                            .foregroundStyle(AdminSurface.primaryText)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                        Spacer(minLength: 0)
-                                    }
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 44)
-                                    .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .strokeBorder(AdminSurface.hairline, lineWidth: 0.75)
-                                    )
-                                }
-                                .buttonStyle(ProviderPressStyle())
-                            }
-                        }
-
-                    }
-                    // The existing dossier owns agreement history and audited actions.
+                // All mutations share the same profile-bound request, receipt and retry path.
+                if approved && !resolvedProfileId.isEmpty {
+                    Divider()
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         showingAdvancedSubscriptionDossier = true
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "clock.arrow.circlepath")
-                                .font(.system(size: 11, weight: .bold))
-                            Text(Language.get("Providers_FullSubscriptionDossier", alter: "سجل العمليات والتدقيق الموسّع للاشتراك"))
-                                .font(AdminType.caption2Bold)
-                            Spacer()
-                            Image(systemName: "chevron.forward")
-                                .font(.system(size: 10, weight: .bold))
+                        HStack(spacing: 12) {
+                            Text(Language.get(caption, alter: nil)).font(AdminType.calloutBold)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.forward").accessibilityHidden(true)
                         }
-                        .foregroundStyle(AdminCommandInk.secondary)
                         .frame(minHeight: 44)
                     }
                     .buttonStyle(ProviderPressStyle())
+                    .accessibilityIdentifier("admin.providers.agreement")
                 }
             }
             .padding(16)
@@ -3773,7 +3698,7 @@ public struct AdminProviderApplicationDetailView: View {
         case "rejected":
             return Language.get("Providers_NextMove_Rejected", alter: "تم رفض الطلب لعدم استيفاء الشروط المطلوبة. يمكن للمزود تقديم طلب جديد.")
         case "changes_requested":
-            return Language.get("Providers_NextMove_ChangesRequested", alter: "تم إرسال طلب تعديلات ومستندات للمزود. بانتظار قيام المزود بتحديث بياناته وإعادة التقديم.")
+            return Language.get("Fin_ReviewHold", alter: nil)
         case "resubmitted":
             return Language.get("Providers_NextMove_Resubmitted", alter: "قام المزود بإعادة تقديم الطلب بعد معالجة الملاحظات. يرجى مراجعة التحديثات وإصدار القرار.")
         case "under_review":
@@ -3793,83 +3718,39 @@ public struct AdminProviderApplicationDetailView: View {
     
     // MARK: - Subscription Lifecycle & Action Helpers
     
-    private var resolvedProfileId: String {
-        if !application.profileId.isEmpty {
-            return application.profileId
-        }
-        if !application.applicationID.isEmpty {
-            return application.applicationID
-        }
-        return application.userId
-    }
-    
+    private var resolvedProfileId: String { application.profileId }
+
     private func loadSubscription() {
-        // The managed organization opens the existing, hash-bound term dossier.
-        guard application.providerType != "organization" else { return }
-        let profileId = resolvedProfileId
-        guard !profileId.isEmpty else { return }
-        guard !isLoadingSubscription else { return }
-        isLoadingSubscription = true
+        // Organizations use their dedicated access-controlled dossier. Applications
+        // without an approved profile display their submitted terms only.
+        let ticket = UUID()
+        subscriptionRequestID = ticket
+        isLoadingSubscription = false
         subscriptionError = nil
         subscriptionWorkspace = nil
-        
-        PPProviderService.shared().fetchSubscriptionWorkspace(["profileId": profileId]) { workspace, error in
-            isLoadingSubscription = false
-            if let error = error {
-                subscriptionError = error.localizedDescription
-                return
-            }
-            if let workspace = workspace as? [String: Any] {
+        guard application.providerType != "organization", application.status == "approved" else { return }
+        let profile = resolvedProfileId
+        guard !profile.isEmpty else {
+            subscriptionError = Language.get("Fin_RulesUnknown", alter: nil)
+            return
+        }
+        isLoadingSubscription = true
+        PPProviderService.shared().fetchSubscriptionWorkspace(["profileId": profile]) { reply, failure in
+            deliverPartnerReply(reply, failure) { @MainActor workspace, error in
+                guard ticket == subscriptionRequestID else { return }
+                isLoadingSubscription = false
+                guard error == nil, let workspace, let partner = workspace["partner"] as? [String: Any],
+                      partner["profileId"] as? String == profile, partner["userId"] as? String == application.userId else {
+                    subscriptionError = Language.get("PartnerSub_LoadFailed", alter: nil)
+                    return
+                }
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                     subscriptionWorkspace = workspace
                 }
             }
         }
     }
-    
-    private func actionConfig(for action: String) -> (title: String, icon: String, color: Color) {
-        switch action {
-        case "pause":
-            return (
-                Language.get("PartnerSub_Action_pause", alter: "إيقاف مؤقت"),
-                "pause.circle.fill",
-                ProviderTheme.pending
-            )
-        case "activate":
-            return (
-                Language.get("PartnerSub_Action_activate", alter: "استئناف / تفعيل"),
-                "play.circle.fill",
-                ProviderTheme.approved
-            )
-        case "change_plan":
-            return (
-                Language.get("PartnerSub_Action_change_plan", alter: "تغيير / ترقية الباقة"),
-                "arrow.triangle.2.circlepath.circle.fill",
-                AdminSurface.primary
-            )
-        case "renew":
-            return (
-                Language.get("PartnerSub_Action_renew", alter: "تجديد الاشتراك"),
-                "repeat.circle.fill",
-                ProviderTheme.approved
-            )
-        case "cancel":
-            return (
-                Language.get("PartnerSub_Action_cancel", alter: "إلغاء الاشتراك"),
-                "xmark.circle.fill",
-                ProviderTheme.rejected
-            )
-        case "create":
-            return (
-                Language.get("PartnerSub_Action_create", alter: "بدء وتعيين باقة"),
-                "plus.circle.fill",
-                AdminSurface.primary
-            )
-        default:
-            return (action, "gearshape.fill", AdminSurface.primary)
-        }
-    }
-    
+
     private func subscriptionStatusTone(for status: String) -> (text: String, color: Color, symbol: String) {
         switch status.lowercased() {
         case "active":
@@ -3889,13 +3770,6 @@ public struct AdminProviderApplicationDetailView: View {
         }
     }
     
-    private var currentTermEnd: String? {
-        guard let partner = subscriptionWorkspace?["partner"] as? [String: Any],
-              let term = partner["subscription"] as? [String: Any],
-              let expiry = term["expiresAt"], !(expiry is NSNull) else { return nil }
-        return formatSubscriptionDate(expiry)
-    }
-
     private func formatSubscriptionDate(_ raw: Any) -> String {
         if let ts = raw as? Double {
             let date = Date(timeIntervalSince1970: ts > 1_000_000_000_000 ? ts / 1000 : ts)
@@ -3928,13 +3802,6 @@ public struct AdminProviderApplicationDetailView: View {
         }
         return nil
     }
-}
-
-// MARK: - Subscription Action Item Model
-
-private struct SubscriptionActionItem: Identifiable {
-    let id = UUID()
-    let action: String
 }
 
 private func providerLocalizedBillingInterval(_ rawInterval: String) -> String {
@@ -3985,7 +3852,7 @@ struct PPSSubscriptionDetailWrapper: UIViewControllerRepresentable {
     }
 }
 
-// MARK: - Provider Plan Selection Row View
+// MARK: - Saved agreement summary
 
 // Keep absent numbers distinct from a confirmed zero. Never price an agreement from a live catalog entry.
 private struct ProviderFileTerms {
@@ -4011,12 +3878,12 @@ private struct ProviderFileTerms {
             return nil
         }
         func isolated(_ value: String) -> String { "\u{2068}\(value)\u{2069}" }
-        if let rate = number(["platformCommissionRate", "commissionRate"]), rate.doubleValue <= 100 {
+        if let rate = number(["platformCommissionRate"]), rate.doubleValue <= 100 {
             commission = isolated(rate.stringValue + "%")
         } else { commission = "—" }
         if (plan["costType"] as? String)?.lowercased() == "percentage" {
             fee = number(["costValue"]).map { isolated($0.stringValue + "%") } ?? "—"
-        } else if let amount = number(["priceAmount", "price", "costValue"]),
+        } else if let amount = number(["priceAmount", "costValue"]),
                   let code = plan["currency"] as? String, !code.isEmpty {
             let currency = code.uppercased()
             let formatter = NumberFormatter()
@@ -4026,464 +3893,6 @@ private struct ProviderFileTerms {
             formatter.maximumFractionDigits = max(formatter.maximumFractionDigits, 3)
             fee = isolated(formatter.string(from: amount) ?? currency + " " + amount.stringValue)
         } else { fee = "—" }
-    }
-}
-
-private struct ProviderPlanSelectionRow: View {
-    let plan: [String: Any]
-    let isSelected: Bool
-    let onSelect: () -> Void
-    
-    private var pid: String {
-        (plan["id"] as? String) ?? ""
-    }
-    
-    private var interval: String {
-        guard let value = plan["billingInterval"] as? String, !value.isEmpty else { return "—" }
-        return providerLocalizedBillingInterval(value)
-    }
-
-    var body: some View {
-        Button {
-            UISelectionFeedbackGenerator().selectionChanged()
-            onSelect()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(isSelected ? AdminSurface.primary : AdminCommandInk.secondary)
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    let terms = ProviderFileTerms(plan)
-                    Text(terms.title).font(AdminType.subheadlineBold)
-                        .foregroundStyle(AdminSurface.primaryText)
-                    Text(terms.fee + " · " + interval).font(AdminType.footnote)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                    Text(Language.get("Commission", alter: "العمولة") + " · " + terms.commission)
-                        .font(AdminType.footnote)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .multilineTextAlignment(.leading)
-            .padding(12)
-            .background(isSelected ? AdminSurface.primary.opacity(0.08) : AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(isSelected ? AdminSurface.primary : Color(uiColor: .ppSurfaceBorder).opacity(0.4), lineWidth: isSelected ? 1.5 : 0.75)
-            )
-        }
-        .buttonStyle(ProviderPressStyle())
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .disabled(pid.isEmpty)
-    }
-}
-
-// MARK: - Provider Subscription Action Sheet View
-
-private struct ProviderSubscriptionActionSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    
-    let action: String
-    let profileId: String
-    let partnerName: String
-    let workspace: [String: Any]?
-    let currentTermEnd: String?
-    let onActionExecuted: (String) -> Void
-    
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var selectedPlanId: String = ""
-    @State private var reason: String = ""
-    @State private var isSubmitting: Bool = false
-    @State private var errorMessage: String? = nil
-    
-    private var partner: [String: Any]? {
-        workspace?["partner"] as? [String: Any]
-    }
-    
-    private var subscription: [String: Any]? {
-        partner?["subscription"] as? [String: Any]
-    }
-    
-    private var availablePlans: [[String: Any]] {
-        (workspace?["plans"] as? [[String: Any]]) ?? []
-    }
-    
-    private var requiresPlanSelection: Bool {
-        ["create", "change_plan"].contains(action)
-    }
-    
-    private var actionTitle: String {
-        switch action {
-        case "pause": return Language.get("PartnerSub_Action_pause", alter: "إيقاف مؤقت للاشتراك")
-        case "activate": return Language.get("PartnerSub_Action_activate", alter: "استئناف وتفعيل الاشتراك")
-        case "change_plan": return Language.get("PartnerSub_Action_change_plan", alter: "تغيير / ترقية الباقة")
-        case "renew": return Language.get("PartnerSub_Action_renew", alter: "تجديد فترة الاشتراك")
-        case "cancel": return Language.get("PartnerSub_Action_cancel", alter: "إلغاء الاشتراك")
-        case "create": return Language.get("PartnerSub_Action_create", alter: "بدء وتعيين باقة جديدة")
-        default: return action
-        }
-    }
-    
-    private var actionColor: Color {
-        switch action {
-        case "pause": return ProviderTheme.pending
-        case "activate", "renew": return ProviderTheme.approved
-        case "change_plan", "create": return AdminSurface.primary
-        case "cancel": return ProviderTheme.rejected
-        default: return AdminSurface.primary
-        }
-    }
-    
-    private var isFormValid: Bool {
-        let trimmedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedReason.count < 3 || trimmedReason.count > 500 {
-            return false
-        }
-        if requiresPlanSelection && selectedPlanId.isEmpty {
-            return false
-        }
-        return true
-    }
-    
-    private var isRTL: Bool {
-        Language.isRTL()
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    headerCard
-                    
-                    if let err = errorMessage {
-                        errorBanner(err)
-                    }
-                    
-                    if requiresPlanSelection {
-                        planPickerSection
-                        if let selected = availablePlans.first(where: { ($0["id"] as? String) == selectedPlanId }), !selectedPlanId.isEmpty {
-                            comparison(selected)
-                        }
-                    }
-                    
-                    if action == "change_plan", let currentTermEnd {
-                        Label(Language.get("PartnerSub_TermEnds", alter: "تنتهي المدة") + " · " + currentTermEnd,
-                              systemImage: "calendar")
-                            .font(AdminType.calloutBold)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Text(Language.get("PartnerSub_Impact_" + action, alter: actionTitle))
-                        .font(AdminType.footnote)
-                        .foregroundStyle(AdminCommandInk.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    reasonSection
-                    
-                    confirmButton
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background(AdminSurface.background.ignoresSafeArea())
-            .navigationTitle(actionTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(Language.get("Cancel", alter: "إلغاء")) {
-                        dismiss()
-                    }
-                    .font(AdminType.caption1)
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .disabled(isSubmitting)
-                }
-            }
-        }
-        .interactiveDismissDisabled(isSubmitting)
-        .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
-        .environment(\.locale, Locale(identifier: isRTL ? "ar_QA" : "en_QA"))
-    }
-    
-    private func comparison(_ selected: [String: Any]) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-        return layout {
-            if action == "change_plan" {
-                termsColumn(ProviderFileTerms(subscription?["planSnapshot"] as? [String: Any] ?? [:]), proposed: false)
-            }
-            termsColumn(ProviderFileTerms(selected), proposed: true)
-        }
-        .padding(16)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16))
-        .accessibilityIdentifier("admin.providers.terms")
-    }
-
-    private func termsColumn(_ terms: ProviderFileTerms, proposed: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(proposed ? Language.get("PartnerSub_SelectedPlan", alter: "الباقة المختارة") : Language.get("PartnerSub_CurrentPlan", alter: "الباقة الحالية"))
-                .font(AdminType.captionBold)
-                .foregroundStyle(proposed ? AdminSurface.primary : AdminCommandInk.secondary)
-            Text(terms.title).font(AdminType.headline)
-            Text(verbatim: terms.fee).font(AdminType.calloutBold).monospacedDigit()
-            Text(terms.period).font(AdminType.footnote)
-            Text(Language.get("Commission", alter: "العمولة") + " · " + terms.commission)
-                .font(AdminType.footnote)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(AdminSurface.primaryText)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var headerCard: some View {
-        let dirMark = isRTL ? "\u{200F}" : "\u{200E}"
-        let providerLabel = Language.get("Provider", alter: "المزود")
-        return HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(actionColor.opacity(0.12))
-                    .frame(width: 44, height: 44)
-                Image(systemName: actionIcon)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(actionColor)
-            }
-            
-            VStack(alignment: .leading, spacing: 3) {
-                Text(actionTitle)
-                    .font(AdminType.headline)
-                    .foregroundStyle(AdminSurface.primaryText)
-                    .multilineTextAlignment(.leading)
-                Text(verbatim: "\(dirMark)\(providerLabel): \u{2068}\(partnerName)\u{2069}")
-                    .font(AdminType.caption1)
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .multilineTextAlignment(.leading)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(14)
-        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-    
-    @ViewBuilder
-    private func errorBanner(_ err: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(ProviderTheme.rejected)
-            Text(err)
-                .font(AdminType.caption1Bold)
-                .foregroundStyle(ProviderTheme.rejected)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(12)
-        .background(ProviderTheme.rejected.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-    
-    private var planPickerSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(Language.get("PartnerSub_ChoosePlan", alter: "اختر الباقة المطلوبة"))
-                .font(AdminType.caption2Bold)
-                .foregroundStyle(AdminCommandInk.secondary)
-                .multilineTextAlignment(.leading)
-            
-            if availablePlans.isEmpty {
-                Text(Language.get("PartnerSub_NoPlans", alter: "لا توجد باقات متاحة حالياً"))
-                    .font(AdminType.caption1)
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .multilineTextAlignment(.leading)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            } else {
-                ForEach(Array(availablePlans.enumerated()), id: \.offset) { _, plan in
-                    let pid = (plan["id"] as? String) ?? ""
-                    ProviderPlanSelectionRow(
-                        plan: plan,
-                        isSelected: selectedPlanId == pid,
-                        onSelect: { selectedPlanId = pid }
-                    )
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    
-    private var reasonSection: some View {
-        let trimmedCount = reason.trimmingCharacters(in: .whitespacesAndNewlines).count
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(Language.get("PartnerSub_Reason", alter: "سبب هذا التغيير"))
-                    .font(AdminType.caption2Bold)
-                    .foregroundStyle(AdminCommandInk.secondary)
-                    .multilineTextAlignment(.leading)
-                Spacer()
-                Text(verbatim: String(format: "%d/500", trimmedCount))
-                    .font(AdminType.caption2.monospacedDigit())
-                    .foregroundStyle(trimmedCount >= 3 ? AdminCommandInk.secondary : ProviderTheme.pending)
-                    .environment(\.layoutDirection, .leftToRight)
-            }
-            
-            // Quick Reason Chips
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(quickReasonTemplates, id: \.self) { item in
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            reason = item
-                        } label: {
-                            Text(item)
-                                .font(AdminType.caption2)
-                                .foregroundStyle(reason == item ? Color.white : AdminSurface.primaryText)
-                                .padding(.horizontal, 10)
-                                .frame(minHeight: 44)
-                                .background(reason == item ? AdminSurface.primary : AdminSurface.surface, in: Capsule())
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.5), lineWidth: 0.5)
-                                )
-                        }
-                        .buttonStyle(ProviderPressStyle())
-                    }
-                }
-                .padding(.horizontal, 2)
-            }
-            
-            TextEditor(text: $reason)
-                .font(AdminType.callout)
-                .foregroundStyle(AdminSurface.primaryText)
-                .multilineTextAlignment(.leading)
-                .scrollContentBackground(.hidden)
-                .accessibilityLabel(Language.get("Reason", alter: nil))
-                .frame(minHeight: 88)
-                .padding(8)
-                .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color(uiColor: .ppSurfaceBorder).opacity(0.6), lineWidth: 0.75)
-                )
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    
-    private var confirmButton: some View {
-        Button {
-            executeCommand()
-        } label: {
-            HStack(spacing: 8) {
-                if isSubmitting {
-                    ProgressView()
-                        .tint(.white)
-                } else {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 15, weight: .bold))
-                    Text(Language.get("PartnerSub_Commit_" + action, alter: actionTitle))
-                        .font(AdminType.calloutBold)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .foregroundStyle(Color.white)
-            .background(
-                isFormValid && !isSubmitting ? (action == "cancel" ? AdminSurface.crimson : AdminSurface.primary) : AdminCommandInk.secondary,
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-        }
-        .disabled(!isFormValid || isSubmitting)
-        .buttonStyle(ProviderPressStyle())
-        .padding(.top, 8)
-    }
-    
-    private var actionIcon: String {
-        switch action {
-        case "pause": return "pause.circle.fill"
-        case "activate": return "play.circle.fill"
-        case "change_plan": return "arrow.triangle.2.circlepath.circle.fill"
-        case "renew": return "repeat.circle.fill"
-        case "cancel": return "xmark.circle.fill"
-        case "create": return "plus.circle.fill"
-        default: return "gearshape.fill"
-        }
-    }
-    
-    private var quickReasonTemplates: [String] {
-        switch action {
-        case "pause":
-            return [
-                Language.get("PartnerSub_Reason_TempRequest", alter: "بناءً على طلب الشريك المؤقت"),
-                Language.get("PartnerSub_Reason_SeasonalBreak", alter: "توقف موسمي مجدول"),
-                Language.get("PartnerSub_Reason_ComplianceHold", alter: "تعليق إداري مؤقت لتدقيق الأوراق")
-            ]
-        case "activate":
-            return [
-                Language.get("PartnerSub_Reason_AuditCleared", alter: "استكمال التدقيق واستئناف النشاط"),
-                Language.get("PartnerSub_Reason_PartnerResume", alter: "استئناف العمل بطلب المزود"),
-                Language.get("PartnerSub_Reason_TermsApproved", alter: "اعتماد الشروط وتفعيل الباقة")
-            ]
-        case "change_plan":
-            return [
-                Language.get("PartnerSub_Reason_UpgradeTier", alter: "ترقية الباقة لزيادة الامتيازات"),
-                Language.get("PartnerSub_Reason_VolumeGrowth", alter: "تعديل الشروط لنمو حجم الأعمال"),
-                Language.get("PartnerSub_Reason_FleetExpand", alter: "توسيع التغطية والأسطول")
-            ]
-        case "renew":
-            return [
-                Language.get("PartnerSub_Reason_RegularRenewal", alter: "تجديد دوري معتمد للاشتراك"),
-                Language.get("PartnerSub_Reason_PaymentSettled", alter: "سداد المستحقات وتمديد المدة"),
-                Language.get("PartnerSub_Reason_AnnualReup", alter: "تجديد سنوي وفق العقد")
-            ]
-        case "cancel":
-            return [
-                Language.get("PartnerSub_Reason_PartnerExit", alter: "إنهاء التعاقد بطلب الطرفين"),
-                Language.get("PartnerSub_Reason_Inactivity", alter: "إلغاء لعدم النشاط التجاري"),
-                Language.get("PartnerSub_Reason_PolicyViolation", alter: "إلغاء إداري لمخالفة اللائحة")
-            ]
-        case "create":
-            return [
-                Language.get("PartnerSub_Reason_NewOnboarding", alter: "تعيين الباقة الأولية للمزود الجديد"),
-                Language.get("PartnerSub_Reason_ApprovalActivation", alter: "تفعيل الاشتراك إثر اعتماد ملف الانضمام"),
-                Language.get("PartnerSub_Reason_ContractStart", alter: "بدء التعاقد الرسمي")
-            ]
-        default:
-            return [Language.get("PartnerSub_Reason_AdminDecision", alter: "قرار إداري معتمد")]
-        }
-    }
-    
-    private func executeCommand() {
-        guard isFormValid, !isSubmitting else { return }
-        isSubmitting = true
-        errorMessage = nil
-        
-        let trimmedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        let currentVersion = (partner?["version"] as? Int) ?? (partner?["version"] as? NSNumber)?.intValue ?? 0
-        
-        var payload: [String: Any] = [
-            "profileId": profileId,
-            "action": action,
-            "expectedVersion": currentVersion,
-            "reason": trimmedReason,
-            "idempotencyKey": UUID().uuidString.lowercased()
-        ]
-        
-        if requiresPlanSelection {
-            payload["planId"] = selectedPlanId
-            if let matchingPlan = availablePlans.first(where: { ($0["id"] as? String) == selectedPlanId }),
-               let hash = matchingPlan["planHash"] as? String {
-                payload["expectedPlanHash"] = hash
-            }
-        }
-        
-        PPProviderService.shared().executeSubscriptionCommand(payload) { result, error in
-            isSubmitting = false
-            if let error = error {
-                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                errorMessage = error.localizedDescription
-                return
-            }
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            onActionExecuted(action)
-            dismiss()
-        }
     }
 }
 
@@ -4677,6 +4086,25 @@ private struct ProviderReviewDecisionSheet: View {
     @State private var selectedTemplateIds: Set<String> = []
     @State private var structuredFindings: [[String: Any]] = []
     @State private var isSubmitting = false
+    @State private var reviewerUID = Auth.auth().currentUser?.uid ?? ""
+    @State private var notesByDecision = [String: String]()
+    @State private var lastReview: Data?
+    @State private var requestID = UUID().uuidString.lowercased()
+    @State private var retryNeeded = false
+
+    private var unavailable: String? {
+        guard PartnerReviewAccess.permits(reviewerUID) else { return Language.get("Fin_ReviewAccess", alter: nil) }
+        guard let current = viewModel.applications.first(where: { $0.applicationID == application.applicationID }),
+              current.version == application.version, current.status == application.status,
+              current.userId == application.userId, current.providerType == application.providerType,
+              PartnerReviewAccess.eligible(current) else { return Language.get("Fin_ReviewStale", alter: nil) }
+        if selectedDecision == "approved" && !PartnerReviewAccess.evidenceReady(current) {
+            return Language.get("Fin_EvidenceCheck", alter: nil)
+        }
+        return nil
+    }
+
+    private var tooLong: Bool { notesText.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count > 1000 }
     
     var body: some View {
         ZStack {
@@ -4686,7 +4114,7 @@ private struct ProviderReviewDecisionSheet: View {
                     title: Language.get("Providers_Decision_NavTitle", alter: nil),
                     isModal: true,
                     showsTopFade: false,
-                    onBack: { dismiss() }
+                    onBack: { if !isSubmitting { dismiss() } }
                 ) { EmptyView() }
 
                 ScrollView {
@@ -4709,8 +4137,8 @@ private struct ProviderReviewDecisionSheet: View {
                         VStack(spacing: 10) {
                             decisionOptionTile(
                                 id: "approved",
-                                title: Language.get("Providers_Approve_Option", alter: "اعتماد وتفعيل المزود"),
-                                subtitle: Language.get("Providers_Approve_Desc", alter: "تفعيل المتجر في التطبيق ومنح صلاحيات مزود الخدمة."),
+                                title: Language.get("Providers_Approve_Option", alter: nil),
+                                subtitle: Language.get("Providers_Approve_Desc", alter: nil),
                                 color: ProviderTheme.approved,
                                 icon: "checkmark.seal.fill"
                             )
@@ -4841,6 +4269,16 @@ private struct ProviderReviewDecisionSheet: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         
+                        if let unavailable {
+                            Text(unavailable).font(AdminType.callout).accessibilityAddTraits(.isHeader)
+                        } else if tooLong {
+                            Text(Language.get("Fin_ReviewLength", alter: nil))
+                                .font(AdminType.footnote).foregroundStyle(AdminSurface.crimson)
+                        } else if retryNeeded {
+                            Text(Language.get("Fin_ReviewRetry", alter: nil))
+                                .font(AdminType.callout).accessibilityAddTraits(.isHeader)
+                        }
+
                         // Submit Button
                         Button {
                             guard !selectedDecision.isEmpty, !isSubmitting else { return }
@@ -4864,9 +4302,10 @@ private struct ProviderReviewDecisionSheet: View {
 
                         }
                         .buttonStyle(ProviderPressStyle())
-                        .disabled(selectedDecision.isEmpty || isSubmitting)
+                        .disabled(selectedDecision.isEmpty || isSubmitting || unavailable != nil || tooLong)
                         .accessibilityIdentifier("admin.providers.confirmReview")
                     }
+                    .disabled(isSubmitting)
                     .padding(20)
                     .frame(maxWidth: 640)
                     .frame(maxWidth: .infinity)
@@ -4874,6 +4313,7 @@ private struct ProviderReviewDecisionSheet: View {
                 .scrollDismissesKeyboard(.interactively)
             }
         }
+        .interactiveDismissDisabled(isSubmitting)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .environment(\.locale, Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA"))
     }
@@ -4883,7 +4323,12 @@ private struct ProviderReviewDecisionSheet: View {
         return Button {
             UISelectionFeedbackGenerator().selectionChanged()
             withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8)) {
-                selectedDecision = id
+                if selectedDecision != id {
+                    notesByDecision[selectedDecision] = notesText
+                    notesText = notesByDecision[id] ?? ""
+                    selectedDecision = id
+                    retryNeeded = false
+                }
             }
         } label: {
             HStack(spacing: 14) {
@@ -4971,6 +4416,8 @@ private struct ProviderReviewDecisionSheet: View {
     }
     
     private func submitDecision() {
+        guard !isSubmitting, unavailable == nil, !tooLong,
+              ["approved", "under_review", "changes_requested", "rejected"].contains(selectedDecision) else { return }
         let trimmed = notesText.trimmingCharacters(in: .whitespacesAndNewlines)
         if selectedDecision == "rejected" && trimmed.isEmpty {
             PPAlertHelper.showWarning(in: nil, title: Language.get("Attention", alter: "تنبيه"), subtitle: Language.get("Providers_RejectReasonRequired", alter: "يرجى كتابة سبب الرفض لتوضيحه لمقدم الطلب."))
@@ -4981,24 +4428,28 @@ private struct ProviderReviewDecisionSheet: View {
             return
         }
         
+        let currentVersion = NSNumber(value: application.version)
+        let code = selectedDecision == "rejected" ? selectedRejectionCode : nil
+        let findings = selectedDecision == "changes_requested" && !structuredFindings.isEmpty ? structuredFindings : nil
+        let intent: [String: Any] = ["actor": reviewerUID, "applicationId": application.applicationID,
+            "version": currentVersion, "decision": selectedDecision, "notes": trimmed,
+            "code": code ?? "", "findings": findings ?? []]
+        guard let fingerprint = try? JSONSerialization.data(withJSONObject: intent, options: [.sortedKeys]) else {
+            retryNeeded = true
+            return
+        }
+        if lastReview != fingerprint {
+            requestID = UUID().uuidString.lowercased()
+            lastReview = fingerprint
+        }
+        retryNeeded = false
         isSubmitting = true
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        
-        let currentVersion = NSNumber(value: application.version > 0 ? application.version : 1)
         viewModel.submitReview(
-            appID: application.applicationID,
-            decision: selectedDecision,
-            notes: trimmed,
-            rejectionCode: selectedDecision == "rejected" ? selectedRejectionCode : nil,
-            reviewFindings: selectedDecision == "changes_requested" && !structuredFindings.isEmpty ? structuredFindings : nil,
-            expectedVersion: currentVersion
+            appID: application.applicationID, decision: selectedDecision, notes: trimmed,
+            rejectionCode: code, reviewFindings: findings, expectedVersion: currentVersion, idempotencyKey: requestID
         ) { success in
-            Task { @MainActor in
-                isSubmitting = false
-                if success {
-                    dismiss()
-                }
-            }
+            isSubmitting = false
+            if success { dismiss() } else { retryNeeded = true }
         }
     }
 }
@@ -5017,7 +4468,19 @@ private struct PPDocumentInspectionSheet: View {
     @State private var rotationAngle: Double = 0.0
     @State private var activeDecisionMode: DecisionMode? = nil
     @State private var findingText: String = ""
-    @State private var expiryDate: Date = Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date()
+    @State private var expiryDate = Date()
+    @State private var hasExpiry = false
+    @State private var reviewerUID = Auth.auth().currentUser?.uid ?? ""
+
+    private var canDecide: Bool {
+        guard PartnerReviewAccess.permits(reviewerUID), PartnerReviewAccess.eligible(application),
+              let current = viewModel.applications.first(where: { $0.applicationID == application.applicationID }),
+              current.version == documentItem.applicationVersion, current.userId == application.userId,
+              let record = current.documents[documentItem.type] as? [String: Any] else { return false }
+        return record["documentId"] as? String == documentItem.documentID &&
+            record["fileUrl"] as? String == documentItem.fileUrl &&
+            ["uploaded", "under_review", "verified"].contains(documentItem.status)
+    }
     @State private var isSubmitting = false
     @State private var errorMessage: String? = nil
     
@@ -5054,7 +4517,11 @@ private struct PPDocumentInspectionSheet: View {
                             }
                             .frame(height: max(360, bounds.size.height * 0.52))
                             documentMetadataCallout
-                            decisionActionDock
+                            if canDecide { decisionActionDock }
+                            else if !["changes_required", "rejected", "verified"].contains(documentItem.status) {
+                                Text(Language.get(PartnerReviewAccess.permits(reviewerUID) ? "Fin_ReviewStale" : "Fin_ReviewAccess", alter: nil))
+                                    .font(AdminType.footnote).padding(.horizontal)
+                            }
                         }
                         .padding(.vertical, 14)
                     }
@@ -5294,17 +4761,12 @@ private struct PPDocumentInspectionSheet: View {
                     switch mode {
                     case .verify:
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(Language.get("Providers_Doc_ExpiryTitle", alter: "تاريخ انتهاء صلاحية الترخيص (اختياري)"))
-                                .font(AdminType.caption2Bold)
-                                .foregroundStyle(AdminSurface.primaryText)
-                            DatePicker(
-                                "",
-                                selection: $expiryDate,
-                                in: Date()...,
-                                displayedComponents: .date
-                            )
-                            .datePickerStyle(.compact)
-                            .labelsHidden()
+                            Toggle(Language.get("Fin_EvidenceExpiry", alter: nil), isOn: $hasExpiry)
+                            if hasExpiry {
+                                DatePicker(Language.get("Providers_Doc_ExpiryTitle", alter: nil),
+                                           selection: $expiryDate, in: Date()..., displayedComponents: .date)
+                                    .datePickerStyle(.compact)
+                            }
                         }
                     case .requestChanges:
                         VStack(alignment: .leading, spacing: 6) {
@@ -5433,6 +4895,7 @@ private struct PPDocumentInspectionSheet: View {
                         .background(ProviderTheme.approved, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(ProviderPressStyle())
+                    .disabled(documentItem.status == "verified")
                     
                     // Request Changes
                     Button {
@@ -5467,6 +4930,7 @@ private struct PPDocumentInspectionSheet: View {
                         .background(ProviderTheme.rejected, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(ProviderPressStyle())
+                    .disabled(documentItem.status == "verified")
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 12)
@@ -5514,8 +4978,10 @@ private struct PPDocumentInspectionSheet: View {
         switch mode {
         case .verify:
             decision = "verified"
-            let formatter = ISO8601DateFormatter()
-            expiryISO = formatter.string(from: expiryDate)
+            if hasExpiry {
+                guard let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: expiryDate)) else { return }
+                expiryISO = ISO8601DateFormatter().string(from: tomorrow)
+            }
         case .requestChanges:
             decision = "changes_required"
             let cleanFinding = findingText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -5534,24 +5000,39 @@ private struct PPDocumentInspectionSheet: View {
             finding = cleanFinding
         }
         
+        guard canDecide, !isSubmitting, !application.applicationID.isEmpty else { return }
+        guard (finding?.utf16.count ?? 0) <= 1000 else {
+            errorMessage = Language.get("Fin_ReviewLength", alter: nil)
+            return
+        }
         isSubmitting = true
-        let appId = application.applicationID.isEmpty ? application.userId : application.applicationID
+        let appId = application.applicationID
+        let version = documentItem.applicationVersion
+        let documentID = documentItem.documentID
+        let type = documentItem.type
         PPProviderService.shared().reviewApplicationDocument(
             appId,
-            documentType: documentItem.type,
+            documentType: type,
+            documentID: documentID,
+            expectedVersion: NSNumber(value: version),
             decision: decision,
             finding: finding,
             expiryDate: expiryISO
         ) { result, error in
+            let confirmed = error == nil && result?["ok"] as? Bool == true &&
+                result?["applicationId"] as? String == appId && result?["documentId"] as? String == documentID &&
+                result?["documentType"] as? String == type && result?["decision"] as? String == decision &&
+                result?["version"] as? Int == version + 1
             DispatchQueue.main.async {
                 isSubmitting = false
-                if let error = error {
-                    errorMessage = error.localizedDescription
-                } else {
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    viewModel.fetch()
-                    dismiss()
+                guard PartnerReviewAccess.permits(reviewerUID) else { dismiss(); return }
+                viewModel.fetch()
+                guard confirmed else {
+                    errorMessage = Language.get("Fin_EvidenceRetry", alter: nil)
+                    return
                 }
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                dismiss()
             }
         }
     }

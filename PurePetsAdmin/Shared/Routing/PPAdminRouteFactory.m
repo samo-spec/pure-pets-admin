@@ -1,11 +1,7 @@
 #import "PPAdminRouteFactory.h"
 #import "PPDriverWorkspaceViewController.h"
 
-#import "Providers/PPProviderApplicationsViewController.h"
 #import "Providers/PPProviderPlansViewController.h"
-#import "Providers/PPProviderFeatureAccessViewController.h"
-#import "Providers/PPProviderAccountingViewController.h"
-#import "Accounting/PPAccountingViewController.h"
 #import "CategoriesSection/PPAuditLogViewController.h"
 #import "CategoriesSection/PPCategoriesViewController.h"
 #import "CategoriesSection/PPContentModerationViewController.h"
@@ -39,7 +35,7 @@
     if ([identifier isEqualToString:@"delivery"]) return [AdminDeliveryListHostingController new];
     if ([identifier isEqualToString:@"providerApplications"]) return [PPProviderApplicationsHostingController new];
     if ([identifier isEqualToString:@"providerPlans"]) return [PPProviderPlansViewController new];
-    if ([identifier isEqualToString:@"providerFeatures"]) return [PPProviderFeatureAccessViewController new];
+    if ([identifier isEqualToString:@"providerFeatures"]) return [PPProviderFeaturesHostingController new];
     if ([identifier isEqualToString:@"providerAccounting"]) return [AdminProviderAccountingHostingController new];
     if ([identifier isEqualToString:@"pos"]) return [AdminPOSFastSellHostingController new];
     if ([identifier isEqualToString:@"posHistory"]) return [AdminPOSHistoryHostingController new];

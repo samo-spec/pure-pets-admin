@@ -5,12 +5,23 @@ orders=(root/'Features/Fulfillment/FulfillmentListView.swift').read_text()
 pickup=(root/'Fulfillment/PPDeliveryPickupStoreSheet.swift').read_text()
 # Presentation-only source checks, not runtime certification.
 main=finance.split('struct AdminAccountingView: View',1)[1].split('struct AdminAddExpenseSheet:',1)[0]
-for term in ['heroBalancePrism','periodSelectorMatrix','categoryWaterfallCard','modeSegmentedControl','ledgerContentView','financeEvidenceAvailable ? value : "—"','viewModel.inspectingTransaction = txn']:
+statement=(root/'Accounting/LedgerStatement.swift').read_text()
+service=(root/'Accounting/PPAccountingService.swift').read_text()
+for term in ['LedgerAmount(value:', 'scopeControls(scope)', 'model.select(next)', 'LedgerMode.allCases',
+             'register(proxy, wide)', 'show(.expenses, proxy, wide, filter: group.id)',
+             'model.sheet = .details(entry, scope)', 'data.net == nil', 'ledgerText("Retry")']:
     assert term in main,term
 assert 'metricQuadrantGrid' not in main
-expense=finance.split('struct AdminAddExpenseSheet:',1)[1].split('struct AdminExpenseDetailSheet:',1)[0]
-for term in ['AccountingCategoryConfig.allCategories','amt.isFinite, amt > 0','viewModel.addExpense(amount: amt, category: selectedCategory, description: descriptionText)','interactiveDismissDisabled(isSubmitting)']:
+expense=finance.split('struct AdminAddExpenseSheet:',1)[1].split('struct LedgerReceipt:',1)[0]
+for term in ['LedgerCategory.choices', 'LedgerFormat.amount(amount)', 'model.record(amount: parsed, category: category',
+             'lastSubmission != draft', 'interactiveDismissDisabled(saving || edited)', 'failure = error.localizedDescription']:
     assert term in expense,term
+for term in ['amount.isFinite, amount > 0', 'expectedBranchID: target.branch', 'idempotencyKey: key',
+             'income = dashboard.income', 'cost = dashboard.expenses', 'guard let income, let cost else { return nil }']:
+    assert term in statement,term
+for term in ['createAccountingDocument','voidAccountingDocument','getAccountingWorkspace',
+             'expectedBranchID == branch', 'requestID == book.requestID','staff.hasPermission(permission, inBranch: branch)']:
+    assert term in service,term
 card=orders.split('private struct FulfillmentHeroCard:',1)[1].split('// MARK: - Subviews: Fulfillment Order Dossier',1)[0]
 for term in ['record.nextQuickAction','onQuickAdvance(action.targetStatus)','disabled(actionsDisabled)','onOverride','onTapCard','record.items.prefix(4)','UIPasteboard.general.string = record.parentOrderNumber','dynamicTypeSize.isAccessibilitySize']:
     assert term in card,term

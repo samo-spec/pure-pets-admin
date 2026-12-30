@@ -11,8 +11,13 @@ class TouchGeometry(unittest.TestCase):
         s = (ROOT / "PPProviderPlansViewController.m").read_text()
         self.assertIn("addPlanButton.heightAnchor constraintEqualToConstant:44.0", s)
     def test_feature_rail_and_refresh(self):
-        s = (ROOT / "PPProviderFeatureAccessViewController.m").read_text()
-        for target in ("_chipsScrollView.heightAnchor constraintEqualToConstant:44.0", "chip.heightAnchor constraintEqualToConstant:44.0", "refreshNavButton.widthAnchor constraintEqualToConstant:44.0", "refreshNavButton.heightAnchor constraintEqualToConstant:44.0"):
-            self.assertIn(target, s)
+        source = (ROOT.parent / "Features/Providers/ProvidersView.swift").read_text()
+        editor = source.split("public struct AdminProviderFeaturesView: View",1)[1]
+        refresh = editor.split("private var searchAndControlHorizon",1)[1].split("private var sectorCarouselBar",1)[0]
+        self.assertIn(".frame(width: 44, height: 44)",refresh)
+        self.assertIn(".disabled(viewModel.isLoading || viewModel.isRefreshing)",refresh)
+        rail = editor.split("private var sectorCarouselBar",1)[1].split("private func",1)[0]
+        self.assertGreaterEqual(rail.count(".frame(minHeight: 44)"),2)
+        self.assertIn(".isSelected",rail)
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,44 @@ import FirebaseAuth
 import FirebaseFunctions
 import UniformTypeIdentifiers
 
+// Keep the untyped Firebase dictionary inside the service callback. Decode
+// a frozen JSON value on the main actor before checking the current session.
+@MainActor
+private func requestPartnerLedger(
+    _ operation: String,
+    parameters: [String: Any],
+    completion: @escaping @MainActor @Sendable ([String: Any]?, Error?) -> Void
+) {
+    PPProviderService.shared().accounting(operation, parameters: parameters) { reply, error in
+        deliverPartnerReply(reply, error, completion: completion)
+    }
+}
+
+nonisolated func deliverPartnerReply(
+    _ reply: [String: Any]?,
+    _ error: Error?,
+    completion: @escaping @MainActor @Sendable ([String: Any]?, Error?) -> Void
+) {
+    let encoded: Result<Data, Error> = Result {
+        if let error { throw error }
+        guard let reply, JSONSerialization.isValidJSONObject(reply) else {
+            throw URLError(.cannotParseResponse)
+        }
+        return try JSONSerialization.data(withJSONObject: reply)
+    }
+    Task { @MainActor in
+        do {
+            let data = try encoded.get()
+            guard let response = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw URLError(.cannotParseResponse)
+            }
+            completion(response, nil)
+        } catch {
+            completion(nil, error)
+        }
+    }
+}
+
 // MARK: - Models
 
 public struct ProviderLedgerSummary: Sendable {
@@ -62,6 +100,39 @@ public struct ProviderLedgerSummary: Sendable {
             voidedPlatformShare: voidedPlatformShare,
             count: rowCount
         )
+    }
+}
+
+// Validate the server projection before rendering or selecting an entry.
+// Refund adjustments have a signed amount and always retain their source sale.
+enum PartnerLedgerContract {
+    static func amount(_ raw: Any?) -> Decimal? {
+        guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
+              n.doubleValue.isFinite else { return nil }
+        return Decimal(string: n.stringValue, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    static func eligible(_ row: [String: Any], provider: String) -> Bool {
+        guard row["providerID"] as? String == provider, row["immutable"] as? Bool == true,
+              let profile = row["profileId"] as? String, !profile.isEmpty,
+              let id = row["id"] as? String, !id.isEmpty, row["ledgerId"] as? String == id,
+              let code = row["currency"] as? String, !code.isEmpty,
+              let kind = row["ledgerType"] as? String, ["provider_refund", "provider_sale_commission"].contains(kind),
+              let status = row["status"] as? String, ["pending", "settled", "voided"].contains(status),
+              let rate = amount(row["commissionRatePercent"]), rate >= 0, rate <= 100,
+              let gross = amount(row["grossSaleAmount"]), let commission = amount(row["platformCommissionAmount"]),
+              let net = amount(row["providerNetAmount"]), gross == commission + net,
+              let lines = row["commissionLines"] as? [[String: Any]], !lines.isEmpty,
+              lines.count <= 500, lines.allSatisfy({ entry in
+                  guard let bps = entry["rateBps"] as? Int, (0...10_000).contains(bps),
+                        let key = entry["itemId"] as? String, !key.isEmpty else { return false }
+                  return true
+              }) else { return false }
+        if kind == "provider_refund" {
+            let source = row["refundOf"] as? String ?? ""
+            return !source.isEmpty && gross < 0 && commission <= 0 && net <= 0
+        }
+        return gross > 0 && commission >= 0 && net >= 0
     }
 }
 
@@ -267,8 +338,9 @@ public final class ProviderAccountingViewModel: ObservableObject {
         if !term.isEmpty { query["search"] = term }
         isLoadingProviderDirectory = true
         providerDirectoryError = nil
-        PPProviderService.shared().accounting("getAdminProviderBalancesDirectory", parameters: query) { [weak self] result, error in
-            guard let self, generation == self.directoryGeneration else { return }
+        requestPartnerLedger("getAdminProviderBalancesDirectory", parameters: query) { @MainActor [weak self] result, error in
+            guard let self else { return }
+            guard generation == self.directoryGeneration else { return }
             self.isLoadingProviderDirectory = false
             guard self.authorized else { self.resetForAccessLoss(); return }
             if let failure = error as NSError? {
@@ -405,7 +477,7 @@ public final class ProviderAccountingViewModel: ObservableObject {
             query["fromDate"] = formatter.string(from: from)
             query["toDate"] = formatter.string(from: until.addingTimeInterval(-0.001))
         }
-        PPProviderService.shared().accounting("getProviderCommissionReport", parameters: query) { [weak self] result, error in
+        requestPartnerLedger("getProviderCommissionReport", parameters: query) { @MainActor [weak self] result, error in
             guard let self else { return }
             guard requestGeneration == self.ledgerRequestGeneration else { return }
             self.isLoading = false
@@ -416,8 +488,7 @@ public final class ProviderAccountingViewModel: ObservableObject {
                 self.errorMessage = fin("Failure")
                 return
             }
-            // Older report endpoints do not apply profile filters. Never display
-            // a provider-wide total as the balance of the selected profile.
+            // A report without a profile is a read-only overview. A payout always needs one profile.
             let payouts = result?["settlements"] as? [[String: Any]]
             if let profile = self.accountProfile {
                 let matches: ([String: Any]) -> Bool = { row in
@@ -430,10 +501,13 @@ public final class ProviderAccountingViewModel: ObservableObject {
                     return
                 }
             }
-            guard rows.allSatisfy({ row in
-                let owner = (row["providerID"] ?? row["providerId"]) as? String
-                return (owner == nil || owner == cleanID) && !(row["currency"] as? String ?? "").isEmpty
-            }) else { self.errorMessage = fin("Failure"); return }
+            guard result?["ok"] as? Bool == true, result?["contractVersion"] as? Int == 1,
+                  result?["providerID"] as? String == cleanID,
+                  Set(rows.compactMap { $0["id"] as? String }).count == rows.count,
+                  rows.allSatisfy({ PartnerLedgerContract.eligible($0, provider: cleanID) }),
+                  let confirmedPayouts = payouts,
+                  confirmedPayouts.allSatisfy({ ProviderPayoutRecord($0, provider: cleanID, profile: self.selectedProfile) != nil })
+            else { self.errorMessage = fin("Failure"); return }
             self.sourceRows = rows.map { PPProviderCommissionRecord(dictionary: $0) }
             self.sourceTotals = totals
             self.settlements = (payouts ?? []).compactMap {
@@ -676,7 +750,7 @@ public struct AdminProviderAccountingView: View {
         .sheet(isPresented: $showingDocuments) { PPPartnerFile(initialID: viewModel.selectedProfile) }
         .sheet(isPresented: $showingRange) { rangeSheet.environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight) }
         .sheet(item: $exported) { AdminLedgerShare(export: $0) }
-        .onChange(of: phase) { if $0 == .active && !showingSettlement { viewModel.refreshCurrent() } }
+        .onChange(of: phase) { _, state in if state == .active && !showingSettlement { viewModel.refreshCurrent() } }
         .sheet(isPresented: $isProviderPickerPresented) {
             providerPickerSheet
                 .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
@@ -752,7 +826,15 @@ public struct AdminProviderAccountingView: View {
     }
 
     @ViewBuilder private var recordTransferAction: some View {
-        if viewModel.canPay && !pendingRows.isEmpty {
+        if viewModel.canPay && !pendingRows.isEmpty && viewModel.selectedProfile.isEmpty {
+            Button(fin("RulesPickBusiness"), action: showProviderPicker)
+                .frame(minHeight: 44)
+        } else if viewModel.canPay && !pendingRows.isEmpty && viewModel.range != "All" {
+            Button(fin("RulesShowAll")) {
+                viewModel.range = "All"
+                viewModel.refreshCurrent()
+            }.frame(minHeight: 44)
+        } else if viewModel.canPay && !pendingRows.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text(fin("RecordedOnly"))
                     .font(.subheadline)
@@ -1649,7 +1731,7 @@ public struct AdminProviderAccountingView: View {
     private func auditedLedgerCard(record: PPProviderCommissionRecord) -> some View {
         let isExpanded = viewModel.expandedRecordIDs.contains(record.recordID)
         let statusColor = statusColorFor(record.status)
-        let statusTitle = statusTitleFor(record.status)
+        let statusTitle = (record.ledgerType == "provider_refund" ? fin("RulesRefund") + " · " : "") + statusTitleFor(record.status)
 
         return VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
@@ -1678,7 +1760,7 @@ public struct AdminProviderAccountingView: View {
                 }
                 Divider()
                 LedgerValueLine(title: fin("Gross"), value: viewModel.formatMoney(record.grossSaleAmount, currency: record.currency))
-                LedgerValueLine(title: fin("Commission") + " · " + String(format: "%.2f%%", record.commissionRate * 100),
+                LedgerValueLine(title: fin(record.blended ? "RulesBlended" : "Commission") + " · " + String(format: "%.2f%%", record.commissionRate * 100),
                                 value: viewModel.formatMoney(record.platformCommissionAmount, currency: record.currency))
                 LedgerValueLine(title: fin("Net"), value: viewModel.formatMoney(record.providerNetAmount, currency: record.currency))
             }
@@ -1703,10 +1785,18 @@ public struct AdminProviderAccountingView: View {
                             )
                         }
 
-                        auditInfoRow(
-                            label: Language.get("Rate", alter: "نسبة الاقتطاع:"),
-                            value: String(format: "%.2f%%", record.commissionRate * 100)
-                        )
+                        auditInfoRow(label: fin("RulesVersion"), value: String(record.rulesVersion))
+                        if !record.refundOf.isEmpty {
+                            auditInfoRow(label: fin("RulesOriginal"), value: record.refundOf)
+                        }
+                        ForEach(record.commissionLines.indices, id: \.self) { index in
+                            let line = record.commissionLines[index]
+                            if let key = line["itemId"] as? String, let rate = line["rateBps"] as? Int {
+                                let kind = (line["kind"] as? String) == "service" ? "RulesServiceID" : "RulesProductID"
+                                auditInfoRow(label: fin(kind) + " · \u{2068}\(key)\u{2069}",
+                                             value: PartnerCommissionTerms.percent(rate) + "%")
+                            }
+                        }
                     }
                     .padding(.horizontal, 14)
                     .padding(.top, 4)
@@ -2050,16 +2140,23 @@ private struct AdminSettlementSheet: View {
     @State private var frozen: [String: Any]?
     @State private var error: String?
 
+    private var refunds: Set<String> {
+        Set(candidates.filter { $0.ledgerType == "provider_refund" }.map(\.recordID))
+    }
+    private var saleIDs: [String] {
+        candidates.filter { $0.ledgerType == "provider_sale_commission" }.map(\.recordID)
+    }
     private var amount: Decimal {
         candidates.filter { chosen.contains($0.recordID) }.reduce(Decimal.zero) {
-            $0 + NSNumber(value: $1.providerNetAmount).decimalValue
+            $0 + (PartnerLedgerContract.amount($1.providerNetAmount) ?? .zero)
         }
     }
     private var total: String { model.formatMoney(NSDecimalNumber(decimal: amount).doubleValue, currency: currency) }
     private var fields: ProviderTransferFields { ProviderTransferFields(reference: reference, notes: notes) }
     private var valid: Bool {
         !reading && !saving && !chosen.isEmpty && chosen.count <= 200 && amount > 0 &&
-        fields.valid &&
+        fields.valid && !profile.isEmpty && refunds.isSubset(of: chosen) &&
+        candidates.allSatisfy { $0.profileID == profile && $0.currency == currency && $0.providerID == provider } &&
         model.canPay && model.currentProviderID == provider && model.currency == currency && model.selectedProfile == profile
     }
     private var selectedBreakdown: some View {
@@ -2096,6 +2193,9 @@ private struct AdminSettlementSheet: View {
                     .foregroundStyle(selected ? AdminSurface.primary : AdminSurface.secondaryText)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
+                    if row.ledgerType == "provider_refund" {
+                        Label(fin("RulesRefund"), systemImage: "lock").font(.subheadline)
+                    }
                     Text(row.orderID.isEmpty ? fin("Sale") : row.orderID)
                         .font(.headline)
                     Text(model.formatDate(row.createdAt)).font(.subheadline).foregroundStyle(.secondary)
@@ -2107,6 +2207,7 @@ private struct AdminSettlementSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(row.ledgerType == "provider_refund")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -2134,15 +2235,19 @@ private struct AdminSettlementSheet: View {
                     if reading { ProgressView().accessibilityLabel(fin("Attach")) }
                 }.privacySensitive()
                 Section(fin("Pending")) {
-                    Button(chosen.isEmpty ? fin("Select") : fin("Clear")) {
-                        chosen = chosen.isEmpty ? Set(candidates.prefix(200).map(\.recordID)) : []
+                    if !refunds.isEmpty {
+                        Text(fin("RulesRefundHint")).font(AdminType.footnote)
                     }
+                    Button(chosen == refunds ? fin("Select") : fin("Clear")) {
+                        chosen = chosen == refunds ? refunds.union(saleIDs.prefix(max(0, 200 - refunds.count))) : refunds
+                    }.disabled(refunds.count >= 200 || saleIDs.isEmpty)
                     if candidates.count > 200 { Text(fin("Limit")).font(.footnote) }
                     ForEach(candidates, id: \.recordID) { row in
                         saleSelection(row)
                     }
                 }
             }
+            .onAppear { chosen.formUnion(refunds) }
             .disabled(saving || frozen != nil || reading)
             .safeAreaInset(edge: .bottom) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -2192,10 +2297,15 @@ private struct AdminSettlementSheet: View {
                     receipt = parsed.0; mime = parsed.1
                 }
             }
-            .onChange(of: phase) { state in
-                if state == .background {
+            .onChange(of: phase) { _, state in
+                // Keep a sent request intact until the same actor receives a verified result.
+                if state == .background && !saving && frozen == nil {
+                    receipt = nil; mime = ""; reference = ""; notes = ""
+                    model.refreshCurrent()
+                    dismiss()
+                } else if state == .active && !model.canPay {
                     receipt = nil; mime = ""; reference = ""; notes = ""; frozen = nil
-                    if !saving { model.refreshCurrent(); dismiss() }
+                    dismiss()
                 }
             }
         }
@@ -2226,7 +2336,7 @@ private struct AdminSettlementSheet: View {
         if let receipt { request["receiptContentType"] = mime; request["receiptBase64"] = receipt.base64EncodedString() }
         if let frozen { request = frozen } else { frozen = request }
         saving = true; error = nil
-        PPProviderService.shared().accounting("createProviderSettlementBatch", parameters: request) { result, failure in
+        requestPartnerLedger("createProviderSettlementBatch", parameters: request) { @MainActor result, failure in
             saving = false
             guard model.canPay else { dismiss(); return }
             if let problem = failure as NSError?,
@@ -2251,7 +2361,13 @@ private struct AdminSettlementSheet: View {
                 }
             }
             guard failure == nil, result?["ok"] as? Bool == true,
-                  let id = result?["settlementId"] as? String, !id.isEmpty else {
+                  let id = result?["settlementId"] as? String, !id.isEmpty,
+                  let entry = result?["settlement"] as? [String: Any],
+                  let confirmed = ProviderPayoutRecord(entry, provider: provider, profile: profile),
+                  confirmed.id == id, confirmed.currency == currency, confirmed.entryCount == chosen.count,
+                  confirmed.reference == fields.reference, confirmed.method == method,
+                  PartnerLedgerContract.amount(confirmed.net) == amount,
+                  let ids = entry["ledgerEntryIds"] as? [String], ids.count == chosen.count, Set(ids) == chosen else {
                 // An uncertain outcome must retain the exact key, selection, receipt and amount.
                 error = fin("Uncertain")
                 return
@@ -2265,8 +2381,481 @@ private struct AdminSettlementSheet: View {
     }
 }
 
+// MARK: - Partner commissions. Amounts on this boundary are integer basis points.
+
+struct PartnerCommissionTerms: Equatable, Sendable {
+    let version: Int
+    let defaultBps: Int?
+    let products: [String: Int]
+    let services: [String: Int]
+
+    static func percent(_ bps: Int) -> String {
+        let whole = String(bps / 100)
+        let hundredths = bps % 100
+        guard hundredths != 0 else { return whole }
+        return whole + "." + (hundredths.isMultiple(of: 10)
+            ? String(hundredths / 10) : String(format: "%02d", hundredths))
+    }
+
+    // Do not use a binary floating point conversion or a formatter that accepts a numeric prefix.
+    static func bps(_ input: String) -> Int? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        var whole = 0, fraction = 0, places = 0, digits = 0
+        var decimal = false
+        for scalar in text.unicodeScalars {
+            let digit: Int
+            switch scalar.value {
+            case 48...57: digit = Int(scalar.value) - 48
+            case 0x660...0x669: digit = Int(scalar.value) - 0x660
+            case 0x6F0...0x6F9: digit = Int(scalar.value) - 0x6F0
+            case 46, 44, 0x66B:
+                guard !decimal, digits > 0 else { return nil }
+                decimal = true
+                continue
+            default: return nil
+            }
+            if decimal {
+                places += 1
+                guard places <= 2 else { return nil }
+                fraction = fraction * 10 + digit
+            } else {
+                digits += 1
+                guard digits <= 3 else { return nil }
+                whole = whole * 10 + digit
+            }
+        }
+        guard digits > 0, !decimal || places > 0 else { return nil }
+        let result = whole * 100 + (places == 1 ? fraction * 10 : fraction)
+        return result <= 10_000 ? result : nil
+    }
+
+    static func validID(_ id: String) -> Bool {
+        (1...128).contains(id.utf16.count) && id == id.trimmingCharacters(in: .whitespacesAndNewlines)
+            && ![".", "..", "__proto__", "constructor", "prototype"].contains(id)
+            && !(id.utf16.count >= 4 && id.hasPrefix("__") && id.hasSuffix("__"))
+            && !id.contains("/") && !id.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+    }
+
+    static func decode(_ raw: Any?) -> Self? {
+        func number(_ value: Any?, upper: Int = 10_000) -> Int? {
+            guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
+                  n.doubleValue.isFinite, (0...upper).contains(n.intValue),
+                  n.doubleValue == Double(n.intValue) else { return nil }
+            return n.intValue
+        }
+        func map(_ value: Any?) -> [String: Int]? {
+            guard let dict = value as? [String: Any], dict.count <= 50 else { return nil }
+            var result = [String: Int]()
+            for (key, rawRate) in dict {
+                guard validID(key), let rate = number(rawRate) else { return nil }
+                result[key] = rate
+            }
+            return result
+        }
+        guard let data = raw as? [String: Any],
+              let version = number(data["version"], upper: 9_007_199_254_740_990),
+              let products = map(data["products"]), let services = map(data["services"]),
+              data["defaultBps"] is NSNull || number(data["defaultBps"]) != nil else { return nil }
+        return Self(version: version, defaultBps: number(data["defaultBps"]), products: products, services: services)
+    }
+
+    func command(profile: String, reason: String, commandID: String) -> [String: Any] {
+        var payload: [String: Any] = ["profileId": profile, "expectedVersion": version,
+            "commandId": commandID, "reason": reason, "products": products, "services": services,
+            "defaultBps": NSNull()]
+        if let defaultBps { payload["defaultBps"] = defaultBps }
+        return payload
+    }
+
+    func confirms(_ saved: Self) -> Bool {
+        saved.version == version + 1 && saved.defaultBps == defaultBps &&
+        saved.products == products && saved.services == services
+    }
+}
+
+struct PartnerCommissionLine: Identifiable, Equatable {
+    let id = UUID()
+    var key = ""
+    var rate = ""
+
+    static func lines(_ map: [String: Int]) -> [Self] {
+        map.sorted { $0.key < $1.key }.map { Self(key: $0.key, rate: PartnerCommissionTerms.percent($0.value)) }
+    }
+
+    static func values(_ lines: [Self]) -> [String: Int]? {
+        guard lines.count <= 50 else { return nil }
+        var result = [String: Int]()
+        for row in lines {
+            guard PartnerCommissionTerms.validID(row.key), result[row.key] == nil,
+                  let bps = PartnerCommissionTerms.bps(row.rate) else { return nil }
+            result[row.key] = bps
+        }
+        return result
+    }
+}
+
+@MainActor
+private struct PartnerCommissionEditor: View {
+    typealias Terms = PartnerCommissionTerms
+    typealias Line = PartnerCommissionLine
+
+    let profile: String
+    let actor: String
+    let partnerName: String
+    let providerType: String
+    let terms: Terms
+    let planBps: Int?
+    let refresh: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var authListener: AuthStateDidChangeListenerHandle?
+    @State private var inherits: Bool
+    @State private var rate: String
+    @State private var products: [Line]
+    @State private var services: [Line]
+    @State private var reason = ""
+    @State private var verifying = false
+    @State private var frozenID: String?
+    @State private var saving = false
+    @State private var error: String?
+    @State private var conflict = false
+    @State private var saved = false
+    @State private var discard = false
+    @AccessibilityFocusState private var announce: Bool
+
+    init(profile: String, actor: String, partnerName: String, providerType: String, terms: Terms, planBps: Int?, refresh: @escaping () -> Void) {
+        self.profile = profile
+        self.actor = actor
+        self.partnerName = partnerName
+        self.providerType = providerType
+        self.terms = terms
+        self.planBps = planBps
+        self.refresh = refresh
+        _inherits = State(initialValue: terms.defaultBps == nil)
+        _rate = State(initialValue: terms.defaultBps.map(Terms.percent) ?? "")
+        _products = State(initialValue: Line.lines(terms.products))
+        _services = State(initialValue: Line.lines(terms.services))
+    }
+
+    private var draft: Terms? {
+        guard inherits || Terms.bps(rate) != nil, let items = Line.values(products),
+              let jobs = Line.values(services) else { return nil }
+        return Terms(version: terms.version, defaultBps: inherits ? nil : Terms.bps(rate), products: items, services: jobs)
+    }
+    private var trimmed: String { reason.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var dirty: Bool { draft != terms || !trimmed.isEmpty }
+    private var canSubmit: Bool {
+        draft != nil && draft != terms && (3...500).contains(trimmed.utf16.count)
+            && !trimmed.unicodeScalars.contains { $0.value < 32 } && !saving && !conflict && !saved
+    }
+    private var authorized: Bool {
+        Auth.auth().currentUser?.uid == actor && PPProviderService.canManagePartnerPayments
+    }
+    private func text(_ value: Int?) -> String {
+        guard let value else {
+            guard let planBps else { return fin("RulesPlan") }
+            return fin("RulesPlan") + " · \u{2066}\(Terms.percent(planBps))%\u{2069}"
+        }
+        return "\u{2066}\(Terms.percent(value))%\u{2069}"
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(verbatim: partnerName).font(AdminType.title3).accessibilityAddTraits(.isHeader)
+                    if partnerName != profile {
+                        Text(verbatim: "\u{2068}\(profile)\u{2069}").font(AdminType.footnote)
+                            .foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    Text(fin("RulesPolicy")).font(AdminType.callout).fixedSize(horizontal: false, vertical: true)
+                }
+                if saved {
+                    Section {
+                        Label(fin("RulesSaved"), systemImage: "checkmark.circle")
+                            .accessibilityFocused($announce)
+                    }
+                } else if verifying, let draft {
+                    comparison(draft)
+                } else {
+                    fields
+                }
+            }
+            .id(saved ? "saved" : verifying ? "review" : "edit")
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) { if !saved { actionBar } }
+            .navigationTitle(fin(verifying && !saved ? "RulesReview" : "RulesTitle"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(fin("Close")) {
+                        if saved || !dirty || conflict { close() } else { discard = true }
+                    }.disabled(saving)
+                }
+                if verifying && !saved && frozenID == nil && !conflict {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(fin("RulesEdit")) { verifying = false; error = nil }.disabled(saving)
+                    }
+                }
+            }
+            .confirmationDialog(fin(frozenID == nil ? "RulesDiscard" : "RulesUncertain"),
+                                isPresented: $discard, titleVisibility: .visible) {
+                Button(fin(frozenID == nil ? "RulesDiscardAction" : "RulesLeave"), role: .destructive) { close() }
+            }
+        }
+        .privacySensitive()
+        .tint(AdminSurface.primary)
+        .interactiveDismissDisabled(!saved && (dirty || saving))
+        .onAppear {
+            guard authorized else { close(); return }
+            authListener = Auth.auth().addStateDidChangeListener { _, user in
+                let uid = user?.uid
+                Task { @MainActor in if uid != actor { close() } }
+            }
+        }
+        .onDisappear {
+            if let authListener { Auth.auth().removeStateDidChangeListener(authListener) }
+            authListener = nil
+        }
+        .onChange(of: scene) { _, phase in if phase == .active && !authorized { close() } }
+    }
+
+    @ViewBuilder private var fields: some View {
+        Section {
+            Toggle(text(nil), isOn: $inherits)
+            if !inherits { input($rate) }
+        } header: { Text(fin("RulesDefault")) }
+          footer: { Text(fin("RulesPercentHint")) }
+        if ["marketplace", "pharmacy"].contains(providerType) || !terms.products.isEmpty {
+            overrides($products, title: fin("RulesProducts"), add: fin("RulesAddProduct"), keyLabel: fin("RulesProductID"))
+        }
+        if providerType == "service" || !terms.services.isEmpty {
+            overrides($services, title: fin("RulesServices"), add: fin("RulesAddService"), keyLabel: fin("RulesServiceID"))
+        }
+        Section {
+            TextField(fin("RulesReason"), text: $reason, axis: .vertical).lineLimit(2...6)
+                .onChange(of: reason) { _, value in
+                    let clean = value.unicodeScalars.map { $0.value < 32 ? " " : String($0) }.joined()
+                    if clean != value { reason = clean }
+                }
+        } footer: {
+            Text(fin("RulesReasonHint") + " · \u{2066}\(trimmed.utf16.count)/500\u{2069}")
+                .foregroundStyle(trimmed.utf16.count > 500 ? AdminSurface.crimson : AdminSurface.secondaryText)
+        }
+    }
+
+    private func input(_ field: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            TextField(fin("RulesRate"), text: field).keyboardType(.decimalPad)
+                .accessibilityLabel(fin("RulesRate")).frame(minHeight: 44)
+            if let bps = Terms.bps(field.wrappedValue) {
+                Text(fin("RulesPlatform") + " " + text(bps) + " · " + fin("RulesPartner") + " " + text(10_000 - bps))
+                    .font(AdminType.footnote).foregroundStyle(.secondary)
+            } else if !field.wrappedValue.isEmpty {
+                Text(fin("RulesPercentHint")).font(AdminType.footnote).foregroundStyle(AdminSurface.crimson)
+            }
+        }
+    }
+
+    private func overrides(_ rows: Binding<[Line]>, title: String, add: String, keyLabel: String) -> some View {
+        let counts = Dictionary(grouping: rows.wrappedValue, by: \.key).mapValues(\.count)
+        return Section {
+            ForEach(rows) { row in
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField(keyLabel, text: row.key).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .accessibilityLabel(keyLabel).frame(minHeight: 44)
+                    if !row.wrappedValue.key.isEmpty && (!Terms.validID(row.wrappedValue.key) || counts[row.wrappedValue.key] != 1) {
+                        Text(fin("RulesIDHint")).font(AdminType.footnote).foregroundStyle(AdminSurface.crimson)
+                    }
+                    input(row.rate)
+                    Button(fin("RulesRemove"), role: .destructive) {
+                        let id = row.wrappedValue.id
+                        rows.wrappedValue.removeAll { $0.id == id }
+                    }
+                    .accessibilityLabel(fin("RulesRemove") + " " + keyLabel + " " + row.wrappedValue.key)
+                    .buttonStyle(.borderless).frame(minHeight: 44)
+                }
+            }
+            Button(add) { rows.wrappedValue.append(Line()) }
+                .frame(minHeight: 44).disabled(rows.wrappedValue.count >= 50)
+        } header: { Text(title + " · \u{2066}\(rows.wrappedValue.count)/50\u{2069}") }
+    }
+
+    private func change(_ title: String, before: String, after: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(verbatim: title).font(AdminType.headline)
+            Text(fin("RulesBefore") + " " + before).foregroundStyle(.secondary)
+            Text(fin("RulesAfter") + " " + after).font(AdminType.body)
+        }.fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func changes(_ title: String, from old: [String: Int], to next: [String: Int]) -> some View {
+        let keys = Set(old.keys).union(next.keys).filter { old[$0] != next[$0] }.sorted()
+        if !keys.isEmpty {
+            Section(title) {
+                ForEach(keys, id: \.self) { key in
+                    change("\u{2068}\(key)\u{2069}",
+                           before: old[key] == nil ? fin("RulesInherited") : text(old[key]),
+                           after: next[key] == nil ? fin("RulesInherited") : text(next[key]))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func comparison(_ draft: Terms) -> some View {
+        Section {
+            change(fin("RulesDefault"), before: text(terms.defaultBps), after: text(draft.defaultBps))
+        }
+        changes(fin("RulesProducts"), from: terms.products, to: draft.products)
+        changes(fin("RulesServices"), from: terms.services, to: draft.services)
+        Section(fin("RulesReason")) { Text(verbatim: trimmed) }
+    }
+
+    private var actionBar: some View {
+        VStack(spacing: 8) {
+            if let error {
+                Text(verbatim: error).font(AdminType.footnote).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityFocused($announce)
+            }
+            if saving {
+                ProgressView(fin("RulesSaving")).frame(minHeight: 48)
+            } else {
+                Button {
+                    if conflict { close() }
+                    else if verifying { submit() }
+                    else { error = nil; verifying = true }
+                } label: {
+                    Text(fin(conflict ? "RulesRefresh" : frozenID != nil ? "RulesRetry" : verifying ? "RulesSave" : "RulesReview"))
+                        .font(AdminType.headline).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .accessibilityIdentifier("admin.partner.commission.primary")
+                .buttonStyle(.borderedProminent).disabled(!conflict && !canSubmit)
+            }
+        }.padding(.horizontal, 16).padding(.vertical, 8).background(AdminSurface.surface)
+    }
+
+    private func close() {
+        if !saved { refresh() }
+        dismiss()
+    }
+
+    private func submit() {
+        guard authorized else { close(); return }
+        guard verifying, canSubmit, let draft else { return }
+        let id = frozenID ?? UUID().uuidString.lowercased()
+        frozenID = id
+        saving = true
+        error = nil
+        let payload = draft.command(profile: profile, reason: trimmed, commandID: id)
+        PPProviderService.shared().saveCommissionRules(payload, actorUID: actor) { result, failure in
+            let accepted = failure == nil && result?["ok"] as? Bool == true &&
+                Terms.decode(result?["commissionRules"]).map { confirmed in draft.confirms(confirmed) } == true
+            let problem = failure as NSError?
+            DispatchQueue.main.async {
+                guard frozenID == id else { return }
+                saving = false
+                guard authorized else { close(); return }
+                if let failure = problem, failure.domain == FunctionsErrorDomain {
+                    switch failure.code {
+                    case FunctionsErrorCode.permissionDenied.rawValue, FunctionsErrorCode.unauthenticated.rawValue:
+                        close()
+                        return
+                    case FunctionsErrorCode.aborted.rawValue, FunctionsErrorCode.alreadyExists.rawValue,
+                         FunctionsErrorCode.failedPrecondition.rawValue, FunctionsErrorCode.notFound.rawValue:
+                        conflict = true
+                        error = fin("RulesConflict")
+                        announce = true
+                        return
+                    case FunctionsErrorCode.invalidArgument.rawValue:
+                        frozenID = nil
+                        verifying = false
+                        error = fin("RulesInvalid")
+                        announce = true
+                        return
+                    default: break
+                    }
+                }
+                guard accepted else {
+                    error = fin("RulesUncertain")
+                    announce = true
+                    return
+                }
+                frozenID = nil
+                refresh()
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { saved = true }
+                announce = true
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
+        }
+    }
+}
+
+enum PartnerTermPayment {
+    /// A malformed paid term must not become a free term.
+    static func due(action: String, plan: [String: Any]) -> Decimal? {
+        guard ["create", "change_plan", "renew"].contains(action) else { return .zero }
+        if plan["costType"] as? String == "percentage" { return .zero }
+        guard plan["costType"] as? String == "price",
+              let price = PartnerLedgerContract.amount(plan["priceAmount"]),
+              price >= 0, price <= 1_000_000_000,
+              let currency = plan["currency"] as? String, currency.utf8.count == 3,
+              currency.utf8.allSatisfy({ (65...90).contains($0) }) else { return nil }
+        return price
+    }
+}
+
 @objc(PPFinanceNavigation)
 final class PPFinanceNavigation: NSObject {
+    @MainActor @objc(amountDue:plan:)
+    static func amountDue(_ action: String, plan: [String: Any]) -> NSDecimalNumber? {
+        guard let value = PartnerTermPayment.due(action: action, plan: plan) else { return nil }
+        return NSDecimalNumber(decimal: value)
+    }
+
+    @MainActor @objc(accessLines:)
+    static func accessLines(_ plan: [String: Any]) -> [String] {
+        guard let controls = plan["localizedFeatures"] as? [[String: Any]] else { return [] }
+        return PartnerPlanControl.allCases.compactMap { control in
+            guard let item = controls.first(where: { $0["featureKey"] as? String == control.rawValue }),
+                  let enabled = item["enabled"] as? Bool else { return nil }
+            let limit = item["limitValue"] as? String ?? ""
+            let value: String
+            if !enabled { value = fin("AccessOff") }
+            else if !control.allowsLimit { value = fin("Enabled") }
+            else if limit.isEmpty { value = fin("AccessUncapped") }
+            else { value = "\u{2066}" + limit + "\u{2069}" }
+            return control.title + " · " + value
+        }
+    }
+
+    @MainActor @objc(planPercent:)
+    static func planPercent(_ text: String) -> NSNumber? {
+        guard let bps = PartnerCommissionTerms.bps(text) else { return nil }
+        return NSNumber(value: Double(bps) / 100)
+    }
+
+    @MainActor @objc(commission:actor:refresh:)
+    static func commission(_ partner: [String: Any], actor: String, refresh: @escaping () -> Void) -> UIViewController? {
+        guard let profile = partner["profileId"] as? String, !profile.isEmpty,
+              PPProviderService.canManagePartnerPayments, Auth.auth().currentUser?.uid == actor,
+              let terms = PartnerCommissionTerms.decode(partner["commissionRules"]) else { return nil }
+        let name = partner["displayName"] as? String ?? ""
+        let subscription = partner["subscription"] as? [String: Any]
+        let plan = subscription?["planSnapshot"] as? [String: Any]
+        let planBps = (plan?["platformCommissionRate"] as? NSNumber).flatMap { rate -> Int? in
+            guard CFGetTypeID(rate) != CFBooleanGetTypeID() else { return nil }
+            return PartnerCommissionTerms.bps(rate.stringValue)
+        }
+        let sheet = PartnerCommissionEditor(profile: profile, actor: actor, partnerName: name.isEmpty ? profile : name,
+                                            providerType: partner["providerType"] as? String ?? "", terms: terms,
+                                            planBps: planBps, refresh: refresh)
+            .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+            .environment(\.locale, Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA"))
+        return UIHostingController(rootView: sheet)
+    }
+
     @MainActor @objc(accounting:profile:)
     static func accounting(_ owner: String, profile: String) -> UIViewController {
         UIHostingController(rootView: AdminProviderAccountingView(initialProviderID: owner, initialProfile: profile))
@@ -2317,7 +2906,43 @@ final class PPPlanFeatureEditor: NSObject {
     }
 }
 
+enum PartnerPlanControl: String, CaseIterable, Identifiable {
+    case branches, products, publishing, services
+    var id: String { rawValue }
+    var allowsLimit: Bool { self == .branches || self == .products }
+    var title: String { fin("Access_" + rawValue) }
+    var detail: String { fin("AccessHint_" + rawValue) }
+
+    func draft() -> PlanFeatureDraft {
+        func title(_ language: String) -> String {
+            guard let path = Bundle.main.path(forResource: language, ofType: "lproj"),
+                  let bundle = Bundle(path: path) else { return "" }
+            return bundle.localizedString(forKey: "Fin_Access_" + rawValue, value: "", table: nil)
+        }
+        return PlanFeatureDraft(["featureKey": rawValue, "enabled": true,
+                                 "title": ["en": title("en"), "ar": title("ar")]])
+    }
+
+    static func quota(_ raw: String) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return "" }
+        guard text.utf16.count <= 5 else { return nil }
+        var value = 0
+        for scalar in text.unicodeScalars {
+            value *= 10
+            switch scalar.value {
+            case 48...57: value += Int(scalar.value) - 48
+            case 0x660...0x669: value += Int(scalar.value) - 0x660
+            case 0x6F0...0x6F9: value += Int(scalar.value) - 0x6F0
+            default: return nil
+            }
+        }
+        return (1...10_000).contains(value) ? String(value) : nil
+    }
+}
+
 struct PlanFeatureDraft: Identifiable {
+    let control: PartnerPlanControl?
     let id: String
     let originalOrder: Int?
     var key: String
@@ -2333,7 +2958,9 @@ struct PlanFeatureDraft: Identifiable {
         let description = record["description"] as? [String: String]
         id = record["featureId"] as? String ?? UUID().uuidString.lowercased()
         originalOrder = record["sortOrder"] as? Int
-        key = record["featureKey"] as? String ?? ""
+        let rawKey = record["featureKey"] as? String ?? ""
+        key = rawKey
+        control = PartnerPlanControl(rawValue: rawKey)
         enabled = record["enabled"] as? Bool ?? true
         english = title?["en"] ?? ""
         arabic = title?["ar"] ?? ""
@@ -2343,8 +2970,18 @@ struct PlanFeatureDraft: Identifiable {
     }
 
     var trimmedKey: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var proposedLimit: String {
+        guard let control else { return limit }
+        guard enabled && control.allowsLimit else { return "" }
+        return PartnerPlanControl.quota(limit) ?? limit
+    }
+    var validLimit: Bool {
+        guard let control else { return limit.utf16.count <= 128 }
+        return !enabled || !control.allowsLimit || PartnerPlanControl.quota(limit) != nil
+    }
+    var reservedKey: Bool { control == nil && PartnerPlanControl(rawValue: trimmedKey.lowercased()) != nil }
     var valid: Bool {
-        !id.isEmpty && (1...80).contains(trimmedKey.utf16.count) && limit.utf16.count <= 128 &&
+        !id.isEmpty && (1...80).contains(trimmedKey.utf16.count) && !reservedKey && validLimit &&
         [english, arabic].allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } &&
         [english, arabic, detailEN, detailAR].allSatisfy { $0.utf16.count <= 160 }
     }
@@ -2352,7 +2989,7 @@ struct PlanFeatureDraft: Identifiable {
     func payload(at position: Int) -> [String: Any] {
         ["featureId": id, "featureKey": trimmedKey, "enabled": enabled, "sortOrder": position,
          "title": ["en": english, "ar": arabic], "description": ["en": detailEN, "ar": detailAR],
-         "limitValue": limit]
+         "limitValue": proposedLimit]
     }
 }
 
@@ -2368,36 +3005,33 @@ private struct FeatureForm: View {
         rows.count <= 20 && rows.allSatisfy(\.valid) && Set(rows.map(\.trimmedKey)).count == rows.count
     }
 
+    private var addBenefit: some View {
+        Menu {
+            ForEach(PartnerPlanControl.allCases) { rule in
+                Button(rule.title) { rows.append(rule.draft()) }
+                    .disabled(rows.contains { $0.trimmedKey == rule.rawValue })
+            }
+            Divider()
+            Button(fin("AccessCustom")) { rows.append(PlanFeatureDraft([:])) }
+        } label: {
+            Label(fin("AddFeature"), systemImage: "plus").frame(maxWidth: .infinity, minHeight: 44)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Text(fin("Locked")).foregroundStyle(.secondary)
+                    Text(fin("AccessDefaults"))
+                    Text(fin("Locked")).font(.subheadline).foregroundStyle(.secondary)
+                    if rows.count < 20 { addBenefit }
                     if !valid { Text(fin("FeatureHelp")).font(.footnote) }
                 }
                 ForEach($rows) { $row in
-                    Section {
-                        Toggle(fin("Enabled"), isOn: $row.enabled)
-                        TextField(fin("FeatureKey"), text: $row.key)
-                            .autocorrectionDisabled().textInputAutocapitalization(.never)
-                        TextField(fin("NameEN"), text: $row.english)
-                            .environment(\.layoutDirection, .leftToRight)
-                        TextField(fin("NameAR"), text: $row.arabic)
-                            .environment(\.layoutDirection, .rightToLeft)
-                        TextField(fin("DescriptionEN"), text: $row.detailEN, axis: .vertical)
-                            .environment(\.layoutDirection, .leftToRight)
-                        TextField(fin("DescriptionAR"), text: $row.detailAR, axis: .vertical)
-                            .environment(\.layoutDirection, .rightToLeft)
-                        TextField(fin("FeatureLimit"), text: $row.limit)
-                        Button(fin("Remove"), role: .destructive) {
-                            let id = row.id
-                            rows.removeAll { $0.id == id }
-                        }
+                    FeatureEditorRow(row: $row) {
+                        let id = row.id
+                        rows.removeAll { $0.id == id }
                     }
-                }
-                if rows.count < 20 {
-                    Button(fin("AddFeature")) { rows.append(PlanFeatureDraft([:])) }
-                        .frame(minHeight: 44)
                 }
             }
             .navigationTitle(fin("Features"))
@@ -2421,6 +3055,50 @@ private struct FeatureForm: View {
             }
         }
         .tint(AdminSurface.primary)
+    }
+}
+
+private struct FeatureEditorRow: View {
+    @Binding var row: PlanFeatureDraft
+    let remove: () -> Void
+
+    @ViewBuilder private var labels: some View {
+        TextField(fin("NameEN"), text: $row.english)
+            .environment(\.layoutDirection, .leftToRight)
+        TextField(fin("NameAR"), text: $row.arabic)
+            .environment(\.layoutDirection, .rightToLeft)
+        TextField(fin("DescriptionEN"), text: $row.detailEN, axis: .vertical)
+            .environment(\.layoutDirection, .leftToRight)
+        TextField(fin("DescriptionAR"), text: $row.detailAR, axis: .vertical)
+            .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    var body: some View {
+        Section {
+            if let rule = row.control {
+                Toggle(rule.title, isOn: $row.enabled).font(.headline)
+                Text(rule.detail).font(.subheadline).foregroundStyle(.secondary)
+                if rule.allowsLimit && row.enabled {
+                    TextField(fin("AccessLimit"), text: $row.limit)
+                        .keyboardType(.numberPad).monospacedDigit()
+                        .accessibilityLabel(rule.title + " · " + fin("AccessLimit"))
+                    Text(fin(row.validLimit ? "AccessNoCap" : "AccessInvalid"))
+                        .font(.footnote).foregroundStyle(row.validLimit ? Color.secondary : Color.red)
+                }
+                DisclosureGroup(fin("AccessLabels")) { labels }
+                Button(fin("AccessRestore"), role: .destructive, action: remove)
+                    .accessibilityHint(fin("AccessDefaults"))
+            } else {
+                Toggle(fin("Enabled"), isOn: $row.enabled)
+                TextField(fin("FeatureKey"), text: $row.key)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .environment(\.layoutDirection, .leftToRight)
+                if row.reservedKey { Text(fin("AccessReserved")).font(.footnote).foregroundStyle(.red) }
+                labels
+                TextField(fin("FeatureLimit"), text: $row.limit)
+                Button(fin("Remove"), role: .destructive, action: remove)
+            }
+        }
     }
 }
 
@@ -2459,7 +3137,7 @@ private struct FeatureReview: View {
             }
             compare("Enabled", old.map(availability), new.map(availability))
             compare("FeatureKey", old?.key, new?.trimmedKey)
-            compare("FeatureLimit", old?.limit, new?.limit)
+            compare("FeatureLimit", old?.limit, new?.proposedLimit)
             if let order = old?.originalOrder, let position = proposed.firstIndex(where: { $0.id == row.id }) {
                 compare("Position", String(order), String(position))
             }
@@ -2486,6 +3164,7 @@ private struct FeatureReview: View {
         List {
             Section {
                 Text(fin("ConfirmFeatures")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(fin("AccessDefaults")).font(.subheadline)
                 Text(fin("Locked")).font(.subheadline).foregroundStyle(.secondary)
                 if edits.isEmpty {
                     Text(Language.get("NoChangesMade", alter: nil)).foregroundStyle(.secondary)

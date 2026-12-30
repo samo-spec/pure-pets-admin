@@ -41,8 +41,15 @@ class ProviderAccountingApexUX(unittest.TestCase):
         self.assertIn('directoryCursor = nil', changed)
         self.assertIn('verifiedProviders = []', changed)
 
+    def test_ledger_responses_cross_the_actor_boundary_as_values(self):
+        self.assertIn('PPProviderService.shared().accounting(operation, parameters: parameters)',SRC)
+        self.assertIn('deliverPartnerReply(reply, error, completion: completion)',SRC)
+        self.assertIn('let encoded: Result<Data, Error>',SRC)
+        self.assertIn('JSONSerialization.isValidJSONObject(reply)',SRC)
+        self.assertIn('requestPartnerLedger("createProviderSettlementBatch"',SRC)
+
     def test_profile_report_rejects_unscoped_response(self):
-        report = SRC.split('accounting("getProviderCommissionReport"', 1)[1].split('self.sourceRows = rows.map', 1)[0]
+        report = SRC.split('requestPartnerLedger("getProviderCommissionReport"', 1)[1].split('self.sourceRows = rows.map', 1)[0]
         self.assertIn('if let profile = self.accountProfile', report)
         self.assertIn('result?["profileId"] as? String == profile', report)
         self.assertIn('rows.allSatisfy(matches)', report)
@@ -91,8 +98,8 @@ class ProviderAccountingApexUX(unittest.TestCase):
         self.assertIn('private var ledgerRequestGeneration = 0',SRC)
         self.assertIn('guard requestGeneration == self.ledgerRequestGeneration else { return }',SRC)
         self.assertIn('"providerID": cleanID',SRC)
-        self.assertIn('accounting("getProviderCommissionReport"',SRC)
-        self.assertIn('accounting("getAdminProviderBalancesDirectory"',SRC)
+        self.assertIn('requestPartnerLedger("getProviderCommissionReport"',SRC)
+        self.assertIn('requestPartnerLedger("getAdminProviderBalancesDirectory"',SRC)
         self.assertNotIn('fetchApplications',SRC)
 
     def test_ledger_uses_scoped_server_filters(self):
@@ -122,11 +129,13 @@ class ProviderAccountingApexUX(unittest.TestCase):
                        (root / "Providers/PPProviderSubscriptionsViewController.m").read_text()]:
             self.assertIn("PPProviderService.canViewAccounting", source)
 
-    def test_legacy_plan_rate_and_canonical_zero_are_preserved(self):
+    def test_missing_plan_rate_does_not_confer_zero_or_legacy_commission(self):
         path = Path(__file__).resolve().parents[1] / "PurePetsAdmin/Providers/PPProviderService.m"
         plan = path.read_text().split("@implementation PPProviderPlan", 1)[1].split("@end", 1)[0]
-        self.assertIn('id rate = dict[@"platformCommissionRate"]', plan)
-        self.assertIn('[rate isKindOfClass:NSNumber.class] ? rate : dict[@"commissionRate"]', plan)
+        self.assertIn('PPProviderPlanNumber(dict[@"platformCommissionRate"])', plan)
+        self.assertNotIn('dict[@"commissionRate"]', plan)
+        self.assertIn('if (_commissionRate > 100) _commissionRate = NAN;', plan)
+        self.assertIn('number >= 0 ? number : NAN', path.read_text())
 
     def test_rejected_payout_can_be_corrected_without_rekeying_an_uncertain_transfer(self):
         submit = SRC.split("private func commit()", 1)[1].split("@objc(PPFinanceNavigation)", 1)[0]
