@@ -103,28 +103,28 @@
 
 #pragma mark - Init from Firestore Dictionary
 - (instancetype)initWithDictionary:(NSDictionary *)dict {
-    NSString *bannerID    = dict[@"ChildsPannerID"] ?: dict[@"ChildBannerID"] ?: @"";
-    NSString *titleEn     = dict[@"titleTextEn"] ?: @"";
-    NSString *titleAr     = dict[@"titleTextAr"] ?: @"";
-    NSString *descEn      = dict[@"descTextEn"] ?: @"";
-    NSString *descAr      = dict[@"descTextAr"] ?: @"";
+    NSString *bannerID    = PPSafeString(dict[@"ChildsPannerID"] ?: dict[@"ChildBannerID"]);
+    NSString *titleEn     = PPSafeString(dict[@"titleTextEn"]);
+    NSString *titleAr     = PPSafeString(dict[@"titleTextAr"]);
+    NSString *descEn      = PPSafeString(dict[@"descTextEn"]);
+    NSString *descAr      = PPSafeString(dict[@"descTextAr"]);
 
     NSDate *postDate =  [PPBannerViewModel dateFromAny:dict[@"postDate"]];
    
   
     
 
-    NSURL *bgURL = dict[@"backgroundImageURL"] ? [NSURL URLWithString:dict[@"backgroundImageURL"]] : nil;
-    NSURL *sampleURL = dict[@"sampleImageURL"] ? [NSURL URLWithString:dict[@"sampleImageURL"]] : nil;
-    NSURL *badgeURL = dict[@"badgeImageURL"] ? [NSURL URLWithString:dict[@"badgeImageURL"]] : nil;
+    NSURL *bgURL = [dict[@"backgroundImageURL"] isKindOfClass:NSString.class] && [dict[@"backgroundImageURL"] length] ? [NSURL URLWithString:dict[@"backgroundImageURL"]] : nil;
+    NSURL *sampleURL = [dict[@"sampleImageURL"] isKindOfClass:NSString.class] && [dict[@"sampleImageURL"] length] ? [NSURL URLWithString:dict[@"sampleImageURL"]] : nil;
+    NSURL *badgeURL = [dict[@"badgeImageURL"] isKindOfClass:NSString.class] && [dict[@"badgeImageURL"] length] ? [NSURL URLWithString:dict[@"badgeImageURL"]] : nil;
 
     PPBannerOnTapAction action = PPBannerOnTapViewAccessory;
     if ([dict[@"pannerOnTapAction"] isKindOfClass:[NSNumber class]]) {
         action = (PPBannerOnTapAction)[dict[@"pannerOnTapAction"] integerValue];
     }
 
-    PPBannerTextStyle textStyle = [dict[@"pannerTextStyle"] integerValue];
-    NSString *tapValue = dict[@"pannerOnTapValue"] ?: @"";
+    PPBannerTextStyle textStyle = [dict[@"pannerTextStyle"] respondsToSelector:@selector(integerValue)] ? [dict[@"pannerTextStyle"] integerValue] : PPBannerTextStyleBlack;
+    NSString *tapValue = PPSafeString(dict[@"pannerOnTapValue"]);
 
     if (self = [self initWithTitleEn:titleEn
                              titleAr:titleAr
@@ -138,10 +138,22 @@
                            textStyle:textStyle
                            onTapValue:tapValue
                              bannerID:bannerID]) {
-        _tapCount = [dict[@"pannerTapsCount"] integerValue];
+        _tapCount = [dict[@"pannerTapsCount"] respondsToSelector:@selector(integerValue)] ? [dict[@"pannerTapsCount"] integerValue] : 0;
+        _gradientPresetIndex = [dict[@"gradientPresetIndex"] isKindOfClass:NSNumber.class] ? [dict[@"gradientPresetIndex"] integerValue] : 0;
 
-        if ([dict[@"expireInDateTime"] isKindOfClass:[NSDate class]]) {
-            _expirationDate = [PPBannerViewModel dateFromAny:dict[@"expireInDateTime"]];
+        _expirationDate = [PPBannerViewModel dateFromAny:dict[@"expireInDateTime"]];
+        NSString *validity = PPSafeString(dict[@"pannerValidity"]);
+        NSScanner *scanner = [NSScanner scannerWithString:validity];
+        NSInteger days, hours, minutes;
+        if ([scanner scanInteger:&days] && [scanner scanString:@"d" intoString:nil] &&
+            [scanner scanInteger:&hours] && [scanner scanString:@"h" intoString:nil] &&
+            [scanner scanInteger:&minutes] && [scanner scanString:@"m" intoString:nil] &&
+            scanner.isAtEnd && days >= 0 && hours >= 0 && minutes >= 0 &&
+            (days > 0 || hours > 0 || minutes > 0)) {
+            _validityDuration = [NSDateComponents new];
+            _validityDuration.day = days;
+            _validityDuration.hour = hours;
+            _validityDuration.minute = minutes;
         }
     }
     return self;
@@ -202,6 +214,7 @@
         @"pannerTextStyle"  : @(self.pannerTextStyle),
         @"pannerOnTapValue" : PPSafeString(self.onTapValue),
         @"pannerTapsCount"  : @(self.tapCount),
+        @"gradientPresetIndex": @(self.gradientPresetIndex),
         @"expireInDateTime" : self.expirationDate ?: [NSNull null],
         @"pannerValidity"   : self.validityDuration ? [NSString stringWithFormat:@"%ldd %ldh %ldm",
                                                        (long)self.validityDuration.day,
@@ -330,11 +343,11 @@
 // Initialize from Firestore dictionary (child banner data)
 - (instancetype)initWithDictionary:(NSDictionary *)dict {
     // Extract fields from the dictionary safely
-    NSString *bannerID    = dict[@"ChildsPannerID"] ?: dict[@"ChildBannerID"] ?: @"";
-    NSString *titleEn     = dict[@"titleTextEn"] ?: @"";
-    NSString *titleAr     = dict[@"titleTextAr"] ?: @"";
-    NSString *descEn      = dict[@"descTextEn"] ?: @"";
-    NSString *descAr      = dict[@"descTextAr"] ?: @"";
+    NSString *bannerID    = PPSafeString(dict[@"ChildsPannerID"] ?: dict[@"ChildBannerID"]);
+    NSString *titleEn     = PPSafeString(dict[@"titleTextEn"]);
+    NSString *titleAr     = PPSafeString(dict[@"titleTextAr"]);
+    NSString *descEn      = PPSafeString(dict[@"descTextEn"]);
+    NSString *descAr      = PPSafeString(dict[@"descTextAr"]);
     NSString *postDateStr = dict[@"postDate"] ?: @"";  // could be a timestamp string
     NSDate *postDate = nil;
     if ([postDateStr isKindOfClass:[NSString class]] && postDateStr.length > 0) {

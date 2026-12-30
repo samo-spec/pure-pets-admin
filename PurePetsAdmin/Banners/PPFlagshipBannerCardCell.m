@@ -382,9 +382,22 @@
 
 #pragma mark - Configuration
 
+- (void)clearBannerArtwork {
+    [[PPImageManager sharedManager] cancelLoadForImageView:self.backgroundImageView];
+    [[PPImageManager sharedManager] cancelLoadForImageView:self.sampleImageView];
+    self.backgroundImageView.image = nil;
+    self.sampleImageView.image = nil;
+}
+
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    [self clearBannerArtwork];
+}
+
 - (void)configureWithBanner:(PPBannerViewModel *)banner
                       group:(MainBannerModel *)group
                   indexPath:(NSIndexPath *)indexPath {
+    [self clearBannerArtwork];
     _bannerModel = banner;
     _groupModel = group;
     _indexPath = indexPath;
@@ -417,7 +430,7 @@
     }
 
     // Time / Validity / Post Date
-    if (banner.validityDuration && banner.countdownTimeRemaining.length > 0) {
+    if (banner.expirationDate && banner.countdownTimeRemaining.length > 0) {
         self.timeLabel.text = [NSString stringWithFormat:@"⏳ %@", banner.countdownTimeRemaining];
         self.timeIconView.image = [UIImage systemImageNamed:@"hourglass"];
     } else if (banner.postDateText.length > 0) {
@@ -487,12 +500,13 @@
 
     // Active Toggle Button
     BOOL isGroupVisible = group.bannerViewVisible;
+    self.statusToggleButton.accessibilityLabel = isGroupVisible ? kLang(@"Banners_Hide_Group") : kLang(@"Banners_Show_Group");
     if (isGroupVisible) {
-        [self.statusToggleButton setTitle:[NSString stringWithFormat:@" ● %@ ", kLang(@"Banners_Status_Active")] forState:UIControlStateNormal];
+        [self.statusToggleButton setTitle:[NSString stringWithFormat:@" %@ ", kLang(@"Banners_Group_Active")] forState:UIControlStateNormal];
         self.statusToggleButton.backgroundColor = [[UIColor ppSuccess] colorWithAlphaComponent:0.15];
         self.statusToggleButton.tintColor = [UIColor ppSuccess];
     } else {
-        [self.statusToggleButton setTitle:[NSString stringWithFormat:@" ○ %@ ", kLang(@"Banners_Status_Hidden")] forState:UIControlStateNormal];
+        [self.statusToggleButton setTitle:[NSString stringWithFormat:@" %@ ", kLang(@"Banners_Group_Hidden")] forState:UIControlStateNormal];
         self.statusToggleButton.backgroundColor = [[UIColor ppTextSecondary] colorWithAlphaComponent:0.12];
         self.statusToggleButton.tintColor = [UIColor ppTextSecondary];
     }

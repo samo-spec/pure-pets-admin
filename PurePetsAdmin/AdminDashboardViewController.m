@@ -7,7 +7,6 @@
 #import "PPHero.h"
 #import "PPFirebaseCompat.h"
 #import "NotificationsListViewController.h"
-#import "PPBannersListVC.h"
 // Legacy PPVetsListViewController replaced by SwiftUI PPVetsListHostingController
 #import "PPServicesListViewController.h"
 #import "ServicesSection/PPServiceManager.h"
@@ -3310,6 +3309,7 @@ void PPAdminRefreshCommandSpineDashboard(UIViewController *controller) {
         kPermPostAds,
         kPermAdminAll,
         kStaffPermBannersManage,
+        kStaffPermCampaignsView,
         kStaffPermListingsView,
         kStaffPermListingsManage,
         kStaffPermListingsModerate
@@ -3326,7 +3326,8 @@ void PPAdminRefreshCommandSpineDashboard(UIViewController *controller) {
                                                iconName:@"list.bullet.clipboard"]];
         }
         if ([self pp_canAccessAnyPermissions:@[
-            kStaffPermBannersManage
+            kStaffPermBannersManage,
+            kStaffPermCampaignsView
         ]]) {
             [listingItems addObject:[self pp_itemWithTag:@"banners"
                                                titleKey:@"Staff_Module_Banners"
@@ -3773,7 +3774,7 @@ void PPAdminRefreshCommandSpineDashboard(UIViewController *controller) {
         return [PPListingsAdminViewController new];
     }
     if ([tag isEqualToString:@"banners"]) {
-        return [PPBannersListVC new];
+        return [PPAdminCampaignHostingController new];
     }
     if ([tag isEqualToString:@"payments"]) {
         return [AdminPaymentListHostingController new];

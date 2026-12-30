@@ -37,6 +37,11 @@
 		4A10BD8B38924554A193EEA1 /* Features/More/NotificationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E7F8CC8A13C484C95016649 /* Features/More/NotificationSettingsView.swift */; };
 		533CBA5E149AA91874136710 /* QBImagePicker.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = F18B2ED8BBF11FC7A093DEDC /* QBImagePicker.storyboard */; };
 		55EFB874297048C0B9150FC2 /* Features/More/BannersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C189C4ACC16F404B80F3C3E4 /* Features/More/BannersView.swift */; };
+		6D3D947A80E34B3BAC74D35A /* Features/More/CampaignModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F6927B3FBD4F9498DF7D72 /* Features/More/CampaignModels.swift */; };
+		C9AC4B69EF3846C89D414866 /* Features/More/CampaignStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59F22C9445C24912953BDA15 /* Features/More/CampaignStore.swift */; };
+		F7D44984275D43CEBEE503C2 /* Features/More/CampaignComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 079E4812FD10485F880B455B /* Features/More/CampaignComposer.swift */; };
+		0AF0B820A5104ADD8D861CDE /* Features/More/CampaignReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A36D527154B74DB0A25F263E /* Features/More/CampaignReview.swift */; };
+		5A0A83E7A4CA4262B37CEED2 /* Features/More/CampaignPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3398410DB9E1403E95BAC93B /* Features/More/CampaignPreferences.swift */; };
 		581500F3F2D98A60E69551A6 /* QBSlomoIconView.m in Sources */ = {isa = PBXBuildFile; fileRef = 38AB14AA34F486C60429D7F7 /* QBSlomoIconView.m */; };
 		5B00D05CF67F4901B423F27F /* Features/POS/POSFastSellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 531A64F9262D40A8806B6478 /* Features/POS/POSFastSellView.swift */; };
 		643F43D0DC3447FB834531FE /* Features/Inventory/InventoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3305C321078444DA3DF3D16 /* Features/Inventory/InventoryView.swift */; };
@@ -93,6 +98,7 @@
 		A6C000992FA9000100A6C099 /* App/PPSessionRestorationGatewayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C001992FA9000100A6C099 /* App/PPSessionRestorationGatewayView.swift */; };
 		A6C0F0012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C0F1012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift */; };
 		A6C0E7002FA9000100A6CF01 /* AdminPartnerAccountingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C0E7012FA9000100A6CF01 /* AdminPartnerAccountingTests.swift */; };
+		48F5EBB5B65D479B80DC76D9 /* AdminCampaignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B2DB2F739F2479FA5E889C7 /* AdminCampaignTests.swift */; };
 		A6C0F0022FA9000100A6CF02 /* Features/Hotel/AdminHotelOperationalPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C0F1022FA9000100A6CF02 /* Features/Hotel/AdminHotelOperationalPolicy.swift */; };
 		A72D13A3A310632E0D519B88 /* QBAssetsViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 7A00759CF4579FBA409A2847 /* QBAssetsViewController.m */; };
 		C6ED1400A1000000C6ED1401 /* Features/POS/POSCreditCheckout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6ED1400A1000000C6ED1402 /* Features/POS/POSCreditCheckout.swift */; };
@@ -579,6 +585,7 @@
 		A6C001992FA9000100A6C099 /* App/PPSessionRestorationGatewayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/PPSessionRestorationGatewayView.swift; sourceTree = "<group>"; };
 		A6C0F1012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPetsHotelDomainPolicyTests.swift; sourceTree = "<group>"; };
 		A6C0E7012FA9000100A6CF01 /* AdminPartnerAccountingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPartnerAccountingTests.swift; sourceTree = "<group>"; };
+		2B2DB2F739F2479FA5E889C7 /* AdminCampaignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminCampaignTests.swift; sourceTree = "<group>"; };
 		A6C0F1022FA9000100A6CF02 /* Features/Hotel/AdminHotelOperationalPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Hotel/AdminHotelOperationalPolicy.swift; sourceTree = "<group>"; };
 		C6ED1400A1000000C6ED1402 /* Features/POS/POSCreditCheckout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/POS/POSCreditCheckout.swift; sourceTree = "<group>"; };
 		C6ED1600A1000000C6ED1602 /* Features/POS/POSCreditAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/POS/POSCreditAccount.swift; sourceTree = "<group>"; };
@@ -635,6 +642,11 @@
 		BA5C4EF51A2F4831BE0C1FA2 /* Features/More/NotificationComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/More/NotificationComposerView.swift; sourceTree = "<group>"; };
 		C0A100022FC1000100C0A002 /* Features/Community/AdminCommunityControlCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Community/AdminCommunityControlCenter.swift; sourceTree = "<group>"; };
 		C189C4ACC16F404B80F3C3E4 /* Features/More/BannersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/More/BannersView.swift; sourceTree = "<group>"; };
+		89F6927B3FBD4F9498DF7D72 /* Features/More/CampaignModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/More/CampaignModels.swift; sourceTree = "<group>"; };
+		59F22C9445C24912953BDA15 /* Features/More/CampaignStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/More/CampaignStore.swift; sourceTree = "<group>"; };
+		079E4812FD10485F880B455B /* Features/More/CampaignComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/More/CampaignComposer.swift; sourceTree = "<group>"; };
+		A36D527154B74DB0A25F263E /* Features/More/CampaignReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/More/CampaignReview.swift; sourceTree = "<group>"; };
+		3398410DB9E1403E95BAC93B /* Features/More/CampaignPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/More/CampaignPreferences.swift; sourceTree = "<group>"; };
 		C1A000010000000000000102 /* PPAdminWebAppViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPAdminWebAppViewController.h; sourceTree = "<group>"; };
 		C1A000010000000000000103 /* PPAdminWebAppViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPAdminWebAppViewController.m; sourceTree = "<group>"; };
 		C1A000010000000000000104 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
@@ -1555,6 +1567,11 @@
 				F6ED6A468337499A97145878 /* Features/More/CategoriesView.swift */,
 				F6B81D643527420280F321EA /* Features/More/AccountingView.swift */,
 				C189C4ACC16F404B80F3C3E4 /* Features/More/BannersView.swift */,
+				89F6927B3FBD4F9498DF7D72 /* Features/More/CampaignModels.swift */,
+				59F22C9445C24912953BDA15 /* Features/More/CampaignStore.swift */,
+				079E4812FD10485F880B455B /* Features/More/CampaignComposer.swift */,
+				A36D527154B74DB0A25F263E /* Features/More/CampaignReview.swift */,
+				3398410DB9E1403E95BAC93B /* Features/More/CampaignPreferences.swift */,
 				9E7F8CC8A13C484C95016649 /* Features/More/NotificationSettingsView.swift */,
 				39AA9664DE0C4A44841DF0E5 /* Features/More/ListingsView.swift */,
 				39AA9664DE0C4A44841DF0E6 /* Features/More/PPListingsCommandCenterView.swift */,
@@ -1649,6 +1666,7 @@
 			children = (
 				A6C0F1012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift */,
 				A6C0E7012FA9000100A6CF01 /* AdminPartnerAccountingTests.swift */,
+				2B2DB2F739F2479FA5E889C7 /* AdminCampaignTests.swift */,
 				D7000F112FA9000100D7001F /* PuryAnswerProjectionTests.swift */,
 				D7000F122FA9000100D7001F /* POSMoneyTests.swift */,
 				F28AE13B2E569031007279F5 /* PurePetsAdminTests.m */,
@@ -2921,6 +2939,11 @@
 				DE13A845C8094D148BC16285 /* Features/More/CategoriesView.swift in Sources */,
 				BFA92434ABD548479D7C6D92 /* Features/More/AccountingView.swift in Sources */,
 				55EFB874297048C0B9150FC2 /* Features/More/BannersView.swift in Sources */,
+				6D3D947A80E34B3BAC74D35A /* Features/More/CampaignModels.swift in Sources */,
+				C9AC4B69EF3846C89D414866 /* Features/More/CampaignStore.swift in Sources */,
+				F7D44984275D43CEBEE503C2 /* Features/More/CampaignComposer.swift in Sources */,
+				0AF0B820A5104ADD8D861CDE /* Features/More/CampaignReview.swift in Sources */,
+				5A0A83E7A4CA4262B37CEED2 /* Features/More/CampaignPreferences.swift in Sources */,
 				4A10BD8B38924554A193EEA1 /* Features/More/NotificationSettingsView.swift in Sources */,
 				8D84A87ABF284DC5B78DA5AD /* Features/More/ListingsView.swift in Sources */,
 				8D84A87ABF284DC5B78DA5AE /* Features/More/PPListingsCommandCenterView.swift in Sources */,
@@ -2965,6 +2988,7 @@
 			files = (
 				A6C0F0012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift in Sources */,
 				A6C0E7002FA9000100A6CF01 /* AdminPartnerAccountingTests.swift in Sources */,
+				48F5EBB5B65D479B80DC76D9 /* AdminCampaignTests.swift in Sources */,
 				D7000F012FA9000100D7000F /* PuryAnswerProjectionTests.swift in Sources */,
 				D7000F022FA9000100D7000F /* POSMoneyTests.swift in Sources */,
 				F28AE13D2E569031007279F5 /* PurePetsAdminTests.m in Sources */,

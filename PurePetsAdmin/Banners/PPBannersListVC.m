@@ -1104,15 +1104,14 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
 
 - (void)bannerCardCell:(PPFlagshipBannerCardCell *)cell didToggleActive:(BOOL)active forBanner:(PPBannerViewModel *)banner inGroup:(MainBannerModel *)group {
     [PPHUD showIndeterminateIn:self.view title:kLang(@"Updating") subtitle:nil];
-    group.bannerViewVisible = active;
 
     __weak typeof(self) weakSelf = self;
-    [[PPBannersManager sharedManager] updateBannerGroup:group completion:^(NSError * _Nullable error) {
+    [[PPBannersManager sharedManager] setVisibility:active forGroup:group completion:^(NSError * _Nullable error) {
         [PPHUD dismiss];
         if (error) {
             [PPHUD showError:kLang(@"Error") subtitle:error.localizedDescription];
         } else {
-            [PPHUD showSuccess:kLang(@"Updated") subtitle:group.bannerViewVisible ? kLang(@"Banners_Status_Active") : kLang(@"Banners_Status_Hidden")];
+            [PPHUD showSuccess:kLang(@"Updated") subtitle:active ? kLang(@"Banners_Status_Active") : kLang(@"Banners_Status_Hidden")];
             [weakSelf applyFilterAndReload];
         }
     }];
@@ -1227,9 +1226,9 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
 
 - (void)toggleGroupVisibility:(MainBannerModel *)group {
     [PPHUD showIndeterminateIn:self.view title:kLang(@"Updating") subtitle:nil];
-    group.bannerViewVisible = !group.bannerViewVisible;
+    BOOL active = !group.bannerViewVisible;
     __weak typeof(self) weakSelf = self;
-    [[PPBannersManager sharedManager] updateBannerGroup:group completion:^(NSError * _Nullable error) {
+    [[PPBannersManager sharedManager] setVisibility:active forGroup:group completion:^(NSError * _Nullable error) {
         [PPHUD dismiss];
         if (error) {
             [PPHUD showError:kLang(@"Error") subtitle:error.localizedDescription];
@@ -1301,6 +1300,11 @@ typedef NS_ENUM(NSInteger, PPBannerStatusFilter) {
                                                              onTapValue:banner.onTapValue
                                                                bannerID:[[NSUUID UUID] UUIDString]];
     __weak typeof(self) weakSelf = self;
+    copy.gradientPresetIndex = banner.gradientPresetIndex;
+    copy.validityDuration = [banner.validityDuration copy];
+    copy.expirationDate = copy.validityDuration
+        ? [NSCalendar.currentCalendar dateByAddingComponents:copy.validityDuration toDate:copy.postDate options:0]
+        : banner.expirationDate;
     [[PPBannersManager sharedManager] addBanner:copy toGroup:canonicalGroup completion:^(NSError * _Nullable error) {
         [PPHUD dismiss];
         if (error) {

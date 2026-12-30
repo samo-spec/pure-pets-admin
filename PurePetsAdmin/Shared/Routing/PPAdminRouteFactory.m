@@ -17,7 +17,6 @@
 #import "ThirdParty/PPCells/PPSettingsViewController.h"
 #import "HomeControl/PPHomeControlPanelViewController.h"
 #import "ServicesSection/PPServicesListViewController.h"
-#import "Banners/PPBannersListVC.h"
 #import "PurePetsAdmin-Swift.h"
 
 @implementation PPAdminRouteFactory
@@ -78,7 +77,7 @@
     if ([identifier isEqualToString:@"services"]) return [AdminServicesHostingController new];
     if ([identifier isEqualToString:@"vets"]) return [PPAdminRouteFactory makeSwiftUIHostingControllerForVets];
     if ([identifier isEqualToString:@"categories"]) return [AdminCategoriesHostingController new];
-    if ([identifier isEqualToString:@"banners"]) return [PPBannersListVC new];
+    if ([identifier isEqualToString:@"banners"]) return [PPAdminCampaignHostingController new];
     if ([identifier isEqualToString:@"listings"]) return [PPListingsAdminViewController new];
     if ([identifier isEqualToString:@"hotel"]) return [AdminPetsHotelHostingController new];
     return nil;

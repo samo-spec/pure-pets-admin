@@ -1196,6 +1196,7 @@ private final class StaffAdoptionReviewStore: ObservableObject {
     @Published private(set) var fileID: String?
     @Published private(set) var isPDF = false
     @Published private(set) var examined: Set<String> = []
+    @Published private(set) var didStartRead = false
     @Published private(set) var busy = false
     @Published private(set) var message: String?
     @Published var accessReason = ""
@@ -1249,8 +1250,17 @@ private final class StaffAdoptionReviewStore: ObservableObject {
         return !ids.isEmpty && ids == examined && ids.count == documents.count
     }
 
+    // The provider list and the organization case arrive independently.
+    // A newer decision must never be made against an older list selection.
+    var matchesApplication: Bool {
+        guard let application else { return true }
+        return application.applicationID == text("applicationId") &&
+            application.version == (item["applicationVersion"] as? Int) &&
+            application.status == text("providerStatus")
+    }
+
     var actions: [String] {
-        guard !item.isEmpty, canRead else { return [] }
+        guard !item.isEmpty, canRead, matchesApplication else { return [] }
         if isIssue {
             switch text("status") {
             case "open":
@@ -1345,6 +1355,7 @@ private final class StaffAdoptionReviewStore: ObservableObject {
 
     func load() async {
         reset()
+        didStartRead = true
         guard canRead else { message = orgText("denied"); return }
         guard AdminRouter.validDocumentID(subject, maximum: isIssue ? 400 : 320) else { message = orgText("unavailable"); return }
         if isIssue { return } // The issue body always requires a new, audited access reason.
@@ -1353,16 +1364,23 @@ private final class StaffAdoptionReviewStore: ObservableObject {
         defer { if token == generation { busy = false } }
         do {
             let response = try await AdminCommunityService.shared.managedRead("organization_case", id: subject)
-            guard token == generation, canRead, !Task.isCancelled else { return }
+            guard token == generation else { return }
+            guard canRead else { reset(); message = orgText("denied"); return }
+            guard !Task.isCancelled else { message = orgText("caseUnavailable"); return }
             guard let summary = response["item"] as? [String: Any], summary["organizationId"] as? String == subject,
                   (summary["version"] as? Int ?? 0) > 0,
-                  let applicationID = summary["applicationId"] as? String, !applicationID.isEmpty,
-                  application == nil || (application?.applicationID == applicationID && application?.communityOrganizationId == subject)
+                  let applicationID = summary["applicationId"] as? String, !applicationID.isEmpty
             else { throw AdminCommunityServiceError.invalidResponse }
-            item = summary
-            if let application, application.version != (summary["applicationVersion"] as? Int) {
-                message = orgText("conflict")
+            if let application {
+                guard application.providerType == "organization", application.communityOrganizationId == subject,
+                      application.applicationID == applicationID, summary["profileId"] as? String == applicationID,
+                      application.profileId.isEmpty || application.profileId == applicationID,
+                      !application.userId.isEmpty, applicationID == application.userId + "_organization",
+                      (summary["applicationVersion"] as? Int ?? 0) > 0
+                else { throw AdminCommunityServiceError.invalidResponse }
             }
+            item = summary
+            if !matchesApplication { message = orgText("conflict") }
             notification?.acknowledgeIfCurrent()
         } catch {
             if token == generation { fail(error) }
@@ -1370,7 +1388,8 @@ private final class StaffAdoptionReviewStore: ObservableObject {
     }
 
     func reveal(document: String? = nil) async {
-        guard !busy, validAccess, canRead, isIssue || (permits("community.organization.verify") && !item.isEmpty),
+        guard !busy, validAccess, canRead, matchesApplication,
+              isIssue || (permits("community.organization.verify") && !item.isEmpty),
               document == nil || documents.contains(where: { $0.id == document }) else { return }
         let token = generation
         let audit = accessReason.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1382,8 +1401,13 @@ private final class StaffAdoptionReviewStore: ObservableObject {
         do {
             let response = try await AdminCommunityService.shared.managedRead(
                 isIssue ? "handover_issue" : "organization_evidence", id: subject, reason: audit, documentID: document)
-            guard token == generation, !Task.isCancelled, canRead, isIssue || permits("community.organization.verify")
-            else { return }
+            guard token == generation else { return }
+            guard canRead, isIssue || permits("community.organization.verify") else {
+                reset()
+                message = orgText("denied")
+                return
+            }
+            guard !Task.isCancelled else { hidePrivate(); message = orgText("unavailable"); return }
             if !isIssue {
                 let current = (item["documents"] as? [[String: Any]] ?? []).compactMap(ManagedEvidenceDocument.init)
                 let supplied = (response["documents"] as? [[String: Any]] ?? []).compactMap(ManagedEvidenceDocument.init)
@@ -1433,7 +1457,9 @@ private final class StaffAdoptionReviewStore: ObservableObject {
         do {
             try await AdminCommunityService.shared.managedDecision(selected, target: target, id: id, version: version,
                 reason: decisionReason, correction: instructions)
-            guard token == generation, canRead, !Task.isCancelled else { return }
+            guard token == generation else { return }
+            guard canRead else { reset(); message = orgText("denied"); return }
+            guard !Task.isCancelled else { reset(); message = orgText("retryDecision"); return }
             if isIssue {
                 reset()
                 accessReason = issueAccess
@@ -1511,6 +1537,57 @@ struct StaffAdoptionReviewSheet: View {
     }
 }
 
+// Provider files can be pushed into a UIKit hosting controller or embedded in
+// an iPad inspector. Observe only the scene containing this particular file.
+@MainActor
+private struct ProviderReviewWindow: UIViewRepresentable {
+    @Binding var active: Bool?
+
+    final class Probe: UIView {
+        var report: ((Bool) -> Void)?
+        private let events = [UIScene.didActivateNotification, UIScene.willDeactivateNotification,
+                              UIScene.didEnterBackgroundNotification, UIScene.didDisconnectNotification]
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            let center = NotificationCenter.default
+            for name in events {
+                center.removeObserver(self, name: name, object: nil)
+                if let scene = window?.windowScene {
+                    center.addObserver(self, selector: #selector(sceneChanged(_:)), name: name, object: scene)
+                }
+            }
+            // Defer attachment until SwiftUI has completed the hierarchy update.
+            DispatchQueue.main.async { [weak self] in self?.reportActivity() }
+        }
+
+        private func reportActivity() {
+            report?(window?.windowScene?.activationState == .foregroundActive)
+        }
+
+        @objc private func sceneChanged(_ event: Notification) {
+            if event.name == UIScene.didActivateNotification { reportActivity() }
+            else { report?(false) }
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let view = Probe()
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        view.report = { active = $0 }
+        return view
+    }
+
+    func updateUIView(_ view: Probe, context: Context) {
+        view.report = { active = $0 }
+    }
+
+    static func dismantleUIView(_ view: Probe, coordinator: ()) {
+        view.report = nil
+    }
+}
+
 @MainActor
 struct StaffAdoptionReviewSection: View {
     @StateObject private var store: StaffAdoptionReviewStore
@@ -1518,27 +1595,57 @@ struct StaffAdoptionReviewSection: View {
     @State private var linkedProvider: LinkedProvider?
     @State private var confirmLift = false
     @Environment(\.scenePhase) private var scenePhase
+    @State private var providerWindowActive: Bool?
+    @State private var requestedParentRefresh = false
+    private let onRefreshApplication: (() -> Void)?
+
+    private var loadedApplicationMatches: Bool? {
+        guard store.application != nil, !store.item.isEmpty, store.canRead else { return nil }
+        return store.matchesApplication
+    }
+
+    private var reviewActive: Bool {
+        store.application == nil ? scenePhase == .active : providerWindowActive == true
+    }
 
     init(destination: StaffAdoptionDestination, application: PPProviderApplication? = nil,
-         notification: PPAdminNotificationContext? = nil) {
+         notification: PPAdminNotificationContext? = nil, onRefreshApplication: (() -> Void)? = nil) {
+        self.onRefreshApplication = onRefreshApplication
         _store = StateObject(wrappedValue: StaffAdoptionReviewStore(
             destination, application: application, notification: notification))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if store.busy { ProgressView(orgText("checking")) }
-            if let notice = store.message {
-                Text(notice).font(AdminType.calloutBold)
-                    .accessibilityAddTraits(.isStaticText)
+            if !reviewActive {
+                if store.application != nil && providerWindowActive == nil {
+                    ProgressView(orgText("checking"))
+                } else {
+                    Text(orgText("windowInactive")).foregroundStyle(AdminSurface.secondaryText)
+                }
+            } else if !store.canRead {
+                if store.application != nil {
+                    Text(orgText("applicationOnly")).font(AdminType.callout)
+                } else {
+                    Text(orgText("denied")).font(AdminType.calloutBold)
+                }
+            } else {
+                caseContent
             }
-            if store.canRead, scenePhase == .active {
-                if store.isIssue { issue }
-                else if !store.item.isEmpty { organization }
-                if !store.actions.isEmpty { decision }
+            if reviewActive && (store.canRead || store.application == nil) {
+                Button {
+                    guard reviewActive, !store.busy else { return }
+                    if store.application != nil, store.canRead {
+                        requestedParentRefresh = true
+                        onRefreshApplication?()
+                    }
+                    Task { if reviewActive { await store.load() } }
+                } label: {
+                    Label(orgText("refresh"), systemImage: "arrow.clockwise")
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("admin.adoption.review.refresh")
             }
-            Button(orgText("refresh")) { Task { await store.load() } }
-                .frame(minHeight: 44)
         }
         .font(AdminType.body)
         .foregroundStyle(AdminSurface.primaryText)
@@ -1548,27 +1655,51 @@ struct StaffAdoptionReviewSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(store.busy)
         .privacySensitive()
-        .task { await store.load() }
+        .background {
+            if store.application != nil {
+                ProviderReviewWindow(active: $providerWindowActive)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .task(id: reviewActive) {
+            guard reviewActive, !Task.isCancelled else { return }
+            await store.load()
+        }
         .onDisappear { store.reset() }
+        // An empty case during a reload does not clear the latch. Only a
+        // matching server revision or a new selection permits another request.
+        .onChange(of: loadedApplicationMatches) { _, matches in
+            guard reviewActive, let matches else { return }
+            if matches { requestedParentRefresh = false }
+            else if !requestedParentRefresh {
+                requestedParentRefresh = true
+                onRefreshApplication?()
+            }
+        }
         .onChange(of: store.action) { _, _ in confirmLift = false }
         .onChange(of: store.message) { _, message in
             if store.isIssue, let message, scenePhase == .active {
                 UIAccessibility.post(notification: .announcement, argument: message)
             }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: reviewActive) { _, active in
             confirmLift = false
-            store.reset()
-            if phase == .active { Task { await store.load() } }
+            if !active { store.reset() }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("PPAdminCommandAuthorizationDidChangeNotification"))) { _ in
             store.reset()
-            Task { await store.load() }
+            // Provider File replaces its embedded review on authorization changes.
+            // Only the standalone screen owns a reload here.
+            if store.application == nil {
+                Task { if reviewActive { await store.load() } }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("UserManagerAuthStateDidChangeNotification"))) { _ in
+            confirmLift = false
+            linkedProvider = nil
             store.reset()
         }
-        .sheet(item: $linkedProvider, onDismiss: { Task { await store.load() } }) { reference in
+        .sheet(item: $linkedProvider, onDismiss: { Task { if reviewActive { await store.load() } } }) { reference in
             NavigationStack {
                 AdminProvidersView(initialTab: .applications, initialApplicationID: reference.id) {
                     linkedProvider = nil
@@ -1576,6 +1707,24 @@ struct StaffAdoptionReviewSection: View {
                 .navigationBarHidden(true)
             }
         }
+    }
+
+    @ViewBuilder private var caseContent: some View {
+        if !store.didStartRead || store.busy { ProgressView(orgText("checking")) }
+        if let notice = store.message {
+            Text(notice).font(AdminType.calloutBold)
+                .accessibilityAddTraits(.isStaticText)
+        }
+        if store.isIssue {
+            issue
+        } else if !store.item.isEmpty {
+            organization
+        } else if store.didStartRead && !store.busy && store.message == nil {
+            Text(orgText("caseUnavailable"))
+                .foregroundStyle(AdminSurface.secondaryText)
+                .accessibilityIdentifier("admin.adoption.review.unavailable")
+        }
+        if !store.actions.isEmpty { decision }
     }
 
     private func heading(_ text: String) -> some View {
@@ -1639,6 +1788,29 @@ struct StaffAdoptionReviewSection: View {
         }
     }
 
+    @ViewBuilder private func statusGroup(_ title: String, keys: [String]) -> some View {
+        if !keys.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                heading(orgText(title))
+                ForEach(keys, id: \.self) { key in
+                    let value = state(store.text(key))
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(orgText(key)).font(AdminType.callout)
+                                .foregroundStyle(AdminSurface.secondaryText).fixedSize()
+                            Spacer(minLength: 0)
+                            Text(value).font(AdminType.calloutBold).fixedSize()
+                        }
+                        fact(key, value)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .accessibilityIdentifier("admin.adoption.review." + title)
+        }
+    }
+
     private var organization: some View {
         let profile = store.item["organization"] as? [String: Any] ?? [:]
         let area = profile["publicArea"] as? [String: Any] ?? [:]
@@ -1649,46 +1821,35 @@ struct StaffAdoptionReviewSection: View {
         let complete = gates.filter { !attention.contains($0) }
         let count = (store.item["documents"] as? [[String: Any]])?.count ?? 0
         return VStack(alignment: .leading, spacing: 16) {
-            Text(profile["name"] as? String ?? orgText("title"))
-                .font(AdminType.title2).accessibilityAddTraits(.isHeader)
+            if store.application == nil {
+                Text(profile["name"] as? String ?? orgText("title"))
+                    .font(AdminType.title2).accessibilityAddTraits(.isHeader)
+            }
             Text([state(profile["type"] as? String ?? ""), locality].filter { !$0.isEmpty }.joined(separator: " · "))
-                .foregroundStyle(AdminSurface.secondaryText)
-            if !attention.isEmpty {
-                heading(orgText("attention"))
-                ForEach(attention, id: \.self) { key in fact(key, state(store.text(key))) }
-            }
-            if !complete.isEmpty {
-                heading(orgText("confirmed"))
-                ForEach(complete, id: \.self) { key in fact(key, state(store.text(key))) }
-            }
+                .font(AdminType.callout).foregroundStyle(AdminSurface.secondaryText)
+            statusGroup("attention", keys: attention)
+            if !attention.isEmpty && !complete.isEmpty { Divider() }
+            statusGroup("confirmed", keys: complete)
             if store.text("nextAction") == "activate" { Text(orgText("ownerSetup")).font(AdminType.callout) }
             if !store.text("correction").isEmpty { fact("correction", store.text("correction")) }
             history
             Divider()
             if let description = profile["description"] as? String, !description.isEmpty { fact("public", description) }
             if let site = profile["websiteURL"] as? String, !site.isEmpty { fact("website", site, ltr: true) }
-            if let provider = store.application {
-                let names = provider.planSnapshot["name"] as? [String: String] ?? [:]
-                fact("plan", names[Language.isRTL() ? "ar" : "en"] ?? names["ar"] ?? names["en"] ?? orgText("state_unknown"))
-                if let amount = (provider.planSnapshot["costValue"] ?? provider.planSnapshot["priceAmount"]) as? NSNumber,
-                   let interval = provider.planSnapshot["billingInterval"] as? String {
-                    let unit = provider.planSnapshot["costType"] as? String == "percentage"
-                        ? "%" : (provider.planSnapshot["currency"] as? String ?? "")
-                    let cycle = ["monthly", "yearly", "one_time"].contains(interval) ? orgText("state_" + interval) : orgText("state_unknown")
-                    fact("planCost", [amount.doubleValue.formatted() + " " + unit, cycle].joined(separator: " · "))
-                }
-                if let submitted = provider.submittedAt ?? provider.createdAt { fact("submitted", submitted.formatted()) }
-                if let reviewed = provider.reviewedAt { fact("reviewed", reviewed.formatted()) }
-            } else if store.permits("providers.manage") || store.permits("providers.view") {
+            // Embedded files already present the applied plan and dates in the provider sheet.
+            if store.application == nil, store.permits("providers.manage") || store.permits("providers.view") {
                 Button(orgText("providerLink")) {
                     store.hidePrivate()
                     linkedProvider = LinkedProvider(id: store.text("applicationId"))
                 }.frame(minHeight: 44)
             }
             fact("documents", count.formatted())
-            if store.permits("community.organization.verify") {
+            if store.matchesApplication, store.permits("community.organization.verify") {
                 if store.privateFields.isEmpty { access }
                 else { evidence }
+            } else if store.application != nil, count > 0, !store.permits("community.organization.verify") {
+                Text(orgText("evidencePermission"))
+                    .font(AdminType.callout).foregroundStyle(AdminSurface.secondaryText)
             }
         }
     }

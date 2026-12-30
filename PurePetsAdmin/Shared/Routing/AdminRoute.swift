@@ -344,7 +344,7 @@ enum AdminRoute: Hashable, Identifiable {
         case .serviceRequest: return ["services.manage"]
         case .veterinarians: return ["veterinarians.view", "veterinarians.manage", "providers.manage", "services.manage"]
         case .categories: return ["categories.view", "categories.manage"]
-        case .banners: return ["banners.manage"]
+        case .banners: return ["campaigns.view", "banners.manage"]
         case .listings: return ["listings.view", "listings.manage", "listings.moderate"]
         case .hotel: return ["hotel.view", "hotel.reservations.manage", "hotel.checkin"]
         case .pury: return ["nova.view"]

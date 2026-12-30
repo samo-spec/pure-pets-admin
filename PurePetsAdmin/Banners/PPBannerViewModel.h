@@ -37,6 +37,7 @@ typedef NS_ENUM(NSInteger, PPBannerTextStyle) {
 @property (nonatomic, assign) PPBannerOnTapAction onTapAction;
 @property (nonatomic, assign) PPBannerTextStyle pannerTextStyle;
 @property (nonatomic, copy, nullable) NSString *onTapValue;
+@property (nonatomic, assign) NSInteger gradientPresetIndex;
 @property (nonatomic, assign) NSUInteger tapCount;
 @property (nonatomic, strong, nullable) NSDate *expirationDate;
 @property (nonatomic, strong, nullable) NSDateComponents *validityDuration;

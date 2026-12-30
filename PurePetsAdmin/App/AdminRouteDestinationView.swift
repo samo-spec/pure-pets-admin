@@ -191,6 +191,9 @@ struct AdminRouteDestinationView: View {
             AdminProvidersView(initialTab: .accounting) {
                 router.presentedRoute = nil
             }
+        case .banners:
+            AdminBannersView { router.presentedRoute = nil }
+                .id(session.uid)
         case .veterinarians:
             PPVetsListView(onDismiss: {
                 router.presentedRoute = nil

@@ -57,7 +57,7 @@
     NSMutableArray<PPBannerViewModel *> *children = [NSMutableArray array];
     if ([dict[@"ChildsPannersModels"] isKindOfClass:[NSArray class]]) {
         for (NSDictionary *childDict in dict[@"ChildsPannersModels"]) {
-            NSLog(@"childDict %@",childDict);
+            if (![childDict isKindOfClass:NSDictionary.class]) continue;
             PPBannerViewModel *bannerItem = [[PPBannerViewModel alloc] initWithDictionary:childDict];
             [children addObject:bannerItem];
         }

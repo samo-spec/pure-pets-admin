@@ -31,6 +31,14 @@ NS_ASSUME_NONNULL_BEGIN
 /// Stop listening to Firestore updates (remove the snapshot listener).
 - (void)stopListening;
 
+- (void)setVisibility:(BOOL)visible forGroup:(MainBannerModel *)group
+           completion:(void (^)(NSError * _Nullable error))completion;
+
+- (void)saveGroup:(MainBannerModel *)group child:(nullable PPBannerViewModel *)child
+    creatingGroup:(BOOL)creatingGroup addingChild:(BOOL)addingChild includeSettings:(BOOL)includeSettings
+       completion:(void (^)(NSError * _Nullable error))completion
+    NS_SWIFT_NAME(saveGroup(_:child:creatingGroup:addingChild:includeSettings:completion:));
+
 /// Add a new banner group to Firestore.
 - (void)addBannerGroup:(MainBannerModel *)bannerGroup completion:(void (^)(NSError * _Nullable error))completion;
 

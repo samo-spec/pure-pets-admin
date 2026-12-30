@@ -9,6 +9,7 @@
 // PPBannersManager.m
 
 #import "PPBannersManager.h"
+#import "MainBannerModel.h"
 @import Firebase;
 @import FirebaseAuth;
 @import FirebaseMessaging;
@@ -167,12 +168,14 @@
 
 
 - (void)deleteBannerGroup:(MainBannerModel *)bannerGroup completion:(void (^)(NSError * _Nullable))completion {
+    NSString *docID = bannerGroup.docID.length ? bannerGroup.docID : bannerGroup.bannerViewID;
+    if (!docID.length || [docID containsString:@"/"]) { completion([self groupConflict]); return; }
     if (!bannerGroup || bannerGroup.bannerViewID.length == 0) {
         if (completion) completion([NSError errorWithDomain:@"PPBannersManager" code:-1 userInfo:@{NSLocalizedDescriptionKey: @"Invalid bannerGroup or missing ID"}]);
         return;
     }
     
-    FIRDocumentReference *docRef = [[self.db collectionWithPath:@"MainBannersViewsCol"] documentWithPath:bannerGroup.bannerViewID];
+    FIRDocumentReference *docRef = [[self.db collectionWithPath:@"MainBannersViewsCol"] documentWithPath:docID];
     [docRef deleteDocumentWithCompletion:^(NSError * _Nullable error) {
         if (error) {
             NSLog(@"Error deleting banner group %@: %@", bannerGroup.bannerViewID, error);
@@ -270,34 +273,6 @@
     }
 }
 
-- (void)updateChildBanner:(PPBannerViewModel *)child
-                  inGroup:(MainBannerModel *)group
-               completion:(void (^)(NSError * _Nullable))completion {
-    if (!group || !child.bannerID.length) {
-        if (completion) completion([NSError errorWithDomain:@"PPBannersManager"
-                                                       code:-1
-                                                   userInfo:@{NSLocalizedDescriptionKey: @"Invalid IDs"}]);
-        return;
-    }
-    
-    NSMutableArray *updatedBanners = [group.childBanners mutableCopy] ?: [NSMutableArray array];
-    NSUInteger idx = [updatedBanners indexOfObjectPassingTest:^BOOL(PPBannerViewModel *obj, NSUInteger idx, BOOL *stop) { return [obj.bannerID isEqualToString:child.bannerID];  }];
-    
-    if (idx != NSNotFound) {
-        [updatedBanners replaceObjectAtIndex:idx withObject:child];
-    }
-    else
-    {
-        [updatedBanners addObject:child];
-    }
-    group.childBanners = updatedBanners;
-    group.bannerViewVisible = true;
-    [self updateBannerGroup:group completion:completion];
-    
-}
-
-
-
 - (id<FIRListenerRegistration>)observeChildBannersInGroup:(NSString *)bannerViewID
                                                completion:(void (^)(NSArray<PPBannerViewModel *> * _Nullable,
                                                                     NSError * _Nullable))completion {
@@ -327,64 +302,103 @@
 }
 
 
-- (void)addBanner:(PPBannerViewModel *)banner
-          toGroup:(MainBannerModel *)group
-       completion:(void(^)(NSError * _Nullable error))completion {
-    
-    NSMutableArray *updatedBanners = [group.childBanners mutableCopy] ?: [NSMutableArray array];
-    NSUInteger idx = [updatedBanners indexOfObjectPassingTest:^BOOL(PPBannerViewModel *obj, NSUInteger idx, BOOL *stop) { return [obj.bannerID isEqualToString:banner.bannerID];  }];
-    
-    if (idx != NSNotFound) {
-        [updatedBanners replaceObjectAtIndex:idx withObject:banner];
-    }
-    else
-    {
-        [updatedBanners addObject:banner];
-    }
-    group.childBanners = updatedBanners;
-    group.bannerViewVisible = true;
-    [self updateBannerGroup:group completion:completion];
-    
-}
-
-- (void)deleteChildBanner:(PPBannerViewModel *)child
-                  inGroup:(MainBannerModel *)group
-               completion:(void (^)(NSError * _Nullable))completion {
-    
-    if (!child || !group) {
-        if (completion) completion([NSError errorWithDomain:@"PPBannersManager"
-                                                       code:-1
-                                                   userInfo:@{NSLocalizedDescriptionKey: @"Invalid IDs"}]);
+- (void)setVisibility:(BOOL)visible forGroup:(MainBannerModel *)group completion:(void (^)(NSError * _Nullable))completion {
+    NSString *docID = group.docID.length ? group.docID : group.bannerViewID;
+    if (!docID.length || [docID containsString:@"/"]) {
+        completion([self groupConflict]);
         return;
     }
-    
-    NSMutableArray *updatedBanners = [group.childBanners mutableCopy] ?: [NSMutableArray array];
-    NSUInteger idx = [updatedBanners indexOfObjectPassingTest:^BOOL(PPBannerViewModel *obj, NSUInteger idx, BOOL *stop) { return [obj.bannerID isEqualToString:child.bannerID];  }];
-    
-    if (idx != NSNotFound) {
-        [updatedBanners removeObjectAtIndex:idx];
+    FIRDocumentReference *ref = [[self.db collectionWithPath:@"MainBannersViewsCol"] documentWithPath:docID];
+    [ref updateData:@{@"BannerViewVisible": @(visible)} completion:completion];
+}
+
+- (NSError *)groupConflict {
+    return [NSError errorWithDomain:@"PPBannersManager" code:409
+                            userInfo:@{NSLocalizedDescriptionKey: kLang(@"Banners_Group_Conflict")}];
+}
+
+- (void)saveGroup:(MainBannerModel *)group child:(PPBannerViewModel *)child
+    creatingGroup:(BOOL)creatingGroup addingChild:(BOOL)addingChild includeSettings:(BOOL)includeSettings
+       completion:(void (^)(NSError * _Nullable))completion {
+    [self writeGroup:group child:child creating:creatingGroup adding:addingChild
+            deleting:NO settings:includeSettings completion:completion];
+}
+
+// Only mutate the requested child in the latest snapshot. Filtered views are never a write source.
+- (void)writeGroup:(MainBannerModel *)group child:(PPBannerViewModel *)child
+          creating:(BOOL)creating adding:(BOOL)adding deleting:(BOOL)deleting settings:(BOOL)settings
+        completion:(void (^)(NSError * _Nullable))completion {
+    NSString *docID = group.docID.length ? group.docID : group.bannerViewID;
+    NSError *conflict = [self groupConflict];
+    if (!docID.length || [docID containsString:@"/"] || !group.bannerViewID.length ||
+        [group.bannerViewID containsString:@"/"] || (child && !child.bannerID.length) ||
+        (!child && (adding || deleting || !settings))) {
+        completion(conflict);
+        return;
     }
-    
-    group.childBanners = updatedBanners;
-    group.bannerViewVisible = YES;
-    [self updateBannerGroup:group completion:completion];
+    FIRDocumentReference *ref = [[self.db collectionWithPath:@"MainBannersViewsCol"] documentWithPath:docID];
+    NSDictionary *childFields = [child toDictionary];
+    NSString *identifier = [child.bannerID copy];
+    NSMutableDictionary *fields = settings ? [[group toDictionary] mutableCopy] : [NSMutableDictionary dictionary];
+    [fields removeObjectForKey:@"ChildsPannersModels"];
+    [self.db runTransactionWithBlock:^id(FIRTransaction *transaction, NSError **errorPointer) {
+        FIRDocumentSnapshot *snapshot = [transaction getDocument:ref error:errorPointer];
+        if (!snapshot) return nil;
+        if (snapshot.exists == creating) {
+            *errorPointer = conflict;
+            return nil;
+        }
+        NSMutableDictionary *patch = [fields mutableCopy];
+        if (childFields) {
+            id raw = snapshot.data[@"ChildsPannersModels"];
+            if (raw && ![raw isKindOfClass:NSArray.class]) {
+                *errorPointer = conflict;
+                return nil;
+            }
+            NSMutableArray *children = [raw mutableCopy] ?: [NSMutableArray array];
+            NSUInteger match = NSNotFound;
+            for (NSUInteger index = 0; index < children.count; index++) {
+                NSDictionary *entry = children[index];
+                if (![entry isKindOfClass:NSDictionary.class]) continue;
+                if (![identifier isEqual:entry[@"ChildsPannerID"] ?: entry[@"ChildBannerID"]]) continue;
+                if (match != NSNotFound || adding) {
+                    *errorPointer = conflict;
+                    return nil;
+                }
+                match = index;
+            }
+            if (adding) {
+                [children addObject:childFields];
+            } else if (match == NSNotFound) {
+                *errorPointer = conflict;
+                return nil;
+            } else if (deleting) {
+                [children removeObjectAtIndex:match];
+            } else {
+                NSMutableDictionary *entry = [children[match] mutableCopy];
+                id taps = entry[@"pannerTapsCount"];
+                [entry addEntriesFromDictionary:childFields];
+                if (taps) entry[@"pannerTapsCount"] = taps;
+                children[match] = entry;
+            }
+            patch[@"ChildsPannersModels"] = children;
+        }
+        if (creating) [transaction setData:patch forDocument:ref];
+        else [transaction updateData:patch forDocument:ref];
+        return @YES;
+    } completion:^(id result, NSError *error) { completion(error); }];
+}
+
+- (void)addBanner:(PPBannerViewModel *)banner toGroup:(MainBannerModel *)group completion:(void (^)(NSError * _Nullable))completion {
+    [self writeGroup:group child:banner creating:NO adding:YES deleting:NO settings:NO completion:completion];
+}
+
+- (void)deleteChildBanner:(PPBannerViewModel *)child inGroup:(MainBannerModel *)group completion:(void (^)(NSError * _Nullable))completion {
+    [self writeGroup:group child:child creating:NO adding:NO deleting:YES settings:NO completion:completion];
+}
+
+- (void)updateChildBanner:(PPBannerViewModel *)child inGroup:(MainBannerModel *)group completion:(void (^)(NSError * _Nullable))completion {
+    [self writeGroup:group child:child creating:NO adding:NO deleting:NO settings:NO completion:completion];
 }
 
 @end
-
-
-/*
- 
- /// update top-level flags
- NSMutableDictionary *update = [NSMutableDictionary dictionary];
- update[@"BannerViewVisible"] = @(bannerGroup.bannerViewVisible);
- update[@"BannerViewHolder"] = @(bannerGroup.bannerViewHolder);
- update[@"BannerViewPosition"] = @(bannerGroup.bannerViewPosition);
- update[@"BannerViewTransaction"] = @(bannerGroup.bannerViewTransaction);
- 
- [[[self.db collectionWithPath:@"MainBannersViewsCol"] documentWithPath:bannerGroup.bannerViewID] updateData:update completion:^(NSError * _Nullable error) {
- // completion...
- }];
- 
- 
- */

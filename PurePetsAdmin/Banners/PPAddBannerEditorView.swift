@@ -157,7 +157,7 @@ public final class PPAddBannerEditorViewModel: ObservableObject {
 
         // Load existing Group
         if let g = group {
-            self.groupID = g.bannerViewID ?? ""
+            self.groupID = g.bannerViewID
             self.groupVisible = g.bannerViewVisible
             self.groupHolder = g.bannerViewHolder
             self.groupPosition = g.bannerViewPosition
@@ -166,10 +166,10 @@ public final class PPAddBannerEditorViewModel: ObservableObject {
 
         // Load existing Banner
         if let b = banner {
-            self.titleEn = b.titleTextEn ?? ""
-            self.titleAr = b.titleTextAr ?? ""
-            self.descEn = b.descTextEn ?? ""
-            self.descAr = b.descTextAr ?? ""
+            self.titleEn = b.titleTextEn
+            self.titleAr = b.titleTextAr
+            self.descEn = b.descTextEn
+            self.descAr = b.descTextAr
             self.postDate = b.postDate ?? Date()
             self.textStyle = b.pannerTextStyle
             self.onTapAction = b.onTapAction
@@ -177,6 +177,7 @@ public final class PPAddBannerEditorViewModel: ObservableObject {
             self.existingSampleImageURL = b.sampleImageURL
             self.existingBgImageURL = b.backgroundImageURL
             self.expirationDate = b.expirationDate
+            self.selectedGradientPresetIndex = b.gradientPresetIndex
 
             if let duration = b.validityDuration {
                 self.validDays = duration.day ?? 0
@@ -199,7 +200,7 @@ public final class PPAddBannerEditorViewModel: ObservableObject {
     }
 
     public var allowsGroupSettings: Bool {
-        return editMode != 3 // Not BannerOnly
+        return editMode != 3 && editMode != 4
     }
 
     public var availableStages: [PPBannerEditorStage] {
@@ -275,6 +276,11 @@ public final class PPAddBannerEditorViewModel: ObservableObject {
     // MARK: - Save Action Flow
 
     public func saveBanner() {
+        guard !isSubmitting else { return }
+        guard !groupID.contains("/") else {
+            errorMessage = Language.get("Banners_Group_Conflict", alter: "تحقق من معرّف المجموعة.")
+            return
+        }
         guard canSave else {
             errorMessage = Language.get("PleaseEnterBannerTitle", alter: "يرجى كتابة عنوان البنر قبل الحفظ")
             return
@@ -369,13 +375,7 @@ public final class PPAddBannerEditorViewModel: ObservableObject {
             resolvedGroupID = "GROUP_\(UUID().uuidString.prefix(8))"
         }
 
-        let groupModel: MainBannerModel
-        if let orig = originalGroup {
-            groupModel = orig
-        } else {
-            groupModel = MainBannerModel()
-        }
-
+        let groupModel = MainBannerModel()
         groupModel.bannerViewID = resolvedGroupID
         groupModel.docID = originalGroup?.docID ?? resolvedGroupID
         if allowsGroupSettings {
@@ -387,7 +387,8 @@ public final class PPAddBannerEditorViewModel: ObservableObject {
 
         // Group Only Mode
         if isGroupOnly {
-            PPBannersManager.shared().updateBannerGroup(groupModel) { [weak self] error in
+            PPBannersManager.shared().saveGroup(groupModel, child: nil, creatingGroup: false,
+                                                addingChild: false, includeSettings: true) { [weak self] error in
                 Task { @MainActor in
                     guard let self = self else { return }
                     self.isSubmitting = false
@@ -434,29 +435,16 @@ public final class PPAddBannerEditorViewModel: ObservableObject {
             }
         } else {
             child.validityDuration = nil
-            child.expirationDate = nil
+            child.expirationDate = originalBanner?.validityDuration == nil ? expirationDate : nil
         }
 
         if let orig = originalBanner {
             child.tapCount = orig.tapCount
         }
+        child.gradientPresetIndex = max(0, selectedGradientPresetIndex)
 
-        // Save through PPBannersManager (MainBannersViewsCol.{groupID}.ChildsPannersModels).
-        // Note: addChildBanner(_:toGroup:) writes to a legacy ChildBanners subcollection
-        // that neither Admin nor the consumer apps observe.
-        var updatedChildren = (groupModel.childBanners as? [PPBannerViewModel]) ?? []
-        if let orig = originalBanner {
-            if let idx = updatedChildren.firstIndex(where: { $0.bannerID == orig.bannerID }) {
-                updatedChildren[idx] = child
-            } else {
-                updatedChildren.append(child)
-            }
-        } else {
-            updatedChildren.append(child)
-        }
-        groupModel.childBanners = updatedChildren
-
-        PPBannersManager.shared().updateBannerGroup(groupModel) { [weak self] error in
+        PPBannersManager.shared().saveGroup(groupModel, child: child, creatingGroup: originalGroup == nil,
+                                            addingChild: originalBanner == nil, includeSettings: allowsGroupSettings) { [weak self] error in
             Task { @MainActor in
                 guard let self = self else { return }
                 self.isSubmitting = false
