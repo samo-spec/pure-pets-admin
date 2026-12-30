@@ -1589,6 +1589,7 @@ public struct AdminCategoriesView: View {
     private let onDismiss: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.scenePhase) private var phase
     @StateObject private var model = AdminCategoriesViewModel()
     @StateObject private var actions = TaxonomyActions()
@@ -1608,6 +1609,9 @@ public struct AdminCategoriesView: View {
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
+                        if typeSize.isAccessibilitySize {
+                            heading.padding(.bottom, 12)
+                        }
                         TaxonomySearch(text: $model.searchText, prompt: taxText("Tax_Search"))
                             .id("taxonomy-search")
                         sovereignTaxonomyActions
@@ -1656,31 +1660,30 @@ public struct AdminCategoriesView: View {
         }
     }
 
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(taxText("Categories_Title")).font(AdminType.title2).accessibilityAddTraits(.isHeader)
+            if !model.categories.isEmpty {
+                Text(String(format: taxText("Tax_Summary"), model.totalCount, model.totalBreedsCount))
+                    .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private var header: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
-        return layout {
-            HStack {
-                Button {
-                    if let onDismiss { onDismiss() } else { dismiss() }
-                } label: {
-                    Image(systemName: "chevron.backward")
-                        .font(.headline)
-                        .frame(width: 44, height: 44).background(AdminSurface.control, in: Circle())
-                }
-                .accessibilityLabel(taxText("Tax_Back"))
-                if typeSize.isAccessibilitySize { Spacer(); addButton }
+        HStack(spacing: 10) {
+            Button {
+                if let onDismiss { onDismiss() } else { dismiss() }
+            } label: {
+                Image(systemName: "chevron.backward")
+                    .font(.headline)
+                    .frame(width: 44, height: 44).background(AdminSurface.control, in: Circle())
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(taxText("Categories_Title")).font(AdminType.title2).accessibilityAddTraits(.isHeader)
-                if !model.categories.isEmpty && !typeSize.isAccessibilitySize {
-                    Text(String(format: taxText("Tax_Summary"), model.totalCount, model.totalBreedsCount))
-                        .font(AdminType.footnote).foregroundStyle(AdminSurface.secondaryText)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if !typeSize.isAccessibilitySize { addButton }
+            .accessibilityLabel(taxText("Tax_Back"))
+            if typeSize.isAccessibilitySize { Spacer() } else { heading }
+            addButton
         }
         .buttonStyle(.plain)
         .frame(maxWidth: 840)
@@ -1797,7 +1800,7 @@ public struct AdminCategoriesView: View {
                     }
                 }
             }
-        } else if model.viewMode == .cards && model.searchText.isEmpty && !typeSize.isAccessibilitySize {
+        } else if widthClass == .regular && model.viewMode == .cards && model.searchText.isEmpty && !typeSize.isAccessibilitySize {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 330), spacing: 24)], alignment: .leading, spacing: 0) {
                 ForEach(model.filteredCategories) { category in
                     entry(category)

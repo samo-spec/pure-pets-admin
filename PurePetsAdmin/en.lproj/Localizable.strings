@@ -13837,7 +13837,7 @@
 "PartnerSub_Saved" = "Subscription updated";
 "PartnerSub_Uncertain" = "The result is not confirmed. Retry the pending change using the same request.";
 "PartnerSub_CommandRejected" = "The change could not be applied. Refresh and review the current status and your permissions.";
-"PartnerSub_AccountIneligible" = "Provider subscriptions require an active user account. Staff accounts cannot own a managed provider subscription. Review the partner's approved account before retrying.";
+"PartnerSub_AccountIneligible" = "This account is not currently eligible for a managed subscription. Verify the approved seller profile and account status before retrying.";
 "PartnerSub_ApprovalRequired" = "The provider must be approved before its subscription can be changed. Complete the provider review first.";
 "PartnerSub_ManagePermission" = "Managing provider subscriptions requires global provider management permission. Refresh your session and review your access.";
 "PartnerSub_PartnerUnavailable" = "The provider profile or its account is unavailable. Refresh the partner details before continuing.";
@@ -14148,6 +14148,14 @@
 "Audit_RecordedEvents" = "Recorded events";
 
 "V10_Provider_WhatsApp" = "WhatsApp";
+"MarketReview_Approved" = "Application approved";
+"MarketReview_Title" = "Marketplace subscription";
+"MarketReview_Loading" = "Checking subscription and setup";
+"MarketReview_Open" = "Review subscription and history";
+"MarketReview_LoadFailed" = "Couldn’t verify this seller’s subscription. Refresh to try again.";
+"MarketReview_Unverified" = "Verify subscription eligibility before making changes.";
+"MarketReview_Setup" = "The subscription is active. The seller can finish Marketplace setup in Pure Pets Pro.";
+"MarketReview_Inactive" = "Approval alone doesn’t activate a subscription. Check the plan and any payments already recorded before making changes.";
 "V10_Provider_ApprovedGuidance" = "Application approved. Verify subscription and activation separately.";
 "V10_Provider_Unverified" = "Unverified";
 

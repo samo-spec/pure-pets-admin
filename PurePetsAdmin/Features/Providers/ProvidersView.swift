@@ -1823,12 +1823,12 @@ final class ProviderApplicationsViewModel: ObservableObject {
         reviewFindings: [[String: Any]]?,
         expectedVersion: NSNumber,
         idempotencyKey: String,
-        completion: @escaping @MainActor (Bool) -> Void
+        completion: @escaping @MainActor (Bool, String?) -> Void
     ) {
         guard let uid = Auth.auth().currentUser?.uid, PartnerReviewAccess.permits(uid),
               let current = applications.first(where: { $0.applicationID == appID }),
               current.version == expectedVersion.intValue, PartnerReviewAccess.eligible(current) else {
-            completion(false)
+            completion(false, nil)
             return
         }
         PPProviderService.shared().reviewApplication(
@@ -1837,13 +1837,15 @@ final class ProviderApplicationsViewModel: ObservableObject {
         ) { [weak self] result, error in
             let confirmed = error == nil && result?["ok"] as? Bool == true &&
                 result?["applicationId"] as? String == appID && result?["decision"] as? String == decision
+            let approvedProfile = result?["providerType"] as? String == "marketplace"
+                ? result?["partnerId"] as? String : nil
             DispatchQueue.main.async {
-                guard let self, PartnerReviewAccess.permits(uid) else { completion(false); return }
+                guard let self, PartnerReviewAccess.permits(uid) else { completion(false, nil); return }
                 if confirmed {
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                 }
                 if !confirmed || self.listenerRegistration == nil { self.fetch() }
-                completion(confirmed)
+                completion(confirmed, confirmed ? approvedProfile : nil)
             }
         }
     }
@@ -3464,7 +3466,37 @@ public struct AdminProviderApplicationDetailView: View {
     
     // MARK: - Plan & Commercial Terms / Subscription Governance
     
-    private var planSection: some View {
+    @ViewBuilder private var planSection: some View {
+        if application.providerType == "marketplace", application.status == "approved" {
+            // The receipt owns the workspace while open. Read it afresh when review closes.
+            if reviewingApplication?.applicationID != application.applicationID,
+               viewModel.reviewTargetApp?.applicationID != application.applicationID {
+                MarketplaceSubscriptionHandoff(application: application, profileID: resolvedProfileId) { partner in
+                    let sub = partner["subscription"] as? [String: Any]
+                    if let snapshot = sub?["planSnapshot"] as? [String: Any] {
+                        let terms = ProviderFileTerms(snapshot)
+                        Text(terms.title).font(AdminType.title2).accessibilityAddTraits(.isHeader)
+                        fileFact(Language.get("ProviderFile_Fee", alter: nil), terms.fee)
+                        fileFact(Language.get("Fin_RulesPlanRate", alter: nil), terms.commission)
+                        fileFact(Language.get("PartnerSub_Period", alter: nil), terms.period)
+                        if let expiry = sub?["expiresAt"], !(expiry is NSNull) {
+                            fileFact(Language.get("PartnerSub_TermEnds", alter: nil), formatSubscriptionDate(expiry))
+                        }
+                    } else {
+                        let name = localizedPlanName(application.planSnapshot["name"]) ?? application.planId
+                        if !name.isEmpty {
+                            fileFact(Language.get("ProviderFile_ApplicationPlan", alter: nil), name)
+                        }
+                    }
+                }
+                .id(application.applicationID + "|" + resolvedProfileId + "|" + String(application.version))
+            }
+        } else {
+            standardPlanSection
+        }
+    }
+
+    private var standardPlanSection: some View {
         let partner = subscriptionWorkspace?["partner"] as? [String: Any]
         let sub = partner?["subscription"] as? [String: Any]
         let snapshot = sub?["planSnapshot"] as? [String: Any]
@@ -3728,7 +3760,9 @@ public struct AdminProviderApplicationDetailView: View {
         isLoadingSubscription = false
         subscriptionError = nil
         subscriptionWorkspace = nil
-        guard application.providerType != "organization", application.status == "approved" else { return }
+        // Marketplace has its own approval handoff. Never start a second workspace read.
+        guard application.providerType != "organization", application.providerType != "marketplace",
+              application.status == "approved" else { return }
         let profile = resolvedProfileId
         guard !profile.isEmpty else {
             subscriptionError = Language.get("Fin_RulesUnknown", alter: nil)
@@ -4072,6 +4106,163 @@ private let standardRejectionTaxonomy: [RejectionTaxonomyItem] = [
     ),
 ]
 
+// An approval is a receipt, never a subscription command. Both review entry points and
+// reopened files resolve the same profile before presenting the existing audited editor.
+private struct MarketplaceSubscriptionHandoff<Details: View>: View {
+    let application: PPProviderApplication
+    let profileID: String
+    var reviewerUID: String? = nil
+    @ViewBuilder var details: ([String: Any]) -> Details
+    @State private var actorUID = Auth.auth().currentUser?.uid ?? ""
+    @State private var workspace: [String: Any]?
+    @State private var loading = true
+    @State private var requestID = UUID()
+    @State private var showingDetail = false
+
+    private var correctProfile: Bool {
+        application.providerType == "marketplace" && !application.userId.isEmpty &&
+            !application.userId.contains("/") && profileID == application.userId + "_marketplace" &&
+            (application.profileId.isEmpty || application.profileId == profileID)
+    }
+
+    private var canRead: Bool {
+        guard !actorUID.isEmpty, actorUID == Auth.auth().currentUser?.uid,
+              reviewerUID == nil || reviewerUID == actorUID,
+              let staff = PPStaffAuth.shared().cachedCurrentStaff else { return false }
+        return staff.uid == actorUID && staff.isActive() && staff.hasGlobalScope() &&
+            (staff.hasPermission("providers.view") || staff.hasPermission("providers.manage"))
+    }
+
+    private var partner: [String: Any]? {
+        guard canRead, correctProfile, let partner = workspace?["partner"] as? [String: Any],
+              partner["profileId"] as? String == profileID,
+              partner["userId"] as? String == application.userId,
+              partner["providerType"] as? String == "marketplace" else { return nil }
+        return partner
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(Language.get("MarketReview_Title", alter: nil))
+                    .font(AdminType.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if correctProfile && canRead && !loading {
+                    Button(action: refresh) {
+                        Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
+                    }.accessibilityLabel(Language.get("Refresh", alter: nil))
+                }
+            }
+            if !correctProfile {
+                Text(Language.get("Fin_RulesUnknown", alter: nil))
+            } else if !canRead {
+                Text(Language.get("PartnerSub_Permission", alter: nil))
+            } else if loading {
+                ProgressView().frame(maxWidth: .infinity)
+                    .accessibilityLabel(Language.get("MarketReview_Loading", alter: nil))
+            } else if let partner {
+                details(partner)
+                progress(partner)
+                Divider()
+                Button {
+                    guard !showingDetail else { return }
+                    guard self.partner != nil else { refresh(); return }
+                    showingDetail = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Text(Language.get("MarketReview_Open", alter: nil))
+                            .font(AdminType.calloutBold).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward").accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                }
+                .buttonStyle(ProviderPressStyle())
+                .accessibilityIdentifier("admin.providers.agreement")
+            } else {
+                Text(Language.get("MarketReview_LoadFailed", alter: nil))
+            }
+        }
+        .font(AdminType.callout)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(16)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .task(id: profileID) { if !showingDetail { refresh() } }
+        .sheet(isPresented: $showingDetail, onDismiss: refresh) {
+            if partner != nil {
+                PPSSubscriptionDetailWrapper(profileId: profileID, actorUid: actorUID) { showingDetail = false }
+                    .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+            } else {
+                Text(Language.get("PartnerSub_Permission", alter: nil))
+            }
+        }
+    }
+
+    private func progress(_ partner: [String: Any]) -> some View {
+        let status = partner["status"] as? String ?? ""
+        let operation = partner["operationalStatus"] as? String ?? ""
+        let statuses = ["active", "paused", "expired", "cancelled", "unmanaged"]
+        let operations = ["active", "warning", "setup_required", "restricted", "suspended",
+                          "reactivation_review", "offboarded", "paused", "disabled", "inactive"]
+        let termKey = "PartnerSub_Status_" + (statuses.contains(status) ? status : "unavailable")
+        let operationKey = "PartnerSub_Op_" + (operations.contains(operation) ? operation : "unknown")
+        return VStack(alignment: .leading, spacing: 10) {
+            statusRow("PartnerSub_Status", termKey)
+            statusRow("PartnerSub_Operations", operationKey)
+            if let hint = guidance(partner, status, operation) {
+                Text(Language.get(hint, alter: nil)).font(AdminType.footnote)
+                    .foregroundStyle(AdminCommandInk.secondary)
+            }
+        }
+        .accessibilityIdentifier("admin.providers.marketplace.progress")
+    }
+
+    private func statusRow(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(Language.get(title, alter: nil)).font(AdminType.footnote).foregroundStyle(AdminCommandInk.secondary)
+            Text(Language.get(value, alter: nil)).font(AdminType.calloutBold)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func guidance(_ partner: [String: Any], _ status: String, _ operation: String) -> String? {
+        switch partner["subscriptionEligibility"] as? String {
+        case "account_ineligible": return "PartnerSub_AccountIneligible"
+        case "account_unavailable": return "PartnerSub_PartnerUnavailable"
+        case "approval_required": return "PartnerSub_ApprovalRequired"
+        case "eligible": break
+        default: return "MarketReview_Unverified"
+        }
+        let request = workspace?["subscriptionRequest"] as? [String: Any]
+        let summary = partner["subscriptionRequest"] as? [String: Any]
+        if request?["status"] as? String == "pending" || summary?["status"] as? String == "pending" {
+            return "PartnerReq_Status_pending"
+        }
+        if status == "active" {
+            return operation == "setup_required" ? "MarketReview_Setup" : nil
+        }
+        if ["unmanaged", "expired", "cancelled", "paused"].contains(status) {
+            return "MarketReview_Inactive"
+        }
+        return "MarketReview_Unverified"
+    }
+
+    private func refresh() {
+        let ticket = UUID()
+        requestID = ticket
+        workspace = nil
+        guard correctProfile, canRead else { loading = false; return }
+        loading = true
+        PPProviderService.shared().fetchSubscriptionWorkspace(["profileId": profileID]) { reply, failure in
+            deliverPartnerReply(reply, failure) { @MainActor response, error in
+                guard ticket == requestID else { return }
+                loading = false
+                if error == nil, canRead { workspace = response }
+            }
+        }
+    }
+}
+
 // MARK: - Provider Review Decision Modal Sheet
 
 private struct ProviderReviewDecisionSheet: View {
@@ -4091,6 +4282,7 @@ private struct ProviderReviewDecisionSheet: View {
     @State private var lastReview: Data?
     @State private var requestID = UUID().uuidString.lowercased()
     @State private var retryNeeded = false
+    @State private var marketplaceReceipt: String?
 
     private var unavailable: String? {
         guard PartnerReviewAccess.permits(reviewerUID) else { return Language.get("Fin_ReviewAccess", alter: nil) }
@@ -4107,6 +4299,33 @@ private struct ProviderReviewDecisionSheet: View {
     private var tooLong: Bool { notesText.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count > 1000 }
     
     var body: some View {
+        if let marketplaceReceipt {
+            VStack(spacing: 0) {
+                AdminSovereignNavigationBar(
+                    title: Language.get("MarketReview_Approved", alter: nil),
+                    isModal: true, showsTopFade: false, onBack: { dismiss() }
+                ) { EmptyView() }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(ProviderApplicationsViewModel.resolveDisplayName(for: application))
+                            .font(AdminType.title2).accessibilityAddTraits(.isHeader)
+                        MarketplaceSubscriptionHandoff(application: application, profileID: marketplaceReceipt,
+                                                       reviewerUID: reviewerUID) { _ in EmptyView() }
+                    }
+                    .padding(AdminSpacing.screenMargin)
+                    .frame(maxWidth: 640)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .background(AdminSurface.background)
+            .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
+            .environment(\.locale, Locale(identifier: Language.isRTL() ? "ar_QA" : "en_QA"))
+        } else {
+            decisionForm
+        }
+    }
+
+    private var decisionForm: some View {
         ZStack {
             AdminSurface.background.ignoresSafeArea()
             VStack(spacing: 0) {
@@ -4444,12 +4663,16 @@ private struct ProviderReviewDecisionSheet: View {
         }
         retryNeeded = false
         isSubmitting = true
+        let approvingMarketplace = selectedDecision == "approved" && application.providerType == "marketplace"
         viewModel.submitReview(
             appID: application.applicationID, decision: selectedDecision, notes: trimmed,
             rejectionCode: code, reviewFindings: findings, expectedVersion: currentVersion, idempotencyKey: requestID
-        ) { success in
+        ) { success, confirmedProfile in
             isSubmitting = false
-            if success { dismiss() } else { retryNeeded = true }
+            guard success else { retryNeeded = true; return }
+            guard approvingMarketplace else { dismiss(); return }
+            // A confirmed decision must never be submitted again to repair a missing profile.
+            marketplaceReceipt = confirmedProfile ?? ""
         }
     }
 }
