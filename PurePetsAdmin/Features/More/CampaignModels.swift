@@ -19,8 +19,9 @@ extension String {
               parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty else { return false }
         return parts.user == nil && parts.password == nil
     }
+    var bcNormalized: String { bcTrim.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") }
     func bcText(_ max: Int, required: Bool = false) -> Bool {
-        let normalized = bcTrim.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        let normalized = bcNormalized
         return (!required || !normalized.isEmpty) && normalized.utf16.count <= max &&
             !normalized.contains("<") && !normalized.contains(">") &&
             !normalized.unicodeScalars.contains { $0.value < 32 || $0.value == 127 }
@@ -142,10 +143,57 @@ struct BannerCopy: Equatable {
         ["eyebrow": eyebrow.bcTrim, "title": title.bcTrim, "subtitle": subtitle.bcTrim,
          "cta": cta.bcTrim, "accessibilityLabel": accessibility.bcTrim]
     }
-    func valid(required: Bool) -> Bool {
-        eyebrow.bcText(72) && subtitle.bcText(220) && title.bcText(110, required: required) &&
-            cta.bcText(48, required: required) && accessibility.bcText(180, required: required) &&
-            alt.bcText(180, required: required)
+    // The save guard, first-error shortcut and field hints share the same limits.
+    enum Field: String, CaseIterable {
+        case title, cta, accessibility, alt, eyebrow, subtitle
+
+        var path: WritableKeyPath<BannerCopy, String> {
+            switch self {
+            case .title: \.title
+            case .cta: \.cta
+            case .accessibility: \.accessibility
+            case .alt: \.alt
+            case .eyebrow: \.eyebrow
+            case .subtitle: \.subtitle
+            }
+        }
+
+        var limit: Int {
+            switch self {
+            case .title: 110
+            case .cta: 48
+            case .accessibility, .alt: 180
+            case .eyebrow: 72
+            case .subtitle: 220
+            }
+        }
+
+        var isRequired: Bool { self != .eyebrow && self != .subtitle }
+    }
+
+    func firstIssue(required: Bool) -> Field? {
+        Field.allCases.first { field in
+            !self[keyPath: field.path].bcText(field.limit, required: required && field.isRequired)
+        }
+    }
+
+    func valid(required: Bool) -> Bool { firstIssue(required: required) == nil }
+}
+
+enum CampaignDraftIssue: Equatable {
+    case artwork, languages, copy(arabic: Bool, field: BannerCopy.Field)
+    case destination, fallback, dates, versions, audience
+
+    var message: String {
+        switch self {
+        case .artwork: bc("needArt")
+        case .languages: bc("languageRequired")
+        case .copy(let arabic, _): bc(arabic ? "checkAR" : "checkEN")
+        case .destination, .fallback: bc("checkDestination")
+        case .dates: bc("checkDates")
+        case .versions: bc("checkVersion")
+        case .audience: bc("checkAudience")
+        }
     }
 }
 
@@ -232,16 +280,23 @@ struct BannerCampaign: Identifiable, Equatable {
         if let ends, ends <= Date() { copy.starts = nil; copy.ends = nil }
         return copy
     }
-    func issue(hasPhoto: Bool) -> String? {
-        if !hasPhoto && assetID.isEmpty { return bc("needArt") }
-        if !arabic && !english { return bc("languageRequired") }
-        if !ar.valid(required: arabic) { return bc("checkAR") }
-        if !en.valid(required: english) { return bc("checkEN") }
-        if !action.isValid || fallback?.isValid == false { return bc("checkDestination") }
-        if let ends, ends <= (starts ?? Date()) || ends <= Date() { return bc("checkDates") }
+    func issue(hasPhoto: Bool) -> String? { firstIssue(hasPhoto: hasPhoto)?.message }
+
+    func firstIssue(hasPhoto: Bool, prefersArabic: Bool = true) -> CampaignDraftIssue? {
+        if !hasPhoto && assetID.isEmpty { return .artwork }
+        if !arabic && !english { return .languages }
+        for isArabic in [prefersArabic, !prefersArabic] {
+            let copy = isArabic ? ar : en
+            if let field = copy.firstIssue(required: isArabic ? arabic : english) {
+                return .copy(arabic: isArabic, field: field)
+            }
+        }
+        if !action.isValid { return .destination }
+        if fallback?.isValid == false { return .fallback }
+        if let ends, ends <= (starts ?? Date()) || ends <= Date() { return .dates }
         let pattern = #"^[0-9]+(?:\.[0-9]+){0,3}(?:-[0-9A-Za-z.-]+)?$"#
         for version in [minVersion.bcTrim, maxVersion.bcTrim] where !version.isEmpty {
-            if version.utf16.count > 40 || !version.bcMatches(pattern) { return bc("checkVersion") }
+            if version.utf16.count > 40 || !version.bcMatches(pattern) { return .versions }
         }
         func parts(_ value: String) -> [Int] {
             let base = value.bcTrim.prefix { $0 != "-" }
@@ -249,9 +304,9 @@ struct BannerCampaign: Identifiable, Equatable {
             return values + Array(repeating: 0, count: max(0, 4 - values.count))
         }
         if !minVersion.bcTrim.isEmpty && !maxVersion.bcTrim.isEmpty &&
-            parts(maxVersion).lexicographicallyPrecedes(parts(minVersion)) { return bc("checkVersion") }
+            parts(maxVersion).lexicographicallyPrecedes(parts(minVersion)) { return .versions }
         for (items, count, size) in [(pets.bcList,20,80), (cities.bcList,50,120), (segments.bcList,20,80)] {
-            if items.count > count || items.contains(where: { !$0.bcText(size) }) { return bc("checkAudience") }
+            if items.count > count || items.contains(where: { !$0.bcText(size) }) { return .audience }
         }
         return nil
     }

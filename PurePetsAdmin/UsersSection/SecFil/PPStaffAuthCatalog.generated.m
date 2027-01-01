@@ -9,7 +9,7 @@
 
 NSString * const PPStaffIAMPolicyVersion = @"2.0.0-draft.1";
 NSString * const PPStaffIAMSchemaVersion = @"2.0.0";
-NSString * const PPStaffIAMPolicySHA256 = @"f6e761e18b7ec5e3eb7e1a3f9ab857f6b41f3975e232b1294094f273d30365ca";
+NSString * const PPStaffIAMPolicySHA256 = @"d81687429659f6d852da5a42450eac6d74a4ba47e59d894c312762e9d7897c46";
 
 #pragma mark - Role Definitions
 
@@ -941,6 +941,7 @@ NSArray<NSString *> * PPStaffDefaultPermissionsForRole(PPStaffRole role) {
             kStaffPermBannersManage,
             kStaffPermIamPolicyRead,
             kStaffPermIamRoleRead,
+            kStaffPermIamRoleCreate,
             kStaffPermIamBindingRead,
             kStaffPermIamElevationRequest,
             kStaffPermCommunityDashboardView,

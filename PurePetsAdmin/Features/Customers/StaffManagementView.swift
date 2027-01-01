@@ -476,7 +476,7 @@ struct AdminStaffManagementView: View {
                     isShowingRoleRankMatrix = true
                 } label: {
                     HStack(spacing: 6) {
-                        Text(Language.get("RoleRank_Entry_Short", alter: Language.isRTL() ? "الأدوار والصلاحيات" : "Roles & access"))
+                        Text(Language.get("RoleRank_Entry_Short", alter: nil))
                             .font(AdminType.footnoteBold)
                         Image(systemName: Language.isRTL() ? "chevron.left" : "chevron.right")
                             .font(.system(size: 11, weight: .semibold))
@@ -957,7 +957,7 @@ struct AdminStaffMemberEditorView: View {
     }
 
     private var currentSelectedRoleModel: PlatformRoleModel {
-        if let found = allAvailableRoles.first(where: { $0.key == selectedRoleKey }) {
+        if let found = allAvailableRoles.first(where: { $0.key == selectedRoleKey || $0.id == selectedRoleKey }) {
             return found
         }
         let builtIns = PlatformRoleModel.builtInFoundationRoles()
@@ -1126,7 +1126,7 @@ struct AdminStaffMemberEditorView: View {
         .navigationBarHidden(true)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
         .onAppear {
-            roleRankVM.startListening()
+            roleRankVM.startListening(loadAccess: false)
             loadExistingUserCapabilities()
             fetchBranches()
         }
@@ -1249,7 +1249,7 @@ struct AdminStaffMemberEditorView: View {
                         HStack(spacing: 4) {
                             Image(systemName: currentSelectedRoleModel.iconName)
                                 .font(.system(size: 10, weight: .bold))
-                            Text(currentSelectedRoleModel.localizedTitle)
+                            Text(currentSelectedRoleModel.assignmentTitle)
                                 .font(Font.custom("Beiruti-Bold", size: 11, relativeTo: .caption2))
                             Text("#\(currentSelectedRoleModel.rank)")
                                 .font(.system(size: 9.5, weight: .black, design: .monospaced))
@@ -1688,7 +1688,7 @@ struct AdminStaffMemberEditorView: View {
     }
 
     private func roleCardView(role: PlatformRoleModel) -> some View {
-        let isSelected = selectedRoleKey == role.key
+        let isSelected = selectedRoleKey == role.key || selectedRoleKey == role.id
 
         return VStack(spacing: 0) {
             Button {
@@ -1700,7 +1700,7 @@ struct AdminStaffMemberEditorView: View {
 
                 UISelectionFeedbackGenerator().selectionChanged()
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
-                    selectedRoleKey = role.key
+                    if !isSelected { selectedRoleKey = role.key }
                 }
             } label: {
                 HStack(spacing: 12) {
@@ -1716,7 +1716,7 @@ struct AdminStaffMemberEditorView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Text(role.localizedTitle)
+                            Text(role.assignmentTitle)
                                 .font(Font.custom("Beiruti-Bold", size: 14.5, relativeTo: .body))
                                 .foregroundColor(AdminSurface.primaryText)
                                 .lineLimit(2)
@@ -1757,7 +1757,7 @@ struct AdminStaffMemberEditorView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(role.localizedTitle), \(role.clearanceTier.title)")
+            .accessibilityLabel("\(role.assignmentTitle), \(role.clearanceTier.title)")
             .accessibilityValue(isSelected ? Language.get("Staff_Role_Selected_Badge", alter: "الدور المختار") : "")
             .accessibilityHint(canSelectRole ? Language.get("Staff_Role_Select_Hint", alter: "اختر هذا الدور") : Language.get("Staff_SelfRole_Protected", alter: "رتبة حسابك الشخصي محصنة"))
             .accessibilityIdentifier("admin.staff.role.\(role.key)")
@@ -1768,7 +1768,13 @@ struct AdminStaffMemberEditorView: View {
                     .padding(.horizontal, 12)
 
                 HStack(alignment: .center, spacing: 12) {
-                    Text(role.localizedDesc)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(role.localizedDesc)
+                        if !role.isBuiltIn, let current = staffDoc?.roleIdentifier,
+                           current == role.key || current == role.id {
+                            Text(Language.get("RoleRank_CurrentAssignment", alter: nil))
+                        }
+                    }
                         .font(Font.custom("Beiruti-Regular", size: 12, relativeTo: .caption))
                         .foregroundColor(AdminSurface.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2625,7 +2631,7 @@ struct AdminStaffMemberEditorView: View {
 
     private var floatingExecutiveActionBar: some View {
         AdminStaffAccessActionDock(
-            roleTitle: currentSelectedRoleModel.localizedTitle,
+            roleTitle: currentSelectedRoleModel.assignmentTitle,
             roleRank: currentSelectedRoleModel.rank,
             isActive: isActive,
             isSaving: isSaving,

@@ -99,6 +99,7 @@
 		A6C0F0012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C0F1012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift */; };
 		A6C0E7002FA9000100A6CF01 /* AdminPartnerAccountingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C0E7012FA9000100A6CF01 /* AdminPartnerAccountingTests.swift */; };
 		48F5EBB5B65D479B80DC76D9 /* AdminCampaignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B2DB2F739F2479FA5E889C7 /* AdminCampaignTests.swift */; };
+		68AFE99985DA414692C41003 /* AdminRoleCommandsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68AFE99985DA414692C41002 /* AdminRoleCommandsTests.swift */; };
 		A6C0F0022FA9000100A6CF02 /* Features/Hotel/AdminHotelOperationalPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C0F1022FA9000100A6CF02 /* Features/Hotel/AdminHotelOperationalPolicy.swift */; };
 		A72D13A3A310632E0D519B88 /* QBAssetsViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 7A00759CF4579FBA409A2847 /* QBAssetsViewController.m */; };
 		C6ED1400A1000000C6ED1401 /* Features/POS/POSCreditCheckout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6ED1400A1000000C6ED1402 /* Features/POS/POSCreditCheckout.swift */; };
@@ -356,6 +357,7 @@
 		F2C71B212F97412900716209 /* PPStaffManagementViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F2C71B202F97412900716209 /* PPStaffManagementViewController.m */; };
 		F2C71B242F97412900716209 /* PPStaffPreviewViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F2C71B232F97412900716209 /* PPStaffPreviewViewController.m */; };
 		F2C71B992F97412900716299 /* Features/Customers/AdminRoleRankSecurityLevelsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C71B982F97412900716298 /* Features/Customers/AdminRoleRankSecurityLevelsView.swift */; };
+		627EC2D07CDA4E2F8B22F601 /* Features/Customers/AdminRoleCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 627EC2D07CDA4E2F8B22F600 /* Features/Customers/AdminRoleCommands.swift */; };
 		F2C71BA12F97412900716299 /* Features/POS/PPScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C71BA02F97412900716298 /* Features/POS/PPScannerView.swift */; };
 		F2C71BA42F9741290071629C /* Shared/Components/UITextField+PPEnglishNumberKeyboard.m in Sources */ = {isa = PBXBuildFile; fileRef = F2C71BA32F9741290071629B /* Shared/Components/UITextField+PPEnglishNumberKeyboard.m */; };
 		F2C71BA62F9741290071629E /* Shared/Components/PPTactileNumberPadSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C71BA72F9741290071629F /* Shared/Components/PPTactileNumberPadSheet.swift */; };
@@ -586,6 +588,7 @@
 		A6C0F1012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPetsHotelDomainPolicyTests.swift; sourceTree = "<group>"; };
 		A6C0E7012FA9000100A6CF01 /* AdminPartnerAccountingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPartnerAccountingTests.swift; sourceTree = "<group>"; };
 		2B2DB2F739F2479FA5E889C7 /* AdminCampaignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminCampaignTests.swift; sourceTree = "<group>"; };
+		68AFE99985DA414692C41002 /* AdminRoleCommandsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminRoleCommandsTests.swift; sourceTree = "<group>"; };
 		A6C0F1022FA9000100A6CF02 /* Features/Hotel/AdminHotelOperationalPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Hotel/AdminHotelOperationalPolicy.swift; sourceTree = "<group>"; };
 		C6ED1400A1000000C6ED1402 /* Features/POS/POSCreditCheckout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/POS/POSCreditCheckout.swift; sourceTree = "<group>"; };
 		C6ED1600A1000000C6ED1602 /* Features/POS/POSCreditAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/POS/POSCreditAccount.swift; sourceTree = "<group>"; };
@@ -1010,6 +1013,7 @@
 		F2C71B222F97412900716209 /* PPStaffPreviewViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PPStaffPreviewViewController.h; sourceTree = "<group>"; };
 		F2C71B232F97412900716209 /* PPStaffPreviewViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PPStaffPreviewViewController.m; sourceTree = "<group>"; };
 		F2C71B982F97412900716298 /* Features/Customers/AdminRoleRankSecurityLevelsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Customers/AdminRoleRankSecurityLevelsView.swift; sourceTree = "<group>"; };
+		627EC2D07CDA4E2F8B22F600 /* Features/Customers/AdminRoleCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Customers/AdminRoleCommands.swift; sourceTree = "<group>"; };
 		F2C71BA02F97412900716298 /* Features/POS/PPScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/POS/PPScannerView.swift; sourceTree = "<group>"; };
 		F2C71BA22F9741290071629A /* Shared/Components/UITextField+PPEnglishNumberKeyboard.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Shared/Components/UITextField+PPEnglishNumberKeyboard.h"; sourceTree = "<group>"; };
 		F2C71BA32F9741290071629B /* Shared/Components/UITextField+PPEnglishNumberKeyboard.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "Shared/Components/UITextField+PPEnglishNumberKeyboard.m"; sourceTree = "<group>"; };
@@ -1552,6 +1556,7 @@
 				F2DE10022FA1000100F2DE02 /* Features/Customers/PPAdminStickerKit.swift */,
 				ECD890CCB8754E2E867F436C /* Features/Customers/StaffManagementView.swift */,
 				F2C71B982F97412900716298 /* Features/Customers/AdminRoleRankSecurityLevelsView.swift */,
+				627EC2D07CDA4E2F8B22F600 /* Features/Customers/AdminRoleCommands.swift */,
 				81B25BD5B8054D79BD8672B6 /* Features/Providers/AdminProviderAccountingView.swift */,
 				174216D85CB0499686726B1E /* Features/Providers/ProvidersView.swift */,
 				5F43E8492E564639B8A1D187 /* Features/Operations/ServicesView.swift */,
@@ -1667,6 +1672,7 @@
 				A6C0F1012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift */,
 				A6C0E7012FA9000100A6CF01 /* AdminPartnerAccountingTests.swift */,
 				2B2DB2F739F2479FA5E889C7 /* AdminCampaignTests.swift */,
+				68AFE99985DA414692C41002 /* AdminRoleCommandsTests.swift */,
 				D7000F112FA9000100D7001F /* PuryAnswerProjectionTests.swift */,
 				D7000F122FA9000100D7001F /* POSMoneyTests.swift */,
 				F28AE13B2E569031007279F5 /* PurePetsAdminTests.m */,
@@ -2924,6 +2930,7 @@
 				F2DE10012FA1000100F2DE01 /* Features/Customers/PPAdminStickerKit.swift in Sources */,
 				A4D471C014B545A09EB54909 /* Features/Customers/StaffManagementView.swift in Sources */,
 				F2C71B992F97412900716299 /* Features/Customers/AdminRoleRankSecurityLevelsView.swift in Sources */,
+				627EC2D07CDA4E2F8B22F601 /* Features/Customers/AdminRoleCommands.swift in Sources */,
 				69B3BA40175D4AC2B16048A4 /* Features/Providers/AdminProviderAccountingView.swift in Sources */,
 				0E459C5F97C3462EBFC81034 /* Features/Providers/ProvidersView.swift in Sources */,
 				A13B9AA9C899479FA55F4047 /* Features/Operations/ServicesView.swift in Sources */,
@@ -2989,6 +2996,7 @@
 				A6C0F0012FA9000100A6CF01 /* AdminPetsHotelDomainPolicyTests.swift in Sources */,
 				A6C0E7002FA9000100A6CF01 /* AdminPartnerAccountingTests.swift in Sources */,
 				48F5EBB5B65D479B80DC76D9 /* AdminCampaignTests.swift in Sources */,
+				68AFE99985DA414692C41003 /* AdminRoleCommandsTests.swift in Sources */,
 				D7000F012FA9000100D7000F /* PuryAnswerProjectionTests.swift in Sources */,
 				D7000F022FA9000100D7000F /* POSMoneyTests.swift in Sources */,
 				F28AE13D2E569031007279F5 /* PurePetsAdminTests.m in Sources */,

@@ -378,7 +378,7 @@ public final class SecurityPermissionCatalog: @unchecked Sendable {
             flat.append(contentsOf: m.permissions)
         }
         self.allPermissions = flat
-        self.totalPermissionsCount = flat.count
+        self.totalPermissionsCount = PPStaffAllPermissionKeys().count
     }
 }
 
@@ -404,7 +404,12 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
     public var builtInOverrideKey: String? = nil
 
     public var canResetToDefault: Bool {
-        isBuiltIn && isModifiedBuiltIn
+        isModifiedBuiltIn && overrideDocumentId != nil
+    }
+
+    public var assignmentTitle: String {
+        guard isModifiedBuiltIn else { return localizedTitle }
+        return String.localizedStringWithFormat(Language.get("RoleRank_Customized_Format", alter: nil), localizedTitle)
     }
 
     public var localizedTitle: String {
@@ -425,7 +430,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
     public var coveragePercentage: Double {
         let total = Double(SecurityPermissionCatalog.shared.totalPermissionsCount)
         guard total > 0 else { return 0 }
-        return Double(permissions.count) / total
+        return min(1, Double(permissions.count) / total)
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -462,7 +467,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "crown.fill",
                 accentHex: "#B81430",
-                permissions: Set(SecurityPermissionCatalog.shared.allPermissions.map { $0.key }),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.superAdmin)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.superAdmin.rawValue] ?? []
             ),
             // 2. owner (95)
@@ -471,14 +476,14 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 key: PPStaffRole.owner.rawValue,
                 titleAr: "المالك السيادي",
                 titleEn: "Platform Owner",
-                descAr: "صلاحيات سيادية مطلقة تشمل الهيكلة المالية وإدارة النظام وتراخيص الكيانات",
-                descEn: "Absolute enterprise authority, banking settlement, entity ownership",
+                descAr: Language.get("RoleRank_Owner_Description_Ar", alter: nil),
+                descEn: Language.get("RoleRank_Owner_Description_En", alter: nil),
                 rank: 95,
                 clearanceTier: .tier1,
                 isBuiltIn: true,
                 iconName: "star.fill",
                 accentHex: "#D4AF37",
-                permissions: Set(SecurityPermissionCatalog.shared.allPermissions.map { $0.key }),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.owner)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.owner.rawValue] ?? []
             ),
             // 3. operations_manager (85)
@@ -494,15 +499,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "gearshape.2.fill",
                 accentHex: "#1472B8",
-                permissions: Set([
-                    "dashboard.view", "staff.view", "users.view", "users.manage", "stock.view", "stock.manage", "stock.create",
-                    "listings.view", "listings.manage", "listings.moderate", "payments.view", "delivery.view", "delivery.dispatch",
-                    "delivery.override", "delivery.cod.reconcile", "pos.view", "pos.sell", "pos.history",
-                    "pos.credit.read", "pos.credit_terms.manage", "pos.credit.issue",
-                    "pos.credit.approve", "pos.credit.collect", "branches.view",
-                    "support.view", "support.manage", "services.view", "services.manage", "hotel.view", "hotel.reservations.manage",
-                    "categories.view", "categories.manage", "moderation.view", "moderation.manage", "notifications.view", "notifications.send"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.operationsManager)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.operationsManager.rawValue] ?? []
             ),
             // 4. security_admin (82)
@@ -518,13 +515,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "lock.shield.fill",
                 accentHex: "#0284C7",
-                permissions: Set([
-                    "dashboard.view", "staff.view", "audit.view", "users.view", "users.restrictions.view", "settings.view",
-                    "notifications.view", "notifications.inbox.view", "iam.staff.read", "iam.staff.create", "iam.staff.update",
-                    "iam.staff.disable", "iam.role.read", "iam.role.create", "iam.role.update", "iam.role.delete",
-                    "iam.binding.read", "iam.binding.grant", "iam.binding.revoke", "iam.elevation.request",
-                    "iam.elevation.approve", "iam.elevation.revoke", "iam.projection.reconcile", "iam.policy.read"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.securityAdmin)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.securityAdmin.rawValue] ?? []
             ),
             // 5. branch_manager (78)
@@ -540,12 +531,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "building.2.fill",
                 accentHex: "#2563EB",
-                permissions: Set([
-                    "dashboard.view", "staff.view", "users.view", "stock.view", "stock.manage", "payments.view",
-                    "pos.view", "pos.sell", "pos.history", "pos.credit.read", "pos.credit_terms.manage",
-                    "pos.credit.issue", "pos.credit.collect", "branches.view", "hotel.view", "hotel.reservations.manage",
-                    "hotel.checkin", "services.view", "support.view"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.branchManager)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.branchManager.rawValue] ?? []
             ),
             // 6. inventory_manager (72)
@@ -561,10 +547,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "cube.box.fill",
                 accentHex: "#EA580C",
-                permissions: Set([
-                    "dashboard.view", "stock.view", "stock.manage", "stock.create", "stock.delete",
-                    "categories.view", "categories.manage", "branches.view"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.inventoryManager)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.inventoryManager.rawValue] ?? []
             ),
             // 7. payments_manager (70)
@@ -580,10 +563,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "creditcard.fill",
                 accentHex: "#0D9488",
-                permissions: Set([
-                    "dashboard.view", "payments.view", "payments.manage", "payments.refund",
-                    "accounting.view", "pos.view", "pos.history", "delivery.cod.reconcile"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.paymentsManager)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.paymentsManager.rawValue] ?? []
             ),
             // 8. accountant (65)
@@ -599,10 +579,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "chart.line.uptrend.xyaxis",
                 accentHex: "#4F46E5",
-                permissions: Set([
-                    "dashboard.view", "accounting.view", "accounting.manage", "payments.view",
-                    "reports.view", "reports.export"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.accountant)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.accountant.rawValue] ?? []
             ),
             // 9. compliance_auditor (60)
@@ -618,9 +595,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "doc.text.magnifyingglass",
                 accentHex: "#6366F1",
-                permissions: Set([
-                    "dashboard.view", "audit.view", "payments.view", "accounting.view", "reports.view", "reports.export", "staff.view"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.complianceAuditor)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.complianceAuditor.rawValue] ?? []
             ),
             // 10. support_agent (45)
@@ -636,9 +611,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "headphones",
                 accentHex: "#7C3AED",
-                permissions: Set([
-                    "support.view", "support.manage", "users.view", "listings.view", "hotel.view", "services.view"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.supportAgent)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.supportAgent.rawValue] ?? []
             ),
             // 11. content_publisher (40)
@@ -654,9 +627,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "megaphone.fill",
                 accentHex: "#EC4899",
-                permissions: Set([
-                    "listings.view", "listings.manage", "listings.moderate", "notifications.view", "notifications.send"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.contentPublisher)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.contentPublisher.rawValue] ?? []
             ),
             // 12. content_editor (38)
@@ -672,9 +643,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "pencil.and.outline",
                 accentHex: "#F43F5E",
-                permissions: Set([
-                    "listings.view", "listings.manage", "categories.view", "support.view"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.contentEditor)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.contentEditor.rawValue] ?? []
             ),
             // 13. warehouse (35)
@@ -690,9 +659,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "shippingbox.fill",
                 accentHex: "#059669",
-                permissions: Set([
-                    "stock.view", "stock.manage", "delivery.view", "delivery.dispatch"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.warehouse)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.warehouse.rawValue] ?? []
             ),
             // 14. sales (30)
@@ -708,9 +675,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "cart.fill",
                 accentHex: "#10B981",
-                permissions: Set([
-                    "pos.view", "pos.sell", "pos.history", "pos.credit.read", "pos.credit.issue", "stock.view", "users.view"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.sales)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.sales.rawValue] ?? []
             ),
             // 15. delivery_driver (25)
@@ -726,9 +691,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "location.north.line.fill",
                 accentHex: "#0284C7",
-                permissions: Set([
-                    "delivery.tasks.manage", "notifications.view"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.deliveryDriver)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.deliveryDriver.rawValue] ?? []
             ),
             // 16. viewer (10)
@@ -744,9 +707,7 @@ public struct PlatformRoleModel: Identifiable, Hashable, Sendable {
                 isBuiltIn: true,
                 iconName: "eye.fill",
                 accentHex: "#64748B",
-                permissions: Set([
-                    "dashboard.view", "reports.view"
-                ]),
+                permissions: Set(PPStaffDefaultPermissionsForRole(PPStaffRole.viewer)),
                 assignedStaffUids: staffRoleMap[PPStaffRole.viewer.rawValue] ?? []
             )
         ]
@@ -784,10 +745,17 @@ public final class AdminRoleRankViewModel: ObservableObject {
     @Published public var searchText: String = ""
     @Published public private(set) var isLoading: Bool = false
     @Published public var errorMessage: String? = nil
-    @Published public private(set) var canManage: Bool = false
-    @Published public private(set) var canCreateRole: Bool = false
-    @Published public private(set) var canUpdateRole: Bool = false
-    @Published public private(set) var canDeleteRole: Bool = false
+    @Published private(set) var roleAccess: AdminRoleAccess?
+    private var accessUID: String?
+    private var accessRequest = UUID()
+    @Published private(set) var checkingAccess = false
+    private var fallbackSaveAttempt = AdminRoleAttempt()
+    private var retirementKeys: [String: String] = [:]
+    private var retiring = Set<String>()
+    public var canCreateRole: Bool { currentAccess?.create == true }
+    public var canUpdateRole: Bool { currentAccess?.update == true }
+    public var canDeleteRole: Bool { currentAccess?.delete == true }
+    public var canManage: Bool { canCreateRole || canUpdateRole || canDeleteRole }
 
     // Sheets & Dialogs State
     @Published public var inspectingMatrixRole: PlatformRoleModel? = nil
@@ -803,7 +771,6 @@ public final class AdminRoleRankViewModel: ObservableObject {
     private nonisolated(unsafe) var customRolesListener: (any ListenerRegistration)?
 
     public init() {
-        evaluatePermissions()
         recomputeRoles()
     }
 
@@ -813,20 +780,45 @@ public final class AdminRoleRankViewModel: ObservableObject {
     }
 
     public func evaluatePermissions() {
-        let staff = PPStaffAuth.shared().cachedCurrentStaff
-        let isRootOrAdmin = staff?.isAdmin() == true || staff?.role == PPStaffRole.superAdmin || staff?.role == PPStaffRole.owner
-        self.canCreateRole = isRootOrAdmin || (staff?.hasPermission(kStaffPermIamRoleCreate) ?? false)
-        self.canUpdateRole = isRootOrAdmin || (staff?.hasPermission(kStaffPermIamRoleUpdate) ?? false)
-        self.canDeleteRole = isRootOrAdmin || (staff?.hasPermission(kStaffPermIamRoleDelete) ?? false)
-        self.canManage = canCreateRole || canUpdateRole || canDeleteRole
+        let request = UUID()
+        accessRequest = request
+        roleAccess = nil
+        accessUID = nil
+        guard let uid = Auth.auth().currentUser?.uid else {
+            checkingAccess = false
+            errorMessage = Language.get("RoleRank_SignIn", alter: nil)
+            return
+        }
+        checkingAccess = true
+        Functions.functions(region: "us-central1").httpsCallable("getStaffMember").call([
+            "uid": uid, "roleCapabilitiesOnly": true
+        ]) { [weak self] result, error in
+            guard let self, request == self.accessRequest else { return }
+            self.checkingAccess = false
+            guard Auth.auth().currentUser?.uid == uid, error == nil,
+                  let rights = AdminRoleAccess(response: result?.data) else { return }
+            self.accessUID = uid
+            self.roleAccess = rights
+        }
     }
 
-    public func startListening() {
-        evaluatePermissions()
+    private var currentAccess: AdminRoleAccess? {
+        guard let uid = accessUID, Auth.auth().currentUser?.uid == uid else { return nil }
+        return roleAccess
+    }
+
+    func canEdit(_ role: PlatformRoleModel) -> Bool {
+        guard let rights = currentAccess, rights.permits(AdminRoleSave(role)) else { return false }
+        // An existing customization has its own row, revision and assignment ID.
+        return !role.isBuiltIn || !allRoles.contains { $0.builtInOverrideKey == role.key }
+    }
+
+    public func startListening(loadAccess: Bool = true) {
+        errorMessage = nil
+        if loadAccess { evaluatePermissions() }
         if allRoles.isEmpty {
             isLoading = true
         }
-        errorMessage = nil
 
         // Listen to Staff Roster for live role assignment counts
         staffListener?.remove()
@@ -847,8 +839,8 @@ public final class AdminRoleRankViewModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.isLoading = false
-                if let error {
-                    self.errorMessage = error.localizedDescription
+                if error != nil {
+                    self.errorMessage = Language.get("RoleRank_LoadFailed", alter: nil)
                     return
                 }
                 self.parseCustomRoles(snapshot?.documents ?? [])
@@ -875,22 +867,12 @@ public final class AdminRoleRankViewModel: ObservableObject {
             let roleId = (member.roleIdentifier.isEmpty ? member.role.rawValue : member.roleIdentifier).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !roleId.isEmpty else { continue }
             staffRoleMap[roleId, default: []].insert(member.uid)
-            if roleId.hasPrefix("custom_") {
-                let stripped = String(roleId.dropFirst(7))
-                staffRoleMap[stripped, default: []].insert(member.uid)
-            }
         }
 
-        // 1. Built-in Canonical System Foundation Roles
+        // Catalog roles keep their own grants and staff counts. A customization
+        // has its own staff_roles ID and never replaces the catalog entry.
         let foundationRoles = PlatformRoleModel.builtInFoundationRoles(staffRoleMap: staffRoleMap)
-        var foundationMap: [String: PlatformRoleModel] = [:]
-        for r in foundationRoles {
-            foundationMap[r.key] = r
-            foundationMap[r.id] = r
-        }
-
         var customRoles: [PlatformRoleModel] = []
-        var overrideRoles: [String: PlatformRoleModel] = [:]
 
         // 2. Custom Roles and Overrides Parsed from Firestore
         for doc in rawCustomRoleDocs {
@@ -916,83 +898,27 @@ public final class AdminRoleRankViewModel: ObservableObject {
             let descAr = descMap["ar"] ?? ""
             let descEn = descMap["en"] ?? descAr
 
-            let staffUids = staffRoleMap[doc.documentID] ?? staffRoleMap["custom_\(doc.documentID)"] ?? []
             let roleKey = doc.documentID.hasPrefix("custom_") ? doc.documentID : "custom_\(doc.documentID)"
             let revision = (data["revision"] as? NSNumber)?.intValue ?? 0
 
-            // Check if this document represents an override for a built-in role
-            var targetBuiltInKey: String? = builtInOverrideKey
-            if targetBuiltInKey == nil && doc.documentID.hasPrefix("custom_override_") {
-                let suffix = String(doc.documentID.dropFirst(16))
-                if let baseRole = foundationRoles.first(where: { suffix == $0.key || suffix.hasPrefix("\($0.key)_") }) {
-                    targetBuiltInKey = baseRole.key
-                } else {
-                    targetBuiltInKey = suffix
-                }
-            }
-
-            if let targetBuiltInKey, let foundation = foundationMap[targetBuiltInKey] {
-                var combinedStaff = foundation.assignedStaffUids
-                combinedStaff.formUnion(staffUids)
-                if let mappedUids = staffRoleMap[foundation.key] { combinedStaff.formUnion(mappedUids) }
-                if let mappedUids = staffRoleMap[foundation.id] { combinedStaff.formUnion(mappedUids) }
-
-                let overridden = PlatformRoleModel(
-                    id: foundation.id,
-                    key: foundation.key,
-                    titleAr: titleAr,
-                    titleEn: titleEn,
-                    descAr: descAr,
-                    descEn: descEn,
-                    rank: rankNum,
-                    clearanceTier: tier,
-                    isBuiltIn: true,
-                    iconName: icon,
-                    accentHex: accent,
-                    permissions: Set(perms),
-                    assignedStaffUids: combinedStaff,
-                    revision: revision,
-                    isModifiedBuiltIn: true,
-                    overrideDocumentId: doc.documentID,
-                    builtInOverrideKey: targetBuiltInKey
-                )
-                overrideRoles[targetBuiltInKey] = overridden
-            } else {
-                customRoles.append(
-                    PlatformRoleModel(
-                        id: doc.documentID,
-                        key: roleKey,
-                        titleAr: titleAr,
-                        titleEn: titleEn,
-                        descAr: descAr,
-                        descEn: descEn,
-                        rank: rankNum,
-                        clearanceTier: tier,
-                        isBuiltIn: false,
-                        iconName: icon,
-                        accentHex: accent,
-                        permissions: Set(perms),
-                        assignedStaffUids: staffUids,
-                        revision: revision,
-                        isModifiedBuiltIn: false,
-                        overrideDocumentId: nil,
-                        builtInOverrideKey: nil
-                    )
-                )
-            }
+            let staffUids = (staffRoleMap[doc.documentID] ?? []).union(staffRoleMap[roleKey] ?? [])
+            let origin = foundationRoles.first { base in
+                if let builtInOverrideKey { return base.key == builtInOverrideKey }
+                let prefix = "custom_override_\(base.key)"
+                return doc.documentID == prefix || doc.documentID.hasPrefix(prefix + "_")
+            }?.key
+            customRoles.append(PlatformRoleModel(
+                id: doc.documentID, key: roleKey, titleAr: titleAr, titleEn: titleEn,
+                descAr: descAr, descEn: descEn, rank: rankNum, clearanceTier: tier,
+                isBuiltIn: false, iconName: icon, accentHex: accent,
+                permissions: Set(perms), assignedStaffUids: staffUids, revision: revision,
+                isModifiedBuiltIn: origin != nil,
+                overrideDocumentId: origin == nil ? nil : doc.documentID, builtInOverrideKey: origin
+            ))
         }
 
-        // 3. Assemble merged role hierarchy
-        var merged: [PlatformRoleModel] = []
-        for foundation in foundationRoles {
-            if let overridden = overrideRoles[foundation.key] ?? overrideRoles[foundation.id] {
-                merged.append(overridden)
-            } else {
-                merged.append(foundation)
-            }
-        }
-        merged.append(contentsOf: customRoles)
-        merged.sort { $0.rank > $1.rank }
+        var merged = foundationRoles + customRoles
+        merged.sort { $0.rank == $1.rank ? $0.key < $1.key : $0.rank > $1.rank }
         self.allRoles = merged
         applyFilter()
     }
@@ -1034,148 +960,51 @@ public final class AdminRoleRankViewModel: ObservableObject {
         idempotencyKey: String? = nil,
         completion: @escaping (Bool, String?) -> Void
     ) {
-        let isEditing = role != nil
-        let authorized = isEditing ? canUpdateRole : canCreateRole
-        guard authorized else {
-            let msg = Language.get("RoleRank_Unauthorized", alter: "ليس لديك الصلاحية الكافية لتعديل أو إنشاء الأدوار")
-            self.errorMessage = msg
-            completion(false, msg)
+        let operation = AdminRoleSave(role)
+        guard let access = currentAccess, let uid = accessUID, access.permits(operation) else {
+            completion(false, Language.get(operation.deniedKey, alter: nil))
+            return
+        }
+        let suppliedKey = idempotencyKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var draft = RoleRankEditorData(
+            titleAr: titleAr, titleEn: titleEn, descAr: descAr, descEn: descEn,
+            rank: rank, tier: tier, iconName: iconName, accentHex: accentHex,
+            permissions: permissions, idempotencyKey: suppliedKey
+        ).normalized()
+        guard !draft.titleAr.isEmpty else {
+            completion(false, Language.get("RoleRank_EmptyName", alter: nil))
+            return
+        }
+        guard access.accepts(draft.permissions) else {
+            completion(false, Language.get("RoleRank_ReviewPermissions", alter: nil))
             return
         }
 
-        let cleanAr = titleAr.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanEn = titleEn.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanAr.isEmpty || !cleanEn.isEmpty else {
-            let msg = Language.get("RoleRank_EmptyName", alter: "يرجى إدخال اسم الدور")
-            self.errorMessage = msg
-            completion(false, msg)
-            return
+        if suppliedKey.isEmpty {
+            draft = fallbackSaveAttempt.prepare(draft, for: operation)
         }
-        let finalAr = cleanAr.isEmpty ? cleanEn : cleanAr
-        let finalEn = cleanEn.isEmpty ? cleanAr : cleanEn
-
-        let cleanDescAr = descAr.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanDescEn = descEn.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalDescAr = cleanDescAr.isEmpty ? cleanDescEn : cleanDescAr
-        let finalDescEn = cleanDescEn.isEmpty ? cleanDescAr : cleanDescEn
-
-        var canonicalPermissions = Set<String>()
-        for p in permissions {
-            var key = p.trimmingCharacters(in: .whitespacesAndNewlines)
-            if key == "pos.credit_terms.issue" { key = "pos.credit.issue" }
-            if key == "pos.credit_terms.approve" { key = "pos.credit.approve" }
-            if key == "hotel.manage" { key = "hotel.reservations.manage" }
-            if !key.isEmpty {
-                canonicalPermissions.insert(key)
-            }
-        }
-
-        guard !canonicalPermissions.isEmpty else {
-            let msg = Language.get("RoleRank_EmptyPermissions", alter: "يجب اختيار صلاحية واحدة على الأقل للدور")
-            self.errorMessage = msg
-            completion(false, msg)
-            return
-        }
-
-        var payload: [String: Any] = [
-            "name": [
-                "ar": finalAr,
-                "en": finalEn
-            ],
-            "description": [
-                "ar": finalDescAr,
-                "en": finalDescEn
-            ],
-            "rank": rank,
-            "securityLevel": tier.rawValue,
-            "iconName": iconName,
-            "accentHex": accentHex,
-            "permissions": Array(canonicalPermissions)
-        ]
-
-        let opKey = (idempotencyKey?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
-            ? idempotencyKey!
-            : UUID().uuidString
-
-        let functions = Functions.functions(region: "us-central1")
-
-        if let existingRole = role {
-            if existingRole.isBuiltIn {
-                // Built-in Role Override
-                payload["builtInOverrideKey"] = existingRole.key
-                if let overrideDocId = existingRole.overrideDocumentId, !overrideDocId.isEmpty {
-                    var command = payload
-                    command["roleId"] = overrideDocId
-                    command["expectedRevision"] = max(0, existingRole.revision)
-                    command["idempotencyKey"] = opKey
-                    command["reason"] = "admin_role_rank_builtin_override_update"
-                    functions.httpsCallable("updateStaffRole").call(command) { [weak self] _, error in
-                        guard let self = self else { return }
-                        if let error {
-                            let desc = error.localizedDescription
-                            self.errorMessage = desc
-                            completion(false, desc)
-                            return
-                        }
-                        self.toastMessage = Language.get("RoleRank_Save_Success", alter: "تم حفظ وتطبيق الدور بنجاح")
-                        completion(true, nil)
-                    }
-                } else {
-                    let freshOverrideId = "custom_override_\(existingRole.key)_\(UUID().uuidString.prefix(6).lowercased())"
-                    var command = payload
-                    command["roleId"] = freshOverrideId
-                    command["expectedRevision"] = 0
-                    command["idempotencyKey"] = opKey
-                    command["reason"] = "admin_role_rank_builtin_override_create"
-                    functions.httpsCallable("createStaffRole").call(command) { [weak self] _, error in
-                        guard let self = self else { return }
-                        if let error {
-                            let desc = error.localizedDescription
-                            self.errorMessage = desc
-                            completion(false, desc)
-                            return
-                        }
-                        self.toastMessage = Language.get("RoleRank_Save_Success", alter: "تم حفظ وتطبيق الدور بنجاح")
-                        completion(true, nil)
-                    }
-                }
-            } else {
-                // Custom Role Update
-                var command = payload
-                command["roleId"] = existingRole.id
-                command["expectedRevision"] = max(0, existingRole.revision)
-                command["idempotencyKey"] = opKey
-                command["reason"] = "admin_role_rank_custom_role_update"
-                functions.httpsCallable("updateStaffRole").call(command) { [weak self] _, error in
-                    guard let self = self else { return }
-                    if let error {
-                        let desc = error.localizedDescription
-                        self.errorMessage = desc
-                        completion(false, desc)
-                        return
-                    }
-                    self.toastMessage = Language.get("RoleRank_Save_Success", alter: "تم حفظ وتطبيق الدور بنجاح")
-                    completion(true, nil)
-                }
-            }
-        } else {
-            // New Custom Role Create
-            var command = payload
-            command["expectedRevision"] = 0
-            command["idempotencyKey"] = opKey
-            command["reason"] = "admin_role_rank_custom_role_create"
-            functions.httpsCallable("createStaffRole").call(command) { [weak self] _, error in
-                guard let self = self else { return }
-                if let error {
-                    let desc = error.localizedDescription
-                    self.errorMessage = desc
-                    completion(false, desc)
+        Functions.functions(region: "us-central1").httpsCallable(operation.callable)
+            .call(operation.command(draft)) { [weak self] result, error in
+                guard Auth.auth().currentUser?.uid == uid else {
+                    completion(false, Language.get("RoleRank_SignIn", alter: nil))
                     return
                 }
-                self.toastMessage = Language.get("RoleRank_Save_Success", alter: "تم حفظ وتطبيق الدور بنجاح")
+                if let error {
+                    let key = AdminRoleNotice.key(for: error, denied: operation.deniedKey)
+                    completion(false, Language.get(key, alter: nil))
+                    if (error as NSError).code == FunctionsErrorCode.permissionDenied.rawValue {
+                        self?.evaluatePermissions()
+                    }
+                    return
+                }
+                guard let data = result?.data as? [String: Any], data["ok"] as? Bool == true else {
+                    completion(false, Language.get("RoleRank_Save_Failed", alter: nil))
+                    return
+                }
+                if suppliedKey.isEmpty { self?.fallbackSaveAttempt = AdminRoleAttempt() }
+                self?.toastMessage = Language.get("RoleRank_Save_Success", alter: nil)
                 completion(true, nil)
             }
-        }
     }
 
     public func saveCustomRole(
@@ -1193,7 +1022,11 @@ public final class AdminRoleRankViewModel: ObservableObject {
         idempotencyKey: String? = nil,
         completion: @escaping (Bool, String?) -> Void
     ) {
-        let existingRole = existingId != nil ? allRoles.first(where: { $0.id == existingId }) : nil
+        let existingRole = existingId.flatMap { id in allRoles.first { $0.id == id } }
+        if existingId != nil && (existingRole == nil || existingRole?.revision != expectedRevision) {
+            completion(false, Language.get("RoleRank_Changed", alter: nil))
+            return
+        }
         saveRole(
             role: existingRole,
             titleAr: titleAr,
@@ -1211,71 +1044,68 @@ public final class AdminRoleRankViewModel: ObservableObject {
     }
 
     public func resetRoleToDefault(role: PlatformRoleModel, completion: @escaping (Bool) -> Void) {
-        guard canUpdateRole || canDeleteRole else {
+        guard role.canResetToDefault, let id = role.overrideDocumentId else {
             completion(false)
             return
         }
-        guard role.isBuiltIn, let overrideDocId = role.overrideDocumentId else {
-            completion(false)
-            return
-        }
-
-        let command: [String: Any] = [
-            "roleId": overrideDocId,
-            "expectedRevision": max(0, role.revision),
-            "idempotencyKey": UUID().uuidString,
-            "reason": "admin_role_rank_reset_builtin_role_to_default"
-        ]
-        Functions.functions(region: "us-central1").httpsCallable("deleteStaffRole").call(command) { [weak self] _, error in
-            guard let self = self else { return }
-            if let error {
-                self.errorMessage = error.localizedDescription
-                completion(false)
-                return
-            }
-            self.toastMessage = Language.get("RoleRank_Reset_Success", alter: "تمت استعادة الإعدادات الافتراضية بنجاح")
-            completion(true)
-        }
+        retire(role, id: id, customization: true, completion: completion)
     }
 
     public func deleteCustomRole(role: PlatformRoleModel, completion: @escaping (Bool) -> Void) {
-        guard canDeleteRole else {
-            completion(false)
-            return
-        }
         guard !role.isBuiltIn else {
             completion(false)
             return
         }
+        retire(role, id: role.id, customization: role.canResetToDefault, completion: completion)
+    }
 
-        if !role.assignedStaffUids.isEmpty {
-            let msg = String.localizedStringWithFormat(
-                Language.get("RoleRank_Delete_Blocked_HasStaff", alter: "لا يمكن حذف هذا الدور لوجود %d موظف مسند إليه حالياً. يرجى نقل الموظفين أولاً."),
-                role.assignedStaffUids.count
+    private func retire(_ role: PlatformRoleModel, id: String, customization: Bool, completion: @escaping (Bool) -> Void) {
+        guard currentAccess?.delete == true, let uid = accessUID else {
+            errorMessage = Language.get("RoleRank_Denied_Delete", alter: nil)
+            completion(false)
+            return
+        }
+        // A partial roster cannot prove that a role is unused. The callable
+        // checks active staff and active bindings inside the write transaction.
+        let active = staffMembers.filter { $0.status == .active && role.assignedStaffUids.contains($0.uid) }
+        guard active.isEmpty else {
+            deletionErrorMessage = String.localizedStringWithFormat(
+                Language.get("RoleRank_Delete_Blocked_HasStaff", alter: nil), active.count
             )
-            self.deletionErrorMessage = msg
             completion(false)
             return
         }
 
+        let target = "\(uid):\(id):\(role.revision)"
+        guard retiring.insert(target).inserted else { completion(false); return }
+        let key = retirementKeys[target] ?? UUID().uuidString
+        retirementKeys[target] = key
         let command: [String: Any] = [
-            "roleId": role.id,
-            "expectedRevision": max(0, role.revision),
-            "idempotencyKey": UUID().uuidString,
-            "reason": "admin_role_rank_custom_role_retire"
+            "roleId": id, "expectedRevision": role.revision, "idempotencyKey": key,
+            "reason": customization ? "admin_role_rank_reset_builtin_role_to_default" : "admin_role_rank_custom_role_retire"
         ]
-        Functions.functions(region: "us-central1").httpsCallable("deleteStaffRole").call(command) { [weak self] _, error in
-            guard let self = self else { return }
+        Functions.functions(region: "us-central1").httpsCallable("deleteStaffRole").call(command) { [weak self] result, error in
+            guard let self else { return }
+            self.retiring.remove(target)
+            guard Auth.auth().currentUser?.uid == uid else { completion(false); return }
             if let error {
-                self.errorMessage = error.localizedDescription
+                let key = AdminRoleNotice.key(for: error, denied: "RoleRank_Denied_Delete")
+                self.errorMessage = Language.get(key, alter: nil)
+                if key == "RoleRank_Denied_Delete" { self.evaluatePermissions() }
                 completion(false)
                 return
             }
-            self.toastMessage = Language.get("RoleRank_Delete_Success", alter: "تم حذف الدور بنجاح")
+            guard let data = result?.data as? [String: Any], data["ok"] as? Bool == true,
+                  data["roleId"] as? String == id, data["status"] as? String == "retired" else {
+                self.errorMessage = Language.get("RoleRank_Network", alter: nil)
+                completion(false)
+                return
+            }
+            self.retirementKeys.removeValue(forKey: target)
+            self.toastMessage = Language.get(customization ? "RoleRank_Reset_Success" : "RoleRank_Delete_Success", alter: nil)
             completion(true)
         }
     }
-
 }
 
 // MARK: - 5. Color Hex Helper
@@ -1317,6 +1147,16 @@ public struct AdminRoleRankSecurityLevelsView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: AdminSpacing.md) {
                         filterAndSearchMatrix
+                        if viewModel.checkingAccess {
+                            ProgressView().accessibilityLabel(Language.get("RoleRank_CheckAccess", alter: nil))
+                        } else if viewModel.roleAccess == nil {
+                            VStack(alignment: .leading, spacing: AdminSpacing.sm) {
+                                Text(Language.get("RoleRank_AccessUnavailable", alter: nil))
+                                Button(Language.get("RoleRank_CheckAccess", alter: nil), action: viewModel.evaluatePermissions)
+                            }
+                            .font(AdminType.footnote)
+                            .tint(AdminSurface.primary)
+                        }
                         rankedRolesStream
                     }
                     .frame(maxWidth: 1000)
@@ -1360,9 +1200,12 @@ public struct AdminRoleRankSecurityLevelsView: View {
             NavigationLink(
                 destination: RoleRankEditorSheet(
                     existingRole: viewModel.editingRole,
-                    onSave: { roleData, onComplete in
+                    access: viewModel.roleAccess,
+                    checkingAccess: viewModel.checkingAccess,
+                    refreshAccess: viewModel.evaluatePermissions,
+                    onSave: { [role = viewModel.editingRole] roleData, onComplete in
                         viewModel.saveRole(
-                            role: viewModel.editingRole,
+                            role: role,
                             titleAr: roleData.titleAr,
                             titleEn: roleData.titleEn,
                             descAr: roleData.descAr,
@@ -1385,7 +1228,7 @@ public struct AdminRoleRankSecurityLevelsView: View {
                         viewModel.isShowingEditor = false
                         viewModel.editingRole = nil
                     }
-                ),
+                ).id(viewModel.editingRole?.id),
                 isActive: $viewModel.isShowingEditor
             ) {
                 EmptyView()
@@ -1395,6 +1238,9 @@ public struct AdminRoleRankSecurityLevelsView: View {
         .sheet(item: $viewModel.cloningRole) { role in
             RoleCloneSheet(
                 sourceRole: role,
+                access: viewModel.roleAccess,
+                checkingAccess: viewModel.checkingAccess,
+                refreshAccess: viewModel.evaluatePermissions,
                 onSave: { roleData, onComplete in
                     viewModel.saveRole(
                         role: nil,
@@ -1642,7 +1488,7 @@ public struct AdminRoleRankSecurityLevelsView: View {
                             role: role,
                             assignedStaffCount: role.assignedStaffUids.intersection(staffUIDs).count,
                             canCreate: viewModel.canCreateRole,
-                            canEdit: viewModel.canUpdateRole,
+                            canEdit: viewModel.canEdit(role),
                             canDelete: viewModel.canDeleteRole,
                             onInspectMatrix: {
                                 viewModel.inspectingMatrixRole = role
@@ -1682,12 +1528,12 @@ public struct AdminRoleRankSecurityLevelsView: View {
     private func promptResetRoleConfirmation(for role: PlatformRoleModel) {
         PPAlertHelper.showConfirmation(
             in: nil,
-            title: Language.get("RoleRank_Reset_Confirm_Title", alter: "استعادة الإعدادات الافتراضية للدور"),
+            title: Language.get("RoleRank_Reset_Confirm_Title", alter: nil),
             subtitle: String.localizedStringWithFormat(
-                Language.get("RoleRank_Reset_Confirm_Message", alter: "هل أنت متأكد من استعادة الإعدادات الافتراضية للدور '%@'؟ سيتم إلغاء كافة التعديلات والتخصيصات."),
+                Language.get("RoleRank_Reset_Confirm_Message", alter: nil),
                 role.localizedTitle
             ),
-            confirmButton: Language.get("RoleRank_Reset_Btn", alter: "استعادة الافتراضي"),
+            confirmButton: Language.get("RoleRank_Reset_Btn", alter: nil),
             cancelButton: Language.get("Cancel", alter: "إلغاء"),
             icon: UIImage(systemName: "arrow.counterclockwise"),
             confirmBlock: { _, didConfirm in
@@ -1736,19 +1582,13 @@ private struct SovereignRoleRankCard: View {
     let onDelete: () -> Void
 
     private var provenanceTitle: String {
-        if !role.isBuiltIn {
-            return Language.get("CustomRole", alter: "مخصص")
-        }
-        if role.isModifiedBuiltIn {
-            return Language.get("SystemRole", alter: "نظامي")
-                + " · "
-                + Language.get("RoleRank_Modified_Badge", alter: "مُعدّل")
-        }
+        if role.isModifiedBuiltIn { return Language.get("RoleRank_Modified_Badge", alter: nil) }
+        if !role.isBuiltIn { return Language.get("CustomRole", alter: "مخصص") }
         return Language.get("SystemRole", alter: "نظامي")
     }
 
     private var hasMoreActions: Bool {
-        role.canResetToDefault || canCreate || canEdit || (!role.isBuiltIn && canDelete)
+        canCreate || canEdit || (canDelete && (!role.isBuiltIn || role.canResetToDefault))
     }
 
     private var permissionCoverageTitle: String {
@@ -1806,10 +1646,10 @@ private struct SovereignRoleRankCard: View {
 
                     if hasMoreActions {
                         Menu {
-                            if role.canResetToDefault {
-                                Button(action: onResetToDefault) {
+                            if role.canResetToDefault && canDelete {
+                                Button(role: .destructive, action: onResetToDefault) {
                                     Label(
-                                        Language.get("RoleRank_Reset_Btn", alter: "استعادة الافتراضي"),
+                                        Language.get("RoleRank_Reset_Btn", alter: nil),
                                         systemImage: "arrow.counterclockwise"
                                     ).font(AdminType.footnote)
                                 }
@@ -1827,13 +1667,13 @@ private struct SovereignRoleRankCard: View {
                             if canEdit {
                                 Button(action: onEdit) {
                                     Label(
-                                        Language.get("RoleRank_Edit_Btn", alter: "تعديل الدور"),
+                                        Language.get(role.isBuiltIn ? "RoleRank_Customize" : "RoleRank_Edit_Btn", alter: nil),
                                         systemImage: "pencil"
                                     ).font(AdminType.footnote)
                                 }
                             }
 
-                            if !role.isBuiltIn && canDelete {
+                            if !role.isBuiltIn && !role.canResetToDefault && canDelete {
                                 Button(role: .destructive, action: onDelete) {
                                     Label(
                                         Language.get("RoleRank_Delete_Btn", alter: "حذف الدور"),
@@ -2591,7 +2431,7 @@ public struct RoleAssignedStaffSheet: View {
 
 // MARK: - 10. Sheet: Role Rank & Security Level Editor
 
-public struct RoleRankEditorData: Sendable {
+public struct RoleRankEditorData: Sendable, Equatable {
     public var titleAr: String
     public var titleEn: String
     public var descAr: String
@@ -2601,7 +2441,109 @@ public struct RoleRankEditorData: Sendable {
     public var iconName: String
     public var accentHex: String
     public var permissions: Set<String>
-    public var idempotencyKey: String
+    public var idempotencyKey: String = ""
+}
+
+// Both editors own their fields and command identity until a confirmed save.
+private struct RoleDraftError: ViewModifier {
+    @Binding var message: String?
+
+    func body(content: Content) -> some View {
+        content.alert(Language.get("Error", alter: nil), isPresented: Binding(
+            get: { message != nil },
+            set: { if !$0 { message = nil } }
+        )) {
+            Button(Language.get("OK", alter: nil), role: .cancel) { message = nil }
+        } message: {
+            Text(message ?? "")
+        }
+    }
+}
+
+private struct RoleDraftGuidance: View {
+    let access: AdminRoleAccess?
+    let operation: AdminRoleSave
+    @Binding var permissions: Set<String>
+    let inherited: Set<String>
+    let checking: Bool
+    let refresh: () -> Void
+
+    // Keep inherited grants outside the compact editor matrix visible and
+    // reversible even after the user removes them or applies a preset.
+    private var additional: [String] {
+        RoleRankEditorData.canonicalPermissions(inherited)
+            .subtracting(SecurityPermissionCatalog.shared.allPermissions.map(\.key)).sorted()
+    }
+
+    private static let labels: [String: SecurityPermissionItem] = {
+        var items: [String: SecurityPermissionItem] = [:]
+        for module in PPStaffPermissionModules() {
+            guard let actions = module["actions"] as? [[String: Any]],
+                  let moduleKey = module["key"] as? String else { continue }
+            for action in actions {
+                guard let key = action["key"] as? String else { continue }
+                items[key] = SecurityPermissionItem(
+                    key: key, titleAr: action["labelAr"] as? String ?? key,
+                    titleEn: action["labelEn"] as? String ?? key,
+                    moduleKey: moduleKey, isHighRisk: action["protected"] as? Bool == true
+                )
+            }
+        }
+        return items
+    }()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if case .customize = operation {
+                Text(Language.get("RoleRank_IndependentVersion", alter: nil))
+            } else if case .update = operation {
+                Text(Language.get("RoleRank_AssignmentsUnchanged", alter: nil))
+            }
+            if checking {
+                ProgressView().accessibilityLabel(Language.get("RoleRank_CheckAccess", alter: nil))
+            } else if let access, access.permits(operation) {
+                let unavailable = permissions.subtracting(access.grantable)
+                if !unavailable.isEmpty {
+                    Text(String.localizedStringWithFormat(
+                        Language.get("RoleRank_NotGrantable_Format", alter: nil), unavailable.count
+                    ))
+                    Button(Language.get("RoleRank_RemoveUnavailable", alter: nil)) {
+                        permissions.formIntersection(access.grantable)
+                    }
+                }
+                if permissions.count > access.limit {
+                    Text(String.localizedStringWithFormat(
+                        Language.get("RoleRank_Limit_Format", alter: nil), permissions.count, access.limit
+                    ))
+                    .foregroundColor(.red)
+                }
+            } else {
+                Text(Language.get(access == nil ? "RoleRank_AccessUnavailable" : operation.deniedKey, alter: nil))
+                Button(Language.get("RoleRank_CheckAccess", alter: nil), action: refresh)
+            }
+            if !additional.isEmpty {
+                DisclosureGroup(String.localizedStringWithFormat(
+                    Language.get("RoleRank_Additional_Format", alter: nil), additional.count
+                )) {
+                    ForEach(additional, id: \.self) { key in
+                        Toggle(Self.labels[key]?.localizedTitle ?? key, isOn: Binding(
+                            get: { permissions.contains(key) },
+                            set: { enabled in
+                                if enabled { permissions.insert(key) }
+                                else { permissions.remove(key) }
+                            }
+                        ))
+                        .disabled(!permissions.contains(key) && access?.grantable.contains(key) != true)
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+        .font(AdminType.footnote)
+        .foregroundStyle(AdminSurface.secondaryText)
+        .tint(AdminSurface.primary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 public struct RoleRankEditorSheet: View {
@@ -2609,7 +2551,10 @@ public struct RoleRankEditorSheet: View {
     let onSave: (RoleRankEditorData, @escaping (Bool, String?) -> Void) -> Void
     let onDismiss: () -> Void
 
-    @State private var sessionKey: String = UUID().uuidString
+    let access: AdminRoleAccess?
+    let checkingAccess: Bool
+    let refreshAccess: () -> Void
+    @State private var attempt = AdminRoleAttempt()
     @State private var titleAr: String = ""
     @State private var titleEn: String = ""
     @State private var descAr: String = ""
@@ -2633,8 +2578,11 @@ public struct RoleRankEditorSheet: View {
         "#0D9488", "#10B981", "#7C3AED", "#EA580C", "#64748B"
     ]
 
-    public init(existingRole: PlatformRoleModel?, onSave: @escaping (RoleRankEditorData, @escaping (Bool, String?) -> Void) -> Void, onDismiss: @escaping () -> Void) {
+    public init(existingRole: PlatformRoleModel?, access: AdminRoleAccess? = nil, checkingAccess: Bool = false, refreshAccess: @escaping () -> Void = {}, onSave: @escaping (RoleRankEditorData, @escaping (Bool, String?) -> Void) -> Void, onDismiss: @escaping () -> Void) {
         self.existingRole = existingRole
+        self.access = access
+        self.checkingAccess = checkingAccess
+        self.refreshAccess = refreshAccess
         self.onSave = onSave
         self.onDismiss = onDismiss
         _titleAr = State(initialValue: existingRole?.titleAr ?? "")
@@ -2646,18 +2594,10 @@ public struct RoleRankEditorSheet: View {
         _iconName = State(initialValue: existingRole?.iconName ?? "shield.fill")
         _accentHex = State(initialValue: existingRole?.accentHex ?? "#2563EB")
 
-        var initialPerms = Set<String>()
-        for p in (existingRole?.permissions ?? []) {
-            var key = p.trimmingCharacters(in: .whitespacesAndNewlines)
-            if key == "pos.credit_terms.issue" { key = "pos.credit.issue" }
-            if key == "pos.credit_terms.approve" { key = "pos.credit.approve" }
-            if key == "hotel.manage" { key = "hotel.reservations.manage" }
-            if !key.isEmpty {
-                initialPerms.insert(key)
-            }
-        }
-        _selectedPermissions = State(initialValue: initialPerms)
+        _selectedPermissions = State(initialValue: RoleRankEditorData.canonicalPermissions(existingRole?.permissions ?? []))
     }
+
+    private var operation: AdminRoleSave { AdminRoleSave(existingRole) }
 
     public var body: some View {
         ZStack {
@@ -2668,26 +2608,8 @@ public struct RoleRankEditorSheet: View {
 
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 16) {
-                        if let error = localErrorMessage {
-                            HStack(spacing: 8) {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundColor(.white)
-                                Text(error)
-                                    .font(Font.custom("Beiruti-Bold", size: 13))
-                                    .foregroundColor(.white)
-                                    .multilineTextAlignment(.leading)
-                                Spacer()
-                                Button {
-                                    withAnimation { localErrorMessage = nil }
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundColor(.white.opacity(0.8))
-                                }
-                            }
-                            .padding(12)
-                            .background(Color(uiColor: .ppError), in: RoundedRectangle(cornerRadius: 12))
-                        }
-
+                        RoleDraftGuidance(access: access, operation: operation, permissions: $selectedPermissions,
+                                          inherited: existingRole?.permissions ?? [], checking: checkingAccess, refresh: refreshAccess)
                         identityCard
                         rankAndClearanceTierCard
                         iconAndThemeCard
@@ -2698,26 +2620,15 @@ public struct RoleRankEditorSheet: View {
             }
         }
         .navigationBarHidden(true)
-        .alert(
-            Language.get("Error", alter: "خطأ"),
-            isPresented: Binding(
-                get: { localErrorMessage != nil },
-                set: { if !$0 { localErrorMessage = nil } }
-            )
-        ) {
-            Button(Language.get("OK", alter: "حسناً"), role: .cancel) {
-                localErrorMessage = nil
-            }
-        } message: {
-            Text(localErrorMessage ?? "")
-        }
+        .disabled(isSaving)
+        .modifier(RoleDraftError(message: $localErrorMessage))
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
     }
 
     private var sovereignEditorNavBar: some View {
         AdminSovereignNavigationBar(
-            title: existingRole != nil ? Language.get("RoleRank_Editor_Edit_Title", alter: "تعديل الدور المخصص") : Language.get("RoleRank_Editor_Create_Title", alter: "صياغة دور مخصص جديد"),
-            subtitle: Language.isRTL() ? "تحديد الصلاحيات ورتبة الوصول" : "Configure clearance & permissions",
+            title: Language.get(operation.titleKey, alter: nil),
+            subtitle: Language.get("RoleRank_Editor_Subtitle", alter: nil),
             customTopSpacing: 0,
             onBack: onDismiss
         ) {
@@ -2746,10 +2657,11 @@ public struct RoleRankEditorSheet: View {
     private var canSave: Bool {
         (!titleAr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
          !titleEn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) &&
-        !selectedPermissions.isEmpty
+        access?.permits(operation) == true && access?.accepts(selectedPermissions) == true
     }
 
     private func saveTapped() {
+        guard canSave, !isSaving else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         isSaving = true
         localErrorMessage = nil
@@ -2762,13 +2674,12 @@ public struct RoleRankEditorSheet: View {
             tier: tier,
             iconName: iconName,
             accentHex: accentHex,
-            permissions: selectedPermissions,
-            idempotencyKey: sessionKey
+            permissions: selectedPermissions
         )
-        onSave(data) { success, error in
+        onSave(attempt.prepare(data, for: operation)) { success, error in
             if !success {
                 isSaving = false
-                localErrorMessage = error ?? Language.get("RoleRank_Save_Failed", alter: "تعذر حفظ الدور المخصص، يرجى المحاولة مرة أخرى")
+                localErrorMessage = error ?? Language.get("RoleRank_Save_Failed", alter: nil)
             }
         }
     }
@@ -2908,27 +2819,27 @@ public struct RoleRankEditorSheet: View {
     private var permissionsMatrixCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(Language.get("RoleRank_Permissions_Select_Title", alter: "تفويض الصلاحيات (١٨ وحدة)"))
+                Text(Language.get("RoleRank_Permissions_Select_Title", alter: nil))
                     .font(Font.custom("Beiruti-Bold", size: 14.5))
                     .foregroundColor(AdminSurface.primaryText)
                 Spacer()
-                Text("\(selectedPermissions.count) / \(SecurityPermissionCatalog.shared.totalPermissionsCount)")
+                Text(access.map { "\(selectedPermissions.count) / \($0.limit)" } ?? "\(selectedPermissions.count)")
                     .font(.system(size: 12, weight: .bold, design: .monospaced))
                     .foregroundColor(Color(uiColor: .ppPrimary))
             }
 
             // Rapid Presets
             HStack(spacing: 8) {
-                presetButton(title: Language.get("RoleRank_Preset_Full", alter: "تفويض كامل")) {
-                    selectedPermissions = Set(SecurityPermissionCatalog.shared.allPermissions.map { $0.key })
+                presetButton(title: Language.get("RoleRank_Preset_Full", alter: nil)) {
+                    selectedPermissions = Set(SecurityPermissionCatalog.shared.allPermissions.map { $0.key }).intersection(access?.grantable ?? [])
                 }
                 presetButton(title: Language.get("RoleRank_Preset_Ops", alter: "عمليات ومخزون")) {
                     selectedPermissions = Set([
                         "dashboard.view", "stock.view", "stock.manage", "pos.view", "pos.sell", "pos.credit.read", "pos.credit_terms.manage", "pos.credit.issue", "delivery.view", "branches.view"
-                    ])
+                    ]).intersection(access?.grantable ?? [])
                 }
                 presetButton(title: Language.get("RoleRank_Preset_ReadOnly", alter: "رصد فقط")) {
-                    selectedPermissions = Set(["dashboard.view", "reports.view"])
+                    selectedPermissions = Set(["dashboard.view", "reports.view"]).intersection(access?.grantable ?? [])
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2936,16 +2847,17 @@ public struct RoleRankEditorSheet: View {
             // Module Checkboxes
             VStack(spacing: 10) {
                 ForEach(SecurityPermissionCatalog.shared.modules) { module in
-                    let allGranted = module.permissions.allSatisfy { selectedPermissions.contains($0.key) }
+                    let selectable = module.permissions.filter { access?.grantable.contains($0.key) == true }
+                    let allGranted = !selectable.isEmpty && selectable.allSatisfy { selectedPermissions.contains($0.key) }
                     let anyGranted = module.permissions.contains { selectedPermissions.contains($0.key) }
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Button {
-                                if allGranted {
+                                if allGranted || selectable.isEmpty {
                                     for p in module.permissions { selectedPermissions.remove(p.key) }
                                 } else {
-                                    for p in module.permissions { selectedPermissions.insert(p.key) }
+                                    for p in selectable { selectedPermissions.insert(p.key) }
                                 }
                             } label: {
                                 HStack(spacing: 6) {
@@ -2958,6 +2870,7 @@ public struct RoleRankEditorSheet: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            .disabled(selectable.isEmpty && !anyGranted)
 
                             Spacer()
                         }
@@ -2984,6 +2897,7 @@ public struct RoleRankEditorSheet: View {
                                 .padding(.leading, 18)
                             }
                             .buttonStyle(.plain)
+                            .disabled(!checked && access?.grantable.contains(perm.key) != true)
                         }
                     }
                     .padding(10)
@@ -3009,6 +2923,7 @@ public struct RoleRankEditorSheet: View {
                 .background(Color(uiColor: .ppPrimary).opacity(0.09), in: Capsule())
         }
         .buttonStyle(.plain)
+        .disabled(access?.permits(operation) != true)
     }
 }
 
@@ -3019,7 +2934,10 @@ public struct RoleCloneSheet: View {
     let onSave: (RoleRankEditorData, @escaping (Bool, String?) -> Void) -> Void
     let onDismiss: () -> Void
 
-    @State private var sessionKey: String = UUID().uuidString
+    let access: AdminRoleAccess?
+    let checkingAccess: Bool
+    let refreshAccess: () -> Void
+    @State private var attempt = AdminRoleAttempt()
     @State private var titleAr: String
     @State private var titleEn: String
     @State private var descAr: String
@@ -3044,8 +2962,11 @@ public struct RoleCloneSheet: View {
         "#0D9488", "#10B981", "#7C3AED", "#EA580C", "#64748B"
     ]
 
-    public init(sourceRole: PlatformRoleModel, onSave: @escaping (RoleRankEditorData, @escaping (Bool, String?) -> Void) -> Void, onDismiss: @escaping () -> Void) {
+    public init(sourceRole: PlatformRoleModel, access: AdminRoleAccess? = nil, checkingAccess: Bool = false, refreshAccess: @escaping () -> Void = {}, onSave: @escaping (RoleRankEditorData, @escaping (Bool, String?) -> Void) -> Void, onDismiss: @escaping () -> Void) {
         self.sourceRole = sourceRole
+        self.access = access
+        self.checkingAccess = checkingAccess
+        self.refreshAccess = refreshAccess
         self.onSave = onSave
         self.onDismiss = onDismiss
 
@@ -3060,16 +2981,10 @@ public struct RoleCloneSheet: View {
         _iconName = State(initialValue: sourceRole.iconName)
         _accentHex = State(initialValue: sourceRole.accentHex ?? "#2563EB")
 
-        var perms = Set<String>()
-        for p in sourceRole.permissions {
-            var key = p.trimmingCharacters(in: .whitespacesAndNewlines)
-            if key == "pos.credit_terms.issue" { key = "pos.credit.issue" }
-            if key == "pos.credit_terms.approve" { key = "pos.credit.approve" }
-            if key == "hotel.manage" { key = "hotel.reservations.manage" }
-            if !key.isEmpty { perms.insert(key) }
-        }
-        _selectedPermissions = State(initialValue: perms)
+        _selectedPermissions = State(initialValue: RoleRankEditorData.canonicalPermissions(sourceRole.permissions))
     }
+
+    private var operation: AdminRoleSave { .newRole }
 
     public var body: some View {
         ZStack {
@@ -3080,26 +2995,8 @@ public struct RoleCloneSheet: View {
 
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 16) {
-                        if let error = localErrorMessage {
-                            HStack(spacing: 8) {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundColor(.white)
-                                Text(error)
-                                    .font(Font.custom("Beiruti-Bold", size: 13))
-                                    .foregroundColor(.white)
-                                    .multilineTextAlignment(.leading)
-                                Spacer()
-                                Button {
-                                    withAnimation { localErrorMessage = nil }
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundColor(.white.opacity(0.8))
-                                }
-                            }
-                            .padding(12)
-                            .background(Color(uiColor: .ppError), in: RoundedRectangle(cornerRadius: 12))
-                        }
-
+                        RoleDraftGuidance(access: access, operation: operation, permissions: $selectedPermissions,
+                                          inherited: sourceRole.permissions, checking: checkingAccess, refresh: refreshAccess)
                         sourceHeroBanner
                         tierSelectorGrid
                         rankSliderCard
@@ -3113,6 +3010,9 @@ public struct RoleCloneSheet: View {
             }
         }
         .navigationBarHidden(true)
+        .disabled(isSaving)
+        .modifier(RoleDraftError(message: $localErrorMessage))
+        .interactiveDismissDisabled(isSaving)
         .environment(\.layoutDirection, Language.isRTL() ? .rightToLeft : .leftToRight)
     }
 
@@ -3149,10 +3049,11 @@ public struct RoleCloneSheet: View {
     private var canSave: Bool {
         (!titleAr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
          !titleEn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) &&
-        !selectedPermissions.isEmpty
+        access?.permits(operation) == true && access?.accepts(selectedPermissions) == true
     }
 
     private func saveTapped() {
+        guard canSave, !isSaving else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         isSaving = true
         localErrorMessage = nil
@@ -3165,13 +3066,12 @@ public struct RoleCloneSheet: View {
             tier: targetTier,
             iconName: iconName,
             accentHex: accentHex,
-            permissions: selectedPermissions,
-            idempotencyKey: sessionKey
+            permissions: selectedPermissions
         )
-        onSave(data) { success, error in
+        onSave(attempt.prepare(data, for: operation)) { success, error in
             if !success {
                 isSaving = false
-                localErrorMessage = error ?? Language.get("RoleRank_Save_Failed", alter: "تعذر حفظ الدور المخصص، يرجى المحاولة مرة أخرى")
+                localErrorMessage = error ?? Language.get("RoleRank_Save_Failed", alter: nil)
             }
         }
     }
@@ -3211,7 +3111,7 @@ public struct RoleCloneSheet: View {
                         .foregroundColor(sourceRole.clearanceTier.primaryColor)
                 }
 
-                Text(sourceRole.localizedTitle)
+                Text(sourceRole.assignmentTitle)
                     .font(Font.custom("Beiruti-Bold", size: 15))
                     .foregroundColor(AdminSurface.primaryText)
                     .lineLimit(1)
@@ -3224,7 +3124,7 @@ public struct RoleCloneSheet: View {
                     .font(.system(size: 11, weight: .bold))
                 Text(String.localizedStringWithFormat(
                     Language.get("RoleRank_PermissionCapacity", alter: "%d صلاحية"),
-                    selectedPermissions.count,
+                    sourceRole.permissions.count,
                     SecurityPermissionCatalog.shared.totalPermissionsCount,
                     Int(sourceRole.coveragePercentage * 100)
                 ))
@@ -3469,23 +3369,23 @@ public struct RoleCloneSheet: View {
                     .font(Font.custom("Beiruti-Bold", size: 14.5))
                     .foregroundColor(AdminSurface.primaryText)
                 Spacer()
-                Text("\(selectedPermissions.count) / \(SecurityPermissionCatalog.shared.totalPermissionsCount)")
+                Text(access.map { "\(selectedPermissions.count) / \($0.limit)" } ?? "\(selectedPermissions.count)")
                     .font(.system(size: 12, weight: .bold, design: .monospaced))
                     .foregroundColor(Color(uiColor: .ppPrimary))
             }
 
             // Presets
             HStack(spacing: 8) {
-                presetButton(title: Language.get("RoleRank_Preset_Full", alter: "تفويض كامل")) {
-                    selectedPermissions = Set(SecurityPermissionCatalog.shared.allPermissions.map { $0.key })
+                presetButton(title: Language.get("RoleRank_Preset_Full", alter: nil)) {
+                    selectedPermissions = Set(SecurityPermissionCatalog.shared.allPermissions.map { $0.key }).intersection(access?.grantable ?? [])
                 }
                 presetButton(title: Language.get("RoleRank_Preset_Ops", alter: "عمليات ومخزون")) {
                     selectedPermissions = Set([
                         "dashboard.view", "stock.view", "stock.manage", "pos.view", "pos.sell", "pos.credit.read", "pos.credit_terms.manage", "pos.credit.issue", "delivery.view", "branches.view"
-                    ])
+                    ]).intersection(access?.grantable ?? [])
                 }
                 presetButton(title: Language.get("RoleRank_Preset_ReadOnly", alter: "رصد فقط")) {
-                    selectedPermissions = Set(["dashboard.view", "reports.view"])
+                    selectedPermissions = Set(["dashboard.view", "reports.view"]).intersection(access?.grantable ?? [])
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -3511,16 +3411,17 @@ public struct RoleCloneSheet: View {
             if isPermissionsExpanded {
                 VStack(spacing: 10) {
                     ForEach(SecurityPermissionCatalog.shared.modules) { module in
-                        let allGranted = module.permissions.allSatisfy { selectedPermissions.contains($0.key) }
+                        let selectable = module.permissions.filter { access?.grantable.contains($0.key) == true }
+                        let allGranted = !selectable.isEmpty && selectable.allSatisfy { selectedPermissions.contains($0.key) }
                         let anyGranted = module.permissions.contains { selectedPermissions.contains($0.key) }
 
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Button {
-                                    if allGranted {
+                                    if allGranted || selectable.isEmpty {
                                         for p in module.permissions { selectedPermissions.remove(p.key) }
                                     } else {
-                                        for p in module.permissions { selectedPermissions.insert(p.key) }
+                                        for p in selectable { selectedPermissions.insert(p.key) }
                                     }
                                 } label: {
                                     HStack(spacing: 6) {
@@ -3533,6 +3434,7 @@ public struct RoleCloneSheet: View {
                                     }
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(selectable.isEmpty && !anyGranted)
 
                                 Spacer()
                             }
@@ -3559,6 +3461,7 @@ public struct RoleCloneSheet: View {
                                     .padding(.leading, 18)
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(!checked && access?.grantable.contains(perm.key) != true)
                             }
                         }
                         .padding(10)
@@ -3585,5 +3488,6 @@ public struct RoleCloneSheet: View {
                 .background(Color(uiColor: .ppPrimary).opacity(0.09), in: Capsule())
         }
         .buttonStyle(.plain)
+        .disabled(access?.permits(operation) != true)
     }
 }
