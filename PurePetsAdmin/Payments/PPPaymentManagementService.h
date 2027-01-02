@@ -81,6 +81,10 @@ typedef void (^PPPaymentAdminSettingsCompletion)(PPPaymentAdminSettings * _Nulla
                note:(nullable NSString *)note
          completion:(PPPaymentAdminRecordCompletion)completion;
 
+- (void)fetchRefundQuoteForRequest:(PPPaymentAdminSupportRequest *)request
+                          forOrder:(PPPaymentAdminRecord *)record
+                        completion:(void (^)(NSNumber * _Nullable amount, NSError * _Nullable error))completion NS_SWIFT_NAME(fetchRefundQuote(_:forOrder:completion:));
+
 - (void)resolveRequest:(PPPaymentAdminSupportRequest *)request
               forOrder:(PPPaymentAdminRecord *)record
                 action:(PPPaymentAdminRequestResolution)action

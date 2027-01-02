@@ -111,6 +111,15 @@ enum BranchFilterCategory: String, CaseIterable, Identifiable {
 }
 
 enum ConsumerStockSyncState: String {
+    var title: String {
+        switch self {
+        case .active: return Language.get("Branches_SyncStatus_Active", alter: nil)
+        case .syncing: return Language.get("Branches_SyncStatus_Syncing", alter: nil)
+        case .failed: return Language.get("Branches_SyncStatus_Failed", alter: nil)
+        case .unknown: return Language.get("Branches_SyncStatus_Unknown", alter: nil)
+        }
+    }
+
     case unknown
     case active
     case syncing
@@ -125,7 +134,13 @@ final class AdminBranchesViewModel: ObservableObject {
     @Published private(set) var filteredBranches: [PPBranchModel] = []
     @Published private(set) var agentCounts: [String: Int] = [:]
     @Published private(set) var authoritativeConsumerBranchID: String? = nil
-    @Published private(set) var consumerStockSyncState: ConsumerStockSyncState = .unknown
+    @Published private var configSyncState: ConsumerStockSyncState = .unknown
+    @Published private var confirmedConsumerIDs = Set<String>()
+    var consumerStockSyncState: ConsumerStockSyncState {
+        guard let target = authoritativeConsumerBranchID else { return .unknown }
+        if configSyncState == .active && !confirmedConsumerIDs.contains(target) { return .unknown }
+        return configSyncState
+    }
     @Published private(set) var consumerStockSyncError: String? = nil
     @Published private(set) var isCommandBusy: Bool = false
     @Published var searchText: String = ""
@@ -134,6 +149,7 @@ final class AdminBranchesViewModel: ObservableObject {
     @Published private(set) var isLoading: Bool = true
     @Published private(set) var errorMessage: String? = nil
     @Published private(set) var canManage: Bool = false
+    @Published private(set) var canManageConsumerStock = false
 
     private nonisolated(unsafe) var branchesListener: (any ListenerRegistration)?
     private nonisolated(unsafe) var agentsListener: (any ListenerRegistration)?
@@ -146,16 +162,10 @@ final class AdminBranchesViewModel: ObservableObject {
     var defaultBranch: PPBranchModel? { branches.first { $0.isDefault } }
     var totalAgentsCount: Int { agentCounts.values.reduce(0, +) }
 
-    /// Resolves authoritative consumer stock branch in exact parity with Infra `deliveryPickupStore.js`:
-    /// 1. `AppConfigCol/ConsumerStockConfig.branchId` (authoritative)
-    /// 2. Legacy `isConsumerAppStock == true` flag
-    /// 3. Fallback `defaultBranch`
+    // Pickup defaults and branch flags do not select the customer's inventory.
     var consumerStockBranch: PPBranchModel? {
-        if let authID = authoritativeConsumerBranchID, !authID.isEmpty,
-           let matched = branches.first(where: { $0.branchID == authID }) {
-            return matched
-        }
-        return branches.first { $0.isConsumerAppStock } ?? defaultBranch
+        guard let id = authoritativeConsumerBranchID else { return nil }
+        return branches.first { $0.branchID == id }
     }
 
     func branchNeedsAttention(_ branch: PPBranchModel) -> Bool {
@@ -163,13 +173,8 @@ final class AdminBranchesViewModel: ObservableObject {
     }
 
     func isConsumerStockBranch(_ branch: PPBranchModel) -> Bool {
-        if let authID = authoritativeConsumerBranchID, !authID.isEmpty {
-            return branch.branchID == authID
-        }
-        if let current = consumerStockBranch {
-            return current.branchID == branch.branchID
-        }
-        return branch.isDefault
+        guard let id = authoritativeConsumerBranchID else { return false }
+        return branch.branchID == id
     }
 
     init() {
@@ -185,6 +190,8 @@ final class AdminBranchesViewModel: ObservableObject {
     func evaluatePermissions() {
         let staff = PPStaffAuth.shared().cachedCurrentStaff
         self.canManage = staff?.hasPermission(kStaffPermBranchesManage) ?? false
+        canManageConsumerStock = canManage && staff?.hasPermission(kStaffPermStockManage) == true
+            && staff?.hasGlobalScope() == true
     }
 
     func startListening() {
@@ -194,10 +201,11 @@ final class AdminBranchesViewModel: ObservableObject {
         errorMessage = nil
 
         let query = Firestore.firestore().collection(kPPBranchesCol).order(by: "createdAt", descending: true)
-        branchesListener = query.addSnapshotListener { [weak self] snapshot, error in
+        branchesListener = query.addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, error in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.isLoading = false
+                self.confirmedConsumerIDs.removeAll()
                 if let error {
                     self.errorMessage = error.localizedDescription
                     return
@@ -207,6 +215,12 @@ final class AdminBranchesViewModel: ObservableObject {
                 self.branches = documents.compactMap { doc in
                     let model = PPBranchModel.fromDictionary(doc.data(), withID: doc.documentID)
                     return model.isCanonicalAdminBranch ? model : nil
+                }
+                if let snapshot, !snapshot.metadata.isFromCache, !snapshot.metadata.hasPendingWrites {
+                    self.confirmedConsumerIDs = Set(self.branches.compactMap { branch in
+                        guard branch.isActive, !branch.isDeleted, branch.isConsumerAppStock else { return nil }
+                        return branch.branchID
+                    })
                 }
                 self.applyFilter()
 
@@ -242,27 +256,40 @@ final class AdminBranchesViewModel: ObservableObject {
         consumerStockConfigListener = Firestore.firestore()
             .collection("AppConfigCol")
             .document("ConsumerStockConfig")
-            .addSnapshotListener { [weak self] snapshot, error in
+            .addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, error in
                 Task { @MainActor [weak self] in
-                    guard let self, error == nil else { return }
-                    let data = snapshot?.data() ?? [:]
+                    guard let self else { return }
+                    guard error == nil, let snapshot, snapshot.exists,
+                          !snapshot.metadata.isFromCache, !snapshot.metadata.hasPendingWrites,
+                          let data = snapshot.data() else {
+                        self.authoritativeConsumerBranchID = nil
+                        self.configSyncState = .unknown
+                        self.consumerStockSyncError = nil
+                        return
+                    }
                     let rawId = (data["branchId"] as? String) ?? (data["activeConsumerBranchId"] as? String)
                     let trimmedId = rawId?.trimmingCharacters(in: .whitespacesAndNewlines)
                     self.authoritativeConsumerBranchID = (trimmedId?.isEmpty == false) ? trimmedId : nil
 
                     let rawState = (data["syncState"] as? String)?.lowercased() ?? ""
                     switch rawState {
-                    case "active": self.consumerStockSyncState = .active
-                    case "syncing": self.consumerStockSyncState = .syncing
-                    case "failed": self.consumerStockSyncState = .failed
-                    default: self.consumerStockSyncState = self.authoritativeConsumerBranchID != nil ? .active : .unknown
+                    case "active": self.configSyncState = .active
+                    case "syncing": self.configSyncState = .syncing
+                    case "failed": self.configSyncState = .failed
+                    default: self.configSyncState = .unknown
                     }
-                    self.consumerStockSyncError = (data["syncLastError"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if self.authoritativeConsumerBranchID == nil { self.configSyncState = .unknown }
+                    self.consumerStockSyncError = self.consumerStockSyncState == .failed
+                        ? Language.get("Branches_Sync_Recovery", alter: nil) : nil
                 }
             }
     }
 
     func stopListening() {
+        confirmedConsumerIDs.removeAll()
+        authoritativeConsumerBranchID = nil
+        configSyncState = .unknown
+        consumerStockSyncError = nil
         branchesListener?.remove()
         branchesListener = nil
         agentsListener?.remove()
@@ -414,7 +441,8 @@ final class AdminBranchesViewModel: ObservableObject {
     func setConsumerStockBranch(_ branch: PPBranchModel, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
         let targetID = branch.branchID
         guard !targetID.isEmpty, !isCommandBusy else { return }
-        guard canManage else {
+        evaluatePermissions()
+        guard canManageConsumerStock else {
             completion(false, Language.get("PPAlert_Error_Permission_Message", alter: "Missing or insufficient permissions."))
             return
         }
@@ -448,7 +476,12 @@ final class AdminBranchesViewModel: ObservableObject {
     }
 
     func retryConsumerStockSync(branchID: String, completion: @escaping @MainActor @Sendable (Bool, String?) -> Void) {
-        guard !branchID.isEmpty, !isCommandBusy else { return }
+        evaluatePermissions()
+        guard canManageConsumerStock, branchID == authoritativeConsumerBranchID,
+              !branchID.isEmpty, !isCommandBusy else {
+            completion(false, Language.get("PPAlert_Error_Permission_Message", alter: nil))
+            return
+        }
         isCommandBusy = true
         Functions.functions(region: "us-central1").httpsCallable("syncConsumerBranchStock").call(["branchId": branchID]) { [weak self] _, error in
             Task { @MainActor [weak self] in
@@ -690,7 +723,7 @@ private struct BranchesiPhoneLayout: View {
                     if let err = viewModel.errorMessage {
                         BranchActionableErrorBanner(message: err)
                     }
-                    if viewModel.consumerStockSyncState == .failed,
+                    if viewModel.canManageConsumerStock, viewModel.consumerStockSyncState == .failed,
                        let syncBranch = viewModel.consumerStockBranch {
                         BranchSyncRecoveryBanner(
                             message: viewModel.consumerStockSyncError ?? Language.get("Error_Generic", alter: "تعذرت المزامنة"),
@@ -862,6 +895,11 @@ private struct BranchesiPhoneLayout: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(AdminSurface.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                Label(Language.get("Branches_Sync_Unconfigured", alter: nil), systemImage: "shippingbox")
+                    .font(BranchType.caption)
+                    .foregroundColor(AdminSurface.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
@@ -1053,6 +1091,8 @@ private struct BranchesiPhoneLayout: View {
                         canManage: viewModel.canManage,
                         isSelected: false,
                         isConsumerStock: viewModel.isConsumerStockBranch(branch),
+                        canManageConsumerStock: viewModel.canManageConsumerStock,
+                        consumerStockSyncState: viewModel.consumerStockSyncState,
                         onTap: {
                             if viewModel.canManage {
                                 onEditBranch(branch)
@@ -1168,6 +1208,7 @@ private struct BranchesiPadStudioLayout: View {
                             agentCount: viewModel.agentCount(for: selected.branchID),
                             canManage: viewModel.canManage,
                             isConsumerStock: viewModel.isConsumerStockBranch(selected),
+                            canManageConsumerStock: viewModel.canManageConsumerStock,
                             consumerStockSyncState: viewModel.consumerStockSyncState,
                             isCommandBusy: viewModel.isCommandBusy,
                             onEdit: { onEditBranch(selected) },
@@ -1335,6 +1376,8 @@ private struct BranchesiPadStudioLayout: View {
                             canManage: viewModel.canManage,
                             isSelected: isSelected,
                             isConsumerStock: viewModel.isConsumerStockBranch(branch),
+                            canManageConsumerStock: viewModel.canManageConsumerStock,
+                            consumerStockSyncState: viewModel.consumerStockSyncState,
                             onTap: {
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 viewModel.selectedBranchID = branch.branchID
@@ -1483,7 +1526,7 @@ private struct ConsumerStockSyncPill: View {
             case .failed:
                 return (Language.get("Branches_SyncStatus_Failed", alter: "المزامنة متعثرة"), Color(uiColor: .ppError))
             case .unknown:
-                return (Language.get("Branches_SyncStatus_Active", alter: "المخزون متزامن"), AdminSurface.secondaryText)
+                return (Language.get("Branches_SyncStatus_Unknown", alter: nil), AdminSurface.secondaryText)
             }
         }()
 
@@ -1510,6 +1553,8 @@ private struct SovereignBranchCard: View {
     let canManage: Bool
     let isSelected: Bool
     let isConsumerStock: Bool
+    let canManageConsumerStock: Bool
+    let consumerStockSyncState: ConsumerStockSyncState
     let onTap: () -> Void
     let onToggleActive: () -> Void
     let onSetDefault: () -> Void
@@ -1554,7 +1599,12 @@ private struct SovereignBranchCard: View {
         .hoverEffect(.highlight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(branch.localizedName())
-        .accessibilityValue("\(branch.code), \(readinessPct)%")
+        .accessibilityValue([
+            "\(branch.code), \(readinessPct)%",
+            branch.isDefault ? Language.get("Branches_Telemetry_Default", alter: nil) : "",
+            isConsumerStock ? Language.get("Branches_ConsumerAuthority_Label", alter: nil) : "",
+            isConsumerStock ? consumerStockSyncState.title : ""
+        ].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityIdentifier("branches.card.\(branch.branchID)")
         .contextMenu {
             if canManage {
@@ -1562,7 +1612,7 @@ private struct SovereignBranchCard: View {
                     Label(Language.get("Edit", alter: "تعديل"), systemImage: "pencil")
                 }
 
-                if !isConsumerStock && branch.isActive {
+                if canManageConsumerStock && !isConsumerStock && branch.isActive {
                     Button(action: onSetConsumerStock) {
                         Label(Language.get("Branches_SetUserAppStock", alter: "اعتماد كمخزون تطبيق العملاء"), systemImage: "iphone.badge.play")
                     }
@@ -1742,6 +1792,7 @@ private struct BranchStudioInspectorView: View {
     let agentCount: Int
     let canManage: Bool
     let isConsumerStock: Bool
+    let canManageConsumerStock: Bool
     let consumerStockSyncState: ConsumerStockSyncState
     let isCommandBusy: Bool
     let onEdit: () -> Void
@@ -2005,7 +2056,7 @@ private struct BranchStudioInspectorView: View {
 
                 Spacer()
 
-                if canManage && isConsumerStock && consumerStockSyncState == .failed {
+                if canManageConsumerStock && isConsumerStock && [.failed, .unknown].contains(consumerStockSyncState) {
                     Button(action: onRetrySync) {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.triangle.2.circlepath")
@@ -2019,7 +2070,7 @@ private struct BranchStudioInspectorView: View {
                     }
                     .buttonStyle(BranchPressStyle())
                     .disabled(isCommandBusy)
-                } else if canManage && !isConsumerStock && branch.isActive {
+                } else if canManageConsumerStock && !isConsumerStock && branch.isActive {
                     Button(action: onSetConsumerStock) {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.triangle.2.circlepath")

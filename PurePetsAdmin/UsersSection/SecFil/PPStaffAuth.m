@@ -61,6 +61,10 @@ static NSArray<NSString *> *PPStaffCanonicalPermissionKeys(id value) {
 
 #pragma mark - PPStaffDoc
 
+@interface PPStaffDoc ()
+@property (nonatomic, assign) BOOL campaignRestricted;
+@end
+
 @implementation PPStaffDoc
 
 - (instancetype)initWithDictionary:(NSDictionary *)dict uid:(NSString *)uid {
@@ -101,6 +105,16 @@ static NSArray<NSString *> *PPStaffCanonicalPermissionKeys(id value) {
         NSDictionary *authorization = PPStaffSafeDictionary(root[@"authorization"]);
         _authorizationGlobalPermissions = PPStaffCanonicalPermissionKeys(authorization[@"globalPermissions"]);
         _scope = PPStaffSafeDictionary(root[@"scope"]);
+        _campaignRestricted = root[@"uid"] && ![root[@"uid"] isEqual:uid];
+        for (NSString *key in @[@"isBlocked", @"blocked", @"banned", @"deactivated", @"isDeleted", @"deleted",
+                                @"isDisabled", @"disabled", @"isSuspended", @"suspended"]) {
+            if (PPStaffStrictBooleanTrue(root[key])) _campaignRestricted = YES;
+        }
+        for (NSString *key in @[@"accountStatus", @"staffStatus"]) {
+            NSString *value = [PPStaffSafeString(root[key]) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if ([@[@"blocked", @"banned", @"disabled", @"deactivated", @"deleted", @"inactive", @"rejected", @"suspended"]
+                 containsObject:value.lowercaseString]) _campaignRestricted = YES;
+        }
         NSNumber *revision = [root[@"revision"] isKindOfClass:NSNumber.class] ? root[@"revision"] : @0;
         _revision = MAX(0, revision.integerValue);
         NSString *displayName = PPStaffSafeString(root[@"displayName"]);
@@ -142,6 +156,28 @@ static NSArray<NSString *> *PPStaffCanonicalPermissionKeys(id value) {
     if ([self.role isEqualToString:PPStaffRoleDeliveryDriver]) return YES;
     if ([self.roleIdentifier isEqualToString:@"driver"] || [self.roleIdentifier isEqualToString:@"delivery_driver"]) return YES;
     return [self hasPermission:kStaffPermDashboardView] || self.permissions.count > 0;
+}
+
+- (BOOL)hasGlobalCampaignPermission:(NSString *)permission {
+    if (!self.isActive || self.campaignRestricted || !permission.length ||
+        ![@[kStaffPermCampaignsView, kStaffPermCampaignsEdit, kStaffPermCampaignsPublish, kStaffPermCampaignsSettings]
+          containsObject:permission]) return NO;
+    if ([self.authorizationMode isEqualToString:@"enforced"]) {
+        return [self.authorizationGlobalPermissions containsObject:permission];
+    }
+    if (self.authorizationMode && ![@[@"legacy", @"shadow", @"prepared"] containsObject:self.authorizationMode]) return NO;
+    return self.hasGlobalScope && [self.explicitPermissions containsObject:permission];
+}
+
+- (BOOL)canManageBannerGroups {
+    // Existing groups keep their separate legacy permission.
+    return !self.campaignRestricted && [self hasPermission:kStaffPermBannersManage] &&
+        ([self.authorizationMode isEqualToString:@"enforced"]
+            ? [self.authorizationGlobalPermissions containsObject:kStaffPermBannersManage] : self.hasGlobalScope);
+}
+
+- (BOOL)canOpenBannerWorkspace {
+    return [self hasGlobalCampaignPermission:kStaffPermCampaignsView] || self.canManageBannerGroups;
 }
 
 - (BOOL)hasGlobalScope {

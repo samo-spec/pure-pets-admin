@@ -46,6 +46,9 @@ typedef void (^AccessoryCountBlock)(NSInteger count);
 - (void)adjustQuantityBy:(NSInteger)delta forAccessoryID:(NSString *)docID completion:(AccessoryVoidBlock)completion __attribute__((deprecated("Use PPBranchInventoryService.shared.adjustStock instead.")));
 - (void)setNoStock:(BOOL)noStock forAccessoryID:(NSString *)docID completion:(AccessoryVoidBlock)completion __attribute__((deprecated("Use PPBranchInventoryService.shared.adjustStock instead.")));
 - (void)updatePrice:(NSNumber *)price forAccessoryID:(NSString *)docID completion:(AccessoryVoidBlock)completion __attribute__((deprecated("Use upsertProductCommerce or validateInventoryChange instead.")));
+- (void)deleteAccessoryWithID:(NSString *)docID
+             expectedRevision:(NSInteger)revision
+                   completion:(AccessoryVoidBlock)completion NS_SWIFT_NAME(deleteAccessory(withID:expectedRevision:completion:));
 - (void)deleteAccessoryWithID:(NSString *)docID completion:(AccessoryVoidBlock)completion __attribute__((deprecated("Use validateInventoryChange with action delete instead.")));
 
 // UPSERT (DEPRECATED: Canonical catalog writes must route through validateInventoryChange)

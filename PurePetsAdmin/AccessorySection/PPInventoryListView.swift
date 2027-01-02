@@ -541,7 +541,9 @@ enum PPLivePetInventoryService {
         }
         switch domainCode {
         case "INVENTORY_DELETE_BLOCKED_BY_STOCK":
-            return Language.get("LivePet_Error_DeleteBlockedByStock", alter: "يجب أرشفة أو تسوية الحيوانات الحية النشطة أو المحجوزة قبل حذف الصنف.")
+            return Language.get("Inventory_Removal_Blocked", alter: nil)
+        case "STALE_REVISION":
+            return Language.get("Inventory_Removal_Stale", alter: nil)
         case "POS_INVENTORY_UNIT_UNAVAILABLE":
             return Language.get("LivePet_Error_UnitUnavailable", alter: "لم يعد هذا الحيوان متاحاً. حدّث السجل قبل المتابعة.")
         case "POS_INVENTORY_UNIT_BRANCH_MISMATCH", "INVENTORY_UNIT_BRANCH_MISMATCH":
@@ -2001,6 +2003,8 @@ final class PPInventoryListViewModel: ObservableObject {
     private var branchInventoryCancellables: [AnyCancellable] = []
     @Published private(set) var pendingQuantityItemIDs = Set<String>()
     private var pendingDeletedIDs = Set<String>()
+    private var deletingIDs = Set<String>()
+    private var deleteCommands: [String: (revision: Int, id: String)] = [:]
 
     private func branchRecordIfCurrent(for item: PetAccessory) -> PPBranchInventory? {
         guard let selectedBranch = PPBranchInventoryResolver.resolveWorkingBranchID(
@@ -2586,28 +2590,54 @@ final class PPInventoryListViewModel: ObservableObject {
 
     // MARK: - Delete & Status Operations
 
-    func deleteAccessory(_ item: PetAccessory) {
+    func confirmRemoval(_ item: PetAccessory, onRemoved: @escaping () -> Void = {}) {
         let docID = item.accessoryID
-        guard !docID.isEmpty else { return }
+        guard !docID.isEmpty, !deletingIDs.contains(docID), !pendingDeletedIDs.contains(docID) else { return }
+        let revision = max(1, item.revision)
+        let message = String(format: Language.get("Inventory_Removal_Message", alter: nil), item.quantity)
+        PPAlertHelper.showConfirmation(
+            in: nil,
+            title: Language.get("Inventory_Removal_Title", alter: nil),
+            subtitle: message,
+            confirmButton: Language.get("Inventory_Removal_Action", alter: nil),
+            cancelButton: Language.get("Cancel", alter: nil),
+            icon: UIImage(systemName: "archivebox"),
+            confirmBlock: { [weak self] _, didConfirm in
+                guard didConfirm else { return }
+                self?.removeCatalogItem(docID, revision: revision, onRemoved: onRemoved)
+            }, cancelBlock: nil
+        )
+    }
 
-        // Optimistically remove from view model immediately so the card disappears at once
-        pendingDeletedIDs.insert(docID)
-        allItems.removeAll { $0.accessoryID == docID }
-        filteredItems.removeAll { $0.accessoryID == docID }
-        displayGroups = PPInventoryDisplayGroup.grouped(filteredItems)
-        applyFilter()
-        objectWillChange.send()
-
-        PPHUD.showIndeterminate(in: nil, title: Language.get("Deleting", alter: "جاري الحذف..."), subtitle: nil)
+    private func removeCatalogItem(_ docID: String, revision: Int, onRemoved: @escaping () -> Void) {
+        guard deletingIDs.insert(docID).inserted else { return }
+        let command: String
+        if let pending = deleteCommands[docID], pending.revision == revision {
+            command = pending.id
+        } else {
+            command = PPLivePetInventoryService.commandID("delete")
+            deleteCommands[docID] = (revision, command)
+        }
+        PPHUD.showIndeterminate(in: nil, title: Language.get("Deleting", alter: nil), subtitle: nil)
         Task { @MainActor in
+            defer { self.deletingIDs.remove(docID) }
             do {
-                _ = try await PPLivePetInventoryService.callInventory(
+                let response = try await PPLivePetInventoryService.callInventory(
                     action: "delete",
                     productID: docID,
-                    commandID: PPLivePetInventoryService.commandID("delete"),
+                    commandID: command,
+                    expectedRevision: revision,
                     payload: ["reason": "admin_ios_soft_delete"]
                 )
-
+                guard response["ok"] as? Bool == true, response["softDeleted"] as? Bool == true,
+                      response["productId"] as? String == docID else {
+                    throw PPLivePetServiceError.invalidResponse
+                }
+                self.deleteCommands.removeValue(forKey: docID)
+                self.pendingDeletedIDs.insert(docID)
+                self.allItems.removeAll { $0.accessoryID == docID }
+                self.applyFilter()
+                onRemoved()
                 PPHUD.dismiss()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 PPHUD.showSuccess(
@@ -2615,7 +2645,6 @@ final class PPInventoryListViewModel: ObservableObject {
                     subtitle: Language.get("StockUpdated", alter: "تم تحديث المخزون")
                 )
             } catch {
-                self.pendingDeletedIDs.remove(docID)
                 Task { await self.refresh() }
                 PPHUD.dismiss()
                 PPHUD.showError(
@@ -2766,10 +2795,8 @@ struct PPInventoryListView: View {
         return (staff?.hasPermission("stock.create") ?? false) || (staff?.isAdmin() ?? false)
     }
     private var canDeleteStock: Bool {
-        if let session {
-            return session.hasPermission("stock.delete") || session.grantsAllPermissions || session.roleIdentifier == "admin" || session.roleIdentifier == "super_admin" || session.roleIdentifier == "owner"
-        }
-        return (staff?.hasPermission("stock.delete") ?? false) || (staff?.isAdmin() ?? false)
+        if let session { return session.hasPermission("stock.delete") || session.grantsAllPermissions }
+        return staff?.hasPermission("stock.delete") == true
     }
     private var canReleaseQuarantine: Bool {
         if let session {
@@ -2859,8 +2886,8 @@ struct PPInventoryListView: View {
             onToggleStock: {
                 viewModel.toggleStockAvailability(for: item)
             },
-            onDelete: {
-                confirmDelete(item: item)
+            onDelete: { onRemoved in
+                confirmDelete(item: item, onRemoved: onRemoved)
             }
         )
         onPushViewController(detailVC)
@@ -3340,7 +3367,7 @@ struct PPInventoryListView: View {
         UserDefaults.standard.set(isHeroCollapsed, forKey: PPInventoryHeroStorageKeys.isCollapsed)
     }
 
-    private func confirmDelete(item: PetAccessory) {
+    private func confirmDelete(item: PetAccessory, onRemoved: @escaping () -> Void = {}) {
         guard canDeleteStock else {
             PPHUD.showError(
                 Language.get("Error", alter: "خطأ"),
@@ -3348,19 +3375,7 @@ struct PPInventoryListView: View {
             )
             return
         }
-        PPAlertHelper.showConfirmation(
-            in: nil,
-            title: Language.get("Confirm Delete", alter: "تأكيد حذف المنتج"),
-            subtitle: Language.get("Confirm_Delete_Desc", alter: "هل أنت متأكد من رغبتك في حذف هذا الصنف من المخزون؟ سيتم إلغاء تفعيله وإيقاف ظهوره بأمان."),
-            confirmButton: Language.get("Delete", alter: "حذف من المخزون"),
-            cancelButton: Language.get("Cancel", alter: "إلغاء"),
-            icon: UIImage(systemName: "trash.fill"),
-            confirmBlock: { _, didConfirm in
-                guard didConfirm else { return }
-                viewModel.deleteAccessory(item)
-            },
-            cancelBlock: nil
-        )
+        viewModel.confirmRemoval(item, onRemoved: onRemoved)
     }
 
     private func confirmRevertVariantFamilyToNormal(item: PetAccessory) {
@@ -4434,7 +4449,7 @@ struct PPInventoryListView: View {
             branchName: hasBranch ? (branchContext.branch(for: selectedBranch)?.localizedName() ?? branchContext.activeBranch?.localizedName() ?? "") : item.resolvedBranchName(),
             stockState: state,
             canManageStock: canAccessInventoryCell(kStaffPermStockManage, branchID: hasBranch ? selectedBranch : nil),
-            canDeleteStock: canAccessInventoryCell("stock.delete", branchID: hasBranch ? selectedBranch : nil),
+            canDeleteStock: canDeleteStock && canAccessInventoryCell("stock.delete", branchID: hasBranch ? selectedBranch : nil),
             canViewCosts: canAccessInventoryCell("stock.cost.view", branchID: hasBranch ? selectedBranch : nil),
             onTap: {
                 openItemDetail(for: item)
@@ -7770,7 +7785,7 @@ public struct PPInventoryItemDetailView: View {
                             showActionsHub = false
                         }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
-                            promptDeleteConfirm()
+                            onDelete?()
                         }
                     }
                 )
@@ -8077,22 +8092,6 @@ public struct PPInventoryItemDetailView: View {
             .accessibilityLabel(Language.get("Actions", alter: "خيارات وإجراءات الصنف"))
         }
         .padding(.vertical, 4)
-    }
-
-    private func promptDeleteConfirm() {
-        PPAlertHelper.showConfirmation(
-            in: nil,
-            title: Language.get("DeleteConfirm_Title", alter: "تأكيد حذف الصنف"),
-            subtitle: Language.get("DeleteConfirm_Message", alter: "هل أنت متأكد من حذف هذا الصنف من المخزون نهائياً؟"),
-            confirmButton: Language.get("Delete", alter: "حذف"),
-            cancelButton: Language.get("Cancel", alter: "إلغاء"),
-            icon: UIImage(systemName: "trash.fill"),
-            confirmBlock: { _, didConfirm in
-                guard didConfirm else { return }
-                onDelete?()
-            },
-            cancelBlock: nil
-        )
     }
 
     // MARK: - Flagship Hero Specimen Stage
@@ -11631,7 +11630,9 @@ public struct PPItemActionsHubView: View {
                     )
 
                     // Guarded Destructive Safety Zone
-                    destructiveSafetyCard(onDelete: onDelete)
+                    if PPStaffAuth.shared().cachedCurrentStaff?.hasPermission("stock.delete") == true {
+                            destructiveSafetyCard(onDelete: onDelete)
+                        }
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
@@ -11932,7 +11933,9 @@ public struct PPItemActionsHubView: View {
                         }
                         .padding(.horizontal, 2)
 
-                        destructiveSafetyCard(onDelete: onDelete)
+                        if PPStaffAuth.shared().cachedCurrentStaff?.hasPermission("stock.delete") == true {
+                            destructiveSafetyCard(onDelete: onDelete)
+                        }
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -12212,12 +12215,12 @@ public struct PPItemActionsHubView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Language.get("Delete", alter: "حذف من المخزون"))
+                    Text(Language.get("Inventory_Removal_Action", alter: nil))
                         .font(Font.custom("Beiruti-Bold", size: 14))
                         .foregroundStyle(Color(uiColor: .ppError))
                         .lineLimit(1)
 
-                    Text(Language.get("ItemActions_Delete_Warning", alter: "إسقاط نهائي من قاعدة البيانات - يتطلب تأكيداً"))
+                    Text(Language.get("ItemActions_Delete_Warning", alter: nil))
                         .font(Font.custom("Beiruti-Regular", size: 11))
                         .foregroundStyle(Color(uiColor: .ppError).opacity(0.75))
                         .lineLimit(1)
@@ -12251,7 +12254,7 @@ public struct PPItemActionsHubView: View {
     private let onOpenPOS: (() -> Void)?
     private let onAdjustQuantity: ((Int) -> Void)?
     private let onToggleStock: (() -> Void)?
-    private let onDelete: (() -> Void)?
+    private let onDelete: ((@escaping () -> Void) -> Void)?
 
     init(
         item: PetAccessory,
@@ -12260,7 +12263,7 @@ public struct PPItemActionsHubView: View {
         onOpenPOS: (() -> Void)? = nil,
         onAdjustQuantity: ((Int) -> Void)? = nil,
         onToggleStock: (() -> Void)? = nil,
-        onDelete: (() -> Void)? = nil
+        onDelete: ((@escaping () -> Void) -> Void)? = nil
     ) {
         self.item = item
         self.viewModel = viewModel
@@ -12327,11 +12330,13 @@ public struct PPItemActionsHubView: View {
             },
             onDelete: { [weak self] in
                 guard let self = self else { return }
-                self.onDelete?()
-                if let nav = self.navigationController {
-                    nav.popViewController(animated: true)
-                } else {
-                    self.dismiss(animated: true)
+                self.onDelete? { [weak self] in
+                    guard let self, self.viewIfLoaded?.window != nil else { return }
+                    if let nav = self.navigationController {
+                        if nav.topViewController === self { nav.popViewController(animated: true) }
+                    } else {
+                        self.dismiss(animated: true)
+                    }
                 }
             }
         )
@@ -12388,8 +12393,7 @@ private struct PPInventoryItemDossierSheet: View {
                 viewModel.toggleStockAvailability(for: item)
             },
             onDelete: {
-                dismiss()
-                viewModel.deleteAccessory(item)
+                viewModel.confirmRemoval(item) { dismiss() }
             },
             onToggleAppMarket: {
                 viewModel.toggleAppMarketVisibility(for: item)

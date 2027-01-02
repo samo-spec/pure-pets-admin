@@ -24,6 +24,7 @@ NS_SWIFT_SENDABLE
 /// Compatibility ABI surface. Canonical v2 sessions always return `NO`;
 /// authority comes from explicit permissions and scope.
 @property (nonatomic, assign, readonly) BOOL grantsAllPermissions;
+@property (nonatomic, assign, readonly) BOOL canOpenBannerWorkspace;
 
 - (BOOL)hasPermission:(NSString *)permission;
 - (BOOL)hasAnyPermission:(NSArray<NSString *> *)permissions;

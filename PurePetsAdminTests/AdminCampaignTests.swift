@@ -19,6 +19,92 @@ final class AdminCampaignTests: XCTestCase {
         return card
     }
 
+    func testHomePreviewRejectsAnOldLibraryAndMismatchedResponses() throws {
+        let row: BannerDocument = ["id": "campaign_001", "title": "عرض",
+            "imageUrl": "https://example.org/banner.png", "alt": "صورة", "endsAt": "2030-04-02T10:00:00Z"]
+        var response: BannerDocument = ["homePreviewVersion": 1, "locale": "ar", "homePlacement": "hidden",
+            "eligibleCount": 1, "visibleCount": 0, "items": [row], "exclusions": [String]()]
+        let preview = try HomeCampaignPreview(response, arabic: true)
+        XCTAssertEqual(preview.items.first?.copy.alt, "صورة")
+        XCTAssertEqual(preview.revalidateAt, row.bcDate("endsAt"))
+        XCTAssertThrowsError(try HomeCampaignPreview(["cards": []], arabic: true))
+        XCTAssertThrowsError(try HomeCampaignPreview(response, arabic: false))
+        response["visibleCount"] = 1
+        XCTAssertThrowsError(try HomeCampaignPreview(response, arabic: true))
+        response["homePlacement"] = "visible"
+        XCTAssertNoThrow(try HomeCampaignPreview(response, arabic: true))
+        response["items"] = [row, row]
+        response["eligibleCount"] = 2
+        response["visibleCount"] = 2
+        XCTAssertThrowsError(try HomeCampaignPreview(response, arabic: true))
+    }
+
+    func testVisibleButEmptyIsDifferentFromAReadFailure() throws {
+        var response: BannerDocument = ["homePreviewVersion": 1, "locale": "en", "homePlacement": "visible",
+            "eligibleCount": 0, "visibleCount": 0, "items": [BannerDocument](), "exclusions": [String]()]
+        XCTAssertTrue(try HomeCampaignPreview(response, arabic: false).items.isEmpty)
+        response["exclusions"] = ["scheduled", "expired", "media", "route"]
+        XCTAssertEqual(try HomeCampaignPreview(response, arabic: false).exclusions.count, 4)
+        response["exclusions"] = ["internal-only"]
+        XCTAssertThrowsError(try HomeCampaignPreview(response, arabic: false))
+        response.removeValue(forKey: "exclusions")
+        XCTAssertThrowsError(try HomeCampaignPreview(response, arabic: false))
+    }
+
+    func testLegacyPhoneAndMissingMediaNeverBecomeAnApprovedCampaign() {
+        let source: BannerDocument = ["ChildsPannerID": "legacy", "pannerOnTapAction": 3,
+            "pannerOnTapValue": "+1234567890", "titleTextAr": "عرض", "titleTextEn": "Offer",
+            "status": "live", "editor": "staff", "assetID": "old", "endsAt": "2030-01-01T12:00:00Z"]
+        let item = CampaignImportCandidate(source, groupID: "HOME_MAIN_TOP_CAROUSEL", position: 4)
+        XCTAssertFalse(item.hasSourceArtwork)
+        XCTAssertEqual(item.draft.ar.title, "عرض")
+        XCTAssertEqual(item.draft.en.title, "Offer")
+        XCTAssertEqual(item.draft.position, 4)
+        XCTAssertEqual(item.draft.status, .draft)
+        XCTAssertEqual(item.draft.revision, 0)
+        XCTAssertNotEqual(item.draft.id, item.sourceID)
+        XCTAssertTrue(item.draft.assetID.isEmpty && item.draft.editor.isEmpty)
+        XCTAssertNil(item.draft.imageURL)
+        XCTAssertNil(item.draft.ends)
+        XCTAssertEqual(item.draft.firstIssue(hasPhoto: false), .artwork)
+        XCTAssertTrue(item.draft.action.phone.isEmpty)
+        XCTAssertFalse(item.draft.action.isValid)
+    }
+
+    func testLegacyCopyPreservesValidDestinationsAndRequiresFreshMedia() {
+        var source: BannerDocument = ["pannerOnTapValue": "product_123", "pannerOnTapAction": 0,
+                                      "backgroundImageURL": "https://example.org/old.png"]
+        let item = CampaignImportCandidate(source, groupID: "home", position: 1)
+        XCTAssertTrue(item.hasSourceArtwork)
+        XCTAssertNil(item.draft.imageURL)
+        XCTAssertEqual(item.draft.action.kind, .accessory)
+        XCTAssertEqual(item.draft.action.target, "product_123")
+        XCTAssertTrue(item.draft.action.isValid)
+        let invalidCodes: [Any] = [false, 1.5, 3, 99, "0", NSNull()]
+        for code in invalidCodes {
+            source["pannerOnTapAction"] = code
+            XCTAssertFalse(CampaignImportCandidate(source, groupID: "home", position: 1).draft.action.isValid)
+        }
+        source.removeValue(forKey: "pannerOnTapAction")
+        XCTAssertFalse(CampaignImportCandidate(source, groupID: "home", position: 1).draft.action.isValid)
+    }
+
+    func testPlacementSampleValidatesAudienceAndDoesNotAddressCustomers() throws {
+        var sample = CampaignAudienceSample()
+        XCTAssertFalse(sample.valid)
+        sample.appVersion = "3.4.1"
+        sample.city = "123"
+        XCTAssertTrue(sample.valid)
+        XCTAssertEqual(sample.payload(arabic: true).bcString("locale"), "ar")
+        XCTAssertNil(sample.payload(arabic: false)["uid"])
+        sample.appVersion = "3.4."
+        XCTAssertFalse(sample.valid)
+        XCTAssertThrowsError(try CampaignAudienceSample.explanation([:]))
+        XCTAssertThrowsError(try CampaignAudienceSample.explanation(
+            ["placement": ["reason": "shown", "position": 3, "count": 2] as BannerDocument]))
+        XCTAssertEqual(try CampaignAudienceSample.explanation(["placement": ["reason": "language"]]), bc("sample_language"))
+    }
+
     func testScheduleIsInclusiveAtStartExclusiveAtEndAndArchiveIsTerminal() {
         var card = example()
         let start = Date(timeIntervalSince1970: 2_000_000_000)
@@ -137,6 +223,57 @@ final class AdminCampaignTests: XCTestCase {
         XCTAssertEqual(copy.assetID, card.assetID)
         XCTAssertEqual(card.status, .archived)
         XCTAssertEqual(card.revision, 7)
+    }
+
+    func testReviewIsBoundToTheSavedCardAndChecksEffectiveDelivery() throws {
+        var card = example()
+        card.revision = 7
+        card.fallback = BannerAction()
+        var result: BannerDocument = ["campaignId": card.id, "revision": 7, "mediaReady": true,
+            "destinationReady": true, "usedFallback": true, "fallbackReady": true, "settingsRevision": 4,
+            "surfaceEnabled": true, "locales": ["ar"]]
+        let ready = try CampaignDelivery(result, for: card)
+        XCTAssertTrue(ready.canDeliver)
+        XCTAssertTrue(ready.usedFallback)
+        XCTAssertEqual(ready.settingsRevision, 4)
+        for key in ["mediaReady", "surfaceEnabled"] {
+            result[key] = false
+            XCTAssertFalse(try CampaignDelivery(result, for: card).canDeliver)
+            result[key] = true
+        }
+        result["locales"] = [String]()
+        XCTAssertFalse(try CampaignDelivery(result, for: card).canDeliver)
+        result["revision"] = 6
+        XCTAssertThrowsError(try CampaignDelivery(result, for: card))
+        result["revision"] = 7
+        result["campaignId"] = "different"
+        XCTAssertThrowsError(try CampaignDelivery(result, for: card))
+    }
+
+    func testSpokenCopyIncludesImageAndDeduplicatesTheAction() {
+        var copy = example().ar
+        XCTAssertEqual(copy.spokenSummary, "عرض تفاصيل الإعلان. صورة الإعلان. عرض")
+        copy.accessibility = "  عرض "
+        XCTAssertEqual(copy.spokenSummary, "عرض. صورة الإعلان")
+        copy.accessibility = ""
+        copy.subtitle = copy.title
+        XCTAssertEqual(copy.spokenSummary, "اكتشف المزيد. صورة الإعلان. عرض")
+    }
+
+    func testVersionAndWhatsAppBoundariesMatchTheService() {
+        var card = example()
+        card.minVersion = "2.10"
+        card.maxVersion = "2.9"
+        XCTAssertEqual(card.firstIssue(hasPhoto: false), .versions)
+        var settings = BannerSettings()
+        card.action.kind = .whatsapp
+        card.action.phone = "+201234567890"
+        for size in [80, 81] {
+            card.action.template = String(repeating: "x", count: size)
+            settings.templates = [CampaignTemplate(key: card.action.template, text: "Hello")]
+            XCTAssertEqual(card.action.isValid, size == 80)
+            XCTAssertEqual(settings.valid, size == 80)
+        }
     }
 
     func testLocaleAndSettingsValidationPreservesPartialTranslations() {

@@ -361,6 +361,7 @@ enum AdminRoute: Hashable, Identifiable {
     }
 
     func isAuthorized(for session: AdminSession) -> Bool {
+        if self == .banners { return session.source.canOpenBannerWorkspace }
         if case let .moderationReport(context) = self {
             return context.isCurrent && context.targetUID == session.uid && session.hasGlobalScope &&
                 ["content_report", "chat_report"].contains(context.moderationReportType) &&

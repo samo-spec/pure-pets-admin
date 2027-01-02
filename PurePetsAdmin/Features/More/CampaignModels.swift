@@ -143,6 +143,14 @@ struct BannerCopy: Equatable {
         ["eyebrow": eyebrow.bcTrim, "title": title.bcTrim, "subtitle": subtitle.bcTrim,
          "cta": cta.bcTrim, "accessibilityLabel": accessibility.bcTrim]
     }
+    var spokenSummary: String {
+        let primary = accessibility.bcTrim.isEmpty ? [title, subtitle] : [accessibility]
+        var lines: [String] = []
+        for line in (primary + [alt, cta]).map(\.bcTrim) where !line.isEmpty && !lines.contains(line) {
+            lines.append(line)
+        }
+        return lines.joined(separator: ". ")
+    }
     // The save guard, first-error shortcut and field hints share the same limits.
     enum Field: String, CaseIterable {
         case title, cta, accessibility, alt, eyebrow, subtitle
@@ -178,6 +186,87 @@ struct BannerCopy: Equatable {
     }
 
     func valid(required: Bool) -> Bool { firstIssue(required: required) == nil }
+}
+
+// An older listCampaignCards endpoint returns a library. Never interpret that
+// response, a missing field, or a different language as zero eligible banners.
+struct HomeCampaignPreview {
+    struct Item: Identifiable {
+        let id: String
+        let copy: BannerCopy
+        let image: URL
+    }
+
+    let placement: String
+    let items: [Item]
+    let exclusions: [String]
+    let revalidateAt: Date?
+
+    init(_ response: BannerDocument, arabic: Bool) throws {
+        let placement = response.bcString("homePlacement")
+        guard response["homePreviewVersion"] as? Int == 1,
+              response.bcString("locale") == (arabic ? "ar" : "en"),
+              ["visible", "hidden", "unknown"].contains(placement),
+              let rows = response["items"] as? [BannerDocument], rows.count <= 10,
+              response["eligibleCount"] as? Int == rows.count,
+              response["visibleCount"] as? Int == (placement == "visible" ? rows.count : 0),
+              let reasons = response["exclusions"] as? [String],
+              Set(reasons).count == reasons.count, Set(reasons).isSubset(of: CampaignAudienceSample.reasons),
+              rows.isEmpty || reasons.isEmpty
+        else { throw CampaignProblem.rejected }
+
+        var seen = Set<String>()
+        var boundary = response.bcDate("revalidateAt")
+        if let raw = response["revalidateAt"], !(raw is NSNull), boundary == nil { throw CampaignProblem.rejected }
+        items = try rows.map { row in
+            let id = row.bcString("id")
+            let url = row.bcString("imageUrl")
+            let copy = BannerCopy(row, alt: row.bcString("alt"))
+            guard !id.isEmpty, seen.insert(id).inserted, url.bcHTTPS, let image = URL(string: url),
+                  !copy.title.bcTrim.isEmpty else { throw CampaignProblem.rejected }
+            if let end = row.bcDate("endsAt") {
+                boundary = min(boundary ?? end, end)
+            } else if let raw = row["endsAt"], !(raw is NSNull) { throw CampaignProblem.rejected }
+            return Item(id: id, copy: copy, image: image)
+        }
+        self.placement = placement
+        exclusions = reasons
+        revalidateAt = boundary
+    }
+}
+
+// Keep legacy visibility, artwork URLs, schedules and publication identity out
+// of new drafts. A phone call has no Campaign Studio equivalent.
+struct CampaignImportCandidate: Identifiable {
+    let groupID: String
+    let sourceID: String
+    let draft: BannerCampaign
+    let hasSourceArtwork: Bool
+    var id: String { draft.id }
+
+    init(_ item: BannerDocument, groupID: String, position: Int) {
+        self.groupID = groupID
+        sourceID = item.bcString("ChildsPannerID").isEmpty ? item.bcString("ChildBannerID") : item.bcString("ChildsPannerID")
+        hasSourceArtwork = item.bcString("backgroundImageURL").bcHTTPS || item.bcString("sampleImageURL").bcHTTPS
+        var copy = BannerCampaign()
+        copy.ar.title = item.bcString("titleTextAr")
+        copy.ar.subtitle = item.bcString("descTextAr")
+        copy.en.title = item.bcString("titleTextEn")
+        copy.en.subtitle = item.bcString("descTextEn")
+        copy.position = position
+        copy.action.screen = ""
+        let target = item.bcString("pannerOnTapValue").bcTrim
+        if let code = item["pannerOnTapAction"] as? NSNumber, CFGetTypeID(code) != CFBooleanGetTypeID() {
+            switch code.doubleValue {
+            case 0: copy.action.kind = .accessory; copy.action.target = target
+            case 1: copy.action.kind = .ad; copy.action.target = target
+            case 2: copy.action.kind = .web; copy.action.url = target
+            case 4: copy.action.kind = .whatsapp; copy.action.phone = target
+            default: break
+            }
+        }
+        draft = copy
+    }
 }
 
 enum CampaignDraftIssue: Equatable {

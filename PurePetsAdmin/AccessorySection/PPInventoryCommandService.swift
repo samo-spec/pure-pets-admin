@@ -222,7 +222,7 @@ public final class PPInventoryCommandService: NSObject, @unchecked Sendable {
             payload["product_type"] = accessory.accessKindType == .typeLivePets ? "live" : "normal"
             payload["accessKindType"] = accessory.accessKindType.rawValue
         } else if accessory.accessKindType != .typeLivePets {
-            payload["quantity"] = accessory.quantity
+            // Metadata edits never send stock. Use the branch adjustment command.
             payload["accessKindType"] = accessory.accessKindType.rawValue
         }
         // Cost is deliberately **not** sent for live pets.
@@ -810,7 +810,7 @@ public final class PPInventoryCommandService: NSObject, @unchecked Sendable {
             "commandId": commandId,
             "payload": payload
         ]
-        if let expectedRevision { requestData["expectedRevision"] = expectedRevision }
+        requestData["expectedRevision"] = max(1, expectedRevision ?? 1)
         let boxed = PPSendableRequest(data: requestData)
         functions.httpsCallable("validateInventoryChange").call(boxed.data) { result, error in
             if let error = error {
@@ -819,6 +819,8 @@ public final class PPInventoryCommandService: NSObject, @unchecked Sendable {
             }
             guard let data = result?.data as? [String: Any],
                   data["ok"] as? Bool == true,
+                  data["softDeleted"] as? Bool == true,
+                  data["productId"] as? String == productId,
                   (data["commandId"] as? String) == commandId else {
                 let err = NSError(domain: "pp.inventory.command", code: 500, userInfo: [NSLocalizedDescriptionKey: Language.get("Inventory_InvalidDeleteResponse", alter: "تعذر التحقق من نتيجة أرشفة الصنف.")])
                 completion(nil, err)

@@ -237,6 +237,8 @@ final class InventoryViewModel: ObservableObject {
                     _ = try await PPLivePetInventoryService.callInventory(
                         action: "delete",
                         productID: docID,
+                        commandID: PPLivePetInventoryService.commandID("delete"),
+                        expectedRevision: max(1, accessory.revision),
                         payload: ["reason": "admin_ios_soft_delete"]
                     )
                     self.items.removeAll { $0.accessoryID == docID }
@@ -257,7 +259,7 @@ final class InventoryViewModel: ObservableObject {
             }
             return
         }
-        AccessoryManager.shared().deleteAccessory(withID: docID) { [weak self] error in
+        AccessoryManager.shared().deleteAccessory(withID: docID, expectedRevision: max(1, accessory.revision)) { [weak self] error in
             Task { @MainActor in
                 if let error {
                     self?.errorMessage = error.localizedDescription

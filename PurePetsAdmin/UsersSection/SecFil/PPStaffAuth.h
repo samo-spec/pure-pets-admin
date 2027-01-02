@@ -55,6 +55,10 @@ extern PPStaffStatus const PPStaffStatusDisabled;
 - (BOOL)isAdmin;
 - (BOOL)hasGlobalScope;
 - (BOOL)canAccessStaffWorkspace;
+/// Campaign UI only. The server verifies the current projection and scope on every operation.
+- (BOOL)hasGlobalCampaignPermission:(NSString *)permission NS_SWIFT_NAME(hasGlobalCampaignPermission(_:));
+@property (nonatomic, readonly) BOOL canManageBannerGroups;
+@property (nonatomic, readonly) BOOL canOpenBannerWorkspace;
 - (BOOL)hasPermission:(NSString *)perm;
 - (BOOL)hasAnyPermission:(NSArray<NSString *> *)perms;
 - (BOOL)hasAccessToBranch:(NSString *)branchID;

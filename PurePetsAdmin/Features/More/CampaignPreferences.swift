@@ -15,6 +15,34 @@ struct CampaignPreferences: View {
         _settings = State(initialValue: initial)
     }
 
+    private var impact: String {
+        let now = Date()
+        let published = store.cards.filter { [.live, .scheduled].contains($0.phase(at: now)) }
+        let changed = published.filter { card in
+            if settings.enabled != initial.enabled || settings.limit != initial.limit ||
+                settings.loops != initial.loops || settings.interval != initial.interval { return true }
+            if card.arabic && settings.arabic != initial.arabic { return true }
+            if card.english && settings.english != initial.english { return true }
+            let routes: [BannerAction] = [card.action] + (card.fallback.map { [$0] } ?? [])
+            return routes.contains { route in
+                if route.kind == .whatsapp {
+                    return initial.templates.first { $0.key == route.template }?.text !=
+                        settings.templates.first { $0.key == route.template }?.text
+                }
+                guard route.kind == .web || route.kind == .appLink else { return false }
+                return [route.url, route.backupURL].contains { link in
+                    guard let host = URL(string: link)?.host?.lowercased() else { return false }
+                    func allowed(_ domains: String) -> Bool {
+                        domains.bcList.map { $0.lowercased() }.contains { host == $0 || host.hasSuffix("." + $0) }
+                    }
+                    return allowed(initial.domains) != allowed(settings.domains)
+                }
+            }
+        }
+        let count = store.partial ? bc("limited") : bc("settingsImpact") + " " + changed.count.formatted()
+        return count + "\n" + bc("refreshDelay")
+    }
+
     var body: some View {
         Form {
             Section {
@@ -66,7 +94,7 @@ struct CampaignPreferences: View {
                 }
             }
             Button(bc("cancel"), role: .cancel) {}
-        }
+        } message: { Text(impact) }
         .campaignFailure($failure)
     }
 }
@@ -118,10 +146,17 @@ struct CampaignOrder: View {
     }
 }
 
+struct CampaignImportSource {
+    let owner: String
+    let group: String
+    let banner: String
+}
+
 struct CampaignImport: View {
     @ObservedObject var store: CampaignStore
+    let source: CampaignImportSource?
     @Environment(\.dismiss) private var dismiss
-    @State private var items: [BannerCampaign]?
+    @State private var items: [CampaignImportCandidate]?
     @State private var failure: String?
     @State private var editor: BannerCampaign?
 
@@ -129,15 +164,23 @@ struct CampaignImport: View {
         List {
             Text(bc("importHint")).font(.subheadline).foregroundStyle(.secondary)
             if let items {
-                if items.isEmpty { Text(bc("noResults")) }
-                ForEach(items) { card in
-                    Button { editor = card } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(card.title).font(.headline)
-                            Text(card.action.screen.isEmpty && card.action.kind == .screen
-                                 ? bc("chooseScreen") : card.action.kind.title).font(.subheadline).foregroundStyle(.secondary)
+                if items.isEmpty { Text(bc(source == nil ? "noResults" : "sourceGone")) }
+                ForEach(items) { item in
+                    Button { editor = item.draft } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(item.draft.title).font(.headline)
+                            Text(verbatim: item.groupID).font(.caption).foregroundStyle(.secondary)
+                            if item.draft.action.isValid {
+                                Text(item.draft.action.kind.title).font(.subheadline).foregroundStyle(.secondary)
+                            } else {
+                                Label(bc("replaceDestination"), systemImage: "link.badge.plus").font(.subheadline)
+                            }
+                            Label(bc(item.hasSourceArtwork ? "replaceArt" : "missingArt"), systemImage: "photo")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            Text(bc("copyToHome")).font(.subheadline.weight(.semibold))
                         }
                     }
+                    .disabled(!store.access.edit || !store.access.groups || store.saving)
                 }
             } else if let failure {
                 Text(failure)
@@ -155,7 +198,7 @@ struct CampaignImport: View {
 
     private func read() async {
         failure = nil
-        do { items = try await store.imports() }
+        do { items = try await store.imports(source: source) }
         catch { failure = CampaignProblem.message(error) }
     }
 }

@@ -4081,6 +4081,12 @@ void PPAdminRefreshCommandSpineDashboard(UIViewController *controller) {
     if (!staff || currentUID.length == 0 || ![staff.uid isEqualToString:currentUID]) {
         return NO;
     }
+    if ([permKey isEqualToString:kStaffPermCampaignsView]) {
+        return [staff hasGlobalCampaignPermission:permKey];
+    }
+    if ([permKey isEqualToString:kStaffPermBannersManage]) {
+        return staff.canManageBannerGroups;
+    }
     if ([staff hasPermission:permKey]) {
         return YES;
     }

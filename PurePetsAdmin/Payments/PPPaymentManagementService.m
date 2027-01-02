@@ -772,6 +772,47 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
               completion:completion];
 }
 
+- (void)fetchRefundQuoteForRequest:(PPPaymentAdminSupportRequest *)request
+                          forOrder:(PPPaymentAdminRecord *)record
+                        completion:(void (^)(NSNumber * _Nullable amount, NSError * _Nullable error))completion
+{
+    PPStaffDoc *staff = [PPStaffAuth shared].cachedCurrentStaff;
+    request.refundQuote = nil;
+    if (![staff hasPermission:kStaffPermPaymentsManage] || ![staff hasPermission:kStaffPermPaymentsRefund] ||
+        !PPPaymentHasReadableScope(staff) || !PPPaymentStaffCanReachRecord(staff, record)) {
+        completion(nil, PPPaymentReadError(403, @"PaymentMgmt_Error_NoRefundPermission"));
+        return;
+    }
+    if (!record.orderId.length || !request.requestId.length ||
+        (request.orderId.length && ![request.orderId isEqual:record.orderId])) {
+        completion(nil, PPPaymentReadError(104, @"PaymentMgmt_Error_MissingRequestReference"));
+        return;
+    }
+    NSDictionary *payload = @{@"action": @"quote_refund", @"orderId": record.orderId,
+                              @"requestId": request.requestId, @"currency": record.currency.uppercaseString ?: @""};
+    FIRHTTPSCallable *callable = [[self pp_functionsClient] HTTPSCallableWithName:@"adminResolvePaymentRequest"];
+    [callable callWithObject:payload completion:^(FIRHTTPSCallableResult *result, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSDictionary *data = [result.data isKindOfClass:NSDictionary.class] ? result.data : nil;
+            NSDictionary *quote = [data[@"quote"] isKindOfClass:NSDictionary.class] ? data[@"quote"] : nil;
+            NSNumber *amount = [quote[@"available"] isKindOfClass:NSNumber.class] ? quote[@"available"] : nil;
+            if (error || ![quote[@"orderId"] isEqual:record.orderId] || ![quote[@"requestId"] isEqual:request.requestId] ||
+                ![quote[@"currency"] isEqual:record.currency.uppercaseString] ||
+                ![quote[@"transactionId"] isEqual:record.transactionId] ||
+                ![quote[@"obligationId"] isEqual:(record.refundSupportRequestId ?: @"")] ||
+                ![quote[@"settled"] isEqual:@(record.settledRefundAmount)] ||
+                ![quote[@"reserved"] isEqual:@(record.reservedRefundAmount)] ||
+                ![quote[@"ledgerVersion"] isKindOfClass:NSString.class] ||
+                amount.doubleValue <= 0 || amount.doubleValue != record.refundableBalance) {
+                completion(nil, PPPaymentReadError(107, error ? @"PaymentMgmt_RefundQuoteFailed" : @"PaymentMgmt_RefundBalanceChanged"));
+                return;
+            }
+            request.refundQuote = quote;
+            completion(amount, nil);
+        });
+    }];
+}
+
 - (void)resolveRequest:(PPPaymentAdminSupportRequest *)request
               forOrder:(PPPaymentAdminRecord *)record
                 action:(PPPaymentAdminRequestResolution)action
@@ -850,6 +891,11 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
          action == PPPaymentAdminRequestResolutionPartialRefund) &&
         record.currency.length > 0) {
         payload[@"currency"] = record.currency;
+        if (!request.refundQuote || !amount) {
+            [self pp_completeRecord:nil error:PPPaymentReadError(107, @"PaymentMgmt_RefundBalanceChanged") completion:completion];
+            return;
+        }
+        payload[@"expectedRefundBalance"] = request.refundQuote;
     }
 
     NSLog(@"PPLAB admin request mutation route=callable orderId=%@ requestId=%@ action=%@", resolvedOrderID, resolvedRequestID, actionKey);
@@ -857,6 +903,12 @@ static NSArray<FIRDocumentSnapshot *> *PPPaymentMergeOrderDocuments(NSArray<NSAr
     [callable callWithObject:payload completion:^(FIRHTTPSCallableResult * _Nullable result, NSError * _Nullable error) {
         if (error) {
             NSLog(@"PPLAB admin request mutation failed orderId=%@ requestId=%@ action=%@ code=%ld", resolvedOrderID, resolvedRequestID, actionKey, (long)error.code);
+            id details = error.userInfo[@"details"] ?: error.userInfo[@"FIRFunctionsErrorDetailsKey"];
+            if ([details isKindOfClass:NSDictionary.class] &&
+                [details[@"domainCode"] isEqual:@"REFUND_BALANCE_CHANGED"]) {
+                error = [NSError errorWithDomain:PPPaymentAdminServiceErrorDomain code:107
+                    userInfo:@{NSLocalizedDescriptionKey: kLang(@"PaymentMgmt_RefundBalanceChanged")}];
+            }
             [self pp_completeRecord:nil error:error completion:completion];
             return;
         }

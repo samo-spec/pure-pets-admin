@@ -76,6 +76,7 @@ static void PPAdminLogPermissionsAndSession(PPAdminSessionSnapshot *snapshot, PP
 @property (nonatomic, copy, readwrite) NSArray<NSString *> *permissions;
 @property (nonatomic, copy, readwrite) NSDictionary<NSString *, id> *scope;
 @property (nonatomic, assign, readwrite) BOOL grantsAllPermissions;
+@property (nonatomic, assign, readwrite) BOOL canOpenBannerWorkspace;
 @end
 
 @interface PPAdminSessionObservation ()
@@ -149,6 +150,7 @@ static void PPAdminLogPermissionsAndSession(PPAdminSessionSnapshot *snapshot, PP
     // The session router must consume the same canonical permission list as
     // Firestore Rules. UserModel is populated below only for legacy screens.
     snapshot.permissions = staffDoc.permissions ?: @[];
+    snapshot.canOpenBannerWorkspace = [staffDoc.uid isEqualToString:snapshot.uid] && staffDoc.canOpenBannerWorkspace;
     snapshot.scope = staffDoc.scope ?: @{};
     // Compatibility property retained for Swift/Objective-C ABI stability.
     // Canonical role labels never expand the explicit permission projection.

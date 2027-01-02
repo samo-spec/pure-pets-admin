@@ -125,6 +125,7 @@ static NSError *PPAccessoryError(NSInteger code, NSString *message) {
 
 - (void)_callInventoryAction:(NSString *)action
                    productID:(NSString * _Nullable)productID
+             expectedRevision:(NSNumber * _Nullable)revision
                       payload:(NSDictionary *)payload
                    completion:(AccessoryVoidBlock)completion {
     NSString *commandID = [self _commandIDForAction:action productID:productID ?: @"new"];
@@ -137,6 +138,7 @@ static NSError *PPAccessoryError(NSInteger code, NSString *message) {
     if (productID.length > 0) {
         request[@"productId"] = productID;
     }
+    if (revision) request[@"expectedRevision"] = revision;
     [[[FIRFunctions functions] HTTPSCallableWithName:@"validateInventoryChange"]
      callWithObject:request
      completion:^(FIRHTTPSCallableResult * _Nullable result, NSError * _Nullable error) {
@@ -146,6 +148,9 @@ static NSError *PPAccessoryError(NSInteger code, NSString *message) {
         }
         NSDictionary *response = [result.data isKindOfClass:NSDictionary.class] ? result.data : nil;
         BOOL valid = [response[@"ok"] boolValue] && [response[@"commandId"] isEqualToString:commandID];
+        if ([action isEqualToString:@"delete"]) {
+            valid = valid && [response[@"softDeleted"] isEqual:@YES] && [response[@"productId"] isEqual:productID];
+        }
         if (completion) {
             completion(valid ? nil : PPAccessoryError(502, @"Inventory service returned an invalid command response."));
         }
@@ -505,7 +510,7 @@ static NSError *PPAccessoryError(NSInteger code, NSString *message) {
         return;
     }
 
-    [self _callInventoryAction:@"update" productID:docID payload:@{ @"price": price } completion:completion];
+    [self _callInventoryAction:@"update" productID:docID expectedRevision:nil payload:@{ @"price": price } completion:completion];
 }
 
 - (void)setActive:(BOOL)active forAccessoryID:(NSString *)docID completion:(AccessoryVoidBlock)completion {
@@ -514,16 +519,24 @@ static NSError *PPAccessoryError(NSInteger code, NSString *message) {
         return;
     }
 
-    [self _callInventoryAction:@"update" productID:docID payload:@{ @"active": @(active) } completion:completion];
+    [self _callInventoryAction:@"update" productID:docID expectedRevision:nil payload:@{ @"active": @(active) } completion:completion];
 }
 
 - (void)deleteAccessoryWithID:(NSString *)docID completion:(AccessoryVoidBlock)completion {
+    // Pre-revision callers can only remove an unchanged legacy item.
+    [self deleteAccessoryWithID:docID expectedRevision:1 completion:completion];
+}
+
+- (void)deleteAccessoryWithID:(NSString *)docID
+             expectedRevision:(NSInteger)revision
+                   completion:(AccessoryVoidBlock)completion {
     if (docID.length == 0) {
         if (completion) completion(PPAccessoryError(400, @"Accessory id is missing."));
         return;
     }
     [self _callInventoryAction:@"delete"
                      productID:docID
+               expectedRevision:@(MAX(1, revision))
                         payload:@{ @"reason": @"legacy_admin_soft_delete" }
                      completion:completion];
 }

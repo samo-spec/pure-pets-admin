@@ -522,9 +522,7 @@ struct AdminPaymentDetailView: View {
 
             ForEach(Array(requests.enumerated()), id: \.offset) { index, req in
                 let availableActions = availableSupportResolutionActions(for: req, record: record)
-                let normalizedStatus = req.status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                let isApproved = normalizedStatus == "approved"
-                let hasReviewCTA = canManagePayments && (isApproved || !availableActions.isEmpty)
+                let hasReviewCTA = canManagePayments && !availableActions.isEmpty
                 let chatAccess = supportChatAccess(for: record, request: req)
                 let chatToken = supportChatActionToken(for: req, index: index)
                 let isOpeningChat = openingSupportChatToken == chatToken
@@ -634,7 +632,6 @@ struct AdminPaymentDetailView: View {
                         VStack(spacing: 8) {
                             if hasReviewCTA {
                                 Button {
-                                    guard !isApproved else { return }
                                     triggerHaptic()
                                     selectedSupportRequest = OrderSupportRequestSheetItem(
                                         id: req.requestId.isEmpty ? UUID().uuidString : req.requestId,
@@ -642,15 +639,10 @@ struct AdminPaymentDetailView: View {
                                     )
                                 } label: {
                                     HStack(spacing: 7) {
-                                        Image(systemName: isApproved ? "checkmark.seal.fill" : "checkmark.shield.fill")
+                                        Image(systemName: "checkmark.shield.fill")
                                             .font(.system(size: 13, weight: .bold))
                                             .accessibilityHidden(true)
-                                        Text(isApproved
-                                             ? statusTitle
-                                             : Language.get(
-                                                "OrderSupport_ReviewAndResolve",
-                                                alter: Language.isRTL() ? "مراجعة والرد على الطلب" : "Review & Resolve Request"
-                                             ))
+                                        Text(Language.get("OrderSupport_ReviewAndResolve", alter: nil))
                                             .font(AdminType.subheadlineBold)
                                             .multilineTextAlignment(.center)
                                             .fixedSize(horizontal: false, vertical: true)
@@ -658,22 +650,12 @@ struct AdminPaymentDetailView: View {
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 10)
                                     .frame(maxWidth: .infinity, minHeight: AdminTouchTarget.comfortable)
-                                    .foregroundStyle(isApproved ? AdminSurface.emerald : .white)
-                                    .background(
-                                        isApproved ? AdminSurface.emerald.opacity(0.12) : AdminSurface.primary,
-                                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    )
-                                    .overlay {
-                                        if isApproved {
-                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                                .strokeBorder(AdminSurface.emerald.opacity(0.28), lineWidth: 1)
-                                        }
-                                    }
+                                    .foregroundStyle(.white)
+                                    .background(AdminSurface.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                                     .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 }
                                 .buttonStyle(NextGenScaleButtonStyle())
-                                .disabled(isApproved || viewModel.isBusy || openingSupportChatToken != nil)
-                                .opacity(isApproved ? 0.78 : 1.0)
+                                .disabled(viewModel.isBusy || openingSupportChatToken != nil)
                                 .accessibilityIdentifier("orderDetails.supportRequest.resolve.\(chatToken)")
                             }
 
@@ -4294,18 +4276,37 @@ private struct OrderSupportRequestResolutionSheet: View {
         ) || record.paymentStatus.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "paid"
     }
 
-    private var refundableCap: Double {
-        if record.reviewRefundRemaining > 0.009 {
-            return min(record.totalAmount, record.reviewRefundRemaining)
+    @State private var quotedAmount: Double?
+    @State private var checkingQuote = false
+    private var refundableCap: Double { quotedAmount ?? record.refundableBalance }
+    private var requiresQuote: Bool { selectedAction == .refund || selectedAction == .partialRefund }
+
+    private func checkRefundQuote() {
+        guard !checkingQuote else { return }
+        checkingQuote = true
+        quotedAmount = nil
+        inlineError = nil
+        PPPaymentManagementService.shared().fetchRefundQuote(request, forOrder: record) { value, error in
+            let amount = value?.doubleValue
+            let message = error?.localizedDescription
+            Task { @MainActor in
+                checkingQuote = false
+                quotedAmount = amount
+                if requiresQuote { inlineError = message }
+            }
         }
-        let settled = max(0, record.settledRefundAmount)
-        let remaining = record.totalAmount - settled
-        return remaining > 0.009 ? remaining : max(0, record.totalAmount)
+    }
+
+    private var currencyDigits: Int { ["BHD", "KWD", "OMR"].contains(currencyCode.uppercased()) ? 3 : 2 }
+    private var currencyScale: Double { currencyDigits == 3 ? 1000 : 100 }
+    private var smallestUnit: Double { 1 / currencyScale }
+    private func decimalString(_ value: Double) -> String {
+        String(format: "%.*f", currencyDigits, value)
     }
 
     private var partialUpperLimit: Double {
-        let rawMax = min(record.totalAmount - 0.01, refundableCap)
-        return max(0.01, (rawMax * 100).rounded() / 100)
+        let cents = min((record.totalAmount * currencyScale).rounded() - 1, (refundableCap * currencyScale).rounded())
+        return max(0, cents / currencyScale)
     }
 
     private var availableActions: [PPPaymentAdminRequestResolution] {
@@ -4338,13 +4339,14 @@ private struct OrderSupportRequestResolutionSheet: View {
 
     private var isPartialAmountValid: Bool {
         guard let amt = parsedPartialAmount, amt.isFinite else { return false }
-        return amt > 0 && amt < record.totalAmount && amt <= refundableCap + 0.001
+        return amt > 0 && amt < record.totalAmount && amt <= refundableCap && (amt * currencyScale).rounded() / currencyScale == amt
     }
 
     private var canSubmit: Bool {
-        guard let action = selectedAction, isNoteReady, !viewModel.isPerformingAction else {
+        guard let action = selectedAction, availableActions.contains(action), isNoteReady, !viewModel.isPerformingAction else {
             return false
         }
+        if requiresQuote && (checkingQuote || quotedAmount == nil) { return false }
         if action == .partialRefund {
             return isPartialAmountValid
         }
@@ -4405,7 +4407,7 @@ private struct OrderSupportRequestResolutionSheet: View {
     }
 
     private func formatMoney(_ amount: Double) -> String {
-        String(format: "%.2f %@", max(0, amount), currencyCode)
+        decimalString(max(0, amount)) + " " + currencyCode
     }
 
     private func actionCode(for action: PPPaymentAdminRequestResolution) -> String {
@@ -4454,8 +4456,8 @@ private struct OrderSupportRequestResolutionSheet: View {
         case .complete:
             return loc("PaymentMgmt_ResolveSheet_ImpactComplete", "Mark support resolution completed")
         case .refund:
-            let refundAmt = formatMoney(refundableCap > 0 ? refundableCap : record.totalAmount)
-            return "\(loc("PaymentMgmt_ResolveSheet_ImpactRefund", "Initiate full refund settlement")) · \(refundAmt)"
+            let refundAmt = formatMoney(refundableCap)
+            return "\(loc("PaymentMgmt_ResolveSheet_ImpactRefund", "Refund remaining balance")) · \(refundAmt)"
         case .partialRefund:
             return loc("PaymentMgmt_ResolveSheet_ImpactPartial", "Initiate custom partial refund")
         case .reject:
@@ -4734,8 +4736,11 @@ private struct OrderSupportRequestResolutionSheet: View {
     @ViewBuilder
     private func financialStrip(methodTitle: String) -> some View {
         let typeTitle = PPPaymentAdminDisplayTitleForRequestType(request.type)
+        let balanceTitle = record.reviewCapturedAmount != nil
+            ? Language.get("PaymentMgmt_ReviewBalance", alter: nil)
+            : loc("PaymentMgmt_ResolveSheet_Refundable", "Refundable")
         let thirdTitle = hasCapturedPayment
-            ? loc("PaymentMgmt_ResolveSheet_Refundable", "Refundable")
+            ? balanceTitle
             : loc("PaymentMgmt_ResolveSheet_OrderTotal", "Order total")
         let thirdValue = formatMoney(hasCapturedPayment ? refundableCap : record.totalAmount)
         let thirdColor: Color = hasCapturedPayment ? AdminSurface.emerald : AdminSurface.primaryText
@@ -4761,6 +4766,19 @@ private struct OrderSupportRequestResolutionSheet: View {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
             .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        if record.reservedRefundAmount > 0 || record.settledRefundAmount > 0 {
+            VStack(alignment: .leading, spacing: 6) {
+                if record.reservedRefundAmount > 0 {
+                    dossierMetricRow(label: Language.get("PaymentMgmt_RefundHeld", alter: nil),
+                                     value: formatMoney(record.reservedRefundAmount), tint: AdminSurface.amber, forceLTR: true)
+                }
+                if record.settledRefundAmount > 0 {
+                    dossierMetricRow(label: Language.get("PaymentMgmt_RefundPaid", alter: nil),
+                                     value: formatMoney(record.settledRefundAmount), tint: AdminSurface.emerald, forceLTR: true)
+                }
+            }
+            .accessibilityElement(children: .contain)
         }
     }
 
@@ -4864,6 +4882,7 @@ private struct OrderSupportRequestResolutionSheet: View {
                 selectedAction = action
                 inlineError = nil
             }
+            if action == .refund || action == .partialRefund { checkRefundQuote() }
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
@@ -4918,13 +4937,13 @@ private struct OrderSupportRequestResolutionSheet: View {
 
     private var partialRefundPresets: [(label: String, value: Double)] {
         let cap = partialUpperLimit
-        guard cap >= 0.04 else { return [] }
+        guard cap >= 4 * smallestUnit else { return [] }
         var items: [(String, Double)] = []
         for fraction in [0.25, 0.50, 0.75] {
-            let candidate = ((cap * fraction) * 100).rounded() / 100
-            if candidate >= 0.01 && candidate < record.totalAmount && candidate <= refundableCap {
+            let candidate = ((cap * fraction) * currencyScale).rounded() / currencyScale
+            if candidate >= smallestUnit && candidate < record.totalAmount && candidate <= refundableCap {
                 let pct = Int((fraction * 100).rounded())
-                items.append(("\(pct)% (\(String(format: "%.2f", candidate)))", candidate))
+                items.append(("\(pct)% (\(decimalString(candidate)))", candidate))
             }
         }
         return items
@@ -4932,7 +4951,7 @@ private struct OrderSupportRequestResolutionSheet: View {
 
     private var partialRefundCalculatorCard: some View {
         let rangePrompt = String(
-            format: loc("PaymentMgmt_ResolveSheet_PartialRange_Format", "Enter an amount between 0.01 and %@"),
+            format: loc("PaymentMgmt_ResolveSheet_ExactRange", ""), decimalString(smallestUnit),
             formatMoney(partialUpperLimit)
         )
         let hasTypedAmount = !partialAmountText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -4976,7 +4995,7 @@ private struct OrderSupportRequestResolutionSheet: View {
                             let isCurrent = parsedPartialAmount.map { abs($0 - preset.value) < 0.005 } ?? false
                             Button {
                                 UISelectionFeedbackGenerator().selectionChanged()
-                                partialAmountText = String(format: "%.2f", preset.value)
+                                partialAmountText = decimalString(preset.value)
                                 inlineError = nil
                             } label: {
                                 Text(verbatim: preset.label)
@@ -5088,7 +5107,7 @@ private struct OrderSupportRequestResolutionSheet: View {
         }
         let actionTitle = PPPaymentAdminDisplayTitleForResolutionAction(action)
         if action == .refund {
-            let amt = formatMoney(refundableCap > 0 ? refundableCap : record.totalAmount)
+            let amt = formatMoney(refundableCap)
             return String(
                 format: loc("PaymentMgmt_ResolveSheet_ConfirmAmount_Format", "Confirm %@ · %@"),
                 actionTitle,
@@ -5117,6 +5136,13 @@ private struct OrderSupportRequestResolutionSheet: View {
 
     private var consequenceCommitBar: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if requiresQuote && checkingQuote {
+                ProgressView(loc("PaymentMgmt_VerifyingBalance", ""))
+                    .font(AdminType.caption1Bold)
+            } else if requiresQuote && quotedAmount == nil {
+                Button(loc("PaymentMgmt_CheckBalanceAgain", ""), action: checkRefundQuote)
+                    .frame(minHeight: 44)
+            }
             if let inlineError {
                 HStack(alignment: .top, spacing: 7) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -5189,7 +5215,9 @@ private struct OrderSupportRequestResolutionSheet: View {
 
     private func submit() {
         guard let action = selectedAction else { return }
-        let amountNumber: NSNumber? = (action == .partialRefund) ? parsedPartialAmount.map(NSNumber.init(value:)) : nil
+        guard canSubmit, availableActions.contains(action) else { return }
+        let amountNumber: NSNumber? = action == .refund ? NSNumber(value: refundableCap) :
+            (action == .partialRefund ? parsedPartialAmount.map(NSNumber.init(value:)) : nil)
         inlineError = nil
         viewModel.resolveSupportRequest(
             request,
@@ -5200,6 +5228,7 @@ private struct OrderSupportRequestResolutionSheet: View {
             if success {
                 onResolved()
             } else {
+                if requiresQuote { quotedAmount = nil }
                 inlineError = errorMsg ?? loc(
                     "PaymentMgmt_ResolveSheet_ErrorFallback",
                     "Could not resolve request. Check connection or permissions and try again."

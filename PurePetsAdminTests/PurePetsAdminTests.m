@@ -20,6 +20,32 @@
 
 @implementation PurePetsAdminTests
 
+- (void)testBannerEntryAndEditorUseTheSameGlobalAuthority {
+    NSArray *grants = @[kStaffPermCampaignsView, kStaffPermCampaignsEdit];
+    PPStaffDoc *(^staff)(NSString *, NSArray *, NSArray *, BOOL) =
+        ^PPStaffDoc *(NSString *mode, NSArray *legacy, NSArray *projected, BOOL global) {
+        NSMutableDictionary *fields = [@{@"status": @"active", @"role": @"custom_campaigns",
+            @"permissions": [@[kStaffPermDashboardView] arrayByAddingObjectsFromArray:legacy],
+            @"scope": @{@"global": @(global)}, @"authorization": @{@"globalPermissions": projected}} mutableCopy];
+        if (mode) fields[@"authorizationMode"] = mode;
+        return [[PPStaffDoc alloc] initWithDictionary:fields uid:@"editor"];
+    };
+    PPStaffDoc *editor = staff(@"enforced", @[], grants, NO);
+    XCTAssertTrue(editor.canOpenBannerWorkspace);
+    XCTAssertTrue([editor hasGlobalCampaignPermission:kStaffPermCampaignsEdit]);
+    XCTAssertFalse([editor hasPermission:kStaffPermCampaignsEdit]);
+    XCTAssertFalse(editor.canManageBannerGroups);
+    XCTAssertFalse(staff(@"enforced", grants, @[], YES).canOpenBannerWorkspace);
+    XCTAssertTrue(staff(nil, grants, @[], YES).canOpenBannerWorkspace);
+    XCTAssertTrue(staff(@"shadow", grants, @[], YES).canOpenBannerWorkspace);
+    XCTAssertFalse(staff(@"prepared", grants, @[], NO).canOpenBannerWorkspace);
+    XCTAssertFalse(staff(@"legacy", @[], grants, YES).canOpenBannerWorkspace);
+    XCTAssertFalse(staff(@"retired", grants, grants, YES).canOpenBannerWorkspace);
+    PPStaffDoc *groups = staff(nil, @[kStaffPermBannersManage], @[], YES);
+    XCTAssertTrue(groups.canOpenBannerWorkspace);
+    XCTAssertFalse([groups hasGlobalCampaignPermission:kStaffPermCampaignsEdit]);
+}
+
 - (void)testRecoveryRequiresPreexistingDriverAndCustodyEvidence {
     NSMutableDictionary *child = [@{@"status": @"delivery_assigned", @"deliveryUserId": @"driver",
                                    @"deliveryAssignedAt": NSDate.date} mutableCopy];

@@ -99,6 +99,9 @@ typedef NS_ENUM(NSInteger, PPPaymentAdminRequestResolution) {
 @property (nonatomic, copy) NSString *notes;
 @property (nonatomic, copy) NSString *status;
 @property (nonatomic, copy) NSString *finalResolution;
+@property (nonatomic, assign) BOOL confirmedPaidCancellation;
+/// In-memory server quote for this request only. Never persisted by the app.
+@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *refundQuote;
 @property (nonatomic, copy) NSArray<NSString *> *itemIDs;
 @property (nonatomic, copy) NSArray<NSDictionary *> *itemSnapshots;
 @property (nonatomic, copy) NSArray<NSDictionary *> *attachments;
@@ -158,6 +161,10 @@ typedef NS_ENUM(NSInteger, PPPaymentAdminRequestResolution) {
 @property (nonatomic, strong, nullable) NSNumber *reviewCapturedAmount;
 @property (nonatomic, assign) double reviewRefundRemaining;
 @property (nonatomic, assign) double settledRefundAmount;
+@property (nonatomic, assign) double reservedRefundAmount;
+@property (nonatomic, assign) double refundableBalance;
+@property (nonatomic, copy) NSString *refundSupportRequestId;
+@property (nonatomic, assign) BOOL refundRequired;
 @property (nonatomic, assign) NSInteger parcelCount;
 /// Negative when the server summary is incomplete.
 @property (nonatomic, assign) NSInteger deliveredParcelCount;

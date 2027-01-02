@@ -4,6 +4,7 @@
 #import "Fulfillment/PPDeliveryPickupStoreViewController.h"
 #import "Styling.h"
 #import "Language.h"
+#import <math.h>
 
 typedef NS_ENUM(NSInteger, PPPaymentOrderAdminActionType) {
     PPPaymentOrderAdminActionTypeApprove = 0,
@@ -1836,31 +1837,79 @@ typedef void (^PPPaymentDetailsUpdateBlock)(PPPaymentAdminRecord *record);
 
 - (void)pp_handleRequestAction:(PPPaymentRequestAdminActionType)actionType
 {
-    if (self.actionInFlight) return;
-
-    if (actionType == PPPaymentRequestAdminActionTypePartialRefund) {
-        [PPAlertHelper showTextPromptIn:self
-                                title:kLang(@"PaymentMgmt_Prompt_PartialRefund_Title")
-                             subtitle:kLang(@"PaymentMgmt_Prompt_PartialRefund_Subtitle")
-                          placeholder:kLang(@"PaymentMgmt_Value_Amount")
-                          initialText:nil
-                          confirmText:kLang(@"PaymentMgmt_Prompt_Continue")
-                           cancelText:kLang(@"Cancel")
-                          secureEntry:NO
-                         keyboardType:UIKeyboardTypeDecimalPad
-                           completion:^(NSString * _Nullable text) {
-            NSString *trimmed = PPPaymentAdminDetailsTrimmedString(text);
-            double amount = trimmed.doubleValue;
-            if (trimmed.length == 0 || amount <= 0.0 || amount >= self.orderRecord.totalAmount) {
-                [PPAlertHelper showWarningIn:self title:kLang(@"PaymentMgmt_Prompt_InvalidAmount_Title") subtitle:kLang(@"PaymentMgmt_Prompt_InvalidAmount_Subtitle")];
-                return;
-            }
-            [self pp_promptForNoteAndExecuteAction:actionType amount:@(amount)];
-        }];
+    if (self.actionInFlight || self.isRefreshingRequest) return;
+    if (actionType != PPPaymentRequestAdminActionTypeRefund && actionType != PPPaymentRequestAdminActionTypePartialRefund) {
+        [self pp_promptForNoteAndExecuteAction:actionType amount:nil];
         return;
     }
 
-    [self pp_promptForNoteAndExecuteAction:actionType amount:nil];
+    self.actionInFlight = YES;
+    [PPHUD showIndeterminateIn:self.view title:kLang(@"PaymentMgmt_VerifyingBalance") subtitle:nil];
+    PPPaymentAdminSupportRequest *request = self.request;
+    PPPaymentAdminRecord *order = self.orderRecord;
+    __weak typeof(self) weakSelf = self;
+    [self.service fetchRefundQuoteForRequest:request forOrder:order completion:^(NSNumber *available, NSError *error) {
+        __strong typeof(weakSelf) self = weakSelf;
+        [PPHUD dismiss];
+        if (!self) return;
+        self.actionInFlight = NO;
+        if (!self.viewIfLoaded.window) return;
+        if (error || !available || request != self.request || order != self.orderRecord) {
+            [PPAlertHelper showWarningIn:self title:kLang(@"Error")
+                                subtitle:error.localizedDescription ?: kLang(@"PaymentMgmt_RefundBalanceChanged")];
+            return;
+        }
+        if (actionType == PPPaymentRequestAdminActionTypeRefund) {
+            [self pp_promptForNoteAndExecuteAction:actionType amount:available];
+        } else {
+            [self pp_promptForPartialRefundUpTo:available];
+        }
+    }];
+}
+
+- (NSInteger)pp_refundFractionDigits
+{
+    return [@[@"BHD", @"KWD", @"OMR"] containsObject:self.orderRecord.currency.uppercaseString] ? 3 : 2;
+}
+
+- (NSString *)pp_refundAmountText:(NSNumber *)amount
+{
+    return [NSString stringWithFormat:@"\u2066%@ %.*f\u2069", self.orderRecord.currency.uppercaseString,
+            (int)[self pp_refundFractionDigits], amount.doubleValue];
+}
+
+- (void)pp_promptForPartialRefundUpTo:(NSNumber *)available
+{
+    [PPAlertHelper showTextPromptIn:self
+                            title:kLang(@"PaymentMgmt_Prompt_PartialRefund_Title")
+                         subtitle:[NSString stringWithFormat:kLang(@"PaymentMgmt_RefundAvailable_Format"), [self pp_refundAmountText:available]]
+                      placeholder:kLang(@"PaymentMgmt_Value_Amount")
+                      initialText:nil
+                      confirmText:kLang(@"PaymentMgmt_Prompt_Continue")
+                       cancelText:kLang(@"Cancel")
+                      secureEntry:NO
+                     keyboardType:UIKeyboardTypeDecimalPad
+                       completion:^(NSString * _Nullable text) {
+        if (!text) return;
+        NSString *input = PPPaymentAdminDetailsTrimmedString(text);
+        NSMutableString *digits = [NSMutableString string];
+        for (NSUInteger index = 0; index < input.length; index++) {
+            unichar c = [input characterAtIndex:index];
+            if (c >= 0x0660 && c <= 0x0669) c = '0' + c - 0x0660;
+            if (c >= 0x06F0 && c <= 0x06F9) c = '0' + c - 0x06F0;
+            if (c == 0x066B || c == ',') c = '.';
+            [digits appendFormat:@"%C", c];
+        }
+        NSString *pattern = [NSString stringWithFormat:@"^[0-9]+([.][0-9]{1,%ld})?$", (long)[self pp_refundFractionDigits]];
+        double amount = digits.doubleValue;
+        if ([digits rangeOfString:pattern options:NSRegularExpressionSearch].location == NSNotFound ||
+            !isfinite(amount) || amount <= 0 || amount >= self.orderRecord.totalAmount || amount > available.doubleValue) {
+            [PPAlertHelper showWarningIn:self title:kLang(@"PaymentMgmt_Prompt_InvalidAmount_Title")
+                                subtitle:kLang(@"PaymentMgmt_Prompt_InvalidAmount_Subtitle")];
+            return;
+        }
+        [self pp_promptForNoteAndExecuteAction:PPPaymentRequestAdminActionTypePartialRefund amount:@(amount)];
+    }];
 }
 
 - (void)pp_promptForNoteAndExecuteAction:(PPPaymentRequestAdminActionType)actionType amount:(NSNumber *)amount
@@ -1876,8 +1925,9 @@ typedef void (^PPPaymentDetailsUpdateBlock)(PPPaymentAdminRecord *record);
                       secureEntry:NO
                      keyboardType:UIKeyboardTypeDefault
                        completion:^(NSString * _Nullable text) {
+        if (!text) return;
         NSString *note = PPPaymentAdminDetailsTrimmedString(text);
-        if (text && note.length < 3) {
+        if (note.length < 3) {
             [PPAlertHelper showWarningIn:self title:kLang(@"PaymentMgmt_Prompt_NoteRequired_Title") subtitle:kLang(@"PaymentMgmt_Prompt_NoteRequired_Subtitle")];
             return;
         }
@@ -1917,9 +1967,8 @@ typedef void (^PPPaymentDetailsUpdateBlock)(PPPaymentAdminRecord *record);
         case PPPaymentRequestAdminActionTypeComplete:
             return [self.request isReturnLike] ? kLang(@"PaymentMgmt_Confirm_RequestCompleteReturn") : kLang(@"PaymentMgmt_Confirm_RequestComplete");
         case PPPaymentRequestAdminActionTypeRefund:
-            return kLang(@"PaymentMgmt_Confirm_RequestRefund");
         case PPPaymentRequestAdminActionTypePartialRefund:
-            return [NSString stringWithFormat:kLang(@"PaymentMgmt_Confirm_RequestPartialRefund_Format"), PPPaymentAdminDetailsTrimmedString(self.orderRecord.currency).uppercaseString ?: @"QAR", amount.doubleValue];
+            return [NSString stringWithFormat:kLang(@"PaymentMgmt_Confirm_ReserveRefund_Format"), [self pp_refundAmountText:amount]];
         case PPPaymentRequestAdminActionTypeClose:
             return kLang(@"PaymentMgmt_Confirm_RequestClose");
     }

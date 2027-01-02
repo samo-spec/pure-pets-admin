@@ -245,7 +245,7 @@ public final class AdminHomeControlViewModel: ObservableObject {
 
     private var savedSections: [HomeSectionStateItem] = []
     private var savedGlobalSettings = HomeGlobalSettings()
-    private var loadedConfigVersion = 0
+    @Published fileprivate private(set) var loadedConfigVersion = 0
     @Published public private(set) var hasVerifiedConfig = false
     private var loadInFlight = false
     private var pendingPublish: (version: Int, sections: [HomeSectionStateItem], settings: HomeGlobalSettings, commandID: String)?
@@ -689,6 +689,14 @@ public struct AdminHomeControlView: View {
     @State private var toastMessage: String? = nil
     @State private var isErrorToast = false
     @State private var showsPresetsSheet = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var bannerAudience = HomeBannerAudience()
+    @State private var bannerPreview: HomeCampaignPreview?
+    @State private var bannerFailure: String?
+    @State private var bannerRefresh = UUID()
+    @State private var bannerAccount = ""
+    @State private var bannerListener: AuthStateDidChangeListenerHandle?
+    @State private var managesBanners = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(onDismiss: (() -> Void)? = nil) {
@@ -744,9 +752,101 @@ public struct AdminHomeControlView: View {
         .sheet(isPresented: $showsPresetsSheet) {
             presetsSelectionSheet
         }
-        .onAppear {
-            viewModel.loadConfig()
+        .sheet(isPresented: $managesBanners, onDismiss: refreshBanners) {
+            AdminBannersView()
         }
+        .onAppear {
+            if !viewModel.isDirty { viewModel.loadConfig() }
+            if bannerListener == nil {
+                bannerListener = Auth.auth().addStateDidChangeListener { _, user in
+                    let uid = user?.uid ?? ""
+                    Task { @MainActor in
+                        guard bannerListener != nil, bannerAccount != uid else { return }
+                        bannerAccount = uid
+                        bannerAudience = HomeBannerAudience()
+                        managesBanners = false
+                        refreshBanners()
+                    }
+                }
+            }
+        }
+        .onDisappear {
+            if let bannerListener { Auth.auth().removeStateDidChangeListener(bannerListener) }
+            bannerListener = nil
+            bannerAccount = ""
+            bannerPreview = nil
+        }
+        .task(id: bannerRequest) {
+            await checkBanners(bannerRequest)
+        }
+    }
+
+    private struct BannerRequest: Equatable {
+        let uid: String
+        let configVersion: Int
+        let refresh: UUID
+    }
+
+    private var bannerRequest: BannerRequest? {
+        guard viewModel.hasVerifiedConfig, !viewModel.isLoading, !managesBanners, viewModel.selectedTab != .engine,
+              scenePhase == .active, !bannerAccount.isEmpty else { return nil }
+        return BannerRequest(uid: bannerAccount, configVersion: viewModel.loadedConfigVersion, refresh: bannerRefresh)
+    }
+
+    private func refreshBanners() {
+        bannerPreview = nil
+        bannerFailure = nil
+        bannerRefresh = UUID()
+    }
+
+    private func checkBanners(_ request: BannerRequest?) async {
+        bannerPreview = nil
+        bannerFailure = nil
+        guard let request else {
+            if bannerAccount.isEmpty { bannerFailure = bc("homeAccess") }
+            return
+        }
+        while !Task.isCancelled && request == bannerRequest {
+            do {
+                let result = try await CampaignStore.homePreview(sample: bannerAudience.sample,
+                                                                arabic: bannerAudience.arabic, uid: request.uid)
+                guard !Task.isCancelled, request == bannerRequest else { return }
+                bannerPreview = result
+                let seconds = min(60, max(3, result.revalidateAt?.timeIntervalSinceNow ?? 60))
+                try await Task.sleep(for: .seconds(seconds))
+                if result.revalidateAt.map({ $0 <= Date() }) == true, !Task.isCancelled, request == bannerRequest {
+                    bannerPreview = nil
+                }
+            } catch {
+                guard !Task.isCancelled, request == bannerRequest else { return }
+                bannerPreview = nil
+                let denied = CampaignProblem.isDenied(error) || (error as? CampaignProblem) == .access
+                bannerFailure = bc(denied ? "homeAccess" : "homeCheckFailed")
+                return
+            }
+        }
+    }
+
+    @ViewBuilder private var bannerPanel: some View {
+        if viewModel.hasVerifiedConfig, let row = viewModel.sections.first(where: { $0.sectionID == 4 }) {
+            HomeBannerPanel(visible: row.visible, inlinePreview: viewModel.selectedTab == .layout,
+                            audience: bannerAudience, preview: bannerPreview,
+                            failure: bannerFailure, refresh: refreshBanners, manage: { managesBanners = true }) { input in
+                bannerAudience = input
+                refreshBanners()
+            }
+        }
+    }
+
+    private var simulatedSections: [HomeSectionCatalogItem] {
+        viewModel.visibleSectionsInOrder.filter { $0.sectionID != 4 || bannerPreview?.items.isEmpty == false }
+    }
+
+    private var bannerRowDescription: String {
+        if let bannerFailure { return bannerFailure }
+        guard let preview = bannerPreview else { return bc("checking") }
+        if preview.items.isEmpty { return bc("homeEmpty") }
+        return String(format: bc("homeEligible"), preview.items.count)
     }
 
     // MARK: - 1. Sovereign Uncrowded Operations Header
@@ -929,6 +1029,8 @@ public struct AdminHomeControlView: View {
                 // Feed Health Telemetry Radar
                 feedTelemetryRadarCard
 
+                bannerPanel
+
                 // Search & Category Shelf
                 searchAndFilterShelf
 
@@ -956,7 +1058,8 @@ public struct AdminHomeControlView: View {
             .padding(.bottom, viewModel.isDirty ? 110 : 60)
         }
         .refreshable {
-            viewModel.loadConfig()
+            if viewModel.isDirty { refreshBanners() }
+            else { viewModel.loadConfig() }
         }
     }
 
@@ -1146,7 +1249,8 @@ public struct AdminHomeControlView: View {
             ForEach(viewModel.filteredSections) { item in
                 HomeSectionCardV10(
                     item: item,
-                    viewModel: viewModel
+                    viewModel: viewModel,
+                    deliveryNote: item.sectionID == 4 && item.visible ? bannerRowDescription : nil
                 )
             }
         }
@@ -1212,6 +1316,8 @@ public struct AdminHomeControlView: View {
                 .padding(12)
                 .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AdminSurface.hairline, lineWidth: 0.8))
+
+                bannerPanel
 
                 // The Realistic Apple iPhone Viewport
                 iPhone16ProSimulatorViewport
@@ -1291,7 +1397,10 @@ public struct AdminHomeControlView: View {
             Divider().padding(.horizontal, 16)
 
             // Sequential Live Feed Items
-            if viewModel.visibleSectionsInOrder.isEmpty {
+            if simulatedSections.isEmpty && !viewModel.visibleSectionsInOrder.isEmpty {
+                // A selected but unavailable carousel is not an empty layout.
+                Text(bannerRowDescription).font(.subheadline).padding()
+            } else if simulatedSections.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "eye.slash.circle.fill")
                         .font(.system(size: 38))
@@ -1315,7 +1424,7 @@ public struct AdminHomeControlView: View {
                 .padding(20)
             } else {
                 VStack(spacing: 10) {
-                    ForEach(Array(viewModel.visibleSectionsInOrder.enumerated()), id: \.element.sectionID) { idx, section in
+                    ForEach(Array(simulatedSections.enumerated()), id: \.element.sectionID) { idx, section in
                         miniFeedCard(section: section, rank: idx + 1)
                     }
                 }
@@ -1389,7 +1498,11 @@ public struct AdminHomeControlView: View {
                     .foregroundColor(AdminSurface.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            feedVisualSkeleton(for: section)
+            if section.sectionID == 4, let preview = bannerPreview {
+                HomeBannerPages(items: preview.items, arabic: bannerAudience.arabic)
+            } else {
+                feedVisualSkeleton(for: section)
+            }
         }
         .padding(10)
         .background(AdminSurface.control, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1961,12 +2074,179 @@ public struct AdminHomeControlView: View {
     }
 }
 
+// MARK: - Home banner delivery
+
+private struct HomeBannerAudience {
+    // Editable sample of the Users build, never the Admin bundle's version.
+    var sample = CampaignAudienceSample(appVersion: "1.4.2")
+    var arabic = Language.isRTL()
+}
+
+private struct HomeBannerPanel: View {
+    let visible: Bool
+    let inlinePreview: Bool
+    let audience: HomeBannerAudience
+    let preview: HomeCampaignPreview?
+    let failure: String?
+    let refresh: () -> Void
+    let manage: () -> Void
+    let apply: (HomeBannerAudience) -> Void
+    @State private var editing = false
+    @State private var input = HomeBannerAudience()
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(bc("homeBanners"), systemImage: "rectangle.stack")
+                    .font(AdminType.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button(action: refresh) {
+                    Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(bc("refresh"))
+                .disabled(preview == nil && failure == nil)
+            }
+            if let preview {
+                summary(preview)
+                Button {
+                    input = audience
+                    editing = true
+                } label: {
+                    Label(String(format: bc("homeSample"), bc(audience.arabic ? "nameArabic" : "nameEnglish"),
+                                 audience.sample.appVersion.bcTrim), systemImage: "person.crop.circle")
+                        .font(.subheadline).frame(minHeight: 44)
+                }
+                if inlinePreview, visible, !preview.items.isEmpty {
+                    DisclosureGroup(bc("preview"), isExpanded: $expanded) {
+                        HomeBannerPages(items: preview.items, arabic: audience.arabic)
+                    }
+                }
+                Divider()
+                Button(action: manage) {
+                    Label(bc("manageHome"), systemImage: "rectangle.stack.badge.plus")
+                        .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                }.accessibilityIdentifier("home.banners.manage")
+            } else if let failure {
+                Label(failure, systemImage: "exclamationmark.circle").font(.subheadline)
+                Button(bc("retry"), action: refresh).frame(minHeight: 44)
+            } else {
+                ProgressView(bc("checking")).font(.subheadline)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .tint(AdminSurface.primary)
+        .sheet(isPresented: $editing) { audienceForm }
+    }
+
+    @ViewBuilder private func summary(_ result: HomeCampaignPreview) -> some View {
+        let count = result.items.count
+        if !visible {
+            Label(bc("homeOff"), systemImage: "eye.slash").font(.subheadline.weight(.semibold))
+        } else if count == 0 {
+            Label(bc("homeEmpty"), systemImage: "exclamationmark.triangle")
+                .font(.subheadline.weight(.semibold)).accessibilityIdentifier("home.banners.empty")
+        }
+        Text(String(format: bc("homeEligible"), count)).font(.subheadline.weight(.semibold))
+        if result.placement == "unknown" {
+            Text(bc("sample_home")).font(.footnote).foregroundStyle(.secondary)
+        } else if visible != (result.placement == "visible") {
+            Text(bc(visible ? "homePendingShow" : "homePendingHide")).font(.footnote).foregroundStyle(.secondary)
+        }
+        if count == 0 {
+            if result.exclusions.isEmpty {
+                Text(bc("homeUnpublished")).font(.footnote).foregroundStyle(.secondary)
+            } else {
+                ForEach(result.exclusions, id: \.self) { reason in
+                    Text(bc("sample_" + reason)).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var audienceForm: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker(bc("language"), selection: $input.arabic) {
+                        Text(bc("nameArabic")).tag(true)
+                        Text(bc("nameEnglish")).tag(false)
+                    }
+                    TextField(bc("sampleVersion"), text: $input.sample.appVersion)
+                        .keyboardType(.numbersAndPunctuation).environment(\.layoutDirection, .leftToRight)
+                    TextField(bc("sampleCity"), text: $input.sample.city)
+                    TextField(bc("samplePet"), text: $input.sample.pet)
+                    TextField(bc("sampleSegment"), text: $input.sample.segment)
+                    Toggle(bc("sampleNew"), isOn: $input.sample.newUser)
+                } footer: { Text(bc("sampleHint")) }
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                Button(bc("sampleCheck")) {
+                    expanded = true
+                    editing = false
+                    apply(input)
+                }.disabled(!input.sample.valid)
+            }
+            .navigationTitle(bc("sampleTitle"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(bc("close")) { editing = false } }
+            }
+        }
+    }
+}
+
+// Deliberately passive. The preview never opens destinations or records impressions.
+private struct HomeBannerPages: View {
+    let items: [HomeCampaignPreview.Item]
+    let arabic: Bool
+    @State private var selected = 0
+    @State private var failed: URL?
+
+    var body: some View {
+        let index = items.indices.contains(selected) ? selected : 0
+        if items.indices.contains(index) {
+            let item = items[index]
+            VStack(alignment: .leading, spacing: 6) {
+                CampaignArtwork(url: item.image, data: nil) { failed = $0 }
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .accessibilityLabel(item.copy.alt)
+                if failed == item.image {
+                    Label(bc("imageMissing"), systemImage: "photo").font(.footnote)
+                }
+                if !item.copy.eyebrow.isEmpty { Text(verbatim: item.copy.eyebrow).font(.caption) }
+                Text(verbatim: item.copy.title).font(.headline)
+                if !item.copy.subtitle.isEmpty { Text(verbatim: item.copy.subtitle).font(.subheadline) }
+                if !item.copy.cta.isEmpty { Text(verbatim: item.copy.cta).font(.body.weight(.semibold)) }
+                if items.count > 1 {
+                    HStack {
+                        Button { selected = index - 1 } label: {
+                            Image(systemName: "chevron.backward").frame(width: 44, height: 44)
+                        }.disabled(index == 0).accessibilityLabel(bc("homePrevious"))
+                        Spacer()
+                        Text(String(format: bc("homePosition"), index + 1, items.count)).font(.caption)
+                        Spacer()
+                        Button { selected = index + 1 } label: {
+                            Image(systemName: "chevron.forward").frame(width: 44, height: 44)
+                        }.disabled(index == items.count - 1).accessibilityLabel(bc("homeNext"))
+                    }
+                }
+            }
+            .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
+            .onChange(of: items.map(\.id)) { _, _ in selected = 0; failed = nil }
+        }
+    }
+}
+
 // MARK: - NextGen V10 Section Card with Ergonomic Steppers & Tactile Toggle
 
 @MainActor
 private struct HomeSectionCardV10: View {
     let item: HomeSectionStateItem
     @ObservedObject var viewModel: AdminHomeControlViewModel
+    let deliveryNote: String?
     @State private var dragOffset: CGFloat = 0
     @State private var isDragging: Bool = false
 
@@ -2062,10 +2342,10 @@ private struct HomeSectionCardV10: View {
                     }
                 }
 
-                Text(meta?.desc ?? "")
+                Text(deliveryNote ?? meta?.desc ?? "")
                     .font(AdminType.caption2)
                     .foregroundColor(AdminSurface.secondaryText)
-                    .lineLimit(item.sectionID == 6 || item.sectionID == 11 ? nil : 2)
+                    .lineLimit(deliveryNote != nil || item.sectionID == 6 || item.sectionID == 11 ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2096,6 +2376,7 @@ private struct HomeSectionCardV10: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(deliveryNote ?? "")
 
                 // Drag Handle
                 ZStack {

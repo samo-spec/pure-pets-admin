@@ -51,6 +51,7 @@ struct AdminSession: Equatable {
         lhs.uid == rhs.uid &&
             lhs.roleIdentifier == rhs.roleIdentifier &&
             lhs.permissions == rhs.permissions &&
+            lhs.source.canOpenBannerWorkspace == rhs.source.canOpenBannerWorkspace &&
             (lhs.scope as NSDictionary).isEqual(rhs.scope as NSDictionary) &&
             lhs.grantsAllPermissions == rhs.grantsAllPermissions
     }

@@ -336,7 +336,7 @@
                         cancelButton:kLang(@"Cancel")
                         confirmBlock:^{
         [PPHUD showIndeterminateIn:weakSelf.view title:kLang(@"Deleting") subtitle:nil];
-        [[AccessoryManager shared] deleteAccessoryWithID:accessory.accessoryID completion:^(NSError * _Nullable err) {
+        [[AccessoryManager shared] deleteAccessoryWithID:accessory.accessoryID expectedRevision:accessory.revision completion:^(NSError * _Nullable err) {
             [PPHUD dismiss];
             if (err) {
                 [PPHUD showError:kLang(@"Error") subtitle:err.localizedDescription ?: kLang(@"Something went wrong.")];

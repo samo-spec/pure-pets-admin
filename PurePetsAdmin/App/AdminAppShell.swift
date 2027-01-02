@@ -7,6 +7,16 @@ struct AdminAppShell: View {
     @ObservedObject var router: AdminRouter
 
     @State private var selectedTab: AdminTab = .command
+    // The UIKit host can have no scene restoration store. Keep live choices
+    // above the tab switch so taps and tab changes work independently of it.
+    @State private var workSection = "StaffTab_Checkout"
+    @State private var peopleScope = "BranchDesk_POSCustomers"
+    @State private var operationsPath = "StaffTab_Partners"
+    @State private var restoredStaffTabs = false
+    @SceneStorage("admin.work.openSection") private var savedWorkSection: String?
+    @SceneStorage("admin.people.scope") private var savedPeopleScope: String?
+    @SceneStorage("admin.operations.path") private var savedOperationsPath: String?
+
     @State private var measuredDockHeight: CGFloat = 0
     @State private var commandShowsNestedWorkflow = false
     @State private var showingPurySheet = false
@@ -224,15 +234,15 @@ struct AdminAppShell: View {
                     .ignoresSafeArea()
 
                 case .work:
-                    AdminWorkDeckView(session: session, router: router, commandState: commandState)
+                    AdminWorkDeckView(session: session, router: router, commandState: commandState, expanded: $workSection)
                         .ignoresSafeArea()
 
                 case .operations:
-                    AdminOperationsDeckView(session: session, router: router, commandState: commandState)
+                    AdminOperationsDeckView(session: session, router: router, commandState: commandState, path: $operationsPath)
                         .ignoresSafeArea()
 
                 case .customers:
-                    AdminPeopleDeckView(session: session, router: router)
+                    AdminPeopleDeckView(session: session, router: router, scope: $peopleScope)
                         .ignoresSafeArea()
 
                 case .more:
@@ -268,6 +278,17 @@ struct AdminAppShell: View {
             }
         }
         .ignoresSafeArea()
+        .onAppear {
+            guard !restoredStaffTabs else { return }
+            restoredStaffTabs = true
+            // An empty work section intentionally means all sections are closed.
+            if let savedWorkSection { workSection = savedWorkSection }
+            if let savedPeopleScope { peopleScope = savedPeopleScope }
+            if let savedOperationsPath { operationsPath = savedOperationsPath }
+        }
+        .onChange(of: workSection) { _, value in savedWorkSection = value }
+        .onChange(of: peopleScope) { _, value in savedPeopleScope = value }
+        .onChange(of: operationsPath) { _, value in savedOperationsPath = value }
     }
 
     /// Module routes are full screens, so the shell pushes them instead of
@@ -1393,7 +1414,8 @@ private struct StaffMainAction: View {
 @MainActor
 private struct StaffPathPicker: View {
     let groups: [StaffToolGroup]
-    @Binding var selection: String
+    let selectedID: String
+    let select: (String) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -1403,9 +1425,9 @@ private struct StaffPathPicker: View {
             let layout = stacked ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 3))
             layout {
                 ForEach(groups) { group in
-                    let selected = group.id == selection
+                    let selected = group.id == selectedID
                     Button {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { selection = group.id }
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { select(group.id) }
                     } label: {
                         HStack(spacing: 6) {
                             if selected && stacked {
@@ -1423,6 +1445,7 @@ private struct StaffPathPicker: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("staff.path." + group.id)
                 }
             }
             .padding(4)
@@ -1438,7 +1461,7 @@ private struct AdminWorkDeckView: View {
     let session: AdminSession
     @ObservedObject var router: AdminRouter
     @ObservedObject var commandState: CommandCenterState
-    @SceneStorage("admin.work.openSection") private var expanded = "StaffTab_Checkout"
+    @Binding var expanded: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -1509,8 +1532,9 @@ private struct AdminWorkDeckView: View {
                     Image(systemName: isOpen ? "chevron.up" : "chevron.down")
                         .font(.callout.weight(.semibold)).accessibilityHidden(true)
                 }
+                .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .frame(minHeight: 54)
+                .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
                 .foregroundStyle(isOpen ? Color(uiColor: .ppAccentText) : AdminSurface.primaryText)
                 .contentShape(Rectangle())
             }
@@ -1518,18 +1542,20 @@ private struct AdminWorkDeckView: View {
             .accessibilityValue(staffText(isOpen ? "StaffTab_Expanded" : "StaffTab_Collapsed"))
             .accessibilityIdentifier("work." + group.id)
             if isOpen {
-                Divider()
-                if group.routes.first == .pointOfSale {
-                    register(includesHistory: group.routes.contains(.pointOfSaleHistory))
-                } else {
-                    ForEach(group.routes) { route in
-                        workRow(route)
-                        if route != group.routes.last { Divider() }
+                VStack(alignment: .leading, spacing: 0) {
+                    Divider()
+                    if group.routes.first == .pointOfSale {
+                        register(includesHistory: group.routes.contains(.pointOfSaleHistory))
+                    } else {
+                        ForEach(group.routes) { route in
+                            workRow(route)
+                            if route != group.routes.last { Divider() }
+                        }
                     }
                 }
+                .padding(.horizontal, 16)
             }
         }
-        .padding(.horizontal, 16)
         .background(AdminSurface.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .multilineTextAlignment(.leading)
     }
@@ -1589,7 +1615,7 @@ private struct AdminWorkDeckView: View {
 private struct AdminPeopleDeckView: View {
     let session: AdminSession
     @ObservedObject var router: AdminRouter
-    @SceneStorage("admin.people.scope") private var scope = "BranchDesk_POSCustomers"
+    @Binding var scope: String
     private var canManageCustomers: Bool { AdminRoute.customerManagement.isAuthorized(for: session) }
     private var canUsers: Bool { AdminRoute.users.isAuthorized(for: session) }
     private var canStaff: Bool { AdminRoute.staff.isAuthorized(for: session) }
@@ -1614,9 +1640,7 @@ private struct AdminPeopleDeckView: View {
         let groups = choices + (support.routes.isEmpty ? [] : [support])
         StaffTabPage(tab: .customers, session: session, groups: groups, open: open) {
             if let current {
-                StaffPathPicker(groups: choices, selection: Binding(
-                    get: { current.id }, set: { scope = $0 }
-                ))
+                StaffPathPicker(groups: choices, selectedID: current.id) { scope = $0 }
                 VStack(alignment: .leading, spacing: 6) {
                     if current.id == branch.id {
                         if canManageCustomers {
@@ -1669,7 +1693,7 @@ private struct AdminOperationsDeckView: View {
     let session: AdminSession
     @ObservedObject var router: AdminRouter
     @ObservedObject var commandState: CommandCenterState
-    @SceneStorage("admin.operations.path") private var path = "StaffTab_Partners"
+    @Binding var path: String
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var paths: [StaffToolGroup] {
@@ -1699,9 +1723,7 @@ private struct AdminOperationsDeckView: View {
         let current = options.first(where: { $0.id == path }) ?? options.first
         StaffTabPage(tab: .operations, session: session, groups: groups, open: open) {
             if let current, let lead = current.routes.first {
-                StaffPathPicker(groups: options, selection: Binding(
-                    get: { current.id }, set: { path = $0 }
-                ))
+                StaffPathPicker(groups: options, selectedID: current.id) { path = $0 }
                 primaryTask(lead)
                 if current.routes.count > 1 {
                     relatedTools(Array(current.routes.dropFirst()))

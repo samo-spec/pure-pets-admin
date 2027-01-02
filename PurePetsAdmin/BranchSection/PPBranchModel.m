@@ -317,11 +317,11 @@ static NSDictionary<NSString *, NSNumber *> *PPBranchDefaultCapabilities(void) {
     m.locationPoints = hasCoords ? [NSString stringWithFormat:@"%.6f,%.6f", lat, lng] : nil;
 
     // Operational State
-    m.isActive           = d[kFldIsActive] != nil ? [d[kFldIsActive] boolValue] : YES;
+    m.isActive           = (d[kFldIsActive] == nil || [d[kFldIsActive] isEqual:@YES]) && ![d[@"active"] isEqual:@NO];
     m.isDefault          = [d[kFldIsDefault] boolValue];
-    m.isConsumerAppStock = [d[kFldIsConsumerAppStock] boolValue] ||
-                           [d[@"isUserAppStock"] boolValue] ||
-                           [d[@"isConsumerStockBranch"] boolValue];
+    m.isConsumerAppStock = d[kFldIsConsumerAppStock] != nil
+        ? [d[kFldIsConsumerAppStock] isEqual:@YES]
+        : ([d[@"isUserAppStock"] isEqual:@YES] || [d[@"isConsumerStockBranch"] isEqual:@YES]);
     m.isDeleted          = [d[kFldIsDeleted] boolValue];
     m.stockMode          = [self stockModeFromRaw:PPSafeString(d[kFldStockMode])];
 

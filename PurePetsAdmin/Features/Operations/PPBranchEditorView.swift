@@ -2734,6 +2734,9 @@ struct BranchOperationalTogglesCard: View {
                         }
                     }
                     .tint(AdminSurface.primary)
+                    .disabled(state.originalBranch?.isConsumerAppStock == true ||
+                        PPStaffAuth.shared().cachedCurrentStaff?.hasGlobalScope() != true ||
+                        PPStaffAuth.shared().cachedCurrentStaff?.hasPermission(kStaffPermStockManage) != true)
                 }
                 .padding(AdminSpacing.cardPadding)
             }

@@ -569,6 +569,8 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
     request.subject = PPPaymentAdminStringFromCandidates(dictionary, @[@"subject"]);
     request.notes = PPPaymentAdminStringFromCandidates(dictionary, @[@"notes"]);
     request.status = PPPaymentAdminEffectiveString(dictionary[@"status"]);
+    request.confirmedPaidCancellation = [dictionary[@"orderCancelled"] isEqual:@YES] &&
+                                        [dictionary[@"refundRequired"] isEqual:@YES];
     request.finalResolution = PPPaymentAdminEffectiveString(dictionary[@"finalResolution"]);
     request.itemIDs = [PPPaymentAdminSafeArray(dictionary[@"itemIDs"]) filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id  _Nullable evaluatedObject, NSDictionary<NSString *,id> * _Nullable bindings) {
         return PPPaymentAdminTrimmedString(evaluatedObject).length > 0;
@@ -707,20 +709,31 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
     record.reviewedTotal = PPPaymentAdminNonnegativeNumber(review[@"revisedTotal"]);
     NSNumber *due = PPPaymentAdminNonnegativeNumber(review[@"refundDue"]);
     NSString *reviewChild = PPPaymentAdminTrimmedString(review[@"fulfillmentID"]);
-    if (record.fulfillmentVersion == 1 && !record.wholesaleRequest && record.reviewedTotal &&
-        due.doubleValue > 0 && [record.fulfillmentOrderIDs containsObject:reviewChild]) {
-        // The review preserves the captured total on prepaid orders. Reservations
-        // are not settlements. Only the settled part reduces the amount due.
-        NSNumber *captured = PPPaymentAdminNonnegativeNumber(dictionary[@"refundCapturedAmount"])
-            ?: PPPaymentAdminNonnegativeNumber(review[@"originalTotal"]) ?: @(record.totalAmount);
-        NSNumber *settled = PPPaymentAdminNonnegativeNumber(dictionary[@"refundSettledAmount"]);
-        if (!settled && [@[@"refunded", @"partially_refunded"] containsObject:record.refundStatus]) {
-            settled = PPPaymentAdminNonnegativeNumber(dictionary[@"refundAmount"]);
-        }
-        record.reviewCapturedAmount = captured;
-        record.settledRefundAmount = settled.doubleValue;
-        record.reviewRefundRemaining = MAX(0.0, round((due.doubleValue - settled.doubleValue) * 100.0) / 100.0);
+    record.refundRequired = [dictionary[@"refundRequired"] isEqual:@YES];
+    record.refundSupportRequestId = PPPaymentAdminTrimmedString(dictionary[@"refundSupportRequestId"]);
+    NSNumber *settled = PPPaymentAdminNonnegativeNumber(dictionary[@"refundSettledAmount"]);
+    NSNumber *reserved = PPPaymentAdminNonnegativeNumber(dictionary[@"refundReservedAmount"]);
+    NSNumber *legacy = PPPaymentAdminNonnegativeNumber(dictionary[@"refundAmount"]);
+    if (!settled && [@[@"refunded", @"partially_refunded"] containsObject:record.refundStatus]) settled = legacy;
+    if (!reserved && [@[@"pending_settlement", @"settlement_retryable"] containsObject:record.refundStatus]) reserved = legacy;
+    record.settledRefundAmount = settled.doubleValue;
+    record.reservedRefundAmount = reserved.doubleValue;
+    double limit = record.totalAmount;
+    BOOL cancelled = [@[@"cancelled", @"canceled"] containsObject:record.rawStatus] && record.refundSupportRequestId.length;
+    BOOL reviewRequired = [dictionary[@"refundReasonCode"] isEqual:@"item_review"];
+    double scale = [@[@"BHD", @"KWD", @"OMR"] containsObject:record.currency.uppercaseString] ? 1000.0 : 100.0;
+    BOOL received = [record.returnStatus isEqual:@"completed"] && record.refundSupportRequestId.length;
+    if (!cancelled && !received && (reviewRequired || due.doubleValue > 0)) {
+        NSNumber *original = PPPaymentAdminNonnegativeNumber(review[@"originalTotal"]);
+        BOOL linked = record.fulfillmentVersion == 1 && !record.wholesaleRequest && record.reviewedTotal &&
+            due.doubleValue > 0 && [record.fulfillmentOrderIDs containsObject:reviewChild] &&
+            original && fabs(original.doubleValue - record.totalAmount) < 0.001 &&
+            fabs(original.doubleValue - record.reviewedTotal.doubleValue - due.doubleValue) < 0.001;
+        limit = linked ? due.doubleValue : 0;
+        if (linked) record.reviewCapturedAmount = original;
+        record.reviewRefundRemaining = MAX(0.0, round((limit - settled.doubleValue) * scale) / scale);
     }
+    record.refundableBalance = MAX(0.0, round((limit - settled.doubleValue - reserved.doubleValue) * scale) / scale);
 
     record.deliveredParcelCount = -1;
     if (record.fulfillmentVersion == 1 && !record.wholesaleRequest) {
@@ -989,9 +1002,14 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
     if (!request || !order) return NO;
     NSString *requestStatus = PPPaymentAdminEffectiveString(request.status);
     NSString *requestType = PPPaymentAdminEffectiveString(request.type);
-    BOOL isRefundRequest = ([requestType isEqualToString:@"refund"] ||
-                            [requestType isEqualToString:@"return"] ||
-                            [requestType isEqualToString:@"cancel"]);
+    BOOL approved = [requestStatus isEqualToString:@"approved"];
+    BOOL paidCancellation = [requestType isEqualToString:@"cancel"] && request.confirmedPaidCancellation &&
+        order.refundRequired && [order.refundSupportRequestId isEqualToString:request.requestId] &&
+        [@[@"cancelled", @"canceled"] containsObject:order.rawStatus];
+    BOOL receivedReturn = [requestType isEqual:@"return"] && [request.adminReview[@"action"] isEqual:@"complete"] &&
+        PPPaymentAdminTrimmedString(request.adminReview[@"adminUid"]).length > 0 &&
+        [order.refundSupportRequestId isEqualToString:request.requestId] && order.refundRequired;
+    BOOL isRefundRequest = [requestType isEqualToString:@"refund"] || (approved && (receivedReturn || paidCancellation));
     BOOL isCompletableType = ([requestType isEqualToString:@"return"] ||
                               [requestType isEqualToString:@"replacement"] ||
                               [requestType isEqualToString:@"complaint"] ||
@@ -1004,15 +1022,17 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
         case PPPaymentAdminRequestResolutionReject:
             return [requestStatus isEqualToString:@"pending_review"];
         case PPPaymentAdminRequestResolutionComplete:
-            return ([requestStatus isEqualToString:@"approved"] && isCompletableType);
+            return approved && isCompletableType && !paidCancellation && !receivedReturn &&
+                !([requestType isEqual:@"return"] && (order.refundRequired || [order.returnStatus isEqual:@"completed"]));
         case PPPaymentAdminRequestResolutionRefund:
         case PPPaymentAdminRequestResolutionPartialRefund:
             return (([requestStatus isEqualToString:@"pending_review"] ||
                      [requestStatus isEqualToString:@"approved"]) &&
-                    isRefundRequest &&
-                    [self orderHasCapturedPaymentForStatus:order.rawStatus
-                                             transactionId:order.transactionId
-                                                     paidAt:order.paidAt]);
+                    isRefundRequest && order.refundableBalance > 0 && order.transactionId.length > 0 &&
+                    request.userId.length > 0 && [request.userId isEqualToString:order.userId] &&
+                    [order.paymentProvider.lowercaseString isEqualToString:@"qib"] &&
+                    [@[@"paid", @"captured", @"settled", @"verified", @"approved"] containsObject:order.paymentStatus] &&
+                    (action != PPPaymentAdminRequestResolutionPartialRefund || order.totalAmount > ([@[@"BHD", @"KWD", @"OMR"] containsObject:order.currency.uppercaseString] ? 0.001 : 0.01)));
         case PPPaymentAdminRequestResolutionClose:
             return ([self isFinalRequestStatus:requestStatus] &&
                     ![requestStatus isEqualToString:@"closed"]);
@@ -1209,6 +1229,8 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
     NSString *resolvedRefundStatus = @"";
     NSString *resolvedReturnStatus = @"";
     NSDate *latestDate = nil;
+    NSDate *refundDate = nil;
+    NSDate *returnDate = nil;
 
     for (PPPaymentAdminSupportRequest *request in self.requests) {
         NSDate *requestDate = request.updatedAt ?: request.createdAt;
@@ -1219,17 +1241,24 @@ NSString *PPPaymentAdminDisplayTitleForAuditAction(NSString *actionKey)
         }
 
         NSString *effectiveResolution = [request effectiveResolutionKey];
-        if ([request isRefundLike] && effectiveResolution.length > 0) {
+        if ([request isRefundLike] && effectiveResolution.length > 0 &&
+            (!refundDate || [requestDate compare:refundDate] == NSOrderedDescending)) {
+            refundDate = requestDate;
             resolvedRefundStatus = effectiveResolution;
         }
-        if ([request isReturnLike] && effectiveResolution.length > 0) {
+        if ([request isReturnLike] && effectiveResolution.length > 0 &&
+            (!returnDate || [requestDate compare:returnDate] == NSOrderedDescending)) {
+            returnDate = requestDate;
             resolvedReturnStatus = effectiveResolution;
         }
     }
 
     if (latestRequestType.length > 0) self.latestRequestType = latestRequestType;
     if (latestRequestStatus.length > 0) self.latestRequestStatus = latestRequestStatus;
-    if (resolvedRefundStatus.length > 0) self.refundStatus = resolvedRefundStatus;
+    if (resolvedRefundStatus.length > 0 && self.reservedRefundAmount == 0 &&
+        !(self.refundRequired && [@[@"refunded", @"partially_refunded"] containsObject:resolvedRefundStatus])) {
+        self.refundStatus = resolvedRefundStatus;
+    }
     if (resolvedReturnStatus.length > 0) self.returnStatus = resolvedReturnStatus;
 }
 
